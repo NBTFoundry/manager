@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
-/* MOST bridge building blocks: policy, wire records, segment joining and the
- * requestProcessMessage payload. */
+/* MOST bridge building blocks: policy, wire records, segment joining, the
+ * requestProcessMessage payload and the diagnosis tunnel's frames. */
 #include "nbt/most.h"
 #include "nbt/most/most_session.hpp"
 #include "nbt/most/subscriptions.hpp"
+#include "nbt/most/tunnel.hpp"
 #include "nbt/most/volume.hpp"
 #include "nbt/most_policy.h"
 #include "nbt/most_wire.h"
@@ -582,6 +583,64 @@ static void volume_level(void) {
     assert(vol.feed(0x20, 0xc08, 0x0c, scaled, 5, 205, pct) && pct == 50);
 }
 
+static void tunnel(void) {
+    using namespace nbt::most;
+    const uint8_t read[3] = {0x22, 0xF4, 0x0C};
+    uint8_t frame[kTunnelFrameMax];
+    static const uint8_t expected[] = {0x63, 0xF0, 0x31, 0x01, 0x0F, 0x0B,
+                                       0x12, 0x00, 0x03, 0x22, 0xF4, 0x0C};
+    assert(tunnelFrame(0x12, read, 3, frame, sizeof(frame)) == sizeof(expected) &&
+           !memcmp(frame, expected, sizeof(expected)));
+    const uint8_t longest[kTunnelRequestMax + 1] = {0x22};
+    assert(tunnelFrame(0x12, longest, kTunnelRequestMax, frame, sizeof(frame)) == kTunnelFrameMax);
+    assert(!tunnelFrame(0x12, longest, kTunnelRequestMax + 1, frame, sizeof(frame)));
+    assert(!tunnelFrame(0x12, read, 0, frame, sizeof(frame)));
+    assert(!tunnelFrame(0x12, read, 3, frame, 11));
+
+    const uint8_t *answer = NULL;
+    size_t size = 0;
+    uint8_t code = 0;
+    // The unit's answer, echoing the identifier.
+    const uint8_t ok[] = {0xF0, 0x63, 0x71, 0x01, 0x0F, 0x0B, 0x12,
+                          0x00, 0x05, 0x62, 0xF4, 0x0C, 0x1A, 0xF8};
+    assert(tunnelReply(ok, sizeof(ok), 0x12, read, 3, &answer, &size, &code) == TunnelAnswer &&
+           size == 5 && answer == ok + 9);
+    // Another unit, another identifier, a cut length: not ours.
+    assert(tunnelReply(ok, sizeof(ok), 0x18, read, 3, &answer, &size, &code) == TunnelUnrelated);
+    const uint8_t other[3] = {0x22, 0xF4, 0x0D};
+    assert(tunnelReply(ok, sizeof(ok), 0x12, other, 3, &answer, &size, &code) == TunnelUnrelated);
+    assert(tunnelReply(ok, sizeof(ok) - 1, 0x12, read, 3, &answer, &size, &code) ==
+           TunnelUnrelated);
+    // The unit refuses (an answer), or still works on it.
+    const uint8_t refused[] = {0xF0, 0x63, 0x71, 0x01, 0x0F, 0x0B,
+                               0x12, 0x00, 0x03, 0x7F, 0x22, 0x31};
+    assert(tunnelReply(refused, sizeof(refused), 0x12, read, 3, &answer, &size, &code) ==
+               TunnelAnswer &&
+           size == 3 && answer[2] == 0x31);
+    const uint8_t working[] = {0xF0, 0x63, 0x71, 0x01, 0x0F, 0x0B,
+                               0x12, 0x00, 0x03, 0x7F, 0x22, 0x78};
+    assert(tunnelReply(working, sizeof(working), 0x12, read, 3, &answer, &size, &code) ==
+           TunnelPending);
+    // The tunnel itself: refused, or still working.
+    const uint8_t noRoute[] = {0xF0, 0x63, 0x7F, 0x31, 0x31};
+    assert(tunnelReply(noRoute, sizeof(noRoute), 0x19, read, 3, &answer, &size, &code) ==
+               TunnelRefused &&
+           code == 0x31);
+    const uint8_t busy[] = {0xF0, 0x63, 0x7F, 0x31, 0x78};
+    assert(tunnelReply(busy, sizeof(busy), 0x19, read, 3, &answer, &size, &code) == TunnelPending);
+    // A service without an echo, and a sub-function's.
+    const uint8_t clear[4] = {0x14, 0xFF, 0xFF, 0xFF};
+    const uint8_t cleared[] = {0xF0, 0x63, 0x71, 0x01, 0x0F, 0x0B, 0x12, 0x00, 0x01, 0x54};
+    assert(tunnelReply(cleared, sizeof(cleared), 0x12, clear, 4, &answer, &size, &code) ==
+           TunnelAnswer);
+    const uint8_t present[2] = {0x3E, 0x00};
+    const uint8_t presentOther[] = {0xF0, 0x63, 0x71, 0x01, 0x0F, 0x0B,
+                                    0x12, 0x00, 0x02, 0x7E, 0x01};
+    assert(tunnelReply(presentOther, sizeof(presentOther), 0x12, present, 2, &answer, &size,
+                       &code) == TunnelUnrelated);
+    assert(tunnelReply(ok, 4, 0x12, read, 3, &answer, &size, &code) == TunnelUnrelated);
+}
+
 int main(void) {
     policy();
     wire();
@@ -593,6 +652,7 @@ int main(void) {
     android_auto_wifi();
     dhcp_leases();
     volume_level();
+    tunnel();
     puts("most checks passed");
     return 0;
 }

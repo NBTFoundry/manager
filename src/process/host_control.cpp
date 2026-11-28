@@ -210,8 +210,12 @@ int HostControl::prepareMostChannel(const char *app, const nbt_bridge_requiremen
         nbt_bridge_cap_has(served, "controller") && nbt_most_service_socket(&feed, &feedChild)) {
         nbt_logf("host %s: controller unavailable (socket)", app);
     }
-    if ((host >= 0 || feed >= 0) && nbt_most_service_start(library, app, &rules, host, feed)) {
-        nbt_logf("host %s: MOST and controller unavailable (no DSI client)", app);
+    // `diag` reaches the engine computer through the head unit's MOST tunnel
+    // when no gateway answers (docs/diag-bridge.md).
+    const bool tunnel = bridge.diag[0] && nbt_bridge_cap_has(served, "diag");
+    if ((host >= 0 || feed >= 0 || tunnel) &&
+        nbt_most_service_start(library, app, &rules, host, feed, tunnel ? 1 : 0)) {
+        nbt_logf("host %s: MOST, controller and MOST diagnosis unavailable (no DSI client)", app);
         const int fds[] = {host, child, feed, feedChild};
         for (unsigned i = 0; i < 4; ++i) {
             if (fds[i] >= 0) {

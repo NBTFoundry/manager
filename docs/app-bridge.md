@@ -544,6 +544,7 @@ underneath ([bridge-design.md](bridge-design.md)).
 - **Channel.** A datagram socket, `NBT_DIAG_FD=10`: one request, one reply,
   in order (`include/nbt/diag_wire.h`). The host is the car's one tester on
   the central gateway (HSFZ, [engine-diagnostics.md](engine-diagnostics.md)),
+  or without one the head unit's MOST diagnosis tunnel (replies say `via` 2),
   shared with other testers on the head unit through their loopback lock.
 - **Safety.** Anything outside the classes is refused before it leaves the
   head unit; a clear needs the car standing still (car data

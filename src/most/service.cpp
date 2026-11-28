@@ -55,7 +55,10 @@ namespace most {
 
 MostService::MostService()
     : session_(), controller_(), started_(false), hostFd_(-1), joiner_(), record_(),
-      requestRecord_() {
+      requestRecord_(), tunnel_(false), tunnelLock_(), waitLock_(), waitCond_(), wait_(),
+      tunnelPayload_() {
+    NBT_CHECK(pthread_mutex_init(&waitLock_, NULL) == 0);
+    NBT_CHECK(pthread_cond_init(&waitCond_, NULL) == 0);
 }
 
 MostService *MostService::shared() {
@@ -110,7 +113,7 @@ void MostService::onDetached() {
 
 void MostService::onClient(const unsigned char *bytes, uint32_t length) {
     unsigned char payload[96];
-    uint16_t keys[NBT_MOST_POLICY_CONTROLS];
+    uint16_t keys[NBT_MOST_POLICY_CONTROLS + 1];
     uint32_t id = 0;
     const ClientReplyStatus status = session_.acceptClientReply(bytes, length, &id);
     if (status == ClientDuplicate || status == ClientRefusedShort) {
@@ -121,8 +124,15 @@ void MostService::onClient(const unsigned char *bytes, uint32_t length) {
         return;
     }
     (void)nbt_dsi_notify(NBT_MOST_ATTR_COMM_STATE);
-    const size_t count = controller_.controls(
-        keys, nbt_most_policy_controls(&session_.policy(), keys), NBT_MOST_POLICY_CONTROLS);
+    size_t count = controller_.controls(keys, nbt_most_policy_controls(&session_.policy(), keys),
+                                        NBT_MOST_POLICY_CONTROLS);
+    bool listed = false;
+    for (size_t i = 0; i < count; ++i) {
+        listed = listed || keys[i] == kTunnelKey;
+    }
+    if (tunnel_ && !listed) {
+        keys[count++] = kTunnelKey; // the tunnel answers its registered controllers
+    }
     if (count) {
         const long n = Codec::registerControls(id, keys, count, payload, sizeof(payload));
         if (n <= 0 || nbt_dsi_request(NBT_MOST_REQ_REGISTER_CONTROLS, payload, (size_t)n)) {
@@ -171,37 +181,39 @@ void MostService::onMessage(const unsigned char *bytes, uint32_t length) {
     if (kind == NBT_MOST_NORMAL) {
         controller_.message(message); // before the policy: the feed is the manager's
     }
-    if (hostFd_ < 0 ||
-        !nbt_most_policy_receives(&session_.policy(), message.fblock, message.inst, message.fkt)) {
+    const bool tunnel = tunnel_ && message.fblock == kTunnelFblock &&
+                        message.inst == kTunnelInstance && message.fkt == kTunnelFunction;
+    const bool app = hostFd_ >= 0 && nbt_most_policy_receives(&session_.policy(), message.fblock,
+                                                              message.inst, message.fkt);
+    if (!tunnel && !app) {
         return;
     }
-    if (kind == NBT_MOST_NORMAL) {
-        forward(&message, 0);
-    } else if (kind == NBT_MOST_NO_INFO) {
-        forward(&message, NBT_MOST_FLAG_NO_INFO);
-    } else if (joiner_.join(&message, (nbt_most_class)kind, &whole) == JoinComplete) {
-        forward(&whole, NBT_MOST_FLAG_JOINED);
+    const nbt_most_message *complete = &message;
+    uint8_t flags = 0;
+    if (kind == NBT_MOST_NO_INFO) {
+        flags = NBT_MOST_FLAG_NO_INFO;
+    } else if (kind != NBT_MOST_NORMAL) {
+        if (joiner_.join(&message, (nbt_most_class)kind, &whole) != JoinComplete) {
+            return;
+        }
+        complete = &whole;
+        flags = NBT_MOST_FLAG_JOINED;
     }
-}
-
-void MostService::onData(uint32_t id, const unsigned char *bytes, uint32_t length) {
-    if (id == NBT_MOST_INFO_CLIENT) {
-        onClient(bytes, length);
-    } else if (id == NBT_MOST_ATTR_COMM_STATE) {
-        onCommState(bytes, length);
-    } else if (id == NBT_MOST_ATTR_REGISTRY) {
-        onRegistry(bytes, length);
-    } else if (id == NBT_MOST_INFO_MESSAGE) {
-        onMessage(bytes, length);
+    if (tunnel) {
+        onTunnel(*complete);
+    }
+    if (app) {
+        forward(complete, flags);
     }
 }
 
 int MostService::start(const char *library, const char *app, const nbt_most_policy *rules, int host,
-                       int controller) {
-    if (started_ || (host < 0 && controller < 0) || !session_.configure(app, rules)) {
+                       int controller, bool tunnel) {
+    if (started_ || (host < 0 && controller < 0 && !tunnel) || !session_.configure(app, rules)) {
         return -1;
     }
     hostFd_ = host;
+    tunnel_ = tunnel;
     controller_.start(controller, NULL);
     joiner_.reset();
     nbt_most_wire_state state = {0, 0, 0};
@@ -212,11 +224,13 @@ int MostService::start(const char *library, const char *app, const nbt_most_poli
     nbt_dsi_handlers handlers = {attached, detached, data, NULL};
     if (nbt_dsi_start(library, &handlers)) {
         hostFd_ = -1;
+        tunnel_ = false;
         controller_.start(-1, NULL);
         return -1;
     }
     started_ = true;
-    nbt_logf("MOST %s: service started, %u rules", session_.clientName(), session_.policy().count);
+    nbt_logf("MOST %s: service started, %u rules%s", session_.clientName(), session_.policy().count,
+             tunnel ? ", diagnosis tunnel" : "");
     return 0;
 }
 
@@ -272,12 +286,12 @@ PollStatus MostService::poll(uint64_t now) {
 extern "C" {
 
 int nbt_most_service_start(const char *library, const char *app, const nbt_most_policy *rules,
-                           int host, int controller) {
+                           int host, int controller, int tunnel) {
     nbt::core::LockGuard lock(startLock);
     if (!serviceInstance) {
         serviceInstance = new (&serviceStorage) nbt::most::MostService();
     }
-    return serviceInstance->start(library, app, rules, host, controller);
+    return serviceInstance->start(library, app, rules, host, controller, tunnel != 0);
 }
 
 } // extern "C"

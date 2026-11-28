@@ -58,7 +58,7 @@ void WfdMostClient::initialize() {
         nbt_logf("Wi-Fi Direct MOST: socket flags failed");
         return;
     }
-    if (nbt_most_service_start(library, "wfd", &policy, hostOwner.get(), -1) != 0) {
+    if (nbt_most_service_start(library, "wfd", &policy, hostOwner.get(), -1, 0) != 0) {
         nbt_logf("Wi-Fi Direct MOST: unavailable (DSI failed to start)");
         return;
     }

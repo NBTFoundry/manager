@@ -29,7 +29,7 @@ const char kGateway[] = "169.254.21.3:6801";
 // The loopback lock other testers on the head unit hold while they use the gateway.
 const uint16_t kLoopbackLock = 42861;
 const uint64_t kIdleMs = 150, kHoldMs = 1000;
-const int kLeaseWaitMs = 2000, kConnectMs = 1500;
+const int kLeaseWaitMs = 2000;
 
 void pauseMs(unsigned ms) {
     const struct timespec t = {static_cast<time_t>(ms / 1000),
@@ -41,7 +41,8 @@ void pauseMs(unsigned ms) {
 
 DiagService::DiagService()
     : fs_(NULL), app_(), dir_(), policy_(), fd_(-1), wake_(), lockFd_(-1), loopFd_(-1), thread_(),
-      running_(false), leasedMs_(0), lastMs_(0), failLogMs_(0), ip_(0), port_(0), hsfz_() {
+      running_(false), leasedMs_(0), lastMs_(0), failLogMs_(0), viaMost_(false), gatewayTriedMs_(0),
+      mostLogged_(), unsentLogged_(false), ip_(0), port_(0), hsfz_() {
     wake_[0] = wake_[1] = -1;
 }
 
@@ -268,28 +269,18 @@ void DiagService::answer(const uint8_t *data, size_t size, uint64_t now) {
         reply(request.ecu, request.id, NBT_DIAG_BUSY, NBT_DIAG_VIA_NONE, NULL, 0);
         return;
     }
-    if (!hsfz_.connected() && !hsfz_.connect(ip_, port_, kConnectMs)) {
-        // Once a minute: say what was tried, and look for the gateway.
-        const bool search = !failLogMs_ || now - failLogMs_ > 60000;
-        failLogMs_ = search ? now : failLogMs_;
-        if (!search || !findGateway()) {
-            unlease();
-            reply(request.ecu, request.id, NBT_DIAG_NO_ROUTE, NBT_DIAG_VIA_NONE, NULL, 0);
-            return;
-        }
+    if (!useGateway(now)) {
+        answerViaMost(request, kind);
+        (void)nbt_monotonic_ms(&lastMs_);
+        return;
     }
     uint8_t answerBytes[NBT_DIAG_WIRE_REPLY_MAX];
     size_t answerSize = 0;
     const diag::HsfzTester::Result result =
         hsfz_.request(request.ecu, request.uds, request.size, answerBytes, sizeof(answerBytes),
                       &answerSize, request.timeout_ms);
-    if (kind & (NBT_DIAG_CLEAR | NBT_DIAG_CONTROL)) {
-        nbt_logf("host %s: diag %s %02x on %02x: %s", app_,
-                 kind & NBT_DIAG_CLEAR ? "clear" : "control", request.uds[0], request.ecu,
-                 result == diag::HsfzTester::Ok && answerSize && answerBytes[0] != 0x7F
-                     ? "done"
-                     : "not done");
-    }
+    logChange(kind, request,
+              result == diag::HsfzTester::Ok && answerSize && answerBytes[0] != 0x7F);
     if (result == diag::HsfzTester::Ok && answerSize) {
         reply(request.ecu, request.id, NBT_DIAG_OK, NBT_DIAG_VIA_HSFZ, answerBytes, answerSize);
     } else if (result == diag::HsfzTester::Timeout) {

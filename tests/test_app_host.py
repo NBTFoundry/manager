@@ -1524,6 +1524,80 @@ event("exit")
         self.wait_for(lambda: command("STATUS").split("\t")[7] == "Application stopped")
         self.assertEqual(command("QUIT"), "OK")
 
+    def test_diag_through_the_most_tunnel_without_a_gateway(self):
+        """No gateway answers: the host registers for the head unit's MOST
+        diagnosis tunnel and sends the requests through it (docs/diag-bridge.md);
+        a unit the tunnel refuses and a request too long for it get no route."""
+        self.enterContext(mock.patch.dict(os.environ, {
+            "NBT_DIAG_GATEWAY": "127.0.0.9:1",  # nobody there
+            "NBT_TEST_DIAG_LINK": "127.0.0.5"}))  # the head unit alone
+
+        def frame(ecu, uds):
+            return (bytes([0x63, 0xF0, 0x31, 0x01, 0x0F, 0x0B, ecu]) + struct.pack(">H", len(uds))
+                    + uds).hex()
+
+        def report(data):
+            return self.most_message(0x050, data, fblock=0x06, inst=0xF0)
+
+        def answer(ecu, uds):
+            return report(bytes([0xF0, 0x63, 0x71, 0x01, 0x0F, 0x0B, ecu])
+                          + struct.pack(">H", len(uds)) + uds)
+
+        read, codes = bytes.fromhex("22f40c"), bytes.fromhex("1902ff")
+        self.most_environment([
+            "ID c0000001 " + struct.pack("<IHH", 1, 0x0102, 0x06F0).hex(),
+            f"ON {frame(0x12, read)} {answer(0x12, bytes.fromhex('62f40c1af8'))}",
+            f"ON1 {frame(0x12, codes)} {report(bytes.fromhex('f0637f3178'))}",  # still working
+            f"ON1 {frame(0x12, codes)} {answer(0x12, bytes.fromhex('5902ff'))}",
+            f"ON {frame(0x19, read)} {report(bytes.fromhex('f0637f3131'))}",  # no route there
+        ])
+        self.script_app(
+            "import socket, struct\n"
+            "os.write(3, b'R')\n"
+            "link = socket.socket(fileno=10)\n"
+            "time.sleep(0.5)\n"
+            "def ask(ecu, uds, ident):\n"
+            "    os.write(3, b'R')\n"
+            "    link.send(bytes([1, ecu]) + struct.pack('<HH', ident, 0) + uds)\n"
+            "    reply = link.recv(8192)\n"
+            "    print('reply %d status %d via %d %s' % (ident, reply[4], reply[5], reply[6:].hex()), flush=True)\n"
+            "ask(0x12, bytes.fromhex('22f40c'), 1)\n"
+            "ask(0x12, bytes.fromhex('1902ff'), 2)\n"
+            "ask(0x19, bytes.fromhex('22f40c'), 3)\n"
+            "ask(0x12, bytes.fromhex('22' + 'f40c' * 8), 4)\n"  # 17 bytes
+            "ask(0x18, bytes.fromhex('22f40c'), 5)\n"  # nobody answers
+            "while True:\n    time.sleep(0.5)\n    os.write(3, b'R')\n")
+        record = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE6\n")
+        (self.root / "state/test/installed").write_text(
+            record + "bridge=1.8\nbridge-uses=\nbridge-optional=diag\n"
+            "bridge-diag=12:read+codes,18:read,19:read\n")
+        debug = self.root / "manager/debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        self.wait_for(lambda: "reply 5 status" in self.app_log())
+        log = self.app_log()
+        self.assertIn("reply 1 status 0 via 2 62f40c1af8", log)
+        self.assertIn("reply 2 status 0 via 2 5902ff", log)
+        self.assertIn("reply 3 status 3 via 2 \n", log)
+        self.assertIn("reply 4 status 3 via 2 \n", log)
+        self.assertIn("reply 5 status 1 via 2 \n", log)
+        dsi = self.dsi_log()
+        # Registered for the tunnel (key 06F0), then each request to its node 0102.
+        self.assertIn("REQUEST 1 0700000001000000f0060000", dsi)  # padded to 4 bytes
+        sent = [line.split()[2] for line in dsi if line.startswith("REQUEST 2 ")]
+        self.assertEqual([s[72:] for s in sent],
+                         [frame(0x12, read), frame(0x12, codes), frame(0x19, read), frame(0x18, read)])
+        self.assertTrue(all(s[32:48] == "0201" "3412" "06f0" "5000" for s in sent))
+        text = debug.read_text()
+        self.assertIn("diag: no gateway; through the head unit's MOST tunnel", text)
+        self.assertIn("diag: the MOST tunnel refuses 22 to 19 (31 31)", text)
+        self.assertIn("diag: 22 to 12 not sent through the MOST tunnel (17 bytes", text)
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: command("STATUS").split("\t")[7] == "Application stopped")
+        self.assertEqual(command("QUIT"), "OK")
+
     def test_bridge_19_diag_control_waits_for_parked_unless_drive(self):
         """`control` (bridge 1.9): writes, input/output control and routines reach
         the ECU only standing still, unless the rule also has `drive`; security

@@ -10,6 +10,7 @@
 
 #include "nbt/most_policy.h"
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -26,11 +27,26 @@ int nbt_most_service_socket(int *host, int *app);
  * policy and the host's socket ends, which it keeps: `host` for capability
  * `most` and `controller` for capability `controller` (include/nbt/
  * controller_wire.h, decoded before the policy applies; its device
- * controllers are registered too). Either may be -1, not both. Once per
- * process. `library` NULL selects the head unit's DSI library. Returns 0, or
- * -1 when the client cannot start (both capabilities are then unavailable). */
+ * controllers are registered too). Nonzero `tunnel`: the client also takes
+ * the head unit's diagnosis tunnel for capability `diag` (below). One of the
+ * three at least. Once per process. `library` NULL selects the head unit's
+ * DSI library. Returns 0, or -1 when the client cannot start (all three are
+ * then unavailable). */
 int nbt_most_service_start(const char *library, const char *app, const nbt_most_policy *policy,
-                           int host, int controller);
+                           int host, int controller, int tunnel);
+/* The head unit's MOST diagnosis tunnel (include/nbt/most/tunnel.hpp), which
+ * the host's `diag` uses when no gateway answers. Nonzero when it can take a
+ * request: the client is up and a ring node hosts the tunnel. */
+int nbt_most_tunnel_ready(void);
+#define NBT_MOST_TUNNEL_ANSWER 0      /* the unit's answer, positive or 7F negative */
+#define NBT_MOST_TUNNEL_TIMEOUT 1     /* nothing in time */
+#define NBT_MOST_TUNNEL_REFUSED 2     /* the tunnel does not take it for that unit: `code` */
+#define NBT_MOST_TUNNEL_UNAVAILABLE 3 /* no tunnel now, over the send rate, or too long */
+/* One request to control unit `ecu`, waiting up to `timeout_ms` (2000 at
+ * least; "still working" extends it, five times at most). From any thread;
+ * requests wait for each other. */
+int nbt_most_tunnel_request(uint8_t ecu, const uint8_t *uds, size_t size, uint8_t *answer,
+                            size_t capacity, size_t *answer_size, int timeout_ms, uint8_t *code);
 /* Handles every pending request on the socket. Returns 0, or -1 when the
  * socket failed for good. `now_ms` is monotonic, for the send rate limit. */
 int nbt_most_service_poll(uint64_t now_ms);

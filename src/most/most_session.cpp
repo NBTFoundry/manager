@@ -2,6 +2,7 @@
 #include "nbt/most/most_session.hpp"
 
 #include "nbt/log.h"
+#include "nbt/most/tunnel.hpp"
 
 #include <stdio.h>
 #include <string.h>
@@ -274,8 +275,11 @@ uint8_t MostSession::prepareSend(const uint8_t *bytes, size_t length, uint64_t n
     if (!dst) {
         return NBT_MOST_NO_DESTINATION;
     }
-    if (!takeToken(now)) {
-        return NBT_MOST_BUSY;
+    {
+        core::LockGuard guard(lock_); // the diagnosis tunnel sends from its own thread
+        if (!takeToken(now)) {
+            return NBT_MOST_BUSY;
+        }
     }
     const long n = Codec::processMessage(id, src, dst, message.fblock, message.inst, message.fkt,
                                          message.op, message.tag, message.data, message.length,
@@ -286,6 +290,34 @@ uint8_t MostSession::prepareSend(const uint8_t *bytes, size_t length, uint64_t n
     *payloadOut = dsiPayload_;
     *payloadLenOut = (size_t)n;
     return 0;
+}
+
+uint8_t MostSession::prepareTunnel(const uint8_t *frame, size_t size, uint64_t now,
+                                   unsigned char *out, size_t capacity, size_t *length) {
+    core::LockGuard guard(lock_);
+    if (linkState_ != NBT_MOST_LINK_UP) {
+        return NBT_MOST_NOT_UP;
+    }
+    const uint16_t dst = destination(kTunnelFblock, kTunnelInstance, 0);
+    if (!dst) {
+        return NBT_MOST_NO_DESTINATION;
+    }
+    if (!takeToken(now)) {
+        return NBT_MOST_BUSY;
+    }
+    // Op 0 (Set), as iDrive's own clients start a routine.
+    const long n = Codec::processMessage(clientId_, device_, dst, kTunnelFblock, kTunnelInstance,
+                                         kTunnelFunction, 0, 0, frame, size, out, capacity);
+    if (n <= 0) {
+        return NBT_MOST_BAD_REQUEST;
+    }
+    *length = (size_t)n;
+    return NBT_MOST_SENT;
+}
+
+uint16_t MostSession::tunnelNode() {
+    core::LockGuard guard(lock_);
+    return linkState_ == NBT_MOST_LINK_UP ? destination(kTunnelFblock, kTunnelInstance, 0) : 0;
 }
 
 } // namespace most

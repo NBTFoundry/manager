@@ -114,11 +114,18 @@ says what that car's links hold even when nothing is found.
 
 - Through `DSYSMOSTServer`: FBlock 0x06 (Diagnosis), instance 0xF0, function
   0x050, routine 0x0F0B, diagnostic source 0x63, after registering target key
-  0x06F0. The DME (0x12) only; requests up to 16 bytes, replies up to 512; an
-  outer `7F 31` means no route; a pending reply waits up to 5 s.
+  0x06F0. Request `63 F0 31 01 0F 0B <unit> <length u16> <UDS>`; the report
+  `.. .. 71 01 0F 0B <unit> <length u16> <answer>`, or `7F 31 <code>` when the
+  tunnel refuses (`78`: still working). Requests up to 16 bytes, replies up to
+  512; a pending reply waits up to 5 s.
 - Reported working on a 2018 320i (N20) for DME `22` reads with nothing in the
-  OBD port; `19`, `14` and `2F` untested there (same project's documentation).
-  Not confirmed on our car.
+  OBD port; `19`, `14` and `2F` untested there, and other units never seen
+  answering (same project's documentation). The request names the unit, so
+  whether the tunnel reaches others is the car's to say.
+- Our G31's MOST registry (28 Nov): `06F0`, `06F2` and `06FA` at node 0x1002,
+  `0663` at 0x101E. Not yet used on our car.
+- NBT Manager's `diag` uses it when no gateway answers (manager after 0.6.0,
+  [diag-bridge.md](diag-bridge.md)).
 - ID6 Apps (MIT, `source/docs/MOST.md`) waits at least 2 s for a reply; its
   long-running readers switch to the tunnel after 5 failed HSFZ connects in a
   row, never once HSFZ has connected, and share the tunnel through the same
@@ -128,10 +135,14 @@ says what that car's links hold even when nothing is found.
 
 ## Open questions for the car
 
-- Does the gateway take HSFZ on the in-car Ethernet (`160.48.199.16` or
-  whoever answers vehicle identification on a VLAN)? The first Manager log
-  with the search above says (manager after 0.5.5).
+- Does the gateway take HSFZ on the in-car Ethernet? No on our G31 (0.5.6
+  log, 28 Nov): `160.48.199.16` refuses TCP 6801, `.99` (the head unit's own
+  diagnostic address 0x63) takes it but forwards nothing; 0.5.7 found no DoIP
+  gateway either. The other VLANs belong to the telephone module (`vlan77`
+  data, `vlan80` voice).
 - With an ENET cable alone in the OBD port (no laptop), does the DME answer
   through `169.254.21.3:6801` or a neighbour the gateway search finds? That
   confirms the activation line as the cause on our car.
-- Does the MOST tunnel answer the manager's own DSI client?
+- Does the MOST tunnel answer the manager's own DSI client, and which units
+  does it reach (the gearbox 0x18, the transfer case 0x19, DSC 0x29)? A test
+  package that asks them is in the car-test kit (most-probe).

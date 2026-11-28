@@ -27,6 +27,7 @@
 #include "nbt/model/installed_record.hpp"
 #include "nbt/model/language.hpp"
 #include "nbt/most.h"
+#include "nbt/most/tunnel.hpp"
 #include "nbt/most_policy.h"
 #include "nbt/net_policy.h"
 #include "nbt/package/package_verifier.hpp"
@@ -94,7 +95,8 @@ enum Target {
     BridgeHold,
     ZipArchiveTarget,
     PayloadNoteTarget,
-    TouchFrameTarget
+    TouchFrameTarget,
+    MostTunnel
 };
 
 struct TargetName {
@@ -136,7 +138,8 @@ const TargetName kTargets[] = {{"gamepad-wire", GamepadWire},
                                {"bridge-hold", BridgeHold},
                                {"zip-archive", ZipArchiveTarget},
                                {"payload-note", PayloadNoteTarget},
-                               {"touch-frame", TouchFrameTarget}};
+                               {"touch-frame", TouchFrameTarget},
+                               {"most-tunnel", MostTunnel}};
 
 class Mutator {
 public:
@@ -483,6 +486,15 @@ std::vector<std::vector<uint8_t>> seeds(Target target) {
         out.push_back(std::vector<uint8_t>{0x01, 0x12, 0x01, 0x00, 0x00, 0x00, 0x22, 0xf4, 0x0c});
         out.push_back(std::vector<uint8_t>{0x81, 0x12, 0x01, 0x00, 0x00, 0x01, 0x62, 0xf4, 0x0c});
         break;
+    case MostTunnel: {
+        // The tunnel's report: an answer for 0x12, and its refusal.
+        const uint8_t answer[] = {0xF0, 0x63, 0x71, 0x01, 0x0F, 0x0B, 0x12,
+                                  0x00, 0x05, 0x62, 0xF4, 0x0C, 0x1A, 0xF8};
+        const uint8_t refused[] = {0xF0, 0x63, 0x7F, 0x31, 0x31};
+        out.push_back(std::vector<uint8_t>(answer, answer + sizeof(answer)));
+        out.push_back(std::vector<uint8_t>(refused, refused + sizeof(refused)));
+        break;
+    }
     case NetPolicy:
         addSeed(&out, "tcp:5277@uap0+wfd0");
         addSeed(&out, "tcp:1@uap0,tcp:65535@wfd0,tcp:80@uap0+wfd0,tcp:8080@wfd0");
@@ -822,6 +834,23 @@ void runOne(Target target, const std::vector<uint8_t> &input, FILE *scratch,
         if (nbt::gui::shortcutRecordParse(line, input.size(), shortcut) &&
             nbt::gui::shortcutRecordFormat(shortcut, out, sizeof(out)) < 0) {
             abort();
+        }
+        break;
+    }
+    case MostTunnel: {
+        // A report against a few requests in flight: an answer lies inside it.
+        static const uint8_t requests[][3] = {
+            {0x22, 0xF4, 0x0C}, {0x19, 0x02, 0xFF}, {0x14, 0xFF, 0xFF}, {0x3E, 0x00, 0x00}};
+        for (size_t r = 0; r < 4; ++r) {
+            const uint8_t *answer = NULL;
+            size_t size = 0;
+            uint8_t code = 0;
+            if (nbt::most::tunnelReply(input.empty() ? NULL : &input[0], input.size(), 0x12,
+                                       requests[r], r == 3 ? 2 : 3, &answer, &size,
+                                       &code) == nbt::most::TunnelAnswer &&
+                (!size || answer < &input[0] || answer + size > &input[0] + input.size())) {
+                abort();
+            }
         }
         break;
     }

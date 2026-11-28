@@ -73,6 +73,24 @@ void nbt_most_service_controller_shown(int shown) {
     }
 }
 
+int nbt_most_tunnel_ready(void) {
+    nbt::most::MostService *service = nbt::most::MostService::shared();
+    return service && service->tunnelReady() ? 1 : 0;
+}
+
+int nbt_most_tunnel_request(uint8_t ecu, const uint8_t *uds, size_t size, uint8_t *answer,
+                            size_t capacity, size_t *answer_size, int timeout_ms, uint8_t *code) {
+    nbt::most::MostService *service = nbt::most::MostService::shared();
+    if (!answer_size || !code || (capacity && !answer)) {
+        return NBT_MOST_TUNNEL_UNAVAILABLE;
+    }
+    *answer_size = 0;
+    *code = 0;
+    return service ? service->tunnelRequest(ecu, uds, size, answer, capacity, answer_size,
+                                            timeout_ms, code)
+                   : NBT_MOST_TUNNEL_UNAVAILABLE;
+}
+
 void nbt_most_service_stop(void) {
     nbt::most::MostService *service = nbt::most::MostService::shared();
     uint64_t now = 0;

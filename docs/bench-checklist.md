@@ -305,6 +305,8 @@ self test.
 | Gauges, CONNECTION | DME values, or after a few seconds `diag: gateway found at <address>` in the log and then values |
 | No gateway | The log's `diag: gateway 169.254.21.3:6801 did not answer (errno <n>); dwc0 is ...`, a `diag: <link> is ...` line per other link (the VLANs on a G-series car), the vehicle identification answers, each address tried, then `diag: no gateway among <n> addresses on <m> links`: share the Manager log |
 | Found once | `diag: gateway found at <address> (<why> on <link>, tester 0x<tt>)`; the next start of Gauges logs `diagnostics through gateway <address>:6801, tester 0x<tt> (found earlier)` and has values at once |
+| No gateway, MOST tunnel | After the search: `diag: no gateway; through the head unit's MOST tunnel ...`; DME values on Gauges; a unit the tunnel does not reach: `diag: the MOST tunnel refuses 22 to <unit> (31 <code>)` |
+| ENET cable plugged in while on the tunnel | Within a minute the log's `diag: the gateway answers again; the MOST tunnel is left` |
 
 ## 11e. Touch screen
 

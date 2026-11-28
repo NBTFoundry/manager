@@ -42,6 +42,13 @@ public:
     uint8_t prepareSend(const uint8_t *bytes, size_t length, uint64_t now,
                         const unsigned char **payloadOut, size_t *payloadLenOut);
     long prepareSubscription(uint64_t now, const unsigned char **payloadOut, bool clear = false);
+    /* The diagnosis tunnel's request `frame` (include/nbt/most/tunnel.hpp)
+     * as a DSI message to the node that hosts the tunnel, into `out`, within
+     * the send rate. NBT_MOST_SENT with the length, else why not. */
+    uint8_t prepareTunnel(const uint8_t *frame, size_t size, uint64_t now, unsigned char *out,
+                          size_t capacity, size_t *length);
+    // The node that hosts the tunnel while the link is up, else 0.
+    uint16_t tunnelNode();
     /* While paused, messages for the application are discarded, not queued. */
     void setPaused(bool paused);
     bool paused();

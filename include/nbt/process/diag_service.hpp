@@ -8,10 +8,13 @@
  * the central gateway (HSFZ). The gateway is held per lease: the manager's
  * lock and the loopback lock other testers on the head unit use, released
  * when the application pauses or after a second when another waits. A clear
- * waits for the car to stand still (car data driving.speedActual 0). */
+ * waits for the car to stand still (car data driving.speedActual 0). With no
+ * gateway, requests go through the head unit's MOST diagnosis tunnel while
+ * the gateway is tried again once a minute. */
 
 #include "nbt/diag/hsfz_tester.hpp"
 #include "nbt/diag_policy.h"
+#include "nbt/diag_wire.h"
 #include "nbt/fs.h"
 
 #include <pthread.h>
@@ -42,6 +45,11 @@ private:
     bool lease(uint64_t now);
     void unlease();
     bool waiterSeen();
+    /* Whether this request goes to the gateway: connected, or it connects
+     * now (a search at most once a minute). False: the MOST tunnel. */
+    bool useGateway(uint64_t now);
+    void answerViaMost(const nbt_diag_request &request, unsigned kind);
+    void logChange(unsigned kind, const nbt_diag_request &request, bool done);
     /* The gateway did not answer: logs what the head unit knows of its
      * wired links and looks for the gateway on them (diag_gateway.cpp). True
      * when one answered: connected, used and remembered from then on. */
@@ -63,6 +71,10 @@ private:
     pthread_t thread_;
     bool running_;
     uint64_t leasedMs_, lastMs_, failLogMs_;
+    bool viaMost_; // no gateway: the MOST tunnel since gatewayTriedMs_
+    uint64_t gatewayTriedMs_;
+    uint8_t mostLogged_[32]; // control units whose tunnel refusal is logged
+    bool unsentLogged_;
     uint32_t ip_;
     uint16_t port_;
     diag::HsfzTester hsfz_;
