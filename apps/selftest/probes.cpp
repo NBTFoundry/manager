@@ -30,7 +30,8 @@ void checkBridge(const nbt::app::Lifecycle &lifecycle, const char *declared, Rep
             memcpy(name, cap, length);
             name[length] = 0;
             ++count;
-            if (strcmp(name, "files") && !lifecycle.has_cap(name)) {
+            if ((strcmp(name, "files") && !lifecycle.has_cap(name)) ||
+                (!strcmp(name, "touch") && lifecycle.touch_fd() < 0)) {
                 const size_t used = strlen(missing);
                 snprintf(missing + used, sizeof(missing) - used, "%s%s", absent++ ? "," : "", name);
             }
@@ -152,6 +153,48 @@ bool DiagProbe::poll(Report &report) {
     default:
         report.set("diag", kFail, "status %d", static_cast<int>(status_));
         break;
+    }
+    return true;
+}
+
+void TouchProbe::onTouch(void *context, const nbt::touch::Event &event) {
+    TouchProbe &t = *static_cast<TouchProbe *>(context);
+    t.x_ = event.x;
+    t.y_ = event.y;
+    if (event.phase == nbt::touch::Down) {
+        t.active_ = true;
+        t.down_ = true;
+    } else if (event.phase == nbt::touch::Up) {
+        if (t.active_ && t.down_) {
+            t.tapped_ = true;
+        }
+        t.active_ = false;
+    } else if (event.phase == nbt::touch::Cancel) {
+        t.active_ = false;
+        t.down_ = false;
+    }
+}
+
+void TouchProbe::reset() {
+    down_ = false;
+    tapped_ = false;
+}
+
+void TouchProbe::poll(int fd, int width, int height) {
+    pointer_.poll(fd, width, height, &TouchProbe::onTouch, this);
+}
+
+bool TouchProbe::finish(uint64_t elapsedMs, uint64_t limitMs, int fd, bool back, Report &report) {
+    if (fd < 0) {
+        report.set("touch", kFail, "not granted");
+    } else if (back) {
+        report.set("touch", kSkip, "BACK pushed");
+    } else if (tapped_) {
+        report.set("touch", kPass, "tapped %d,%d", x_, y_);
+    } else if (elapsedMs >= limitMs) {
+        report.set("touch", kSkip, "no touch in 15 s");
+    } else {
+        return false;
     }
     return true;
 }

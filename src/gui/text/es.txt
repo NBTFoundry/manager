@@ -248,7 +248,7 @@ st_cannot = No se pudo iniciar la autoprueba
 st_preparing = Preparando las aplicaciones de prueba...
 st_test_of = Prueba {1} de {2}
 st_next = A continuación: barras de colores y un tono ascendente
-st_turn = Luego gira el controlador iDrive y púlsalo cuando se pida
+st_turn = Luego gira y pulsa el controlador, y toca la pantalla si tiene
 st_continue = Continuar
 st_reporting = Recogiendo los resultados...
 st_bars_q = ¿Mostraron las pantallas de prueba barras roja, verde y azul?
@@ -279,6 +279,7 @@ stc_cardata = datos del vehículo
 stc_diag = diagnóstico
 stc_phone = página del teléfono
 stc_controller = controlador
+stc_touch = pantalla táctil
 
 # Settings > Status and the gamepad test
 gamepad_test = Prueba del mando

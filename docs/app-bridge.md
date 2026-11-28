@@ -13,8 +13,8 @@ the push on a running one stops it. Capabilities give an application more: comin
 a status label in the menu, live settings, MOST messages under a signed policy,
 a wired USB gamepad, the decoded iDrive controller and a folder of files.
 
-The current provider is **bridge 1.9 with
-`show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion`**. Applications on the SDK
+The current provider is **bridge 1.10 with
+`show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch`**. Applications on the SDK
 (`NBTFoundry/sdk`) get the application side of every capability.
 
 | Capability | Since | Section |
@@ -33,6 +33,7 @@ The current provider is **bridge 1.9 with
 | `diag` (requests to the car's control units) | 1.8 | [9](#9-diagnostics-capability-diag-bridge-18), [diag-bridge.md](diag-bridge.md) |
 | `service` (a background service beside the screen) | 1.9 | [10](#10-background-service-capability-service-bridge-19), [service-bridge.md](service-bridge.md) |
 | `companion` (a page in the phone app) | 1.9 | [11](#11-phone-companion-capability-companion-bridge-19), [companion-bridge.md](companion-bridge.md) |
+| `touch` (touch screen on the application surface) | 1.10 | [Touch input](#touch-input) |
 
 What an application declares is shown to the driver as permissions before it
 installs ([permissions.md](permissions.md)).
@@ -107,6 +108,7 @@ how the manager provides each part.
 | Controller input | car -> app | `controller`: decoded states on `NBT_CONTROLLER_FD=8` (4); raw messages remain possible through `most` |
 | Files | user -> app | `files`: the folder `NBT_FILES_DIR`, filled from the phone or a USB stick under the signed `bridge-files` policy ([files-bridge.md](files-bridge.md)) |
 | Focus hold | app <-> manager | `hold` (1.6): requests on `NBT_HOLD_FD=9`, answers in the file `NBT_HOLD_STATE` (5) |
+| Touch screen | manager -> app | `touch` (1.10), a frame per datagram on fd 12 while the app is shown |
 | Car data | car -> app | `car-data` (1.6): the iDrive car data named in the signed `bridge-cds` list, one file per name in `NBT_CDS_DIR` (6) |
 | Network | phone -> app | `net` (1.6): the signed `bridge-net` rules let in through the packet filter while it runs; `NBT_NET` (7) |
 | Runner | manager -> app | `runner` (1.7): a payload with the SDK's NBT ABI note runs under the release's `nbt-runner` (8) |
@@ -571,6 +573,24 @@ underneath ([bridge-design.md](bridge-design.md)).
 - **Which process.** The service when the application declares one, else
   the application.
 
+### Touch input
+
+Declare `--bridge 1.10 --bridge-uses show --bridge-optional touch`.
+The user process receives a nonblocking datagram socket on fd 12
+(`NBT_TOUCH_FD`). The GUI connects to that app at handover and forwards
+samples while LayerManager confirms its surface is on the panel. A background
+service or install check has no input descriptor. On a head unit without touch,
+the app can use its controller throughout.
+
+Each datagram contains a 12-byte header and one six-byte record per contact.
+Integers are little endian. Header bytes 0–3 are ASCII T, version 1, count
+(0–5), and zero. A 32-bit sequence at byte 4 wraps modulo 2³². The 16-bit panel
+width and height follow at bytes 8 and 10. Each record carries an 8-bit finger
+ID (0–4), an 8-bit phase (1 down, 2 move, 3 up), then 16-bit x and y in panel
+pixels from the top left. A zero-contact frame cancels active touches, including
+at focus changes. A gap in the sequence also cancels an in-progress gesture.
+The SDK pointer reader scales samples to the application's drawing dimensions.
+
 ## Design notes
 
 - Shared-memory names are flat (`nbt-bridge1-...`), without subdirectories in
@@ -579,8 +599,7 @@ underneath ([bridge-design.md](bridge-design.md)).
   before subscribing ([head-unit-interfaces.md](head-unit-interfaces.md)).
 - Files in `/dev/shmem` are rewritten in place with one `write()` of a short
   line; the sequence number lets a reader retry a torn read.
-- The focus hold does not cover touch: iDrive still reacts to touches while
-  another surface is shown.
+- The GUI owns the touch socket while its own screen or a touch-enabled app is shown.
 - Hosts forward requests as `SIGUSR1`/`SIGUSR2`; a control pipe from the host
   would replace them if requests multiply.
 

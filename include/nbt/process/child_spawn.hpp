@@ -9,7 +9,7 @@
 namespace nbt {
 namespace process {
 
-static const unsigned kSpawnDescriptorsMax = 12;
+static const unsigned kSpawnDescriptorsMax = 13;
 
 struct ChildSandbox {
     bool isolate;

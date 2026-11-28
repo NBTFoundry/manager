@@ -85,10 +85,12 @@ private:
     int showManager();
     int showHandedOver();
     bool endForUpdate();
-    /* The touch screen while the manager's own screen is on the panel
+    /* Route touch to the visible app or interpret it on the manager's own screen
      * (gui_touch.cpp): taps choose an item, drags move the focus, a swipe to
      * the right is BACK. */
     void serviceTouch();
+    void endTouch();
+    void forwardTouch(const TouchSample &sample);
     void applyTouch(const TouchGesture &gesture);
     void handOver();
     /* iDrive took the screen from the application shown: its host pauses it
@@ -117,6 +119,9 @@ private:
     LanguageWatch language_;
     ThemeWatch theme_;
     TouchSocket touchSocket_;
+    core::UniqueFd touchApp_;
+    uint32_t touchSequence_;
+    bool touchResetPending_;
     TouchFrames touchFrames_;
     TouchTracker touchTracker_;
     uint64_t nowMs_;

@@ -635,10 +635,8 @@ PolyForm Noncommercial), captured on a Supra (1280x480) and an F20 (1440x540):
   `state << 4 | id` (state 1 down, 2 move, 3 up; id a stable finger id).
 - x and y are panel pixels (0..1279 x 0..479, or 0..1439 x 0..539). MINI's
   round display needs an x offset (NBT-AAD's `defaultTouchOffsetX`).
-- The plugin's focus hold does not cover touch (`docs/app-bridge.md`): iDrive
-  reacts to touches while an application is shown. The manager holds the
-  port while its own screen is shown (`controller-input.md`, "Touch screen";
-  not car-tested).
+- The GUI binds the touch port while the manager or a touch-enabled app is
+  shown. The on-car check is in [the bench checklist](bench-checklist.md#11e-touch-screen).
 
 ## Confirmed in the firmware
 

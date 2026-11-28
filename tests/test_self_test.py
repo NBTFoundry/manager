@@ -5,9 +5,13 @@ slot's release, hidden, signed with the manager key; the report kept and
 summed up; their ids refused from a phone."""
 import os
 from pathlib import Path
+import select
+import shutil
 import socket
+import struct
 import subprocess
 import tempfile
+import time
 import unittest
 from phone_client import SoftwarePhone
 
@@ -224,6 +228,79 @@ class SelfTestTests(unittest.TestCase):
                          ('5', 'Package rejected: not an application package'))
         self.assertFalse((self.root / 'trust/apps/manager-selftest.conf').exists())
         self.assertEqual(self.command('CANCEL'), 'OK')
+
+
+@unittest.skipUnless(os.access(BUILD / 'selftest/selftest-host', os.X_OK) and shutil.which('Xvfb'),
+                     'selftest-host or Xvfb missing')
+class SelftestHostTests(unittest.TestCase):
+    def test_selftest_host_records_controller_and_touch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data, files = root / 'data', root / 'files'
+            data.mkdir()
+            files.mkdir()
+            page, events = root / 'page', root / 'events'
+            page_fd = os.open(page, os.O_RDWR | os.O_CREAT, 0o600)
+            status_fd = os.open(root / 'status', os.O_RDWR | os.O_CREAT, 0o600)
+            ctrl_send, ctrl_app = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+            touch_send, touch_app = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+            r, w = os.pipe()
+            xvfb = subprocess.Popen(
+                ['Xvfb', '-displayfd', str(w), '-screen', '0', '1280x480x24', '-nolisten', 'tcp'],
+                pass_fds=(w,), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            os.close(w)
+            self.addCleanup(lambda: (xvfb.terminate(), xvfb.wait(timeout=5)))
+            self.addCleanup(lambda: [s.close() for s in (ctrl_send, ctrl_app, touch_send, touch_app)])
+            self.addCleanup(lambda: (os.close(page_fd), os.close(status_fd)))
+            num = b''
+            while not num.endswith(b'\n'):
+                ready, _, _ = select.select([r], [], [], 10)
+                chunk = os.read(r, 1) if ready else b''
+                if not chunk:
+                    break
+                num += chunk
+            os.close(r)
+            display = ':' + num.decode().strip()
+
+            base = max(page_fd, status_fd, ctrl_app.fileno(), touch_app.fileno(), 20) + 1
+            mapping = [(5, status_fd), (8, ctrl_app.fileno()), (11, page_fd), (12, touch_app.fileno())]
+            stage = ' '.join(f'{base + i}<&{fd} {fd}<&-' for i, (_, fd) in enumerate(mapping))
+            place = ' '.join(f'{n}<&{base + i} {base + i}<&-' for i, (n, _) in enumerate(mapping))
+            env = dict(os.environ, DISPLAY=display, LIBGL_ALWAYS_SOFTWARE='1', NBT_LAUNCH='user',
+                       NBT_NO_AUDIO='1', NBT_DATA_DIR=str(data), NBT_FILES_DIR=str(files),
+                       NBT_BRIDGE='1.10',
+                       NBT_BRIDGE_CAPS='show,status,runner,controller,touch,files,car-data',
+                       NBT_STATUS_FD='5', NBT_CONTROLLER_FD='8', NBT_COMPANION_FD='11',
+                       NBT_COMPANION_EVENTS=str(events), NBT_TOUCH_FD='12')
+            proc = subprocess.Popen(
+                ['bash', '-c', f'exec "$0" "$@" {stage} {place}',
+                 str(BUILD / 'selftest/selftest-host')],
+                pass_fds=[fd for _, fd in mapping], env=env,
+                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            self.addCleanup(lambda: proc.poll() is None and proc.kill())
+
+            def wait_page(text, timeout=15.0):
+                deadline = time.monotonic() + timeout
+                while time.monotonic() < deadline:
+                    if page.exists() and text in page.read_text():
+                        return
+                    time.sleep(0.05)
+                raise AssertionError(f'{text!r} missing from page: {page.read_text() if page.exists() else ""}')
+
+            wait_page('Turn the iDrive controller.')
+            ctrl_send.send(struct.pack('<BBBBIIi', 0x43, 1, 1, 0, 1, 0, 0))
+            ctrl_send.send(struct.pack('<BBBBIIi', 0x43, 1, 1, 0, 2, 0, 1))
+            wait_page('Push the iDrive controller.')
+            ctrl_send.send(struct.pack('<BBBBIIi', 0x43, 1, 1, 0, 3, 1, 1))
+            wait_page('Tap the screen, or press BACK to skip.')
+            for seq, phase in enumerate((1, 3)):
+                touch_send.send(struct.pack('<BBBBIHHBBHH', 84, 1, 1, 0, seq, 1440, 540, 0, phase, 720, 270))
+            _, err = proc.communicate(timeout=15)
+            self.assertEqual(proc.returncode, 0, err.decode(errors='replace'))
+            report = (data / 'selftest.txt').read_text().splitlines()
+            self.assertIn('bridge\tpass\t7 capabilities', report)
+            self.assertIn('controller\tpass\tturned and pushed', report)
+            self.assertIn('touch\tpass\ttapped 640,240', report)
 
 
 if __name__ == '__main__':

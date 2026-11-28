@@ -3,14 +3,15 @@
 #define NBT_PROCESS_HOST_CHANNELS_HPP
 #include "nbt/bridge.h"
 #include "nbt/gamepad/relay.hpp"
+#include "nbt/process/touch_channel.hpp"
 namespace nbt {
 namespace process {
 class HostChannels {
 public:
     HostChannels();
     ~HostChannels();
-    void prepare(const char *app, const nbt_bridge_requirement &bridge, const char *served,
-                 char available[NBT_BRIDGE_CAPS_MAX + 1]);
+    void prepare(const char *root, const char *app, const nbt_bridge_requirement &bridge,
+                 const char *served, char available[NBT_BRIDGE_CAPS_MAX + 1]);
     int most() const {
         return most_.get();
     }
@@ -19,6 +20,9 @@ public:
     }
     int controller() const {
         return controller_.get();
+    }
+    int touch() const {
+        return touch_.fd();
     }
     int wakeFd() const;
     void spawned(bool surface);
@@ -31,6 +35,7 @@ public:
 
 private:
     core::UniqueFd most_, gamepad_, controller_;
+    TouchChannel touch_;
     gamepad::Relay relay_; // the GUI owns the pads; this relays them
     bool mostPolled_;
     bool surface_;

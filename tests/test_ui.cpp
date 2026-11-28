@@ -1180,7 +1180,8 @@ static void test_self_test(void) {
     CHECK(run.nextRequest(now, request) == 0);
     v = view(&run);
     CHECK(!v.busy && v.itemCount == 1 && !strcmp(v.items[0], "Continue") &&
-          view_contains(&run, "Next: colour bars and a rising tone"));
+          view_contains(&run, "Next: colour bars and a rising tone") &&
+          view_contains(&run, "Then turn and push") && view_contains(&run, "screen if fitted"));
     press(&run, nbt::gui::KeySelect, 1);
     self_test_app(&run, "manager-selftest");
     /* The two questions: Yes to the bars, No to the tone. */
@@ -1194,16 +1195,17 @@ static void test_self_test(void) {
     press(&run, nbt::gui::KeyDown, 1);
     press(&run, nbt::gui::KeySelect, 1);
     exchange(&run, "SELFTEST REPORT y n",
-             "SELFTEST\t20\t2\t1\tyou.sound|f|no\tguest.start|f|no report"
-             "\tmodule.diag|s|no gateway");
+             "SELFTEST\t20\t2\t2\tyou.sound|f|no\tguest.start|f|no report"
+             "\tmodule.diag|s|no gateway\tmodule.touch|s|no touch in 15 s");
     v = view(&run);
-    CHECK(run.screen == nbt::gui::SelfTestResults && v.itemCount == 4 &&
+    CHECK(run.screen == nbt::gui::SelfTestResults && v.itemCount == 5 &&
           !strcmp(v.items[0], "Failed: your answer, sound (no)") &&
           !strcmp(v.items[1], "Failed: guest, start (no report)") &&
           !strcmp(v.items[2], "Skipped: module, diagnostics (no gateway)") &&
-          !strcmp(v.items[3], "OK"));
+          !strcmp(v.items[3], "Skipped: module, touch screen (no touch in 15 s)") &&
+          !strcmp(v.items[4], "OK"));
     CHECK(view_contains(&run, "20 passed, 2 failed") &&
-          view_contains(&run, "1 skipped: the car or the answer did not allow them"));
+          view_contains(&run, "2 skipped: the car or the answer did not allow them"));
     CHECK(!strcmp(nbt::gui::screenName(run.screen), "self-test-results"));
     press(&run, nbt::gui::KeyBack, 1);
     CHECK(run.screen == nbt::gui::SelfTest && view(&run).itemCount == 2);

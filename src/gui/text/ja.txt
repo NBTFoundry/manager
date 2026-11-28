@@ -249,7 +249,7 @@ st_cannot = セルフテストを開始できませんでした
 st_preparing = テストアプリを準備中...
 st_test_of = テスト {1}/{2}
 st_next = 次：カラーバーと上昇する音
-st_turn = その後、指示に従って iDrive コントローラーを回して押してください
+st_turn = その後、コントローラーを回して押し、タッチ画面があればタップ
 st_continue = 続ける
 st_reporting = 結果を集計中...
 st_bars_q = テスト画面に赤・緑・青のバーが表示されましたか？
@@ -280,6 +280,7 @@ stc_cardata = 車両データ
 stc_diag = 診断
 stc_phone = スマホのページ
 stc_controller = コントローラー
+stc_touch = タッチ画面
 
 # Settings > Status and the gamepad test
 gamepad_test = ゲームパッドのテスト

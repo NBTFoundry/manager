@@ -26,7 +26,7 @@ int refuse(char *reason, size_t size, int *error, int code, const char *what, co
 }
 
 // What a service never gets: the screen and the input (docs/service-bridge.md).
-const char *const kScreenCaps[] = {"show", "hold", "controller", "gamepad", "status"};
+const char *const kScreenCaps[] = {"show", "hold", "controller", "gamepad", "status", "touch"};
 
 void without(char *caps, const char *name) {
     char rest[NBT_BRIDGE_CAPS_MAX + 1];
@@ -83,7 +83,7 @@ int prepareHostStart(nbt_fs *fs, const char *app, int lease, HostStart *out, cha
         // An application with a service leaves its phone page to it.
         notOffered(&need, served, "companion");
     }
-    channels.prepare(app, need, served, available);
+    channels.prepare(fs->root, app, need, served, available);
     // Files live on the hard disk: without a usable root the capability is
     // unavailable (a required one then refuses the start below).
     char folder[NBT_PATH_MAX];

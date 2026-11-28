@@ -5,8 +5,8 @@ Settings › **Self test** checks, in about a minute, that NBT Manager and
 what it gives applications work on this car: the manager's files, then a
 small test application in each form (native program, module and guest, both
 run by nbt-runner), started as any application is. Nearly everything is
-automatic; the driver turns and pushes the controller once and answers two
-questions (the test screen, the tone).
+automatic; the driver turns and pushes the controller once, taps the screen
+when fitted, and answers two questions (the test screen, the tone).
 
 ## The bundled applications
 
@@ -39,8 +39,8 @@ each an ordinary signed package (`apps/selftest/`), signed with the
    reports. `SELFTEST\tready\t<app>,<app>,...` or `ERR selftest <reason>`.
 3. Each application in turn, as `START` does (`OK screen`, the panel handed
    over, back when it ends or after 10 s without a frame). Before the
-   module: "Watch and listen: colour bars, a rising tone; then turn the
-   controller and push it."
+   module: "Watch and listen: colour bars, a rising tone; then turn and push
+   the controller, and tap the screen if fitted."
 4. Two questions: the colour bars, the tone (Yes / No). The tone rises from
    400 to 1600 Hz in 3 s: a break or a skip in the sound is a click or a jump
    in it.
@@ -65,7 +65,7 @@ SELFTEST1	<form>
 
 | Check | Pass | Skip |
 | --- | --- | --- |
-| `bridge` | every declared capability granted | |
+| `bridge` | every declared capability granted, including the touch descriptor in all three forms | |
 | `screen` | frames drawn on the manager's surface (detail: fps) | |
 | `sound` | the audio output (mixer or device) opened | |
 | `status` | the status line written | |
@@ -74,6 +74,7 @@ SELFTEST1	<form>
 | `diag` | the engine computer answered a read (native program) | no gateway, no answer, busy |
 | `phone` | its phone page published (native program) | |
 | `controller` | a turn and a push within 15 s each (module) | BACK pushed |
+| `touch` | a screen tap within 15 s (module) | no touch in 15 s, BACK pushed |
 
 The diagnostics channel and the phone page are descriptors of the
 application's own process: the SDK has them for a native program only, so

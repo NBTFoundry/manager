@@ -280,8 +280,8 @@ Settings › Self test ([self-test.md](self-test.md)); the debug log has one
 | Action | Expected |
 | --- | --- |
 | First run after an update | `self test: manager-selftest... installed` three times; each form's colour bars on the panel; none listed on the menu or the phone |
-| The module's run | A tone rising for 3 s, without a click or a break (with an application's service playing, both heard); TURN, then PUSH; BACK skips both |
-| Results | `native`, `guest` and `module` all `start pass`, `screen` over 20 fps, `native.diag`, `native.phone` and every form's `cardata` pass with the ignition on (0.5.3: no car data in the guest and the module, their runner could not read it), `manager.audio` `level 0, 0 gaps, 0 queues grown` |
+| The module's run | A tone rising for 3 s, without a click or a break (with an application's service playing, both heard); TURN, then PUSH, then TAP HERE (BACK skips each prompt) |
+| Results | `native`, `guest` and `module` all `start pass`, `screen` over 20 fps, `native.diag`, `native.phone`, `module.touch` (skips without touch) and every form's `cardata` pass with the ignition on (0.5.3: no car data in the guest and the module, their runner could not read it), `manager.audio` `level 0, 0 gaps, 0 queues grown` |
 | Second run | Nothing installed again; the results of this run only |
 | An application running | The menu says it is stopped first; Start: "Stopping <app>", then the test |
 
@@ -308,7 +308,8 @@ self test.
 
 ## 11e. Touch screen
 
-A head unit with a touch screen; the debug log on.
+Confirm the manager's own tap, drag, swipe and return to iDrive on a physical
+head unit before releasing bridge 1.10. Enable the debug log for this check.
 
 | Action | Expected |
 | --- | --- |
@@ -316,7 +317,9 @@ A head unit with a touch screen; the debug log on.
 | Tap an application, Settings, a setting | As turning to it and pushing; `touch: tap, item <n>`; the row under the finger, not the one above or below (note the offset if any, and the make: MINI's round display) |
 | Drag up and down a long list | The focus moves a row per row of travel |
 | Swipe to the right | BACK; from the menu, App Manager closes |
-| Close App Manager, MENU, an application on the panel | `touch: back with iDrive`; iDrive's own screens react to touches again at once |
+| Close App Manager, MENU, an application without touch on the panel | `touch: back with iDrive`; iDrive's own screens react to touches again at once |
+| Open Gauges, Diagnostics and the LVGL example on a touch unit | Swipe between gauge pages, tap a diagnostic row and cancel its clear confirmation, drag the dial and tap Reset. Check each target near both edges on the actual panel. |
+| Leave a finger down and switch back to iDrive, then reopen the app | iDrive accepts touches immediately. Reopening the app performs no tap until a fresh press. |
 | Nothing logged at the first touch | The datagrams do not reach the manager: note it with `pidin arg` and the system log |
 
 ## 11d. Media sound without iDrive's screen

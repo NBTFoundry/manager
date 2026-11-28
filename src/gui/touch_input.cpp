@@ -207,8 +207,8 @@ bool TouchSocket::own(bool owned) {
     ready = ready && !setsockopt(fd.get(), SOL_SOCKET, SO_REUSEPORT, &on, sizeof(on));
 #endif
     ready = ready && !bind(fd.get(), reinterpret_cast<struct sockaddr *>(&where), sizeof(where)) &&
-            !fcntl(fd.get(), F_SETFL, fcntl(fd.get(), F_GETFL) | O_NONBLOCK) &&
-            !fcntl(fd.get(), F_SETFD, FD_CLOEXEC);
+            fcntl(fd.get(), F_SETFL, O_NONBLOCK) != -1 &&
+            fcntl(fd.get(), F_SETFD, FD_CLOEXEC) != -1;
     if (!ready) {
         failed_ = true; // once per showing: no touch, the controller as before
         nbt_logf("touch: UDP %u not taken (errno %d)", static_cast<unsigned>(port_), errno);

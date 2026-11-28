@@ -252,9 +252,8 @@ too (`include/nbt/gui/touch_input.hpp`, `src/gui/gui_touch.cpp`):
 
 - **Source.** The touch controller's UDP datagrams to port 30567
   (`head-unit-interfaces.md`, "The touch screen"). The socket bound last takes
-  them all, so the GUI binds it only while its own screen is on the panel and
-  shown, and closes it at once otherwise (hidden, stepped aside, an
-  application on the panel, the GUI ended): iDrive then has its touches back.
+  them all. The GUI binds it while its own screen or a touch-enabled app is
+  on the panel. Closing the socket gives iDrive its touches back.
   The debug log says `touch: taken while the manager is shown` and `touch:
   back with iDrive`.
 - **Gestures**, one finger (the first down): a tap on a row is a turn to it
@@ -262,8 +261,8 @@ too (`include/nbt/gui/touch_input.hpp`, `src/gui/gui_touch.cpp`):
   dialog's one button; a drag up or down moves the focus a row per row
   travelled; a swipe to the right over a quarter of the panel is BACK.
 - **Coordinates** are panel pixels, scaled to the frame the GUI draws.
-- **Applications** do not get touches yet: while one is on the panel the
-  socket is closed and iDrive reads the touches, as before.
+- **Applications** can opt into [touch input](app-bridge.md#touch-input) with
+  bridge 1.10. Input goes to the app while its surface is shown.
 - No setting; a unit without a touch screen sends nothing.
 
 ## Limits

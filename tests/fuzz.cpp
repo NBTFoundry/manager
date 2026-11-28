@@ -35,6 +35,7 @@
 #include "nbt/settings.h"
 #include "nbt/storage/starter_config.hpp"
 #include "nbt/storage/zip_archive.hpp"
+#include "nbt/touch/input.hpp"
 #include "nbt/worker/control_protocol.hpp"
 #include "nbt/worker/http.hpp"
 #include "nbt/worker/phone_actions.hpp"
@@ -491,6 +492,8 @@ std::vector<std::vector<uint8_t>> seeds(Target target) {
         out.push_back(zipSeed(8));
         break;
     case TouchFrameTarget: {
+        const uint8_t wire[] = {'T', 1, 1, 0, 7, 0, 0, 0, 0, 5, 224, 1, 0, 1, 9, 0, 8, 0};
+        out.push_back(std::vector<uint8_t>(wire, wire + sizeof(wire)));
         // One finger down at (640, 240): a whole message in one datagram.
         std::vector<uint8_t> datagram(112, 0);
         const uint8_t ident[] = {0xB0, 0x04, 0x80, 0x02, 0, 0, 0, 0x68};
@@ -823,6 +826,14 @@ void runOne(Target target, const std::vector<uint8_t> &input, FILE *scratch,
         break;
     }
     case TouchFrameTarget: {
+        nbt::touch::Frame frame;
+        if (!input.empty() && nbt::touch::decode(&input[0], input.size(), frame)) {
+            uint8_t bytes[nbt::touch::kMaxBytes];
+            if (nbt::touch::encode(frame, bytes) != input.size() ||
+                memcmp(bytes, &input[0], input.size())) {
+                abort();
+            }
+        }
         // The input as datagrams of up to 255 bytes, each led by its length:
         // every sample holds what the reader promises, whatever arrives.
         nbt::gui::TouchFrames frames;

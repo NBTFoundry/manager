@@ -251,7 +251,7 @@ st_cannot = The self test could not start
 st_preparing = Preparing the test applications...
 st_test_of = Test {1} of {2}
 st_next = Next: colour bars and a rising tone
-st_turn = Then turn the iDrive controller, and push it when asked
+st_turn = Then turn and push the controller, and tap the screen if fitted
 st_continue = Continue
 st_reporting = Collecting the results...
 st_bars_q = Did the test screens show red, green and blue bars?
@@ -282,6 +282,7 @@ stc_cardata = car data
 stc_diag = diagnostics
 stc_phone = phone page
 stc_controller = controller
+stc_touch = touch screen
 
 # Settings > Status and the gamepad test
 gamepad_test = Gamepad test

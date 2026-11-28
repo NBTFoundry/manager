@@ -8,7 +8,7 @@ namespace process {
 class MappedChannels {
 public:
     MappedChannels(int status, int most, int gamepad, int controller, int output, int hold = -1,
-                   int diag = -1, int companion = -1);
+                   int diag = -1, int companion = -1, int touch = -1);
     bool valid() const {
         return valid_;
     }
@@ -37,8 +37,12 @@ public:
         return fds_[7].get();
     }
 
+    int touch() const {
+        return fds_[8].get();
+    }
+
 private:
-    core::UniqueFd fds_[8];
+    core::UniqueFd fds_[9];
     bool valid_;
 };
 } // namespace process

@@ -7,6 +7,7 @@
 #include "nbt/gui/gui_session.hpp"
 #include "nbt/log.h"
 #include "nbt/most_input.h"
+#include "nbt/process/touch_channel.hpp"
 
 #include <errno.h>
 #include <unistd.h>
@@ -24,6 +25,7 @@ int GuiSession::pollHoldSignal(bool &shouldExit) {
     nbt_logf("iDrive signal %s%s", show ? "show" : "aside",
              !show && !ui_.installing() ? "; closing" : "");
     if (!show) {
+        endTouch();
         capture_.setOff();
         nbt_most_input_log_recent("iDrive took the screen");
         pauseShownApp();
@@ -41,6 +43,7 @@ int GuiSession::pollHoldSignal(bool &shouldExit) {
     return hidden_ && !panel_.active(display::kAppSurface) ? showManager() : 0;
 }
 int GuiSession::showManager() {
+    endTouch();
     if (drawUi(shown_) || !screen_.setVisible(true).ok()) {
         return -1;
     }
@@ -53,6 +56,9 @@ int GuiSession::showManager() {
 }
 void GuiSession::handOver() {
     nbt_logf("handing the panel to %s", ui_.target);
+    endTouch();
+    touchApp_ = process::connectTouch(config_.root, ui_.target);
+    touchResetPending_ = touchApp_.valid();
     panel_.place(display::kAppSurface, nowMs_);
     (void)screen_.setVisible(false);
     hidden_ = true;

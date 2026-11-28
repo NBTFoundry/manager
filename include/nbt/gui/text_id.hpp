@@ -263,6 +263,7 @@ enum TextId {
     T_STC_DIAG,
     T_STC_PHONE,
     T_STC_CONTROLLER,
+    T_STC_TOUCH,
     T_GAMEPAD_TEST,
     T_PLUG_PAD,
     T_PRESSED,

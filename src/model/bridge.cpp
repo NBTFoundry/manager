@@ -112,10 +112,10 @@ bool validRequirement(const nbt_bridge_requirement *v) {
     } else if (v->net[0]) {
         return false;
     }
-    // `service` (for an application with a screen) and `companion` came with bridge 1.9.
     const bool before19 = v->major == 1 && v->minor < 9;
     if ((declared(v, "service") && (before19 || !declared(v, "show"))) ||
-        (declared(v, "companion") && before19)) {
+        (declared(v, "companion") && before19) ||
+        (declared(v, "touch") && ((v->major == 1 && v->minor < 10) || !declared(v, "show")))) {
         return false;
     }
     // `diag` came with bridge 1.8, its classes control and drive with 1.9.

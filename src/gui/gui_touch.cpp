@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: MPL-2.0
-/* The GUI session and the touch screen: taken only while the manager's own
- * screen is on the panel, given back to iDrive otherwise
+/* The GUI session and the touch screen: routed to the manager or the visible
+ * app that requested touch, given back to iDrive otherwise
  * (include/nbt/gui/touch_input.hpp, docs/controller-input.md). */
 #include "nbt/display/layer_manager.hpp"
 #include "nbt/gui/gui_session.hpp"
 #include "nbt/gui/ui_renderer.hpp"
 #include "nbt/log.h"
 
+#include "nbt/touch/input.hpp"
+#include <errno.h>
 #include <stdlib.h>
+#include <sys/socket.h>
 
 namespace nbt {
 namespace gui {
@@ -26,14 +29,53 @@ uint16_t touchPort() {
 
 } // namespace
 
+void GuiSession::endTouch() {
+    if (touchApp_.valid()) {
+        forwardTouch(TouchSample());
+        touchApp_.reset();
+    }
+    touchResetPending_ = false;
+    if (touchSocket_.own(false)) {
+        nbt_logf("touch: back with iDrive");
+    }
+    touchFrames_ = TouchFrames();
+    touchTracker_.reset();
+}
+
+void GuiSession::forwardTouch(const TouchSample &sample) {
+    touch::Frame frame = touch::Frame();
+    frame.sequence = ++touchSequence_;
+    frame.width = static_cast<uint16_t>(screen_.targetWidth());
+    frame.height = static_cast<uint16_t>(screen_.targetHeight());
+    frame.count = static_cast<uint8_t>(sample.count);
+    for (unsigned i = 0; i < frame.count; ++i) {
+        const TouchContact &c = sample.contacts[i];
+        frame.contacts[i] = touch::Contact{c.id, c.state, c.x, c.y};
+    }
+    uint8_t bytes[touch::kMaxBytes];
+    const size_t size = touch::encode(frame, bytes);
+    if (!size) {
+        touchResetPending_ = true;
+        return;
+    }
+    const ssize_t n = send(touchApp_.get(), bytes, size, MSG_DONTWAIT);
+    touchResetPending_ = n < 0;
+    if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != ENOBUFS && errno != EINTR) {
+        touchApp_.reset();
+        touchSocket_.own(false);
+    }
+}
+
 void GuiSession::serviceTouch() {
     const bool mine = !hidden_ && panel_.onPanel(display::kManagerSurface);
     const size_t panelWidth = screen_.targetWidth(), panelHeight = screen_.targetHeight();
     const Frame &frame = screen_.frame();
     touchSocket_.setPort(touchPort());
-    if (touchSocket_.own(mine && panelWidth && panelHeight && frame.height)) {
-        nbt_logf(touchSocket_.owned() ? "touch: taken while the manager is shown"
-                                      : "touch: back with iDrive");
+    const bool app = touchApp_.valid() && panel_.onPanel(display::kAppSurface);
+    if (touchSocket_.own((mine || app) && panelWidth && panelHeight && frame.height)) {
+        nbt_logf(!touchSocket_.owned() ? "touch: back with iDrive"
+                 : app                 ? "touch: taken for the shown application"
+                                       : "touch: taken while the manager is shown");
         touchFrames_ = TouchFrames();
         touchTracker_.reset();
     }
@@ -45,13 +87,20 @@ void GuiSession::serviceTouch() {
     touchTracker_.configure(
         static_cast<int>(static_cast<size_t>(UiRenderer::rowHeight()) * panelHeight / frame.height),
         static_cast<int>(panelHeight / 20), static_cast<int>(panelWidth / 4));
+    if (app && touchResetPending_) {
+        forwardTouch(TouchSample());
+    }
     uint8_t datagram[512];
     size_t size = 0;
     for (unsigned n = 0; n < 32 && (size = touchSocket_.receive(datagram, sizeof(datagram))); ++n) {
         TouchSample samples[4];
         const int count = touchFrames_.feed(datagram, size, samples, 4);
         for (int i = 0; i < count; ++i) {
-            applyTouch(touchTracker_.feed(samples[i]));
+            if (mine) {
+                applyTouch(touchTracker_.feed(samples[i]));
+            } else if (touchApp_.valid() && !touchResetPending_) {
+                forwardTouch(samples[i]);
+            }
         }
     }
 }

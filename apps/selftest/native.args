@@ -6,6 +6,6 @@ manager-selftest-native
 --bridge-uses
 show,status
 --bridge-optional
-files,car-data,diag,companion
+touch,files,car-data,diag,companion
 --bridge-diag
 12:read

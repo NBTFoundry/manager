@@ -418,7 +418,8 @@ Parked, ignition on. An application running is stopped first.
    NATIVE then GUEST at the bottom.
 3. "Next: colour bars and a rising tone" › Continue: the bars, one tone
    rising for 3 s (listen for clicks or breaks in it);
-   "TURN THE CONTROLLER": turn it; "PUSH THE CONTROLLER": push it.
+   "TURN THE CONTROLLER": turn it; "PUSH THE CONTROLLER": push it;
+   "TAP HERE": tap the screen (or press BACK to skip on a non-touch screen).
 4. Answer the two questions (bars, the tone without breaks).
 5. The results: what failed or was skipped (diagnostics and car data skip
    with the ignition off). **Take a photo.**

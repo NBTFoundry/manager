@@ -15,11 +15,20 @@ HostChannels::HostChannels()
 HostChannels::~HostChannels() {
     stop();
 }
-void HostChannels::prepare(const char *app, const nbt_bridge_requirement &bridge,
+void HostChannels::prepare(const char *root, const char *app, const nbt_bridge_requirement &bridge,
                            const char *served, char available[NBT_BRIDGE_CAPS_MAX + 1]) {
     int controller = -1;
     most_.reset(HostControl::prepareMostChannel(app, bridge, served, available, &controller));
     controller_.reset(controller);
+    if (nbt_bridge_cap_has(served, "touch") &&
+        (nbt_bridge_cap_has(bridge.uses, "touch") ||
+         nbt_bridge_cap_has(bridge.optional, "touch")) &&
+        !touch_.open(root, app)) {
+        char filtered[NBT_BRIDGE_CAPS_MAX + 1];
+        nbt_bridge_caps_without(available, "touch", filtered);
+        memcpy(available, filtered, sizeof(filtered));
+        nbt_logf("host %s: touch channel unavailable", app);
+    }
     if (!nbt_bridge_cap_has(bridge.uses, "gamepad") &&
         !nbt_bridge_cap_has(bridge.optional, "gamepad")) {
         return;
@@ -51,6 +60,7 @@ int HostChannels::wakeFd() const {
 void HostChannels::spawned(bool surface) {
     mostPolled_ = most_.valid();
     surface_ = surface;
+    touch_.spawned(surface);
     relay_.setActive(surface);
     nbt_most_service_controller_shown(surface ? 1 : 0);
     releaseChildren();
@@ -71,6 +81,7 @@ void HostChannels::poll(uint64_t now, short events) {
     }
 }
 void HostChannels::stop() {
+    touch_.close();
     relay_.stop();
     releaseChildren();
     nbt_most_service_stop();

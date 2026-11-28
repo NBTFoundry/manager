@@ -13,7 +13,7 @@ namespace gui {
 /* The head unit's touch screen (docs/head-unit-interfaces.md, "The touch
  * screen"): the touch controller sends UDP datagrams to port 30567, where
  * iDrive listens; a socket bound there later takes them all. The manager binds
- * it only while its own screen is on the panel, so iDrive has its touches
+ * it only while its own screen or a touch-enabled app is on the panel, so iDrive has its touches
  * back whenever iDrive is shown, and at once when the GUI ends. */
 static const uint16_t kTouchPort = 30567;
 static const size_t kTouchContacts = 5;

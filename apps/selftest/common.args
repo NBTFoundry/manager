@@ -6,9 +6,9 @@
 --compat
 nbt_6.5_armv7
 --bridge
-1.9
+1.10
 --bridge-optional
-files,car-data
+touch,files,car-data
 --bridge-files
 txt|1|1
 --bridge-cds

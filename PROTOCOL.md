@@ -310,6 +310,10 @@ surface that is not paused; going quiet sends a released, disconnected state
 first. No signed policy is needed and no raw MOST is exposed. See
 [the bridge contract](docs/app-bridge.md), section 4.
 
+## Touch screen bridge
+
+The user process of a touch-enabled app receives panel input over fd 12 on bridge 1.10. See [touch input](docs/app-bridge.md#touch-input) for grants and the datagram format.
+
 ## Applications' files
 
 Bridge **1.5** adds `files`: a folder of files the user brings to the car, on

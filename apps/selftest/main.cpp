@@ -75,7 +75,7 @@ void sweep(void *context, int16_t *out, int frames) {
     }
 }
 
-enum Phase { kBars, kTurn, kPush, kFinish, kDone };
+enum Phase { kBars, kTurn, kPush, kTouch, kFinish, kDone };
 
 struct Controls {
     bool turned, pushed, back;
@@ -89,11 +89,20 @@ void onController(void *context, const nbt_controller_wire_state &,
     c.back = c.back || (event.pressed & NBT_CONTROLLER_BACK);
 }
 
+void beginTouch(Phase &phase, uint64_t &phaseAt, uint64_t now, Controls &controls,
+                selftest::TouchProbe &touch) {
+    controls.back = false;
+    touch.reset();
+    phase = kTouch;
+    phaseAt = now;
+}
+
 void centred(Overlay &o, int width, int top, int scale, const char *text, uint32_t rgba) {
     o.text((width - Overlay::text_width(text, scale)) / 2, top, scale, text, rgba);
 }
 
-void draw(nbt::app::VideoEgl &video, Overlay &overlay, Phase phase, const Report &report) {
+void draw(nbt::app::VideoEgl &video, Overlay &overlay, Phase phase,
+          const selftest::TouchProbe &touch, const Report &report) {
     const int w = video.window_width(), h = video.window_height();
     const int scale = Overlay::scale_for(h), glyph = Overlay::kGlyph;
     glViewport(0, 0, w, h);
@@ -104,12 +113,27 @@ void draw(nbt::app::VideoEgl &video, Overlay &overlay, Phase phase, const Report
     overlay.box(0, top, w / 3, bar, 0xd02020ffu);
     overlay.box(w / 3, top, w - 2 * (w / 3), bar, 0x20b040ffu);
     overlay.box(w - w / 3, top, w / 3, bar, 0x2050e0ffu);
+    if (phase == kTouch) {
+        const int bw = w / 3, bh = bar / 2;
+        const int bx = (w - bw) / 2, by = top + (bar - bh) / 2;
+        const int border = 4 * scale;
+        overlay.box(bx, by, bw, bh, kWhite);
+        overlay.box(bx + border, by + border, bw - 2 * border, bh - 2 * border,
+                    touch.active() ? 0x308040ffu : 0x102818ffu);
+        centred(overlay, w, by + (bh - glyph * 2 * scale) / 2, 2 * scale, "TAP HERE", kWhite);
+        if (touch.active()) {
+            const int mark = 6 * scale;
+            overlay.box(touch.x() - mark, touch.y() - mark, 2 * mark, 2 * mark, kWhite);
+        }
+    }
     centred(overlay, w, glyph * scale / 2, 2 * scale, "NBT MANAGER SELF TEST", kWhite);
     char line[64];
     if (phase == kTurn) {
         snprintf(line, sizeof(line), "TURN THE CONTROLLER");
     } else if (phase == kPush) {
         snprintf(line, sizeof(line), "PUSH THE CONTROLLER");
+    } else if (phase == kTouch) {
+        snprintf(line, sizeof(line), "TAP THE SCREEN (BACK TO SKIP)");
     } else if (phase == kDone) {
         snprintf(line, sizeof(line), "%s: %u OK, %u FAILED", NBT_SELFTEST_FORM,
                  static_cast<unsigned>(report.count(selftest::kPass)),
@@ -121,7 +145,7 @@ void draw(nbt::app::VideoEgl &video, Overlay &overlay, Phase phase, const Report
         *c = static_cast<char>(*c >= 'a' && *c <= 'z' ? *c - 32 : *c);
     }
     centred(overlay, w, top + bar + glyph * scale / 2, 2 * scale, line,
-            phase == kTurn || phase == kPush ? kWhite : kGrey);
+            phase == kTurn || phase == kPush || phase == kTouch ? kWhite : kGrey);
     overlay.end();
     video.swap();
 }
@@ -129,9 +153,10 @@ void draw(nbt::app::VideoEgl &video, Overlay &overlay, Phase phase, const Report
 void showPage(nbt::app::Companion &page, Phase phase, unsigned percent) {
     page.begin();
     page.title("NBT Manager self test");
-    page.text(phase == kTurn   ? "Turn the iDrive controller."
-              : phase == kPush ? "Push the iDrive controller."
-                               : "Checking...");
+    page.text(phase == kTurn    ? "Turn the iDrive controller."
+              : phase == kPush  ? "Push the iDrive controller."
+              : phase == kTouch ? "Tap the screen, or press BACK to skip."
+                                : "Checking...");
     page.progress("Self test", percent);
 }
 
@@ -197,6 +222,7 @@ int main(int argc, char **argv) {
     }
     nbt::controller::Input input;
     Controls controls = {false, false, false};
+    selftest::TouchProbe touch;
     const uint64_t start = now;
     uint64_t phaseAt = start, framesAt = 0;
     unsigned frames = 0;
@@ -206,6 +232,9 @@ int main(int argc, char **argv) {
             if (NBT_SELFTEST_INTERACTIVE && !report.has("controller")) {
                 report.set("controller", selftest::kSkip, "stopped");
             }
+            if (NBT_SELFTEST_INTERACTIVE && !report.has("touch")) {
+                report.set("touch", selftest::kSkip, "stopped");
+            }
             break;
         }
         now = nbt::app::monotonic_ms();
@@ -214,10 +243,12 @@ int main(int argc, char **argv) {
         if (lifecycle.controller_fd() >= 0) {
             input.poll(lifecycle.controller_fd(), &onController, &controls);
         }
+        touch.poll(lifecycle.touch_fd(), video.ready() ? video.window_width() : 1280,
+                   video.ready() ? video.window_height() : 480);
         carData.poll(now, report);
         const bool diagDone = !NBT_SELFTEST_CHANNELS || diag.poll(report);
         if (paged) { // published at some frame: one failed write is no failure
-            showPage(page, phase, static_cast<unsigned>(phase) * 25u);
+            showPage(page, phase, static_cast<unsigned>(phase) * 20u);
             if (page.publish() && !report.has("phone")) {
                 report.set("phone", selftest::kPass, "published");
             }
@@ -228,16 +259,21 @@ int main(int argc, char **argv) {
             phaseAt = now;
         } else if ((phase == kTurn || phase == kPush) && controls.back) {
             report.set("controller", selftest::kSkip, "BACK pushed");
-            phase = kFinish;
+            beginTouch(phase, phaseAt, now, controls, touch);
         } else if (phase == kTurn && (controls.turned || now - phaseAt >= kAskMs)) {
-            phase = controls.turned ? kPush : kFinish;
-            phaseAt = now;
-            if (!controls.turned) {
+            if (controls.turned) {
+                phase = kPush;
+                phaseAt = now;
+            } else {
                 report.set("controller", selftest::kFail, "no turn in 15 s");
+                beginTouch(phase, phaseAt, now, controls, touch);
             }
         } else if (phase == kPush && (controls.pushed || now - phaseAt >= kAskMs)) {
             report.set("controller", controls.pushed ? selftest::kPass : selftest::kFail,
                        controls.pushed ? "turned and pushed" : "no push in 15 s");
+            beginTouch(phase, phaseAt, now, controls, touch);
+        } else if (phase == kTouch && touch.finish(now - phaseAt, kAskMs, lifecycle.touch_fd(),
+                                                   controls.back, report)) {
             phase = kFinish;
         } else if (phase == kFinish && carData.done() && diagDone) {
             phase = kDone;
@@ -255,7 +291,7 @@ int main(int argc, char **argv) {
             }
         }
         if (video.ready()) {
-            draw(video, overlay, phase, report);
+            draw(video, overlay, phase, touch, report);
             frames += phase == kBars ? 1 : 0;
         }
         usleep(16000);

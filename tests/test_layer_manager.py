@@ -292,6 +292,43 @@ class LayerManagerTests(unittest.TestCase):
         self.assertEqual(self.process.wait(timeout=10), 0)
         self.assertEqual(self.state()["order"], [256])
 
+    def test_shown_app_receives_touch_until_it_loses_the_panel(self):
+        from test_manager_gui import ManagerGuiTests
+        state = self.state()
+        state["bound_after"] = 1
+        self.put_state(state)
+        self.hold.start()
+        worker, env = self.app_env(2500)
+        endpoint = self.root / "state/test/touch.sock"
+        endpoint.parent.mkdir(parents=True)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as app, \
+             socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
+            app.bind(str(endpoint))
+            app.settimeout(5)
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+                probe.bind(("127.0.0.1", 0))
+                address = probe.getsockname()
+            env["NBT_TEST_TOUCH_PORT"] = str(address[1])
+            self.start(worker, env)
+            self.wait_for(lambda: "touch: taken for the shown application" in self.debug.read_text())
+            self.assertEqual(app.recv(64)[2], 0)  # fresh focus
+            for datagram in ManagerGuiTests.touch_datagrams(1300, 520, 1, 0):
+                sender.sendto(datagram, address)
+            tag, version, count, flags, _, w, h, finger, phase, x, y = struct.unpack(
+                "<BBBBIHHBBHH", app.recv(64))
+            self.assertEqual((tag, version, count, flags, w, h, finger, phase, x, y),
+                             (84, 1, 1, 0, 1440, 540, 0, 1, 1300, 520))
+            state = self.state()
+            state["order"] = []
+            self.put_state(state)
+            self.wait_for(self.back)
+            self.assertEqual(app.recv(64)[2], 0)  # cancel a finger still down
+            for datagram in ManagerGuiTests.touch_datagrams(1300, 520, 2, 12):
+                sender.sendto(datagram, address)
+            app.settimeout(0.3)
+            with self.assertRaises(socket.timeout):
+                app.recv(64)
+
     def test_gui_comes_back_when_the_application_ends_leaving_its_surface(self):
         # The swap back goes straight from the application to the manager too.
         # dev35 in the car: BACK ended the test app, its surface stayed on the

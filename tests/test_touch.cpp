@@ -2,6 +2,7 @@
 /* The touch screen's datagrams and the manager's gestures
  * (include/nbt/gui/touch_input.hpp). */
 #include "nbt/gui/touch_input.hpp"
+#include "nbt/touch/input.hpp"
 
 #include <stdio.h>
 #include <string.h>
@@ -189,8 +190,52 @@ static int test_gestures(void) {
     return 0;
 }
 
+static void remember(void *context, const nbt::touch::Event &e) {
+    *static_cast<nbt::touch::Event *>(context) = e;
+}
+
+static int app_pointer() {
+    using namespace nbt::touch;
+    Frame f = Frame(), decoded;
+    f.sequence = 0xffffffffu;
+    f.width = 1440;
+    f.height = 540;
+    f.count = 2;
+    f.contacts[0] = Contact{2, Down, 720, 270};
+    f.contacts[1] = Contact{0, Down, 0, 0};
+    uint8_t bytes[kMaxBytes + 1];
+    size_t size = encode(f, bytes);
+    CHECK(size == 24 && decode(bytes, size, decoded));
+    CHECK(!decode(bytes, size - 1, decoded) && !decode(bytes, size + 1, decoded));
+    bytes[18] = 2;
+    CHECK(!decode(bytes, size, decoded));
+    Pointer pointer;
+    Event e = {Cancel, 0, 0};
+    pointer.feed(decoded, 640, 240, remember, &e);
+    CHECK(e.phase == Down && e.x == 320 && e.y == 120);
+    f.sequence = 0;
+    f.contacts[0].state = Move;
+    f.contacts[0].x = 1439;
+    pointer.feed(f, 640, 240, remember, &e);
+    CHECK(e.phase == Move && e.x == 639);
+    f.count = 1;
+    f.sequence = 2;
+    f.contacts[0].state = Up;
+    pointer.feed(f, 640, 240, remember, &e);
+    CHECK(e.phase == Cancel);
+    ++f.sequence;
+    f.contacts[0].state = Down;
+    pointer.feed(f, 640, 240, remember, &e);
+    CHECK(e.phase == Down);
+    ++f.sequence;
+    f.count = 0;
+    pointer.feed(f, 640, 240, remember, &e);
+    CHECK(e.phase == Cancel);
+    return 0;
+}
+
 int main(void) {
-    if (test_frames() || test_gestures()) {
+    if (test_frames() || test_gestures() || app_pointer()) {
         return 1;
     }
     puts("touch-test: OK");

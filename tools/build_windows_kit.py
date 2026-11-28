@@ -116,8 +116,8 @@ TEST_DIAG = ("--bridge", "1.9", "--bridge-uses", "show,status,live-settings",
              "--bridge-diag", "12:read+codes+clear+control+drive", "--bridge-most", "rx:*.*.*,tx:*.*.*")
 # "test-service": test v1 with its background service (bridge 1.9), which
 # notes in the log every 30 s that it still runs and has a phone page.
-TEST_SERVICE = ("--bridge", "1.9", "--bridge-uses", "show,status,live-settings",
-                "--bridge-optional", "controller,service,companion")
+TEST_SERVICE = ("--bridge", "1.10", "--bridge-uses", "show,status,live-settings",
+                "--bridge-optional", "controller,service,companion,touch")
 
 
 def package(app, version, sequence, key, output, form=None):

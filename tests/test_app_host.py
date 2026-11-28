@@ -576,7 +576,7 @@ while not stopping:
         self.wait_for(lambda: show_holder(self.host_lock))
         host, application = lock_holder(self.host_lock), lock_holder(self.lease)
         self.assertEqual(show_holder(self.host_lock), host)
-        self.assertIn("bridge=1.9", self.events())
+        self.assertIn("bridge=1.10", self.events())
         self.assertIn("caps=show", self.events())
         # The one application surface, held by this host for its life.
         self.assertIn("surface=1291", self.events())
@@ -1636,6 +1636,27 @@ event("exit")
         self.assertIn("stopped by the manager", service_log.read_text())
         self.assertEqual(command("SERVICES"), "SERVICES\t0")
         self.assertEqual(command("QUIT"), "OK")
+
+    def test_bridge_110_touch_reaches_the_shown_app_on_fd_12(self):
+        self.script_app(
+            "import socket\n"
+            "s = socket.socket(fileno=int(os.environ['NBT_TOUCH_FD']))\n"
+            "assert s.fileno() == 12\ns.settimeout(0.1)\n"
+            "while True:\n    os.write(3, b'R')\n"
+            "    try: print('touch=' + s.recv(64).hex(), flush=True)\n"
+            "    except socket.timeout: pass\n")
+        state = self.root / "state/test"
+        record = (state / "installed").read_text().replace("NBTSTATE1\n", "NBTSTATE2\n")
+        (state / "installed").write_text(record + "bridge=1.10\nbridge-uses=show,touch\nbridge-optional=\n")
+        _, command = self.worker()
+        self.assertIn(command("START test"), ("OK", "OK screen"))
+        endpoint = state / "touch.sock"
+        self.wait_for(endpoint.exists)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
+            sender.sendto(b"sample", str(endpoint))
+        self.wait_for(lambda: "touch=73616d706c65" in self.app_log())
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: not endpoint.exists())
 
     def test_bridge_19_companion_page_and_events_reach_the_phone(self):
         """Bridge 1.9 `companion` (docs/companion-bridge.md): the application

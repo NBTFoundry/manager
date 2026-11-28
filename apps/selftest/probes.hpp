@@ -7,6 +7,7 @@
 #include "nbt/app/car_data.hpp"
 #include "nbt/app/diag.hpp"
 #include "nbt/app/lifecycle.hpp"
+#include "nbt/touch/input.hpp"
 
 #include <pthread.h>
 #include <stdint.h>
@@ -57,6 +58,31 @@ private:
     volatile int finished_;
     nbt::app::Diag::Status status_;
     uint8_t nrc_;
+};
+
+/* `touch`: a screen tap within `limitMs` (module). */
+class TouchProbe {
+public:
+    TouchProbe() : pointer_(), down_(false), tapped_(false), active_(false), x_(0), y_(0) {
+    }
+    void reset();
+    void poll(int fd, int width, int height);
+    bool finish(uint64_t elapsedMs, uint64_t limitMs, int fd, bool back, Report &report);
+    bool active() const {
+        return active_;
+    }
+    int x() const {
+        return x_;
+    }
+    int y() const {
+        return y_;
+    }
+
+private:
+    static void onTouch(void *context, const nbt::touch::Event &event);
+    nbt::touch::Pointer pointer_;
+    bool down_, tapped_, active_;
+    int x_, y_;
 };
 
 } // namespace selftest
