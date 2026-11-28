@@ -281,7 +281,7 @@ Settings › Self test ([self-test.md](self-test.md)); the debug log has one
 | --- | --- |
 | First run after an update | `self test: manager-selftest... installed` three times; each form's colour bars on the panel; none listed on the menu or the phone |
 | The module's run | A tone rising for 3 s, without a click or a break (with an application's service playing, both heard); TURN, then PUSH, then TAP HERE (BACK skips each prompt) |
-| Results | `native`, `guest` and `module` all `start pass`, `screen` over 20 fps, `native.diag`, `native.phone`, `module.touch` (skips without touch) and every form's `cardata` pass with the ignition on (0.5.3: no car data in the guest and the module, their runner could not read it), `manager.audio` `level 0, 0 gaps, 0 queues grown` |
+| Results | `native`, `guest` and `module` all `start pass`, `screen` over 20 fps, `native.diag`, `phone` in all three forms (0.8.0: the module's and the guest's through the runner), `module.touch` (skips without touch) and every form's `cardata` pass with the ignition on (0.5.3: no car data in the guest and the module, their runner could not read it), `manager.audio` `level 0, 0 gaps, 0 queues grown` |
 | Second run | Nothing installed again; the results of this run only |
 | An application running | The menu says it is stopped first; Start: "Stopping <app>", then the test |
 
@@ -337,6 +337,19 @@ with iDrive); the debug log on.
 | Back to `media` with another application's service playing | `audio mixer: still in use; ...`; the change applies once it stopped |
 | A phone call or a navigation prompt while the application plays | iDrive shows and plays it as usual |
 | The radio playing, then start the application | The application's sound replaces the radio and stays; iDrive does not bring the radio back while it plays (if it does: `capture diag` lines and the system log, the shim then has to keep the radio's row for iDrive); after the application, note what plays |
+
+## 11g. Phone pages
+
+The phone paired; each application's page under Car › the application ›
+Phone page, opened while the application runs (bridge 1.11, manager 0.8.0).
+
+| Action | Expected |
+| --- | --- |
+| Gauges on the car, its page open | The values of the page shown on the car, refreshed every 2 s; "Page on the car" changes the iDrive screen's page; Reset peaks clears the tops |
+| Android Auto running, its page open | The connection as the menu says it, Wi-Fi network, USB, the NBT-AAD version; Restart Android Auto: "Restarting", the phone's Android Auto reconnects within a minute, the menu entry never shows Stopped (`phone: restarting Android Auto`, `restart: daemon answers` in its log) |
+| An emulator (snes9x, PicoDrive: modules; FBNeo, PCSX: guests), its page open on the game list | The games, 50 at a time, "1–50 of N", Next and Previous change the rows within a second; a tap starts that game on the car |
+| A game playing | Pause shows the car's pause menu, Resume closes it; Slot then Save state and Load state (the notice on the page and the car); Reset; Close game brings the car back to the list |
+| An application without a page, or one not running | "This application has no phone page." / "The application is not running: start it in the car." |
 
 ## 12. Tools
 
