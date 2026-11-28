@@ -215,9 +215,10 @@ int main(int argc, char **argv) {
     } else {
         report.set("sound", selftest::kFail, "no audio output");
     }
+    // The phone page, in every form: a module's or guest's through the runner.
     nbt::app::Companion page;
-    const bool paged = NBT_SELFTEST_CHANNELS && page.init();
-    if (NBT_SELFTEST_CHANNELS && !paged) {
+    const bool paged = page.init();
+    if (!paged) {
         report.set("phone", selftest::kFail, "not granted");
     }
     nbt::controller::Input input;

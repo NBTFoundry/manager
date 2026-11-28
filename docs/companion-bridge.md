@@ -13,7 +13,11 @@ as the permission "phone screen" ([permissions.md](permissions.md)).
 --bridge 1.9 --bridge-optional companion
 ```
 
-With a service, the service has the page; else the application.
+With a service, the service has the page; else the application. A module or
+guest (`runner`) declares bridge 1.11: `nbt-runner` holds the page's
+descriptor and events file and passes them on (the SDK's host table,
+`companion_publish` and `companion_events`). A 1.11 runner gives a module
+`NBT_APP_COMPANION`; an older one gives nothing, and the SDK's page stays off.
 
 ## The page
 
@@ -31,18 +35,25 @@ line, fields separated by tabs. At most 4080 bytes and 32 widgets.
 | `toggle` | id, label, `0` or `1` |
 | `choice` | id, label, value, choices (`a,b,c`, at most 12, the value among them) |
 | `progress` | label, 0-100 |
+| `list` | id, label, total, first, then a key and a text per row (bridge 1.11) |
 
 Ids are 1-24 of `a-z 0-9 _ -`; texts and labels 1-120 bytes of UTF-8 without
 tabs or control characters; choices 1-24 bytes each without commas. The
-phone leaves out a malformed widget and shows the rest. The SDK writes pages
-(`nbt::app::Companion`).
+phone leaves out a malformed widget and shows the rest; a phone app older than
+bridge 1.11 leaves out a list. The SDK writes pages (`nbt::app::Companion`).
+
+A list holds `total` rows; the line carries rows `first` on, at most 50, as
+many as the page has room for. Keys are 1-24 bytes without tabs, commas or
+control characters and never start with `@`. The phone shows a window and
+pages through it: it sends `@<first>` as the list's value, and the
+application publishes the rows from there.
 
 ## The phone's events
 
 The worker keeps the last 16 events in `/dev/shmem/nbt-bridge1-<app>.events`
 (`NBT_COMPANION_EVENTS`), replaced whole on each: one `<sequence>\t<id>\t<value>`
 line each, `value` empty for a button, `0`/`1` for a toggle, the chosen
-value for a choice. The process reads the events after the last sequence it
+value for a choice, a row's key for a list, `@<first>` for a list's window. The process reads the events after the last sequence it
 saw; the SDK polls the file.
 
 ## Routes

@@ -290,6 +290,9 @@ class PackageTests(unittest.TestCase):
                 (guest, ["--bridge", "1.6", "--bridge-uses", "status"], False, b"NBT ABI note (a guest)"),
                 (module, ["--bridge", "1.6", "--bridge-uses", "runner"], False, b"runner requires bridge 1.7"),
                 (module, ["--bridge", "1.7", "--bridge-optional", "runner"], False, b"never optional"),
+                (module, ["--bridge", "1.10", "--bridge-uses", "runner", "--bridge-optional", "companion"], False,
+                 b"companion with runner requires bridge 1.11"),
+                (guest, ["--bridge", "1.11", "--bridge-uses", "runner", "--bridge-optional", "companion"], True, b""),
                 (self.path / "app", ["--bridge", "1.7", "--bridge-uses", "runner"], False, b"no NBT ABI note"))):
             with self.subTest(number=number):
                 output = self.path / f"runner-{number}.nbt"

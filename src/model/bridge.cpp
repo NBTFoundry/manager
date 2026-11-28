@@ -112,9 +112,9 @@ bool validRequirement(const nbt_bridge_requirement *v) {
     } else if (v->net[0]) {
         return false;
     }
-    const bool before19 = v->major == 1 && v->minor < 9;
+    const bool before19 = v->major == 1 && v->minor < 9, before111 = v->major == 1 && v->minor < 11;
     if ((declared(v, "service") && (before19 || !declared(v, "show"))) ||
-        (declared(v, "companion") && before19) ||
+        (declared(v, "companion") && (before19 || (declared(v, "runner") && before111))) ||
         (declared(v, "touch") && ((v->major == 1 && v->minor < 10) || !declared(v, "show")))) {
         return false;
     }

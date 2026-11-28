@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 # The native program (after common.args): the form that has the diagnostics
-# channel and the phone page (descriptors of its own process).
+# channel (a descriptor of its own process).
 --app
 manager-selftest-native
 --bridge-uses

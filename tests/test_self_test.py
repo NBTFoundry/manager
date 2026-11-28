@@ -268,8 +268,8 @@ class SelftestHostTests(unittest.TestCase):
             place = ' '.join(f'{n}<&{base + i} {base + i}<&-' for i, (n, _) in enumerate(mapping))
             env = dict(os.environ, DISPLAY=display, LIBGL_ALWAYS_SOFTWARE='1', NBT_LAUNCH='user',
                        NBT_NO_AUDIO='1', NBT_DATA_DIR=str(data), NBT_FILES_DIR=str(files),
-                       NBT_BRIDGE='1.10',
-                       NBT_BRIDGE_CAPS='show,status,runner,controller,touch,files,car-data',
+                       NBT_BRIDGE='1.11',
+                       NBT_BRIDGE_CAPS='show,status,runner,controller,touch,files,car-data,companion',
                        NBT_STATUS_FD='5', NBT_CONTROLLER_FD='8', NBT_COMPANION_FD='11',
                        NBT_COMPANION_EVENTS=str(events), NBT_TOUCH_FD='12')
             proc = subprocess.Popen(
@@ -298,7 +298,8 @@ class SelftestHostTests(unittest.TestCase):
             _, err = proc.communicate(timeout=15)
             self.assertEqual(proc.returncode, 0, err.decode(errors='replace'))
             report = (data / 'selftest.txt').read_text().splitlines()
-            self.assertIn('bridge\tpass\t7 capabilities', report)
+            self.assertIn('bridge\tpass\t8 capabilities', report)
+            self.assertIn('phone\tpass\tpublished', report)  # the module's page, too
             self.assertIn('controller\tpass\tturned and pushed', report)
             self.assertIn('touch\tpass\ttapped 640,240', report)
 

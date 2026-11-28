@@ -80,6 +80,23 @@ int nbt_companion_value_valid(const char *value, size_t length) {
     return 1;
 }
 
+int nbt_companion_window_parse(const char *value, size_t length, unsigned *first) {
+    size_t at = 1;
+    uint64_t v = 0;
+    if (!value || !first || length < 2 || length > 11 || value[0] != '@') {
+        return -1;
+    }
+    // number() wants an end character: copy with a newline after it.
+    char text[16];
+    memcpy(text, value, length);
+    text[length] = '\n';
+    if (!number(text, length + 1, &at, '\n', &v) || at != length || v > 0xffffffffu) {
+        return -1;
+    }
+    *first = static_cast<unsigned>(v);
+    return 0;
+}
+
 int nbt_companion_event_format(uint64_t sequence, const char *id, const char *value, char *out,
                                size_t size) {
     if (!id || !value || !out || !nbt_companion_id_valid(id, strlen(id)) ||

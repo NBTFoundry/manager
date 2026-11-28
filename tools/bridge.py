@@ -4,7 +4,7 @@ import re
 
 VERSION = re.compile(r"([1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\Z")
 NAME = re.compile(r"[a-z][a-z0-9-]{0,23}\Z")
-CURRENT = ("1.10|show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch",)  # nbt_bridge_current
+CURRENT = ("1.11|show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch",)  # nbt_bridge_current
 # One rule of a MOST policy (src/model/most_policy.cpp, docs/most-bridge.md).
 MOST_RULE = re.compile(r"(?:(?:rx|tx):\*\.\*\.\*|(?:rx|tx):[0-9A-F]{2}\.(?:\*|[0-9A-F]{2})\.(?:\*|[0-9A-F]{3})"
                        r"|ctl:[0-9A-F]{2}\.[0-9A-F]{2}|sub:[0-9A-F]{2}\.[0-9A-F]{2}\.[0-9A-F]{3})\Z")
@@ -156,6 +156,9 @@ def requirement(ver, uses, optional, most="", files="", cds="", net="", diag="")
         raise ValueError("touch requires bridge 1.10 and show")
     if "companion" in required | wanted and major == 1 and minor < 9:
         raise ValueError("companion requires bridge 1.9 (docs/companion-bridge.md)")
+    # A module's or guest's page goes through the runner, from bridge 1.11.
+    if "companion" in required | wanted and "runner" in required | wanted and major == 1 and minor < 11:
+        raise ValueError("companion with runner requires bridge 1.11 (docs/companion-bridge.md)")
     # A payload built without the QNX SDP cannot run without the runner.
     if "runner" in wanted:
         raise ValueError("runner is required (--bridge-uses), never optional")
