@@ -24,6 +24,8 @@ manager `release/notes/README.md`.
    to expect: a head unit restart asked, the NBT Manager version an
    application needs, what has not run in a car yet, a version number that
    was skipped. A release that only moves a pin still says what that gives.
+   The headings must fit the number (skill `release-version`): a `### New`
+   in a patch means the number or the notes are wrong.
 3. **Commit and push** it before the tag: the tag's commit must hold it.
 4. **After publishing**, read the release (`gh release view <tag> -R <repo>`):
    the notes on top, the generated lines (sequence, signature, build) under a
