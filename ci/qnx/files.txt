@@ -320,6 +320,7 @@ sdk/target/qnx6/usr/include/sys/time.h
 sdk/target/qnx6/usr/include/sys/tree.h
 sdk/target/qnx6/usr/include/sys/types.h
 sdk/target/qnx6/usr/include/sys/uio.h
+sdk/target/qnx6/usr/include/sys/un.h
 sdk/target/qnx6/usr/include/sys/usb100.h
 sdk/target/qnx6/usr/include/sys/usbdi.h
 sdk/target/qnx6/usr/include/sys/utsname.h
