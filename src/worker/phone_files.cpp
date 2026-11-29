@@ -169,7 +169,7 @@ int PhoneFiles::dataFinish(const http::Request &request, const unsigned char has
         files_.root.discard(ticket.app, storage::FilesSource::Phone);
         return refuse(filesHttpStatus(status), filesReason(status), out);
     }
-    nbt_logf("files %s: received %s (%llu bytes)", ticket.app, ticket.name,
+    nbt_logf("files %s: received file (%llu bytes)", ticket.app,
              static_cast<unsigned long long>(ticket.size));
     snprintf(out.data(), out.size(), "OK\n");
     return 200;
@@ -200,7 +200,7 @@ int PhoneFiles::remove(const char *body, core::Span<char> out) {
     if (!removed.ok()) {
         return refuse(filesHttpStatus(removed), filesReason(removed), out);
     }
-    nbt_logf("files %s: %s deleted from the phone", part[0], part[1]);
+    nbt_logf("files %s: deleted file from the phone", part[0]);
     snprintf(out.data(), out.size(), "OK\n");
     return 200;
 }

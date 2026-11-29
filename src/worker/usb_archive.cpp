@@ -94,7 +94,7 @@ int UsbFiles::importArchive(UsbMatch &match) {
         }
         if (zip.extract(i, out.value().get(), &UsbFiles::advanced, this) ||
             fsync(out.value().get()) || !out.value().close().ok()) {
-            nbt_logf("files %s: %s: %s cannot be unpacked", app_, match.name, entry.name);
+            nbt_logf("files %s: archive entry cannot be unpacked", app_);
             snprintf(reason_, sizeof(reason_), "read");
             return -1;
         }

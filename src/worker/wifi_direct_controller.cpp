@@ -169,8 +169,8 @@ bool WifiDirectController::prepareSession(const char *iface, uint64_t nowMs,
     }
     logWfdReady(cfg, &health_);
     memcpy(out->ssid, cfg.ssid, strlen(cfg.ssid) + 1);
-    nbt_logf("Wi-Fi Direct ready on %s (%s): SSID %s (key from %s%s)", iface, ip, out->ssid,
-             out->source, enabledByUs_ ? ", enabled by manager" : ", already active");
+    nbt_logf("Wi-Fi Direct ready on %s (key from %s%s)", iface, out->source,
+             enabledByUs_ ? ", enabled by manager" : ", already active");
     return true;
 }
 

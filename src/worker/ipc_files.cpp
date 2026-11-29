@@ -158,7 +158,7 @@ core::Status IpcFiles::remove(const char *app, const char *text) {
     if (!removed.ok()) {
         return refuse(filesReason(removed));
     }
-    nbt_logf("files %s: %s deleted on the car", app, names_[i]);
+    nbt_logf("files %s: deleted file on the car", app);
     return control_.respond("OK\n");
 }
 

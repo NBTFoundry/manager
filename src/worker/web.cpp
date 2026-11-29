@@ -133,7 +133,7 @@ core::Status WebServer::open(unsigned index, const char *interfaceName, unsigned
     l.address = address.sin_addr.s_addr;
     l.port = ntohs(address.sin_port);
     if (index) {
-        nbt_logf("web: also listening on %s (%s)", interfaceName, l.host);
+        nbt_logf("web: also listening on %s", interfaceName);
     }
     firewallMs_ = 0;
     openFirewall(l);

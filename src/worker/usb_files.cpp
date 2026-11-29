@@ -251,7 +251,7 @@ int UsbFiles::import() {
             if (!admitted.ok()) {
                 snprintf(reason_, sizeof(reason_), "%s", filesReason(admitted));
             }
-            nbt_logf("files %s: %s not imported (%s)", app_, match.name, reason_);
+            nbt_logf("files %s: file not imported (%s)", app_, reason_);
             result = -1;
             // A full quota or disk ends the import; another file may still fit.
             if (!strcmp(reason_, "quota") || !strcmp(reason_, "space") ||
@@ -265,7 +265,7 @@ int UsbFiles::import() {
             match.stored = true;
         }
         advance(0, true);
-        nbt_logf("files %s: imported %s (%llu bytes)", app_, match.name,
+        nbt_logf("files %s: imported file (%llu bytes)", app_,
                  static_cast<unsigned long long>(match.size));
     }
     return result;

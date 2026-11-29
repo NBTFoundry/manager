@@ -278,8 +278,7 @@ bool sessionReply(char *out, size_t size, const char *host) {
     }
     const bool wifi = havePass && source;
     if (wifi) {
-        nbt_logf("Wi-Fi Direct credentials for %s (name from %s); group availability unchecked",
-                 ssid, source);
+        nbt_logf("Wi-Fi Direct credentials (name from %s); group availability unchecked", source);
     } else {
         nbt_logf("Wi-Fi Direct: %s", !havePass ? "no usable passphrase in WFDPass.conf"
                                                : "no group name in the CarPlay configs or "
