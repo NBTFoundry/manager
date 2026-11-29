@@ -14,11 +14,11 @@ namespace launcher {
  * HmiMain3D restarted since the plugin was installed, has been up long enough
  * to have loaded it, and does not have it mapped. */
 enum class PluginStatus {
-    NotInstalled, /* no installed plugin library to look for */
-    NoIdrive,     /* HmiMain3D is not running */
-    Loaded,       /* the plugin is mapped into HmiMain3D */
+    NotInstalled,   /* no installed plugin library to look for */
+    NoIdrive,       /* HmiMain3D is not running */
+    Loaded,         /* the plugin is mapped into HmiMain3D */
     PendingRestart, /* installed, not loaded, but iDrive has not (yet) restarted since */
-    NotCoded,     /* installed, iDrive restarted since and ran long enough, still not loaded */
+    NotCoded,       /* installed, iDrive restarted since and ran long enough, still not loaded */
 };
 
 const char *pluginStatusToken(PluginStatus status);
