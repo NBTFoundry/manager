@@ -638,6 +638,15 @@ static void tunnel(void) {
                                     0x12, 0x00, 0x02, 0x7E, 0x01};
     assert(tunnelReply(presentOther, sizeof(presentOther), 0x12, present, 2, &answer, &size,
                        &code) == TunnelUnrelated);
+    // OBD current data echoes the first parameter identifier.
+    const uint8_t obd[2] = {0x01, 0x0C};
+    const uint8_t obdOk[] = {0xF0, 0x63, 0x71, 0x01, 0x0F, 0x0B, 0x12,
+                             0x00, 0x04, 0x41, 0x0C, 0x1A, 0xF8};
+    const uint8_t obdOther[2] = {0x01, 0x0D};
+    assert(tunnelReply(obdOk, sizeof(obdOk), 0x12, obd, 2, &answer, &size, &code) == TunnelAnswer &&
+           size == 4 && answer == obdOk + 9);
+    assert(tunnelReply(obdOk, sizeof(obdOk), 0x12, obdOther, 2, &answer, &size, &code) ==
+           TunnelUnrelated);
     assert(tunnelReply(ok, 4, 0x12, read, 3, &answer, &size, &code) == TunnelUnrelated);
 }
 

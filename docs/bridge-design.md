@@ -175,6 +175,10 @@ page says so.
 
 ## Favourite entry
 
+> **Built:** implemented as **App shortcut 1–3** (`plugin/shortcut.cpp`,
+> `PROTOCOL.md` "App shortcut") — three static iDrive entries assignable to any
+> installed application and storable on the console's favourite keys.
+
 iDrive only stores plugin entries with a fixed UUID on the numbered keys,
 and entries come from the plugin's XML at boot, so they cannot follow the
 installed applications. Add one fixed second entry, "Favourite app", whose

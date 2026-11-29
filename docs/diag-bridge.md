@@ -13,7 +13,7 @@ hex digits in ascending order, classes in this order.
 
 | Class | Requests | |
 | --- | --- | --- |
-| `read` | `22` read data, `2C 01/02/03` dynamic identifiers, `3E 00` tester present | |
+| `read` | `01` OBD current data (1.12), `22` read data, `2C 01/02/03` dynamic identifiers, `3E 00` tester present | |
 | `codes` | `19` read fault codes | |
 | `clear` | `14` clear fault codes | the car standing still |
 | `control` (1.9) | `2E` write data, `2F` input/output control, `31 01/02/03` routines | the car standing still |

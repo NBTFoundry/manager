@@ -81,6 +81,8 @@ unsigned nbt_diag_request_class(const uint8_t *uds, size_t size) {
         return 0;
     }
     switch (uds[0]) {
+    case 0x01: // OBD current data: one or more 1-byte parameter identifiers
+        return size >= 2 ? NBT_DIAG_READ : 0;
     case 0x22: // read data by identifier: one or more 16-bit identifiers
         return size >= 3 && (size - 1) % 2 == 0 ? NBT_DIAG_READ : 0;
     case 0x2C: // define (01 by identifier, 02 by memory address) or clear (03) a dynamic one

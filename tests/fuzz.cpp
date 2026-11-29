@@ -839,14 +839,17 @@ void runOne(Target target, const std::vector<uint8_t> &input, FILE *scratch,
     }
     case MostTunnel: {
         // A report against a few requests in flight: an answer lies inside it.
-        static const uint8_t requests[][3] = {
-            {0x22, 0xF4, 0x0C}, {0x19, 0x02, 0xFF}, {0x14, 0xFF, 0xFF}, {0x3E, 0x00, 0x00}};
-        for (size_t r = 0; r < 4; ++r) {
+        static const uint8_t requests[][3] = {{0x01, 0x0C, 0x00},
+                                              {0x22, 0xF4, 0x0C},
+                                              {0x19, 0x02, 0xFF},
+                                              {0x14, 0xFF, 0xFF},
+                                              {0x3E, 0x00, 0x00}};
+        for (size_t r = 0; r < 5; ++r) {
             const uint8_t *answer = NULL;
             size_t size = 0;
             uint8_t code = 0;
             if (nbt::most::tunnelReply(input.empty() ? NULL : &input[0], input.size(), 0x12,
-                                       requests[r], r == 3 ? 2 : 3, &answer, &size,
+                                       requests[r], (r == 0 || r == 4) ? 2 : 3, &answer, &size,
                                        &code) == nbt::most::TunnelAnswer &&
                 (!size || answer < &input[0] || answer + size > &input[0] + input.size())) {
                 abort();

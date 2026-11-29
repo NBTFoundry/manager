@@ -13,7 +13,7 @@ the push on a running one stops it. Capabilities give an application more: comin
 a status label in the menu, live settings, MOST messages under a signed policy,
 a wired USB gamepad, the decoded iDrive controller and a folder of files.
 
-The current provider is **bridge 1.11 with
+The current provider is **bridge 1.12 with
 `show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch`**. Applications on the SDK
 (`NBTFoundry/sdk`) get the application side of every capability.
 
@@ -30,7 +30,7 @@ The current provider is **bridge 1.11 with
 | `car-data` (iDrive car data) | 1.6 | [6](#6-car-data-capability-car-data-bridge-16) |
 | `net` (packet-filter rules) | 1.6 | [7](#7-network-capability-net-bridge-16) |
 | `runner` (built without the QNX SDP) | 1.7 | [8](#8-applications-built-without-the-qnx-sdp-capability-runner-bridge-17) |
-| `diag` (requests to the car's control units) | 1.8 | [9](#9-diagnostics-capability-diag-bridge-18), [diag-bridge.md](diag-bridge.md) |
+| `diag` (requests to the car's control units) | 1.8; `control`/`drive` 1.9; OBD `01` 1.12 | [9](#9-diagnostics-capability-diag-bridge-18), [diag-bridge.md](diag-bridge.md) |
 | `service` (a background service beside the screen) | 1.9 | [10](#10-background-service-capability-service-bridge-19), [service-bridge.md](service-bridge.md) |
 | `companion` (a page in the phone app) | 1.9; with `runner` 1.11 | [11](#11-phone-companion-capability-companion-bridge-19), [companion-bridge.md](companion-bridge.md) |
 | `touch` (touch screen on the application surface) | 1.10 | [Touch input](#touch-input) |
@@ -38,8 +38,9 @@ The current provider is **bridge 1.11 with
 What an application declares is shown to the driver as permissions before it
 installs ([permissions.md](permissions.md)).
 
-A favourite entry is designed in [bridge-design.md](bridge-design.md); no bridge
-version provides it yet.
+For launching from the car without opening the manager's list, NBT Manager
+also provides **Start with the car** and **App shortcut 1–3** (`PROTOCOL.md`,
+"Autostart" and "App shortcut").
 
 Capabilities are host-tested (signed requirements, dependency checks, durable
 records, launch grants, `SIGUSR1` show requests, live menu labels through

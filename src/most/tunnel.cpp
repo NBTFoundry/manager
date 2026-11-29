@@ -16,6 +16,7 @@ size_t echoed(uint8_t service) {
         return 2;
     case 0x31: // sub-function and routine
         return 3;
+    case 0x01: // OBD parameter identifier
     case 0x10: // sub-function
     case 0x19:
     case 0x2C:

@@ -69,7 +69,7 @@ class FakeHsfzGateway:
     """The car's central gateway on HSFZ (TCP): acknowledges each request,
     checks once that the tester is alive, and answers the DME (0x12)."""
 
-    ANSWERS = {"22f40c": "62f40c1af8", "1902ff": "5902ff", "14ffffff": "54"}
+    ANSWERS = {"010c": "410c1af8", "22f40c": "62f40c1af8", "1902ff": "5902ff", "14ffffff": "54"}
 
     def __init__(self, host="127.0.0.1", refuse_testers=(), silent_targets=()):
         self.server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -576,7 +576,7 @@ while not stopping:
         self.wait_for(lambda: show_holder(self.host_lock))
         host, application = lock_holder(self.host_lock), lock_holder(self.lease)
         self.assertEqual(show_holder(self.host_lock), host)
-        self.assertIn("bridge=1.11", self.events())
+        self.assertIn("bridge=1.12", self.events())
         self.assertIn("caps=show", self.events())
         # The one application surface, held by this host for its life.
         self.assertIn("surface=1291", self.events())
@@ -1323,7 +1323,7 @@ event("exit")
             "    reply = link.recv(8192)\n"
             "    print('reply %d status %d via %d %s' % (ident, reply[4], reply[5], reply[6:].hex()), flush=True)\n"
             "ask(0x12, bytes.fromhex('22f40c'), 1)\n"
-            "ask(0x12, bytes.fromhex('22f40c'), 2)\n"
+            "ask(0x12, bytes.fromhex('010c'), 2)\n"
             "while True:\n    time.sleep(0.5)\n    os.write(3, b'R')\n")
         record = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE6\n")
         record += "bridge=1.8\nbridge-uses=\nbridge-optional=diag\nbridge-diag=12:read\n"
@@ -1336,10 +1336,10 @@ event("exit")
         self.wait_for(lambda: "reply 2 status" in self.app_log())
         log = self.app_log()
         self.assertIn("reply 1 status 0 via 1 62f40c1af8", log)
-        self.assertIn("reply 2 status 0 via 1 62f40c1af8", log)
+        self.assertIn("reply 2 status 0 via 1 410c1af8", log)
         # One tester present to the gateway's own address, then the requests.
         self.assertEqual([(dst, uds.hex()) for _, dst, uds in gateway.requests],
-                         [(0x10, "3e00"), (0x12, "22f40c"), (0x12, "22f40c")])
+                         [(0x10, "3e00"), (0x12, "22f40c"), (0x12, "010c")])
         text = debug.read_text()
         self.assertIn(f"diag: gateway 127.0.0.9:{gateway.port} did not answer (errno ", text)
         self.assertIn("dwc0 is 127.0.0.5/255.255.0.0 up, neighbours 127.0.0.8 127.0.0.1", text)
@@ -1543,13 +1543,14 @@ event("exit")
             return report(bytes([0xF0, 0x63, 0x71, 0x01, 0x0F, 0x0B, ecu])
                           + struct.pack(">H", len(uds)) + uds)
 
-        read, codes = bytes.fromhex("22f40c"), bytes.fromhex("1902ff")
+        read, codes, obd = bytes.fromhex("22f40c"), bytes.fromhex("1902ff"), bytes.fromhex("010c")
         self.most_environment([
             "ID c0000001 " + struct.pack("<IHH", 1, 0x0102, 0x06F0).hex(),
             f"ON {frame(0x12, read)} {answer(0x12, bytes.fromhex('62f40c1af8'))}",
             f"ON1 {frame(0x12, codes)} {report(bytes.fromhex('f0637f3178'))}",  # still working
             f"ON1 {frame(0x12, codes)} {answer(0x12, bytes.fromhex('5902ff'))}",
             f"ON {frame(0x19, read)} {report(bytes.fromhex('f0637f3131'))}",  # no route there
+            f"ON {frame(0x12, obd)} {answer(0x12, bytes.fromhex('410c1af8'))}",
         ])
         self.script_app(
             "import socket, struct\n"
@@ -1566,6 +1567,7 @@ event("exit")
             "ask(0x19, bytes.fromhex('22f40c'), 3)\n"
             "ask(0x12, bytes.fromhex('22' + 'f40c' * 8), 4)\n"  # 17 bytes
             "ask(0x18, bytes.fromhex('22f40c'), 5)\n"  # nobody answers
+            "ask(0x12, bytes.fromhex('010c'), 6)\n"
             "while True:\n    time.sleep(0.5)\n    os.write(3, b'R')\n")
         record = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE6\n")
         (self.root / "state/test/installed").write_text(
@@ -1576,19 +1578,21 @@ event("exit")
         debug.chmod(0o600)
         _, command = self.worker()
         self.assertEqual(command("START test"), "OK")
-        self.wait_for(lambda: "reply 5 status" in self.app_log())
+        self.wait_for(lambda: "reply 6 status" in self.app_log())
         log = self.app_log()
         self.assertIn("reply 1 status 0 via 2 62f40c1af8", log)
         self.assertIn("reply 2 status 0 via 2 5902ff", log)
         self.assertIn("reply 3 status 3 via 2 \n", log)
         self.assertIn("reply 4 status 3 via 2 \n", log)
         self.assertIn("reply 5 status 1 via 2 \n", log)
+        self.assertIn("reply 6 status 0 via 2 410c1af8", log)
         dsi = self.dsi_log()
         # Registered for the tunnel (key 06F0), then each request to its node 0102.
         self.assertIn("REQUEST 1 0700000001000000f0060000", dsi)  # padded to 4 bytes
         sent = [line.split()[2] for line in dsi if line.startswith("REQUEST 2 ")]
         self.assertEqual([s[72:] for s in sent],
-                         [frame(0x12, read), frame(0x12, codes), frame(0x19, read), frame(0x18, read)])
+                         [frame(0x12, read), frame(0x12, codes), frame(0x19, read), frame(0x18, read),
+                          frame(0x12, obd)])
         self.assertTrue(all(s[32:48] == "0201" "3412" "06f0" "5000" for s in sent))
         text = debug.read_text()
         self.assertIn("diag: no gateway; through the head unit's MOST tunnel", text)
