@@ -79,11 +79,22 @@ logs `registerPluginCoded: Failed. Plugin … is not coded.` to the HMI trace
 channel, not the system log. Seen on a 2023 Toyota GR Supra (firmware
 `NBTevo_T23235J`).
 
+The launcher's `--plugin-status` reports this (`src/launcher/plugin_status.cpp`,
+read-only): it finds HmiMain3D, checks whether `libNbtManager.so` is mapped into
+it, and compares HmiMain3D's start time with the installed plugin library's. A
+head unit that restarted since the install, ran long enough to load the plugin
+and still does not have it mapped prints `PLUGIN not-coded`; otherwise `loaded`,
+`pending-restart` (not restarted since the install), `no-idrive` or
+`not-installed`. The installer runs it after a Connect and, on `not-coded`,
+points the user to the coding step; it cannot be checked from the plugin, which
+never runs when the head unit is uncoded.
+
 ## Launcher
 
 `apps/manager/launcher.cpp`, `src/launcher/`. Modes: `--open` (the iDrive menu
-entry), `--door`, `--capabilities`, `--bootstrap-manager`, `--stage-update`,
-`--stage-recovery`, `--refresh-setup`, `--remove-capture`, `--provision-app`.
+entry), `--door`, `--capabilities`, `--plugin-status`, `--bootstrap-manager`,
+`--stage-update`, `--stage-recovery`, `--refresh-setup`, `--remove-capture`,
+`--provision-app`.
 
 `--bootstrap-manager` (`src/launcher/bootstrap.cpp`), in order:
 

@@ -214,5 +214,23 @@ bool processHasLibrary(pid_t, const char *) {
 }
 #endif
 
+#ifdef __QNX__
+uint64_t processStartNs(pid_t pid) {
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%d/as", static_cast<int>(pid));
+    core::UniqueFd fd(open(path, O_RDONLY));
+    procfs_info info;
+    memset(&info, 0, sizeof(info));
+    if (!fd.valid() || devctl(fd.get(), DCMD_PROC_INFO, &info, sizeof(info), NULL) != EOK) {
+        return 0;
+    }
+    return info.start_time;
+}
+#else
+uint64_t processStartNs(pid_t) {
+    return 0;
+}
+#endif
+
 } // namespace launcher
 } // namespace nbt

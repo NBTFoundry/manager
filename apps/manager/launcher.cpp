@@ -4,6 +4,7 @@
 #include "nbt/launcher/capture_selftest.hpp"
 #include "nbt/launcher/door.hpp"
 #include "nbt/launcher/hmi_restart.hpp"
+#include "nbt/launcher/plugin_status.hpp"
 #include "nbt/launcher/shim_trial.hpp"
 #include "nbt/log.h"
 #include "nbt/manager_bootstrap.h"
@@ -66,6 +67,16 @@ int main(int argc, char **argv) {
      * (docs/hmi-restart.md); the installer's experimental test tool. */
     if (argc == 2 && !strcmp(argv[1], "--restart-hmi")) {
         return nbt::launcher::restartHmi(stdout);
+    }
+    /* --plugin-status: whether iDrive loaded the plugin, read-only, no lock.
+     * The installer runs it after a Connect to warn when a head unit is not
+     * coded for apps (docs/install-flow.md). */
+    if (argc == 2 && !strcmp(argv[1], "--plugin-status")) {
+        const char *hmi = NULL, *starterCfg = NULL;
+        if (capturePaths(&hmi, &starterCfg)) {
+            return 1;
+        }
+        return nbt::launcher::pluginStatusReport(hmi, stdout);
     }
     /* --capture-selftest <shim> <dir>: the install's live test of the capture
      * shim (src/launcher/capture_selftest.cpp), run in a child process. */

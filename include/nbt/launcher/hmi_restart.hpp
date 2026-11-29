@@ -46,6 +46,11 @@ int restartHmi(FILE *out);
  * false elsewhere). */
 bool processHasLibrary(pid_t pid, const char *fileName);
 
+/* The process's start time in nanoseconds since the epoch, or 0 when it cannot
+ * be read (always 0 off QNX). Used to tell whether HmiMain3D has restarted
+ * since the plugin was installed. */
+uint64_t processStartNs(pid_t pid);
+
 } // namespace launcher
 } // namespace nbt
 

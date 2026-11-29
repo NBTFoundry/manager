@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 /* The iDrive-only restart and the shim trial against a fake process manager. */
 #include "nbt/launcher/hmi_restart.hpp"
+#include "nbt/launcher/plugin_status.hpp"
 #include "nbt/launcher/shim_trial.hpp"
 
 #include <assert.h>
@@ -244,6 +245,24 @@ int main() {
     memset(&r, 0, sizeof(r)); // no record: armed
     d = decideShimCheck(r, false, false);
     assert(d.state == nbt::storage::ShimArmed && d.env == 1);
+
+    using nbt::launcher::decidePluginStatus;
+    using nbt::launcher::PluginStatus;
+    // No installed plugin, or iDrive not running: never a coding verdict.
+    assert(decidePluginStatus(false, true, false, true, true) == PluginStatus::NotInstalled);
+    assert(decidePluginStatus(true, false, false, true, true) == PluginStatus::NoIdrive);
+    // The plugin is mapped: all is well.
+    assert(decidePluginStatus(true, true, true, false, false) == PluginStatus::Loaded);
+    // Installed but not loaded: only a head unit that restarted since the
+    // install and ran long enough reads as uncoded.
+    assert(decidePluginStatus(true, true, false, true, true) == PluginStatus::NotCoded);
+    assert(decidePluginStatus(true, true, false, false, true) == PluginStatus::PendingRestart);
+    assert(decidePluginStatus(true, true, false, true, false) == PluginStatus::PendingRestart);
+    assert(!strcmp(nbt::launcher::pluginStatusToken(PluginStatus::NotCoded), "not-coded"));
+    assert(!strcmp(nbt::launcher::pluginStatusToken(PluginStatus::Loaded), "loaded"));
+    // Off the car HmiMain3D is never found.
+    assert(nbt::launcher::carPluginStatus("/nonexistent") == PluginStatus::NotInstalled);
+
     puts("hmi-restart tests: OK");
     return 0;
 }
