@@ -106,14 +106,17 @@ steps before you ticked it), and is written to
 `Documents\NBT Manager logs\installer-<time>.log` (the log says where). Send
 that file, or use **Copy log**.
 
-### From the phone instead (Wi-Fi ENET adapter)
+### From the phone instead (Wi-Fi ENET adapter or cable)
 
 The phone app does what the Windows installer does, over a Wi-Fi ENET adapter
-and without setting any address. Keep the laptop and the cable at hand.
+or, from phone app 0.4.0, the ENET cable on a USB Ethernet adapter, without
+setting any address. Keep the laptop and the cable at hand.
 
 1. Plug the adapter into the OBD port, ignition on, and join the adapter's
    Wi-Fi in Android's Wi-Fi settings. Android says the network has no
-   internet: stay connected. Keep mobile data on; enabling SSH needs it.
+   internet: stay connected. Or plug the ENET cable into the phone through a
+   USB Ethernet adapter: the app takes the wired network when one is up.
+   Keep mobile data on; enabling SSH needs it.
 2. In NBT Manager: **Cars → Install on a car → Connect**. The address, user
    and password are built in (**Connection settings** shows them).
 3. The app looks for the head unit on the adapter's network (the built-in
@@ -207,7 +210,10 @@ shim stays off until a new one is installed or you use **Shim on**.
 
 ## 4. First start
 
-1. Select **App Manager** in iDrive. The NBT Manager window should appear
+1. Select **App Manager** in iDrive. No App Manager entry after the restart:
+   the head unit is not coded for apps (the Supra's often is not). In HU_NBT,
+   set `REMOTE_HMI`, `A4A` and `A4A_REMOTE_APPS` to `aktiv`, code it, restart
+   the head unit and look again. The NBT Manager window should appear
    within a few seconds. Its banner reads "NBT App Manager" and the version,
    with "Push to start, hold to stop; OPTION for settings" under it; the menu lists `test`,
    then **Settings**. (A paired phone sends packages while this menu shows,

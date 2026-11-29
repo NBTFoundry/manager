@@ -65,11 +65,19 @@ missing files); every command ends with an `echo` acknowledgement the installer
 checks. `known_error` in the installer's `ssh.rs` turns `HMI layout: …` and
 `manager storage: …` into readable messages.
 
-The phone app runs the same installer core over a Wi-Fi ENET adapter
-(`NBTFoundry/installer: mobile/`, the app's `car-install` module). A phone cannot
-reach `169.254` addresses over Wi-Fi, so it relies on the head unit taking an
-address from the adapter's DHCP server; the installer core searches the gateway's
-network for it.
+The phone app runs the same installer core over a Wi-Fi ENET adapter, or the
+ENET cable on a USB Ethernet adapter (`NBTFoundry/installer: mobile/`, the app's
+`car-install` module). A phone cannot reach `169.254` addresses over Wi-Fi, so it
+relies on the head unit taking an address from the adapter's DHCP server; the
+installer core searches the gateway's network for it. On the cable it uses the
+address Android gave the wired network.
+
+iDrive loads the plugin only on a head unit coded for apps (HU_NBT:
+`REMOTE_HMI`, `A4A`, `A4A_REMOTE_APPS` set to `aktiv`). Without that coding the
+files install and the plugin is refused silently: the firmware's plugin manager
+logs `registerPluginCoded: Failed. Plugin … is not coded.` to the HMI trace
+channel, not the system log. Seen on a 2023 Toyota GR Supra (firmware
+`NBTevo_T23235J`).
 
 ## Launcher
 
