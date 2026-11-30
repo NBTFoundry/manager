@@ -647,6 +647,15 @@ static void tunnel(void) {
            size == 4 && answer == obdOk + 9);
     assert(tunnelReply(obdOk, sizeof(obdOk), 0x12, obdOther, 2, &answer, &size, &code) ==
            TunnelUnrelated);
+    // OBD fault codes echo nothing: 43, the count, then the codes.
+    const uint8_t obdCodes[1] = {0x03};
+    const uint8_t obdCodesOk[] = {0xF0, 0x63, 0x71, 0x01, 0x0F, 0x0B, 0x12,
+                                  0x00, 0x04, 0x43, 0x01, 0x03, 0x01};
+    assert(tunnelReply(obdCodesOk, sizeof(obdCodesOk), 0x12, obdCodes, 1, &answer, &size, &code) ==
+               TunnelAnswer &&
+           size == 4 && answer == obdCodesOk + 9);
+    assert(tunnelReply(obdOk, sizeof(obdOk), 0x12, obdCodes, 1, &answer, &size, &code) ==
+           TunnelUnrelated);
     assert(tunnelReply(ok, 4, 0x12, read, 3, &answer, &size, &code) == TunnelUnrelated);
 }
 

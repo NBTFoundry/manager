@@ -348,7 +348,7 @@ static void cds_net_declarations(void) {
     assert(strstr(text, "new_bridge-cds=driving.gear,sensors.PDCStatus\n"
                         "new_bridge-net=tcp:5277@uap0+wfd0\n"));
     nbt_bridge_current(&provider);
-    assert(provider.versions[0].minor == 12);
+    assert(provider.versions[0].minor == 13);
     assert(!nbt_bridge_check(&need, &provider, NULL, &grant, error, sizeof(error)) &&
            !strcmp(grant.caps, "status,hold,car-data,net"));
     memset(&old, 0, sizeof(old));
@@ -426,6 +426,13 @@ static void diag_policy_and_wire(void) {
     assert(!nbt_diag_request_class(readOdd, sizeof(readOdd)));
     assert(nbt_diag_request_class(define, sizeof(define)) == NBT_DIAG_READ);
     assert(nbt_diag_request_class(codes, sizeof(codes)) == NBT_DIAG_CODES);
+    const uint8_t obdStored[] = {0x03}, obdPending[] = {0x07}, obdPermanent[] = {0x0a},
+                  obdStoredLong[] = {0x03, 0x00}, obdClear[] = {0x04};
+    assert(nbt_diag_request_class(obdStored, sizeof(obdStored)) == NBT_DIAG_CODES);
+    assert(nbt_diag_request_class(obdPending, sizeof(obdPending)) == NBT_DIAG_CODES);
+    assert(nbt_diag_request_class(obdPermanent, sizeof(obdPermanent)) == NBT_DIAG_CODES);
+    assert(!nbt_diag_request_class(obdStoredLong, sizeof(obdStoredLong)));
+    assert(!nbt_diag_request_class(obdClear, sizeof(obdClear))); // clears only by 14
     assert(nbt_diag_request_class(clear, sizeof(clear)) == NBT_DIAG_CLEAR);
     assert(nbt_diag_request_class(session, sizeof(session)) == NBT_DIAG_SESSION);
     assert(!nbt_diag_request_class(programming, sizeof(programming)));
@@ -435,6 +442,8 @@ static void diag_policy_and_wire(void) {
     assert(!nbt_diag_request_class(reset, sizeof(reset)));
     assert(nbt_diag_policy_allows(&policy, 0x12, clear, sizeof(clear)) == NBT_DIAG_CLEAR);
     assert(nbt_diag_policy_allows(&policy, 0x40, obd, sizeof(obd)) == NBT_DIAG_READ);
+    assert(!nbt_diag_policy_allows(&policy, 0x40, obdStored, sizeof(obdStored))); // read only
+    assert(nbt_diag_policy_allows(&policy, 0x60, obdPending, sizeof(obdPending)) == NBT_DIAG_CODES);
     assert(!nbt_diag_policy_allows(&policy, 0x60, obd, sizeof(obd)));
     assert(!nbt_diag_policy_allows(&policy, 0x40, clear, sizeof(clear)));
     assert(!nbt_diag_policy_allows(&policy, 0x60, read, sizeof(read)));
@@ -654,7 +663,7 @@ int main(void) {
     assert(!nbt_bridge_caps_valid(text));
     nbt_bridge_current(&provider);
     assert(provider.count == 1 && provider.versions[0].major == 1 &&
-           provider.versions[0].minor == 12 &&
+           provider.versions[0].minor == 13 &&
            provider.versions[0].oldest == NBT_BRIDGE_OLDEST_MINOR &&
            !strcmp(provider.versions[0].caps, "show,status,live-settings,most,gamepad,controller,"
                                               "files,hold,car-data,net,runner,diag,service,"

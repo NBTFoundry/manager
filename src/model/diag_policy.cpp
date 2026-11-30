@@ -92,6 +92,10 @@ unsigned nbt_diag_request_class(const uint8_t *uds, size_t size) {
         return size == 2 && (uds[1] & 0x7f) == 0 ? NBT_DIAG_READ : 0;
     case 0x19: // read fault codes
         return size >= 2 ? NBT_DIAG_CODES : 0;
+    case 0x03: // OBD stored, pending and permanent fault codes: the service alone
+    case 0x07:
+    case 0x0A:
+        return size == 1 ? NBT_DIAG_CODES : 0;
     case 0x14: // clear fault codes: a 3-byte group
         return size == 4 ? NBT_DIAG_CLEAR : 0;
     case 0x10: // the default or the extended session, before a clear or a control

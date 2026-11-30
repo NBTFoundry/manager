@@ -14,7 +14,7 @@ hex digits in ascending order, classes in this order.
 | Class | Requests | |
 | --- | --- | --- |
 | `read` | `01` OBD current data (1.12), `22` read data, `2C 01/02/03` dynamic identifiers, `3E 00` tester present | |
-| `codes` | `19` read fault codes | |
+| `codes` | `19` read fault codes; OBD `03`, `07`, `0A` stored, pending and permanent fault codes (1.13) | |
 | `clear` | `14` clear fault codes | the car standing still |
 | `control` (1.9) | `2E` write data, `2F` input/output control, `31 01/02/03` routines | the car standing still |
 | `drive` (1.9) | lifts "standing still" from `clear` and `control` of the rule | with one of them |

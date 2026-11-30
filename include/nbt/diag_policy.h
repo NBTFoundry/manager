@@ -13,7 +13,8 @@
  * each with its classes in this order:
  *   read     0x01 OBD current data (1.12), 0x22 read data,
  *            0x2C 01/02/03 dynamic identifiers, 0x3E 00 tester present
- *   codes    0x19 read fault codes
+ *   codes    0x19 read fault codes, OBD 0x03/0x07/0x0A stored, pending and
+ *            permanent fault codes (1.13)
  *   clear    0x14 clear fault codes, parked only
  *   control  0x2E write data, 0x2F input/output control, 0x31 01/02/03 routines,
  *            parked only
