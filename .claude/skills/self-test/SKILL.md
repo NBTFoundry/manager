@@ -15,10 +15,11 @@ then `SELFTEST REPORT` gathers the worker's checks and each app's
 
 | Where | What |
 | --- | --- |
-| `apps/selftest/` | The app: `main.cpp` (phases, drawing, beeps, controller), `probes.cpp` (bridge, files, car data, diag), `report.cpp`; `common.args` + `<form>.args`; `selftest.mk` |
+| `apps/selftest/` | The app: `main.cpp` (phases, drawing, the tone, controller, the phone page and its answer button, the guest's exit 125), `probes.cpp` (bridge, denied, files, car data, touch and swipe), `diag_probe.cpp` (policy, diag, obd, codes, units: the native program's thread), `report.cpp`; `common.args` + `<form>.args`; `selftest.mk` |
 | `include/nbt/bundled.h`, `src/model/bundled.cpp` | Components, ids and forms, in run order |
 | `src/worker/self_test.cpp` | Prepare: release verified, packages installed or kept (signer `manager`) |
-| `src/worker/self_test_report.cpp` | The worker's checks (`manager.*`), the apps' reports read with bounds, the kept report, the reply |
+| `src/worker/self_test_checks.cpp` | The worker's checks: `manager.*` (release, runner, files, space, audio with the native audio input, plugin as the installer's coding check sees it) and `<form>.crash` |
+| `src/worker/self_test_report.cpp` | The apps' reports read with bounds, the kept report, the reply |
 | `src/worker/ipc_selftest.cpp` | `SELFTEST PREPARE`/`REPORT`/`LAST` |
 | `src/gui/selftest_*.cpp` | The flow (`selftest_ui`), reply parsers (`selftest_reply`), screens and labels (`selftest_view`) |
 | `tools/bundled_apps.py` | Signs the three for `build_release.py` and the release workflow |
@@ -35,8 +36,8 @@ then `SELFTEST REPORT` gathers the worker's checks and each app's
    or anything identifying in a detail or a log line.
 2. A capability it needs: declared in `common.args` (all forms) or
    `<form>.args`; `selftest.mk` passes the declared list to the bridge check.
-3. **In the worker** (the manager's own state): `managerChecks()` in
-   `self_test_report.cpp`.
+3. **In the worker** (the manager's own state): `selfTestManagerChecks()` in
+   `self_test_checks.cpp`.
 4. **Label**: `stc_<check>` (or `stg_<group>`) in all seven catalogs
    (gui-text skill) and in `checkLabel()` (`selftest_view.cpp`), and
    `selfTest.check.<check>` in the phone app's catalogs and `CHECKS`
@@ -64,6 +65,12 @@ then `SELFTEST REPORT` gathers the worker's checks and each app's
   language). The car's screen, or the debug log: one `self test: <group>.<check>
   pass|FAIL|skip <detail>` line per check, after `self test: ... installed`
   lines on the first run of a release.
+- `native.units` (`yes 18 29; no 13 19 10 40 60`) is the car's answer to
+  "what does the MOST tunnel reach": record it in `docs/engine-diagnostics.md`.
+  `manager.plugin` other than `loaded` means the installer's coding check
+  would warn wrongly on that car (`src/launcher/plugin_status.cpp`).
+- `phone` stays `published` unless the user chose "Take part in the test" in
+  the phone app before starting the run.
 - Each app's output: `state/manager-selftest*/output.log` (Collect
   everything over the ENET adapter has them; the phone lists no hidden app).
 - `start fail no report`: the app never wrote its report: its log says how it

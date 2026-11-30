@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/process/audio_mixer.hpp"
 
+#include "nbt/manager_settings.h"
+
 #include "nbt/log.h"
 #include "nbt/process/runner_path.hpp"
 #include "nbt/process/spawn.hpp"
@@ -217,6 +219,24 @@ bool grantMixer(nbt_app_environment *environment) {
     snprintf(environment->mixer, sizeof(environment->mixer), "NBT_AUDIO_MIXER=%s", address);
     environment->list[count] = environment->mixer;
     environment->list[count + 1] = NULL;
+    return true;
+}
+
+bool mixerRoute(char *out, size_t size) {
+    const char *path = routePath();
+    FILE *in = path && path[0] ? fopen(path, "r") : NULL;
+    if (!in) {
+        return false;
+    }
+    char noted[24] = "";
+    if (!fgets(noted, sizeof(noted), in)) {
+        noted[0] = 0;
+    }
+    fclose(in);
+    noted[strcspn(noted, "\n")] = 0;
+    char media[16];
+    snprintf(media, sizeof(media), "0x%x", NBT_NATIVE_AUDIO_MEDIA_CONN);
+    snprintf(out, size, "%s", !strcmp(noted, media) ? "media" : "interrupt");
     return true;
 }
 

@@ -11,6 +11,7 @@ import socket
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 from phone_client import SoftwarePhone
@@ -105,8 +106,11 @@ class SelfTestTests(unittest.TestCase):
         self.parent, child = socket.socketpair()
         self.parent.settimeout(10)
         self.mixer_state = Path(self.tmp.name) / 'mixer-state'  # absent: no mixer has run
+        self.mixer_route = Path(self.tmp.name) / 'mixer-route'  # absent: none noted
         env = dict(os.environ, NBT_TEST_APPS_KEY=str(self.path / 'apps.pub'),
-                   NBT_TEST_FILES_ROOT=str(files), NBT_TEST_MIXER_STATE=str(self.mixer_state))
+                   NBT_TEST_FILES_ROOT=str(files), NBT_TEST_MIXER_STATE=str(self.mixer_state),
+                   NBT_TEST_MIXER_ROUTE=str(self.mixer_route))
+        env.pop('NBT_TEST_HMI_ROOT', None)
         self.worker = subprocess.Popen([BUILD / 'managerd-test', '--control-fd', str(child.fileno()),
                                         '--root', self.root], pass_fds=[child.fileno()], env=env,
                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -136,6 +140,16 @@ class SelfTestTests(unittest.TestCase):
         path.write_text(text)
         path.chmod(0o600)
 
+    def crash(self, app, number, ending):
+        # As the application's host writes it (nbt/log/crash_report.hpp).
+        folder = self.root / 'state' / app
+        folder.mkdir(mode=0o700, exist_ok=True)
+        path = folder / 'crash.0'
+        path.write_text(f'NBT Manager crash report\nApplication: {app}\nVersion: v2\n'
+                        f'Report: {number}\nTime: 2026-11-30 10:00:00\nEnded: {ending}\n\n')
+        path.chmod(0o600)
+        return path
+
     def test_bundled_applications_install_hidden_and_report(self):
         self.start('release-bundled')
         self.assertEqual(self.command('SELFTEST REPORT y y'), 'ERR selftest')
@@ -163,8 +177,11 @@ class SelfTestTests(unittest.TestCase):
         reply = self.command('SELFTEST REPORT y n').split('\t')
         self.assertEqual(reply[0], 'SELFTEST')
         rows = reply[4:]
-        self.assertIn('manager.audio|f|level 1, 3 gaps, 1 queues grown', rows)
+        self.assertIn('manager.audio|f|level 1, 3 gaps, 1 grown', rows)
+        self.assertIn('manager.plugin|s|not-installed', rows)  # no head unit here
         self.assertIn('guest.start|f|no report', rows)
+        self.assertIn('guest.crash|f|no crash report', rows)  # it never ended as asked
+        self.assertFalse([row for row in rows if row.startswith(('native.crash', 'module.crash'))])
         self.assertIn('module.start|f|no report', rows)
         self.assertIn('you.sound|f|no', rows)
         self.assertIn('native.diag|s|no gateway', rows)
@@ -186,19 +203,31 @@ class SelfTestTests(unittest.TestCase):
         self.assertTrue(kept[0].startswith('SELFTEST1\t') and kept[0].endswith('\tv2'))
         self.assertIn('native.screen\tp\t58 fps', kept)
         self.assertEqual(self.command('SELFTEST LAST').split('\t'), reply)
-        # A second run keeps the same installation and forgets the old reports.
+        # A second run keeps the same installation and forgets the old reports,
+        # crash reports too.
         before = (self.root / 'apps/manager-selftest/bin/app').stat().st_ino
+        stale = self.crash('manager-selftest', 1, 'ended by signal 11 (SIGSEGV)')
         self.assertEqual(self.command('SELFTEST PREPARE'), READY)
+        self.assertFalse(stale.exists())
         self.assertEqual((self.root / 'apps/manager-selftest/bin/app').stat().st_ino, before)
         self.assertFalse((self.root / 'data/manager-selftest-native/selftest.txt').exists())
         self.assertFalse((self.root / 'state/manager/bundled.nbt').exists())
         # Queues made longer since this second start, and no gap: the mixer
         # settled, the sound check passes and says how many.
         self.mixer_state.write_text('1 5 3\n')
+        self.mixer_route.write_text('0x1d0\n')  # Native audio on Media source
+        # The guest ended as asked and its host wrote the crash report; the
+        # native program crashed for real.
+        self.report('manager-selftest-guest', 'SELFTEST1\tguest\nscreen\tpass\t60 fps\n')
+        self.crash('manager-selftest-guest', 4, 'exited with status 125')
+        self.report('manager-selftest-native', 'SELFTEST1\tnative\nscreen\tpass\t58 fps\n')
+        self.crash('manager-selftest-native', 2, 'ended by signal 11 (SIGSEGV)')
         again = self.command('SELFTEST REPORT y y').split('\t')
         self.assertFalse([row for row in again[4:] if row.startswith('manager.audio')])
-        self.assertIn('manager.audio\tp\tlevel 1, 0 gaps, 2 queues grown',
-                      (self.root / 'state/manager/selftest.txt').read_text().splitlines())
+        self.assertIn('native.crash|f|ended by signal 11 (SIGSEGV)', again[4:])
+        kept = (self.root / 'state/manager/selftest.txt').read_text().splitlines()
+        self.assertIn('manager.audio\tp\tmedia, level 1, 0 gaps, 2 grown', kept)
+        self.assertIn('guest.crash\tp\treport 4 written', kept)
 
     def test_release_without_them_reports_so(self):
         self.start('release-plain')
@@ -244,13 +273,43 @@ class SelftestHostTests(unittest.TestCase):
             status_fd = os.open(root / 'status', os.O_RDWR | os.O_CREAT, 0o600)
             ctrl_send, ctrl_app = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
             touch_send, touch_app = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+            diag_send, diag_app = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+            # NBT Manager's side of the diagnostics channel (nbt/diag_wire.h):
+            # no gateway, so the MOST tunnel (via 2), which reaches the engine
+            # computer and the gearbox only.
+            asked = []
+
+            def answer_diag():
+                while True:
+                    try:
+                        request = diag_send.recv(2048)
+                    except OSError:
+                        return
+                    if len(request) < 7:
+                        return
+                    ecu, uds = request[1], request[6:]
+                    asked.append((ecu, uds))
+                    if ecu == 0x5f:
+                        status, via, reply = 2, 0, b''
+                    elif ecu not in (0x12, 0x18):
+                        status, via, reply = 3, 2, b''
+                    elif uds == bytes([0x19, 0x02, 0xff]):
+                        status, via, reply = 0, 2, bytes([0x59, 0x02, 0xff]) + bytes(8)
+                    elif uds[0] == 0x01:
+                        status, via, reply = 0, 2, bytes([0x41, 0x00, 0xbe, 0x1f, 0xa8, 0x13])
+                    else:
+                        status, via, reply = 0, 2, bytes([uds[0] | 0x40]) + uds[1:] + b'\x01'
+                    diag_send.send(bytes([0x81, ecu]) + request[2:4] + bytes([status, via]) + reply)
+
+            threading.Thread(target=answer_diag, daemon=True).start()
             r, w = os.pipe()
             xvfb = subprocess.Popen(
                 ['Xvfb', '-displayfd', str(w), '-screen', '0', '1280x480x24', '-nolisten', 'tcp'],
                 pass_fds=(w,), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             os.close(w)
             self.addCleanup(lambda: (xvfb.terminate(), xvfb.wait(timeout=5)))
-            self.addCleanup(lambda: [s.close() for s in (ctrl_send, ctrl_app, touch_send, touch_app)])
+            self.addCleanup(lambda: [s.close() for s in (ctrl_send, ctrl_app, touch_send, touch_app,
+                                                         diag_send, diag_app)])
             self.addCleanup(lambda: (os.close(page_fd), os.close(status_fd)))
             num = b''
             while not num.endswith(b'\n'):
@@ -262,15 +321,18 @@ class SelftestHostTests(unittest.TestCase):
             os.close(r)
             display = ':' + num.decode().strip()
 
-            base = max(page_fd, status_fd, ctrl_app.fileno(), touch_app.fileno(), 20) + 1
-            mapping = [(5, status_fd), (8, ctrl_app.fileno()), (11, page_fd), (12, touch_app.fileno())]
+            base = max(page_fd, status_fd, ctrl_app.fileno(), touch_app.fileno(),
+                       diag_app.fileno(), 20) + 1
+            mapping = [(5, status_fd), (8, ctrl_app.fileno()), (10, diag_app.fileno()),
+                       (11, page_fd), (12, touch_app.fileno())]
             stage = ' '.join(f'{base + i}<&{fd} {fd}<&-' for i, (_, fd) in enumerate(mapping))
             place = ' '.join(f'{n}<&{base + i} {base + i}<&-' for i, (n, _) in enumerate(mapping))
             env = dict(os.environ, DISPLAY=display, LIBGL_ALWAYS_SOFTWARE='1', NBT_LAUNCH='user',
                        NBT_NO_AUDIO='1', NBT_DATA_DIR=str(data), NBT_FILES_DIR=str(files),
-                       NBT_BRIDGE='1.11',
-                       NBT_BRIDGE_CAPS='show,status,runner,controller,touch,files,car-data,companion',
-                       NBT_STATUS_FD='5', NBT_CONTROLLER_FD='8', NBT_COMPANION_FD='11',
+                       NBT_BRIDGE='1.12',
+                       NBT_BRIDGE_CAPS='show,status,runner,controller,touch,files,car-data,companion,most',
+                       NBT_STATUS_FD='5', NBT_CONTROLLER_FD='8', NBT_DIAG_FD='10',
+                       NBT_COMPANION_FD='11',
                        NBT_COMPANION_EVENTS=str(events), NBT_TOUCH_FD='12')
             proc = subprocess.Popen(
                 ['bash', '-c', f'exec "$0" "$@" {stage} {place}',
@@ -287,6 +349,9 @@ class SelftestHostTests(unittest.TestCase):
                     time.sleep(0.05)
                 raise AssertionError(f'{text!r} missing from page: {page.read_text() if page.exists() else ""}')
 
+            wait_page('button\tselftest-answer\tAnswer from the phone')
+            events.write_text('1\tselftest-answer\t\n')  # as the phone app does by itself
+            wait_page('The phone answered.')
             wait_page('Turn the iDrive controller.')
             ctrl_send.send(struct.pack('<BBBBIIi', 0x43, 1, 1, 0, 1, 0, 0))
             ctrl_send.send(struct.pack('<BBBBIIi', 0x43, 1, 1, 0, 2, 0, 1))
@@ -295,11 +360,14 @@ class SelftestHostTests(unittest.TestCase):
             wait_page('Tap the screen, or press BACK to skip.')
             for seq, phase in enumerate((1, 3)):
                 touch_send.send(struct.pack('<BBBBIHHBBHH', 84, 1, 1, 0, seq, 1440, 540, 0, phase, 720, 270))
-            _, err = proc.communicate(timeout=15)
+            wait_page('Swipe to the right, or press BACK to skip.')
+            # A drag too short does not count; one over a quarter of the width does.
+            for seq, (phase, x) in enumerate(((1, 400), (3, 500), (1, 300), (2, 700), (3, 900)), 2):
+                touch_send.send(struct.pack('<BBBBIHHBBHH', 84, 1, 1, 0, seq, 1440, 540, 0, phase, x, 270))
+            _, err = proc.communicate(timeout=30)
             self.assertEqual(proc.returncode, 0, err.decode(errors='replace'))
             report = (data / 'selftest.txt').read_text().splitlines()
             self.assertIn('bridge\tpass\t8 capabilities', report)
-            self.assertIn('phone\tpass\tpublished', report)  # the module's page, too
             self.assertIn('controller\tpass\tturned and pushed', report)
             self.assertIn('touch\tpass\ttapped 640,240', report)
 

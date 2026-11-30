@@ -280,8 +280,12 @@ Settings › Self test ([self-test.md](self-test.md)); the debug log has one
 | Action | Expected |
 | --- | --- |
 | First run after an update | `self test: manager-selftest... installed` three times; each form's colour bars on the panel; none listed on the menu or the phone |
-| The module's run | A tone rising for 3 s, without a click or a break (with an application's service playing, both heard); TURN, then PUSH, then TAP HERE (BACK skips each prompt) |
-| Results | `native`, `guest` and `module` all `start pass`, `screen` over 20 fps, `native.diag`, `phone` in all three forms (0.8.0: the module's and the guest's through the runner), `module.touch` (skips without touch) and every form's `cardata` pass with the ignition on (0.5.3: no car data in the guest and the module, their runner could not read it), `manager.audio` `level 0, 0 gaps, 0 queues grown` |
+| The native program's run | Its bars stay while it asks the car ("ASKING THE CAR n/11", up to 25 s); `policy` `refused`; `diag` names the path (`gateway` or `MOST tunnel`); `obd` and `codes` answered; `units` lists who answers (`yes 18 29; no 13 19 10 40 60`): on the MOST tunnel, 19 (transfer case) or 29 (DSC) among the yes means xDrive data with nothing in the OBD port |
+| The module's run | A tone rising for 3 s, without a click or a break (with an application's service playing, both heard); TURN, then PUSH, then TAP HERE, then SWIPE TO THE RIGHT (BACK skips each prompt) |
+| "Take part in the test" on the phone's Self test panel, then the run | `phone` is `published, the phone answered` in all three forms; each application's log has `the phone answered the page` |
+| The guest's end | `guest.crash` `report <n> written`; its host logs `application exited (status 125, ...)`; no crash report of the test applications on the phone's list; no new core file |
+| Results | `native`, `guest` and `module` all `start pass`, `screen` over 20 fps, `native.diag`, `phone` in all three forms (0.8.0: the module's and the guest's through the runner), `module.touch` (skips without touch) and every form's `cardata` pass with the ignition on (0.5.3: no car data in the guest and the module, their runner could not read it), `manager.audio` `media, level 0, 0 gaps, 0 grown` (or `interrupt`: the Native audio setting), `manager.plugin` `loaded` (anything else: the installer's coding check would warn wrongly on this car), `denied` `nothing undeclared` in all three forms |
+| Native audio switched, the test again | The tone is heard on the other input, `manager.audio` names it; no restart of App Manager |
 | Second run | Nothing installed again; the results of this run only |
 | An application running | The menu says it is stopped first; Start: "Stopping <app>", then the test |
 

@@ -7,6 +7,7 @@
 #include <memory>
 #include <new>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 namespace selftest {
@@ -14,8 +15,18 @@ namespace {
 
 const uint64_t kCarDataMs = 5000;
 const char *const kCarData[] = {"driving.speedActual", "sensors.temperatureExterior"};
-const uint8_t kEngine = 0x12;
-const uint16_t kActiveSession = 0xf186;
+
+bool declares(const char *declared, const char *name, size_t length) {
+    for (const char *cap = declared; *cap;) {
+        const char *end = strchr(cap, ',');
+        const size_t n = end ? static_cast<size_t>(end - cap) : strlen(cap);
+        if (n == length && !memcmp(cap, name, n)) {
+            return true;
+        }
+        cap += n + (end ? 1 : 0);
+    }
+    return false;
+}
 
 } // namespace
 
@@ -42,6 +53,30 @@ void checkBridge(const nbt::app::Lifecycle &lifecycle, const char *declared, Rep
         report.set("bridge", kFail, "missing %s", missing);
     } else {
         report.set("bridge", kPass, "%u capabilities", count);
+    }
+}
+
+void checkDenied(const nbt::app::Lifecycle &lifecycle, const char *declared, Report &report) {
+    char extra[Report::kDetailMax + 1] = "";
+    unsigned count = 0;
+    for (const char *cap = lifecycle.bridge_caps(); *cap;) {
+        const char *end = strchr(cap, ',');
+        const size_t length = end ? static_cast<size_t>(end - cap) : strlen(cap);
+        if (length && !declares(declared, cap, length)) {
+            const size_t used = strlen(extra);
+            snprintf(extra + used, sizeof(extra) - used, "%s%.*s", count++ ? "," : "",
+                     static_cast<int>(length), cap);
+        }
+        cap += length + (end ? 1 : 0);
+    }
+    if (!declares(declared, "diag", 4) && getenv("NBT_DIAG_FD")) {
+        const size_t used = strlen(extra);
+        snprintf(extra + used, sizeof(extra) - used, "%sdiag channel", count++ ? "," : "");
+    }
+    if (count) {
+        report.set("denied", kFail, "granted %s", extra);
+    } else {
+        report.set("denied", kPass, "nothing undeclared");
     }
 }
 
@@ -88,75 +123,6 @@ void CarDataProbe::poll(uint64_t nowMs, Report &report) {
     }
 }
 
-DiagProbe::DiagProbe()
-    : thread_(), running_(false), reported_(false), finished_(0),
-      status_(nbt::app::Diag::kNoChannel), nrc_(0) {
-}
-
-DiagProbe::~DiagProbe() {
-    if (running_) {
-        pthread_join(thread_, NULL);
-    }
-}
-
-void *DiagProbe::run(void *self) {
-    DiagProbe &probe = *static_cast<DiagProbe *>(self);
-    uint8_t answer[16];
-    size_t size = 0;
-    probe.status_ =
-        probe.diag_.read(kEngine, kActiveSession, answer, sizeof(answer), &size, &probe.nrc_);
-    __atomic_store_n(&probe.finished_, 1, __ATOMIC_RELEASE);
-    return NULL;
-}
-
-void DiagProbe::start(Report &report) {
-    if (!diag_.init()) {
-        report.set("diag", kFail, "not granted");
-        reported_ = true;
-        return;
-    }
-    running_ = pthread_create(&thread_, NULL, &DiagProbe::run, this) == 0;
-    if (!running_) {
-        report.set("diag", kFail, "no thread");
-        reported_ = true;
-    }
-}
-
-bool DiagProbe::poll(Report &report) {
-    if (reported_) {
-        return true;
-    }
-    if (!__atomic_load_n(&finished_, __ATOMIC_ACQUIRE)) {
-        return false;
-    }
-    pthread_join(thread_, NULL);
-    running_ = false;
-    reported_ = true;
-    typedef nbt::app::Diag D;
-    switch (status_) {
-    case D::kOk:
-        if (nrc_) {
-            report.set("diag", kPass, "DME answered (negative 0x%02x)", nrc_);
-        } else {
-            report.set("diag", kPass, "DME answered");
-        }
-        break;
-    case D::kTimeout:
-        report.set("diag", kSkip, "DME did not answer");
-        break;
-    case D::kNoRoute:
-        report.set("diag", kSkip, "no gateway");
-        break;
-    case D::kBusy:
-        report.set("diag", kSkip, "gateway busy");
-        break;
-    default:
-        report.set("diag", kFail, "status %d", static_cast<int>(status_));
-        break;
-    }
-    return true;
-}
-
 void TouchProbe::onTouch(void *context, const nbt::touch::Event &event) {
     TouchProbe &t = *static_cast<TouchProbe *>(context);
     t.x_ = event.x;
@@ -164,9 +130,11 @@ void TouchProbe::onTouch(void *context, const nbt::touch::Event &event) {
     if (event.phase == nbt::touch::Down) {
         t.active_ = true;
         t.down_ = true;
+        t.downX_ = event.x;
     } else if (event.phase == nbt::touch::Up) {
         if (t.active_ && t.down_) {
             t.tapped_ = true;
+            t.travel_ = event.x - t.downX_;
         }
         t.active_ = false;
     } else if (event.phase == nbt::touch::Cancel) {
@@ -178,9 +146,11 @@ void TouchProbe::onTouch(void *context, const nbt::touch::Event &event) {
 void TouchProbe::reset() {
     down_ = false;
     tapped_ = false;
+    travel_ = 0;
 }
 
 void TouchProbe::poll(int fd, int width, int height) {
+    width_ = width;
     pointer_.poll(fd, width, height, &TouchProbe::onTouch, this);
 }
 
@@ -191,9 +161,26 @@ bool TouchProbe::finish(uint64_t elapsedMs, uint64_t limitMs, int fd, bool back,
         report.set("touch", kSkip, "BACK pushed");
     } else if (tapped_) {
         report.set("touch", kPass, "tapped %d,%d", x_, y_);
+        tapPassed_ = true;
     } else if (elapsedMs >= limitMs) {
         report.set("touch", kSkip, "no touch in 15 s");
     } else {
+        return false;
+    }
+    return true;
+}
+
+bool TouchProbe::finishSwipe(uint64_t elapsedMs, uint64_t limitMs, bool back, Report &report) {
+    if (!tapPassed_) {
+        report.set("swipe", kSkip, "no touch");
+    } else if (back) {
+        report.set("swipe", kSkip, "BACK pushed");
+    } else if (tapped_ && travel_ >= width_ / 4) {
+        report.set("swipe", kPass, "%d px", travel_);
+    } else if (elapsedMs >= limitMs) {
+        report.set("swipe", kSkip, "no swipe in 15 s");
+    } else {
+        tapped_ = false; // a tap, or a drag too short or to the left: try again
         return false;
     }
     return true;

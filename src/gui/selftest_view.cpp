@@ -37,12 +37,18 @@ TextId checkLabel(const char *check) {
     static const struct {
         const char *name;
         TextId id;
-    } kChecks[] = {
-        {"release", T_STC_RELEASE}, {"runner", T_STC_RUNNER},         {"files", T_STC_FILES},
-        {"space", T_STC_SPACE},     {"audio", T_STC_AUDIO},           {"start", T_STC_START},
-        {"bridge", T_STC_BRIDGE},   {"screen", T_STC_SCREEN},         {"sound", T_STC_SOUND},
-        {"status", T_STC_STATUS},   {"cardata", T_STC_CARDATA},       {"diag", T_STC_DIAG},
-        {"phone", T_STC_PHONE},     {"controller", T_STC_CONTROLLER}, {"touch", T_STC_TOUCH}};
+    } kChecks[] = {{"release", T_STC_RELEASE}, {"runner", T_STC_RUNNER},
+                   {"files", T_STC_FILES},     {"space", T_STC_SPACE},
+                   {"audio", T_STC_AUDIO},     {"start", T_STC_START},
+                   {"bridge", T_STC_BRIDGE},   {"screen", T_STC_SCREEN},
+                   {"sound", T_STC_SOUND},     {"status", T_STC_STATUS},
+                   {"cardata", T_STC_CARDATA}, {"diag", T_STC_DIAG},
+                   {"phone", T_STC_PHONE},     {"controller", T_STC_CONTROLLER},
+                   {"touch", T_STC_TOUCH},     {"plugin", T_STC_PLUGIN},
+                   {"crash", T_STC_CRASH},     {"denied", T_STC_DENIED},
+                   {"policy", T_STC_POLICY},   {"obd", T_STC_OBD},
+                   {"codes", T_STC_CODES},     {"units", T_STC_UNITS},
+                   {"swipe", T_STC_SWIPE}};
     for (size_t i = 0; i < sizeof(kChecks) / sizeof(kChecks[0]); ++i) {
         if (!strcmp(check, kChecks[i].name)) {
             return kChecks[i].id;

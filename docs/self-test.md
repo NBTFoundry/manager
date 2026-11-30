@@ -5,8 +5,10 @@ Settings › **Self test** checks, in about a minute, that NBT Manager and
 what it gives applications work on this car: the manager's files, then a
 small test application in each form (native program, module and guest, both
 run by nbt-runner), started as any application is. Nearly everything is
-automatic; the driver turns and pushes the controller once, taps the screen
-when fitted, and answers two questions (the test screen, the tone).
+automatic; the driver turns and pushes the controller once, taps and swipes
+the screen when fitted, and answers two questions (the test screen, the
+tone). After "Take part in the test" in the phone app's Self test panel, the
+phone answers each test page while the test runs.
 
 ## The bundled applications
 
@@ -40,7 +42,7 @@ each an ordinary signed package (`apps/selftest/`), signed with the
 3. Each application in turn, as `START` does (`OK screen`, the panel handed
    over, back when it ends or after 10 s without a frame). Before the
    module: "Watch and listen: colour bars, a rising tone; then turn and push
-   the controller, and tap the screen if fitted."
+   the controller; tap and swipe the screen if fitted."
 4. Two questions: the colour bars, the tone (Yes / No). The tone rises from
    400 to 1600 Hz in 3 s: a break or a skip in the sound is a click or a jump
    in it.
@@ -66,15 +68,41 @@ SELFTEST1	<form>
 | Check | Pass | Skip |
 | --- | --- | --- |
 | `bridge` | every declared capability granted, including the touch descriptor in all three forms | |
+| `denied` | nothing granted that the package did not declare, and no diagnostics channel without `diag` | |
 | `screen` | frames drawn on the manager's surface (detail: fps) | |
 | `sound` | the audio output (mixer or device) opened | |
 | `status` | the status line written | |
 | `files` | its files folder listed | no files folder (hard disk) |
 | `cardata` | a value of the speed or the outside temperature within 5 s | none (ignition off) |
-| `diag` | the engine computer answered a read (native program) | no gateway, no answer, busy |
-| `phone` | its phone page published (all three forms: a module's and a guest's through the runner) | |
+| `policy` | a request outside the signed diagnostics policy (tester present to unit `5f`) refused by the manager (native program) | |
+| `diag` | the engine computer answered a read (native program); the detail names the path, `gateway` or `MOST tunnel` | no gateway, no answer, busy |
+| `obd` | the engine computer answered OBD mode 01 (`01 00`, bridge 1.12; native program) | as `diag`, no answer, no route |
+| `codes` | it answered a fault code read (`19 02`); the detail is their count (native program) | as `diag`, no answer, no route |
+| `units` | at least one other unit of the policy (`13 18 19 29 10 40 60`) answered `22 F150`; the detail lists who did and who did not (native program) | as `diag`, none answered |
+| `phone` | its phone page published (all three forms: a module's and a guest's through the runner); `published, the phone answered` once the phone app pressed the page's button | |
 | `controller` | a turn and a push within 15 s each (module) | BACK pushed |
 | `touch` | a screen tap within 15 s (module) | no touch in 15 s, BACK pushed |
+| `swipe` | a drag to the right over a quarter of the screen within 15 s (module) | no touch, no swipe in 15 s, BACK pushed |
+
+The native program asks the car eleven requests in a row, each waited for at
+most 2 s, while its colour bars stay up ("ASKING THE CAR n/11"); when the
+engine computer does not answer, the rest is skipped at once. `units` tells
+whether the MOST tunnel reaches more than the engine computer on this car
+(`engine-diagnostics.md`).
+
+The phone page of each form carries a button, `selftest-answer`. The phone
+app presses it once its user chose "Take part in the test" (Self test
+panel; it then reads the three pages every second for at most five minutes;
+`POST /v1/companion/event`), which checks the way back from the phone; a
+form that ran with no phone watching still passes with `published`.
+
+The guest ends with exit status 125 once its report is written: 124 and
+above is a crash to its host (`nbt/log/crash_report.hpp`), which writes a
+crash report, with no signal and no core file. The worker removes the bundled
+applications' crash reports in `SELFTEST PREPARE` and adds `crash` when it
+gathers the report: the guest's must be there (`report <n> written`); a
+report of another form, or one with another ending, fails with how it ended.
+A phone's list never has these reports (hidden ids).
 
 The diagnostics channel is a descriptor of the application's own process:
 the SDK has it for a native program only, so that form declares and checks it
@@ -84,13 +112,19 @@ guest since bridge 1.11, so all three check it.
 
 A missing report is `start fail` ("no report"). The worker adds
 `manager.release` (verified, version), `manager.runner`, `manager.files`
-(the hard disk's files root), `manager.space` (free space), `manager.audio`
-and the answers `you.screen`, `you.sound`.
+(the hard disk's files root), `manager.space` (free space), `manager.audio`,
+`manager.plugin` and the answers `you.screen`, `you.sound`.
+
+`manager.plugin` is what the installer asks the launcher on Connect
+(`--plugin-status`, `install-flow.md`): `loaded` passes. This GUI was started
+by the plugin, so `not-coded` or `pending-restart` here is a warning the
+installer would give wrongly on this car: it fails.
 
 `manager.audio` is how the sound went while the three played, from the
-audio mixer's state file (`audio-mixer.md`): `level L, G gaps, Q queues
-grown`, the output's level now and what was counted since `SELFTEST
-PREPARE`. It fails when the output played a gap. A queue made longer is the
+audio mixer's state file (`audio-mixer.md`): `media, level L, G gaps, Q
+grown`: the native audio setting the mixer plays through (`media` or
+`interrupt`), the output's level now and what was counted since `SELFTEST
+PREPARE`. Run the test once with each setting to check both inputs. It fails when the output played a gap. A queue made longer is the
 mixer settling on this car (a client ran dry three times and got more room):
 shown, and passed. It is skipped when no mixer has run (`no mixer`).
 

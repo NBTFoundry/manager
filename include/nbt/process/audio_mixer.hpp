@@ -9,6 +9,8 @@
 
 #include "nbt/app_settings.h"
 
+#include <stddef.h>
+
 namespace nbt {
 namespace process {
 
@@ -30,6 +32,11 @@ struct MixerState {
 /* False without the file: no mixer has run since the head unit started (or
  * this is not a head unit; NBT_TEST_MIXER_STATE names a file in host tests). */
 bool mixerState(MixerState *out);
+
+/* The native audio setting the running (or last) mixer plays through, as the
+ * host noted it: "media" or "interrupt" into `out`. False when none was noted
+ * since the head unit started. */
+bool mixerRoute(char *out, size_t size);
 
 } // namespace process
 } // namespace nbt

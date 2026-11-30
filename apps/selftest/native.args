@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # The native program (after common.args): the form that has the diagnostics
-# channel (a descriptor of its own process).
+# channel (a descriptor of its own process). Its policy: the engine computer
+# and the units the self test asks whether the car's diagnostics reach.
 --app
 manager-selftest-native
 --bridge-uses
@@ -8,4 +9,4 @@ show,status
 --bridge-optional
 touch,files,car-data,diag,companion
 --bridge-diag
-12:read
+10:read,12:read+codes,13:read,18:read,19:read,29:read,40:read,60:read

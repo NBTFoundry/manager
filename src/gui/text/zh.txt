@@ -249,7 +249,7 @@ st_cannot = 无法开始自检
 st_preparing = 正在准备测试应用...
 st_test_of = 测试 {1}/{2}
 st_next = 接下来：彩色条和一段上升音
-st_turn = 然后转动并按下控制器，如配备触屏请点击屏幕
+st_turn = 然后转动并按下控制器，如配备触屏请点击并滑动屏幕
 st_continue = 继续
 st_reporting = 正在汇总结果...
 st_bars_q = 测试画面是否显示红、绿、蓝三色条？
@@ -281,6 +281,14 @@ stc_diag = 诊断
 stc_phone = 手机页面
 stc_controller = 控制器
 stc_touch = 触摸屏
+stc_plugin = iDrive 插件
+stc_crash = 崩溃报告
+stc_denied = 未声明的权限
+stc_policy = 诊断规则
+stc_obd = OBD 数据
+stc_codes = 故障码
+stc_units = 控制单元
+stc_swipe = 滑动
 
 # Settings > Status and the gamepad test
 gamepad_test = 手柄测试

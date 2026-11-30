@@ -37,37 +37,68 @@ private:
     bool done_;
 };
 
-/* `diag`: the engine computer (DME, 0x12) answers a read of its active
- * session (22 F186: nothing about the car or its owner), on a thread of its
- * own: a request blocks up to its timeout. */
+/* `denied`: nothing granted that the package did not declare (`declared`, as
+ * for checkBridge), and no diagnostics channel without `diag`. */
+void checkDenied(const nbt::app::Lifecycle &lifecycle, const char *declared, Report &report);
+
+/* The diagnostics checks of the native program, on a thread of its own (a
+ * request blocks up to its timeout), in this order:
+ *   `policy`  a request outside the signed policy is refused by the manager;
+ *   `diag`    the engine computer (DME, 0x12) answers a read of its active
+ *             session (22 F186: nothing about the car or its owner), and by
+ *             which path (the gateway or the head unit's MOST tunnel);
+ *   `obd`     it answers OBD mode 01 (01 00, bridge 1.12);
+ *   `codes`   it answers a fault code read (19 02), the count only;
+ *   `units`   which of the other units in the policy answer 22 F150.
+ * The last three are skipped when the engine computer did not answer. */
 class DiagProbe {
 public:
+    enum { kUnits = 7 };
     DiagProbe();
     ~DiagProbe();
     void start(Report &report);
-    /* True once the answer (or none) is in the report. */
+    /* True once the answers (or none) are in the report. */
     bool poll(Report &report);
+    /* Requests answered so far and in all, for the screen. */
+    unsigned step() const {
+        return static_cast<unsigned>(__atomic_load_n(&step_, __ATOMIC_ACQUIRE));
+    }
+    static unsigned steps() {
+        return 4 + kUnits;
+    }
 
 private:
+    struct Outcome {
+        nbt::app::Diag::Status status;
+        uint8_t nrc;
+    };
     DiagProbe(const DiagProbe &);
     DiagProbe &operator=(const DiagProbe &);
     static void *run(void *self);
+    void ask();
     nbt::app::Diag diag_;
     pthread_t thread_;
     bool running_, reported_;
-    volatile int finished_;
-    nbt::app::Diag::Status status_;
-    uint8_t nrc_;
+    volatile int finished_, step_;
+    Outcome policy_, engine_, obd_, codes_;
+    nbt::app::Diag::Via via_;
+    unsigned codeCount_;
+    bool answered_[kUnits];
 };
 
-/* `touch`: a screen tap within `limitMs` (module). */
+/* `touch`: a screen tap within `limitMs`, then `swipe`: a drag to the right
+ * over a quarter of the screen's width (module). */
 class TouchProbe {
 public:
-    TouchProbe() : pointer_(), down_(false), tapped_(false), active_(false), x_(0), y_(0) {
+    TouchProbe()
+        : pointer_(), down_(false), tapped_(false), active_(false), tapPassed_(false), x_(0), y_(0),
+          downX_(0), travel_(0), width_(1280) {
     }
     void reset();
     void poll(int fd, int width, int height);
     bool finish(uint64_t elapsedMs, uint64_t limitMs, int fd, bool back, Report &report);
+    /* The swipe; skipped at once when the tap did not pass. */
+    bool finishSwipe(uint64_t elapsedMs, uint64_t limitMs, bool back, Report &report);
     bool active() const {
         return active_;
     }
@@ -81,8 +112,8 @@ public:
 private:
     static void onTouch(void *context, const nbt::touch::Event &event);
     nbt::touch::Pointer pointer_;
-    bool down_, tapped_, active_;
-    int x_, y_;
+    bool down_, tapped_, active_, tapPassed_;
+    int x_, y_, downX_, travel_, width_;
 };
 
 } // namespace selftest

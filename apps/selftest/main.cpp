@@ -3,10 +3,12 @@
 // release in three forms (apps/selftest/selftest.mk): a native program, a
 // guest and a module. Each checks what the manager gives it and writes its
 // report for the manager; the module (NBT_SELFTEST_INTERACTIVE) also plays a
-// rising tone, asks for a turn and a push of the controller, and publishes a
-// phone page. All of them show colour bars, which the driver is asked about.
+// rising tone and asks for a turn and a push of the controller, a tap and a
+// swipe. All of them show colour bars, which the driver is asked about, and
+// publish a phone page with a button the phone app presses when taking part.
 #include "probes.hpp"
 #include "report.hpp"
+#include "view.hpp"
 
 #include "nbt/app/audio_pcm.hpp"
 #include "nbt/app/clock.hpp"
@@ -15,9 +17,7 @@
 #include "nbt/app/log.hpp"
 #include "nbt/app/video.hpp"
 #include "nbt/controller/input.hpp"
-#include "nbt/frontend/overlay.hpp"
 
-#include <GLES2/gl2.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,44 +38,19 @@
 #ifndef NBT_SELFTEST_CHANNELS
 #define NBT_SELFTEST_CHANNELS 0
 #endif
+// The guest ends with the status NBT Manager takes for a crash (124 and above:
+// its docs/self-test.md, `crash`), once its report is written: the manager
+// then has a crash report to find. No signal, so no core file on the car.
+#ifndef NBT_SELFTEST_CRASH
+#define NBT_SELFTEST_CRASH 0
+#endif
 
 namespace {
 
 using nbt::frontend::Overlay;
-using selftest::Report;
+using namespace selftest;
 
 const uint64_t kBarsMs = 4000, kAskMs = 15000, kDoneMs = 1500;
-const uint32_t kWhite = 0xffffffffu, kGrey = 0xb0b8c0ffu;
-
-// One rising tone, 400 to 1600 Hz in 3 s, from half a second in: a break or a
-// skip in the sound is heard as a click or a jump in it.
-struct Sweep {
-    unsigned rate;
-    uint64_t sample;
-    uint32_t phase; // of the wave, a full turn = 2^32
-};
-
-void sweep(void *context, int16_t *out, int frames) {
-    Sweep &s = *static_cast<Sweep *>(context);
-    const uint64_t start = s.rate / 2, length = 3ull * s.rate, fade = s.rate / 50;
-    for (int i = 0; i < frames; ++i, ++s.sample) {
-        int value = 0;
-        if (s.sample >= start && s.sample < start + length) {
-            const uint64_t at = s.sample - start;
-            const uint64_t hz = 400 + 1200 * at / length;
-            s.phase += static_cast<uint32_t>((hz << 32) / s.rate);
-            const int turn = static_cast<int>(s.phase >> 16);            // 0..65535
-            const int wave = turn < 32768 ? turn - 16384 : 49152 - turn; // a triangle
-            const uint64_t edge =
-                at < length - 1 - at ? at : length - 1 - at; // no click at the ends
-            const int gain = edge < fade ? static_cast<int>(edge * 256 / fade) : 256;
-            value = wave * 3000 / 16384 * gain / 256;
-        }
-        out[2 * i] = out[2 * i + 1] = static_cast<int16_t>(value);
-    }
-}
-
-enum Phase { kBars, kTurn, kPush, kTouch, kFinish, kDone };
 
 struct Controls {
     bool turned, pushed, back;
@@ -95,69 +70,6 @@ void beginTouch(Phase &phase, uint64_t &phaseAt, uint64_t now, Controls &control
     touch.reset();
     phase = kTouch;
     phaseAt = now;
-}
-
-void centred(Overlay &o, int width, int top, int scale, const char *text, uint32_t rgba) {
-    o.text((width - Overlay::text_width(text, scale)) / 2, top, scale, text, rgba);
-}
-
-void draw(nbt::app::VideoEgl &video, Overlay &overlay, Phase phase,
-          const selftest::TouchProbe &touch, const Report &report) {
-    const int w = video.window_width(), h = video.window_height();
-    const int scale = Overlay::scale_for(h), glyph = Overlay::kGlyph;
-    glViewport(0, 0, w, h);
-    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    overlay.begin(w, h);
-    const int top = h / 5, bar = h * 3 / 5;
-    overlay.box(0, top, w / 3, bar, 0xd02020ffu);
-    overlay.box(w / 3, top, w - 2 * (w / 3), bar, 0x20b040ffu);
-    overlay.box(w - w / 3, top, w / 3, bar, 0x2050e0ffu);
-    if (phase == kTouch) {
-        const int bw = w / 3, bh = bar / 2;
-        const int bx = (w - bw) / 2, by = top + (bar - bh) / 2;
-        const int border = 4 * scale;
-        overlay.box(bx, by, bw, bh, kWhite);
-        overlay.box(bx + border, by + border, bw - 2 * border, bh - 2 * border,
-                    touch.active() ? 0x308040ffu : 0x102818ffu);
-        centred(overlay, w, by + (bh - glyph * 2 * scale) / 2, 2 * scale, "TAP HERE", kWhite);
-        if (touch.active()) {
-            const int mark = 6 * scale;
-            overlay.box(touch.x() - mark, touch.y() - mark, 2 * mark, 2 * mark, kWhite);
-        }
-    }
-    centred(overlay, w, glyph * scale / 2, 2 * scale, "NBT MANAGER SELF TEST", kWhite);
-    char line[64];
-    if (phase == kTurn) {
-        snprintf(line, sizeof(line), "TURN THE CONTROLLER");
-    } else if (phase == kPush) {
-        snprintf(line, sizeof(line), "PUSH THE CONTROLLER");
-    } else if (phase == kTouch) {
-        snprintf(line, sizeof(line), "TAP THE SCREEN (BACK TO SKIP)");
-    } else if (phase == kDone) {
-        snprintf(line, sizeof(line), "%s: %u OK, %u FAILED", NBT_SELFTEST_FORM,
-                 static_cast<unsigned>(report.count(selftest::kPass)),
-                 static_cast<unsigned>(report.count(selftest::kFail)));
-    } else {
-        snprintf(line, sizeof(line), "%s", NBT_SELFTEST_FORM);
-    }
-    for (char *c = line; *c; ++c) {
-        *c = static_cast<char>(*c >= 'a' && *c <= 'z' ? *c - 32 : *c);
-    }
-    centred(overlay, w, top + bar + glyph * scale / 2, 2 * scale, line,
-            phase == kTurn || phase == kPush || phase == kTouch ? kWhite : kGrey);
-    overlay.end();
-    video.swap();
-}
-
-void showPage(nbt::app::Companion &page, Phase phase, unsigned percent) {
-    page.begin();
-    page.title("NBT Manager self test");
-    page.text(phase == kTurn    ? "Turn the iDrive controller."
-              : phase == kPush  ? "Push the iDrive controller."
-              : phase == kTouch ? "Tap the screen, or press BACK to skip."
-                                : "Checking...");
-    page.progress("Self test", percent);
 }
 
 int idle(nbt::app::Lifecycle &lifecycle) { // a health check: nothing to test
@@ -187,6 +99,7 @@ int main(int argc, char **argv) {
     nbt::app::log_info("self test (%s), caps %s", NBT_SELFTEST_FORM, lifecycle.bridge_caps());
     Report report(NBT_SELFTEST_FORM);
     selftest::checkBridge(lifecycle, NBT_SELFTEST_CAPS, report);
+    selftest::checkDenied(lifecycle, NBT_SELFTEST_CAPS, report);
     nbt::app::VideoEgl video;
     Overlay overlay;
     const nbt::app::VideoConfig window = {"NBT Manager self test", 1280, 480};
@@ -218,6 +131,7 @@ int main(int argc, char **argv) {
     // The phone page, in every form: a module's or guest's through the runner.
     nbt::app::Companion page;
     const bool paged = page.init();
+    bool phoneAnswered = false;
     if (!paged) {
         report.set("phone", selftest::kFail, "not granted");
     }
@@ -236,6 +150,9 @@ int main(int argc, char **argv) {
             if (NBT_SELFTEST_INTERACTIVE && !report.has("touch")) {
                 report.set("touch", selftest::kSkip, "stopped");
             }
+            if (NBT_SELFTEST_INTERACTIVE && !report.has("swipe")) {
+                report.set("swipe", selftest::kSkip, "stopped");
+            }
             break;
         }
         now = nbt::app::monotonic_ms();
@@ -249,7 +166,15 @@ int main(int argc, char **argv) {
         carData.poll(now, report);
         const bool diagDone = !NBT_SELFTEST_CHANNELS || diag.poll(report);
         if (paged) { // published at some frame: one failed write is no failure
-            showPage(page, phase, static_cast<unsigned>(phase) * 20u);
+            nbt::app::Companion::Event event;
+            while (page.next(&event)) {
+                if (!strcmp(event.id, kPhoneButton) && !phoneAnswered) {
+                    phoneAnswered = true;
+                    nbt::app::log_info("the phone answered the page");
+                    report.set("phone", selftest::kPass, "published, the phone answered");
+                }
+            }
+            showPage(page, phase, static_cast<unsigned>(phase) * 100u / kDone, phoneAnswered);
             if (page.publish() && !report.has("phone")) {
                 report.set("phone", selftest::kPass, "published");
             }
@@ -275,6 +200,12 @@ int main(int argc, char **argv) {
             beginTouch(phase, phaseAt, now, controls, touch);
         } else if (phase == kTouch && touch.finish(now - phaseAt, kAskMs, lifecycle.touch_fd(),
                                                    controls.back, report)) {
+            controls.back = false;
+            touch.reset();
+            phase = kSwipe;
+            phaseAt = now;
+        } else if (phase == kSwipe &&
+                   touch.finishSwipe(now - phaseAt, kAskMs, controls.back, report)) {
             phase = kFinish;
         } else if (phase == kFinish && carData.done() && diagDone) {
             phase = kDone;
@@ -292,7 +223,10 @@ int main(int argc, char **argv) {
             }
         }
         if (video.ready()) {
-            draw(video, overlay, phase, touch, report);
+            draw(video, overlay, phase, touch, report,
+                 NBT_SELFTEST_CHANNELS && !diagDone && diag.step() < selftest::DiagProbe::steps()
+                     ? diag.step() + 1
+                     : 0);
             frames += phase == kBars ? 1 : 0;
         }
         usleep(16000);
@@ -308,5 +242,9 @@ int main(int argc, char **argv) {
     overlay.shutdown();
     video.shutdown();
     lifecycle.close_fds();
+    if (NBT_SELFTEST_CRASH && phase == kDone) {
+        nbt::app::log_info("ending with status 125 on purpose: the crash report check");
+        return 125;
+    }
     return 0;
 }

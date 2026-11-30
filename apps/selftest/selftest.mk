@@ -21,8 +21,8 @@ stamp = $(OBJ_DIR)/$(1).stamp
 
 DIR := apps/selftest
 THIS := $(DIR)/selftest.mk
-SOURCES := main report probes
-HEADERS := $(DIR)/report.hpp $(DIR)/probes.hpp
+SOURCES := main report probes diag_probe view
+HEADERS := $(DIR)/report.hpp $(DIR)/probes.hpp $(DIR)/view.hpp
 # The value after option $(2) in args file $(1), "" when it has none.
 arg = $(shell awk 'f { print; exit } $$0 == "$(2)" { f = 1 }' $(1))
 # A form's declared capabilities, which its bridge check expects granted.
@@ -30,7 +30,8 @@ caps = $(call arg,$(DIR)/$(1).args,--bridge-uses),$(or $(call arg,$(DIR)/$(1).ar
 # $(2) non-empty: the desktop build, a process of its own as the native form is.
 form_defs = '-DNBT_SELFTEST_FORM="$(1)"' '-DNBT_SELFTEST_CAPS="$(call caps,$(1))"' \
 	-DNBT_SELFTEST_INTERACTIVE=$(if $(filter module,$(1)),1,0) \
-	-DNBT_SELFTEST_CHANNELS=$(if $(filter native,$(1))$(2),1,0)
+	-DNBT_SELFTEST_CHANNELS=$(if $(filter native,$(1))$(2),1,0) \
+	-DNBT_SELFTEST_CRASH=$(if $(filter guest,$(1)),1,0)
 APP_CXXFLAGS := -O2 -std=c++11 -Wall -Wextra -Werror -fno-exceptions -fno-rtti
 QNX_COMPILE = $(NBT_QNX_CXX) $(NBT_QNX_CXXFLAGS) $(NBT_QNX_SDK_INC) $(APP_CXXFLAGS)
 MOD_COMPILE = $(NBT_MOD_CXX) $(NBT_MOD_CXXFLAGS) $(APP_CXXFLAGS)

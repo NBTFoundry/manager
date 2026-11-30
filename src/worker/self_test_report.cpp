@@ -5,17 +5,15 @@
  * answers; kept in state/manager/selftest.txt and summed up for the GUI. */
 #include "nbt/worker/self_test.hpp"
 
+#include "nbt/worker/self_test_rows.hpp"
+
 #include "nbt/bundled.h"
 #include "nbt/core/unique_fd.hpp"
 #include "nbt/log.h"
-#include "nbt/process/audio_mixer.hpp"
-#include "nbt/process/runner_path.hpp"
-#include "nbt/storage/files_root.hpp"
 
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/statvfs.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -23,75 +21,14 @@ namespace nbt {
 namespace worker {
 namespace {
 
-const size_t kEntries = 64, kDetailMax = 40, kAppReportMax = 4096, kAppLines = 24;
+const size_t kAppReportMax = 4096, kAppLines = 24;
 const size_t kReplyFailures = 16;
-const uint64_t kMiB = 1024 * 1024;
 
-struct Entry {
-    char key[24]; // <group>.<check>
-    char result;  // p, f or s
-    char detail[kDetailMax + 1];
-};
-
-struct Report {
-    Entry entries[kEntries];
-    size_t count;
-};
+typedef SelfTestRows Report;
+typedef SelfTestRows::Entry Entry;
 
 void add(Report &r, const char *group, const char *check, char result, const char *detail) {
-    if (r.count == kEntries) {
-        return;
-    }
-    Entry &e = r.entries[r.count++];
-    snprintf(e.key, sizeof(e.key), "%s.%s", group, check);
-    e.result = result;
-    snprintf(e.detail, sizeof(e.detail), "%s", detail);
-    for (char *c = e.detail; *c; ++c) {
-        *c = (*c < 0x20 || *c > 0x7e || *c == '|') ? ' ' : *c;
-    }
-}
-
-void managerChecks(nbt_fs *fs, const SelfTestPrepared &prepared, Report &r) {
-    char text[64];
-    add(r, "manager", "release", prepared.version[0] ? 'p' : 'f',
-        prepared.version[0] ? prepared.version : prepared.reason);
-    const char *runner = process::runnerPath();
-    const bool runs = runner && !access(runner, X_OK);
-    add(r, "manager", "runner", runs ? 'p' : 'f', runs ? "present" : "missing");
-    storage::FilesRoot files;
-    const core::Result<uint64_t> disk =
-        files.open(storage::FilesRoot::location()).ok()
-            ? files.freeBytes()
-            : core::Result<uint64_t>::failure(core::Status::error(EIO, "no root"));
-    if (disk.get()) {
-        snprintf(text, sizeof(text), "%llu MB free",
-                 static_cast<unsigned long long>(disk.value() / kMiB));
-    }
-    add(r, "manager", "files", disk.get() ? 'p' : 'f', disk.get() ? text : "no hard disk");
-    struct statvfs vfs;
-    if (statvfs(fs->root, &vfs)) {
-        add(r, "manager", "space", 'f', "cannot read");
-    } else {
-        const uint64_t free = static_cast<uint64_t>(vfs.f_bavail) * vfs.f_frsize / kMiB;
-        snprintf(text, sizeof(text), "%llu MB free", static_cast<unsigned long long>(free));
-        add(r, "manager", "space", free >= 32 ? 'p' : 'f', text);
-    }
-    // How the sound went while the applications played: the mixer's counts
-    // since `prepared` (docs/audio-mixer.md). A gap in the output fails; a
-    // client's queue made longer is the mixer settling on this car (car,
-    // 0.5.3: two, with the tone heard whole), shown and passed.
-    process::MixerState audio;
-    if (!process::mixerState(&audio)) {
-        add(r, "manager", "audio", 's', "no mixer");
-    } else {
-        const unsigned gaps =
-            audio.gaps >= prepared.audioGaps ? audio.gaps - prepared.audioGaps : audio.gaps;
-        const unsigned grown =
-            audio.grown >= prepared.audioGrown ? audio.grown - prepared.audioGrown : audio.grown;
-        snprintf(text, sizeof(text), "level %d, %u gaps, %u queues grown", audio.level,
-                 gaps > 999 ? 999 : gaps, grown > 999 ? 999 : grown);
-        add(r, "manager", "audio", gaps ? 'f' : 'p', text);
-    }
+    r.add(group, check, result, detail);
 }
 
 bool checkName(const char *s) {
@@ -202,7 +139,7 @@ int selfTestReport(nbt_fs *fs, const SelfTestPrepared &prepared, char saw, char 
                    size_t size) {
     Report r;
     r.count = 0;
-    managerChecks(fs, prepared, r);
+    selfTestManagerChecks(fs, prepared, r);
     for (unsigned i = 0; i < NBT_BUNDLED_COUNT; ++i) {
         const nbt_bundled_app &bundled = nbt_bundled_apps[i];
         if (prepared.absent & (1u << i)) {
@@ -211,8 +148,11 @@ int selfTestReport(nbt_fs *fs, const SelfTestPrepared &prepared, char saw, char 
             add(r, bundled.form, "start", 'f', "install failed");
         } else if (!(prepared.ready & (1u << i))) {
             add(r, bundled.form, "start", 's', "not run");
-        } else if (!appReport(fs, bundled, r)) {
-            add(r, bundled.form, "start", 'f', "no report");
+        } else {
+            if (!appReport(fs, bundled, r)) {
+                add(r, bundled.form, "start", 'f', "no report");
+            }
+            selfTestCrashCheck(fs, bundled, r);
         }
     }
     answer(r, "screen", saw);

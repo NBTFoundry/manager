@@ -13,6 +13,7 @@
 #include "nbt/core/unique_fd.hpp"
 #include "nbt/launcher/slot_verifier.hpp"
 #include "nbt/log.h"
+#include "nbt/log/crash_report.hpp"
 #include "nbt/manager_store.h"
 #include "nbt/package.h"
 #include "nbt/package/package_verifier.hpp"
@@ -151,6 +152,10 @@ int selfTestPrepare(nbt_fs *fs, SelfTestPrepared &out) {
             (nbt_fs_unlink(fs, NBT_FS_DATA_SELFTEST, bundled.app, NULL) && errno != ENOENT)) {
             out.failed |= 1u << i;
             continue;
+        }
+        // Reports of an earlier run would hide this one's (`crash`).
+        if (log::clearCrashReports(fs, bundled.app)) {
+            nbt_logf("self test: %s: old crash reports not removed (errno %d)", bundled.app, errno);
         }
         out.ready |= 1u << i;
     }

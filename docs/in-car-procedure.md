@@ -418,21 +418,30 @@ apps key, and `hello-lvgl-dev-0.1.0.nbt`. Keep App Manager open.
 
 Parked, ignition on. An application running is stopped first.
 
+0. Phone: car page › **Self test** › **Take part in the test**, and leave the
+   panel open: the phone answers each test page while the test runs.
 1. Settings › Self test › Start the self test: "Preparing the test
    applications..." for a few seconds.
-2. Two test screens, each a few seconds: colour bars (red, green, blue),
-   NATIVE then GUEST at the bottom.
+2. Two test screens: colour bars (red, green, blue), NATIVE then GUEST at the
+   bottom. NATIVE stays up to 25 s while it asks the car's units ("ASKING THE
+   CAR n/11").
 3. "Next: colour bars and a rising tone" › Continue: the bars, one tone
    rising for 3 s (listen for clicks or breaks in it);
    "TURN THE CONTROLLER": turn it; "PUSH THE CONTROLLER": push it;
-   "TAP HERE": tap the screen (or press BACK to skip on a non-touch screen).
+   "TAP HERE": tap the screen (or press BACK to skip on a non-touch screen);
+   "SWIPE TO THE RIGHT": drag a finger across the box.
 4. Answer the two questions (bars, the tone without breaks).
 5. The results: what failed or was skipped (diagnostics and car data skip
-   with the ignition off). **Take a photo.**
+   with the ignition off). **Take a photo.** With nothing in the OBD port,
+   `control units` says which units answer (`yes 18 29; no 13 19 10 40 60`).
 6. Settings › Self test again: "Last test: N passed, M failed" and Last
    results.
-7. Phone: car page › **Self test**: the same results, every check; **Share**
+7. Phone: car page › **Self test**: the same results, every check, `phone
+   page` saying "published, the phone answered" in all three forms; **Share**
    and send the file.
+8. Settings › Native audio: the other value, then the self test again: the
+   tone is heard, and `audio output` names that input. No restart of App
+   Manager in between.
 
 ## 8. Boot listener and opening from the phone
 
