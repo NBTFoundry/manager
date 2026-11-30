@@ -7,8 +7,10 @@ small test application in each form (native program, module and guest, both
 run by nbt-runner), started as any application is. Nearly everything is
 automatic; the driver turns and pushes the controller once, taps and swipes
 the screen when fitted, and answers two questions (the test screen, the
-tone). After "Take part in the test" in the phone app's Self test panel, the
-phone answers each test page while the test runs.
+tone). It starts from the car's screen or from a paired phone (the phone
+app's Self test panel, with App Manager open); with that panel open the
+phone answers each test page while the test runs, wherever it was started,
+with nothing to tap first.
 
 ## The bundled applications
 
@@ -92,10 +94,23 @@ engine computer did not). `units` tells whether the MOST tunnel reaches more
 than the engine computer on this car (`engine-diagnostics.md`).
 
 The phone page of each form carries a button, `selftest-answer`. The phone
-app presses it once its user chose "Take part in the test" (Self test
-panel; it then reads the three pages every second for at most five minutes;
-`POST /v1/companion/event`), which checks the way back from the phone; a
-form that ran with no phone watching still passes with `published`.
+app presses it (`POST /v1/companion/event`), which checks the way back from
+the phone; a form that ran with no phone watching still passes with
+`published`. NBT Manager has a phone page of its own for this, under the id
+`manager` on the companion routes (PROTOCOL.md): a toggle that is on while a
+test runs, a sequence that changes with each test, and the button
+`selftest-start`. While its Self test panel is open the app reads that page
+every three seconds and, for each new test, reads the three test pages every
+second for at most five minutes. A manager without that page (before 0.12.0)
+has the panel's "Take part in the test" instead, tapped before the run.
+
+The page's button leaves a mark in RAM
+(`/dev/shmem/nbt-manager.selftest-start`) that the screen takes within a
+third of a second (`selfTestStartPoll`, `src/gui/selftest_ui.cpp`): from the
+list, a settings page or a result it starts as its own Start does; during an
+install, a pairing or with an application on the panel it waits five seconds,
+then drops the request. The driver still presses Continue before the module
+and answers the two questions on the car.
 
 The guest ends with exit status 125 once its report is written: 124 and
 above is a crash to its host (`nbt/log/crash_report.hpp`), which writes a

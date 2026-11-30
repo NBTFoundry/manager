@@ -61,6 +61,14 @@ size_t selfTestItemCount(const UiController &ui);
 bool selfTestPress(UiController &ui, Key key);
 bool selfTestRequest(const UiController &ui, int kind, Request &request);
 int selfTestReply(UiController &ui, int kind, const char *reply);
+/* A paired phone asked for the self test (its phone page's button): started
+ * as Settings › Self test › Start does, from any screen that has nothing
+ * under way. False, and nothing changed, during an install, a pairing, a
+ * running test or while an application has the panel. */
+bool selfTestStartFromPhone(UiController &ui);
+/* Takes the phone's mark (gui/phone_wake.hpp, kSelfTestStartPath) about three
+ * times a second and starts the test. */
+void selfTestStartPoll(UiController &ui, uint64_t nowMs);
 /* While the self test runs, what to ask the worker when nothing is queued:
  * RUNNING to follow the application, START for the next one. */
 bool selfTestPoll(UiController &ui, int &kind);

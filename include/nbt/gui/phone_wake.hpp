@@ -36,6 +36,11 @@ char flagRecordTakeValue(const char *path);
 inline bool flagRecordTake(const char *path) {
     return flagRecordTakeValue(path) == '1';
 }
+/* A paired phone asked for the self test (its phone page's button): the open
+ * manager's screen starts it (selftest_ui.hpp). */
+static const char kSelfTestStartPath[] = "/dev/shmem/nbt-manager.selftest-start";
+/* kSelfTestStartPath (tests: NBT_TEST_SELFTEST_START). */
+const char *selfTestStartPath();
 /* kAutostartHandoverPath (tests: NBT_TEST_AUTOSTART_HANDOVER). */
 const char *autostartHandoverPath();
 /* An App shortcut pressed while a manager session holds the manager

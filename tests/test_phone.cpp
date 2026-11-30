@@ -3,6 +3,8 @@
 #include "nbt/crypto/ec_public_key.hpp"
 #include "nbt/gui/phone_wake.hpp"
 #include "nbt/worker/phone_auth.hpp"
+#include "nbt/worker/self_test.hpp"
+#include "nbt/worker/worker.hpp"
 #include "phone_vectors.hpp"
 #include "support/check.hpp"
 #include <openssl/ec.h>
@@ -124,6 +126,29 @@ static bool run() {
     TEST_CHECK(bootOnceClaim(path) && !bootOnceClaim(path) && !bootOnceClaim(path));
     unlink(path);
     TEST_CHECK(symlink("/dev/null", path) == 0 && !bootOnceClaim(path));
+    unlink(path);
+    // The self test from a paired phone (PROTOCOL.md): asked of the open
+    // manager through a mark its screen takes; one at a time.
+    using namespace nbt::worker;
+    WorkerState state;
+    char out[160];
+    const char kIdle[] = "0\ntitle\tNBT Manager\ntoggle\tselftest\tSelf test running\t0\n"
+                         "button\tselftest-start\tStart the self test\n";
+    TEST_CHECK(selfTestPagePhone(state, 1000, out, sizeof(out)) == 200 && !strcmp(out, kIdle));
+    TEST_CHECK(selfTestStartPhone(state, true, 1000, out, sizeof(out), path) == 409 &&
+               !strcmp(out, "ERR manager-closed\n") && !flagRecordTake(path));
+    TEST_CHECK(selfTestStartPhone(state, false, 1000, out, sizeof(out), path) == 200 &&
+               !strcmp(out, "OK\n"));
+    TEST_CHECK(flagRecordTake(path) && !flagRecordTake(path));
+    state.selfTestRun = 3; // SELFTEST PREPARE, from the screen
+    state.selfTestSinceMs = 2000;
+    TEST_CHECK(selfTestPagePhone(state, 3000, out, sizeof(out)) == 200 && !strncmp(out, "7\n", 2) &&
+               strstr(out, "\tSelf test running\t1\n"));
+    TEST_CHECK(selfTestStartPhone(state, false, 3000, out, sizeof(out), path) == 409 &&
+               !strcmp(out, "ERR busy\n") && !flagRecordTake(path));
+    TEST_CHECK(selfTestPagePhone(state, 2000 + 10 * 60 * 1000, out, sizeof(out)) == 200 &&
+               !strncmp(out, "6\n", 2)); // a run that never reported is given up
+    TEST_CHECK(selfTestPagePhone(state, 3000, out, 16) == 500);
     unlink(path);
     return true;
 }

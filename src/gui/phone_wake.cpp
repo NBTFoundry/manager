@@ -111,6 +111,15 @@ char flagRecordTakeValue(const char *path) {
     const bool taken = writer >= 0 && pwrite(writer, "0", 1, 0) == 1;
     return (writer < 0 || close(writer) == 0) && taken ? value : 0;
 }
+const char *selfTestStartPath() {
+#ifdef NBT_TESTING
+    const char *path = getenv("NBT_TEST_SELFTEST_START");
+    if (path) {
+        return path;
+    }
+#endif
+    return kSelfTestStartPath;
+}
 const char *shortcutHandoverPath() {
 #ifdef NBT_TESTING
     const char *path = getenv("NBT_TEST_SHORTCUT_HANDOVER");

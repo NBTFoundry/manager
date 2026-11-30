@@ -9,7 +9,9 @@
 
 #include "nbt/bundled.h"
 #include "nbt/core/unique_fd.hpp"
+#include "nbt/gui/phone_wake.hpp"
 #include "nbt/log.h"
+#include "nbt/worker/worker.hpp"
 
 #include <errno.h>
 #include <stdio.h>
@@ -183,6 +185,37 @@ int selfTestPhone(nbt_fs *fs, char *out, size_t size) {
     }
     out[n] = 0;
     return strncmp(out, "SELFTEST1\t", 10) ? 503 : 200;
+}
+
+bool selfTestUnderWay(const WorkerState &state, uint64_t nowMs) {
+    return state.selfTestSinceMs && nowMs >= state.selfTestSinceMs &&
+           nowMs - state.selfTestSinceMs < 10u * 60u * 1000u;
+}
+
+int selfTestStartPhone(WorkerState &state, bool door, uint64_t nowMs, char *out, size_t size,
+                       const char *mark) {
+    if (door) {
+        return snprintf(out, size, "ERR manager-closed\n") > 0 ? 409 : 500;
+    }
+    // What the GUI's own Start would be refused for, and a test under way.
+    if (state.session.active(nowMs) || state.updateLock.valid() || selfTestUnderWay(state, nowMs)) {
+        return snprintf(out, size, "ERR busy\n") > 0 ? 409 : 500;
+    }
+    // The GUI takes the mark within a third of a second (selftest_ui.hpp).
+    if (!gui::flagRecordSet(mark ? mark : gui::selfTestStartPath())) {
+        return 503;
+    }
+    nbt_logf("self test: asked from a phone");
+    return snprintf(out, size, "OK\n") > 0 ? 200 : 500;
+}
+
+int selfTestPagePhone(const WorkerState &state, uint64_t nowMs, char *out, size_t size) {
+    const bool running = selfTestUnderWay(state, nowMs);
+    const int n = snprintf(out, size,
+                           "%u\ntitle\tNBT Manager\ntoggle\tselftest\tSelf test running\t%d\n"
+                           "button\tselftest-start\tStart the self test\n",
+                           state.selfTestRun * 2u + (running ? 1u : 0u), running ? 1 : 0);
+    return n > 0 && static_cast<size_t>(n) < size ? 200 : 500;
 }
 
 int selfTestLast(nbt_fs *fs, char *out, size_t size) {

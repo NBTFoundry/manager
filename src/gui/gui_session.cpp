@@ -6,6 +6,7 @@
 #include "nbt/core/system.hpp"
 #include "nbt/display/layer_manager.hpp"
 #include "nbt/gui/qr_code.hpp"
+#include "nbt/gui/selftest_ui.hpp"
 #include "nbt/gui/shortcut_ui.hpp"
 #include "nbt/gui/ui_renderer.hpp"
 #include "nbt/log.h"
@@ -213,6 +214,7 @@ int GuiSession::stepWorkerAndUi() {
     }
     serviceTouch();
     shortcutStartPoll(ui_, nowMs_);
+    selfTestStartPoll(ui_, nowMs_);
     gatherStatus(ui_, captureWatch_, gamepad_, inputFd_ >= 0);
     language_.poll(ui_, nowMs_);
     theme_.poll(nowMs_);

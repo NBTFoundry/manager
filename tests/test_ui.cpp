@@ -1113,6 +1113,17 @@ static void test_self_test(void) {
     CHECK(ui.nextRequest(now, request) == 1 && !strcmp(request.command, "SELFTEST PREPARE") &&
           request.timeoutMs == 60000);
     CHECK(ui.reply("SELFTEST\tready\tdemo", now) == -1);
+    /* Asked from a paired phone (its phone page's button): started from the
+     * list as from its own menu; not while an application has the panel. */
+    UiController asked;
+    loaded(&asked, "APPS\t1\tdemo", "RUNNING\t0");
+    CHECK(nbt::gui::selfTestStartFromPhone(asked) && asked.screen == nbt::gui::SelfTestRun);
+    CHECK(asked.nextRequest(now, request) == 1 && !strcmp(request.command, "SELFTEST PREPARE"));
+    CHECK(!nbt::gui::selfTestStartFromPhone(asked)); // one at a time
+    UiController shown;
+    loaded(&shown, "APPS\t1\tdemo", "RUNNING\t0");
+    shown.appRun = 2;
+    CHECK(!nbt::gui::selfTestStartFromPhone(shown) && shown.screen == nbt::gui::Apps);
     /* Busy: back on its menu, saying so. */
     UiController busy;
     loaded(&busy, "APPS\t1\tdemo", "RUNNING\t0");

@@ -213,9 +213,9 @@ int PhoneApi::execute(const http::Request &request, const char *body, uint64_t n
     case http::CrashesClear:
         return phoneCrashClear(root_, body, out);
     case http::Companion:
-        return phoneCompanion(worker_, body, out);
+        return phoneCompanion(worker_, body, door_, now, out);
     case http::CompanionEvent:
-        return phoneCompanionEvent(worker_, body, out);
+        return phoneCompanionEvent(worker_, body, door_, now, out);
     default:
         return 400;
     }

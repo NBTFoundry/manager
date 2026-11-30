@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/selftest_ui.hpp"
 
+#include "nbt/gui/phone_wake.hpp"
 #include "nbt/gui/reply_parser.hpp"
 #include "nbt/gui/ui_controller.hpp"
 #include "nbt/log.h"
@@ -65,6 +66,40 @@ void answer(UiController &ui, char said) {
 }
 
 } // namespace
+
+bool selfTestStartFromPhone(UiController &ui) {
+    const bool idle = ui.screen == Apps || ui.screen == Settings || ui.screen == SelfTest ||
+                      ui.screen == SelfTestResults || ui.screen == Result;
+    if (!idle || ui.queued || ui.outstanding || ui.inputBusy() || ui.stopping || ui.appRun ||
+        ui.installing()) {
+        return false;
+    }
+    start(ui);
+    return true;
+}
+
+void selfTestStartPoll(UiController &ui, uint64_t nowMs) {
+    // A request in flight or a key held passes in a moment: the phone's wish
+    // is kept five seconds, then dropped (an install, an application shown).
+    static uint64_t nextMs = 0, askedMs = 0;
+    if (nowMs < nextMs) {
+        return;
+    }
+    nextMs = nowMs + 300;
+    if (flagRecordTake(selfTestStartPath())) {
+        askedMs = nowMs ? nowMs : 1;
+    }
+    if (!askedMs) {
+        return;
+    }
+    if (selfTestStartFromPhone(ui)) {
+        nbt_logf("self test: started for a phone");
+        askedMs = 0;
+    } else if (nowMs - askedMs > 5000) {
+        nbt_logf("self test: a phone asked for it; not started (busy)");
+        askedMs = 0;
+    }
+}
 
 bool selfTestScreen(Screen screen) {
     return screen == SelfTest || screen == SelfTestRun || screen == SelfTestAsk ||

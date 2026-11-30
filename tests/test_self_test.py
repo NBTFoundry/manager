@@ -158,9 +158,26 @@ class SelfTestTests(unittest.TestCase):
         phone = SoftwarePhone(self.tmp.name)
         phone.pair(self.command, host)
         self.assertEqual(phone.request(host, 'GET', '/v1/selftest'), (200, b'SELFTEST1\tnone\n'))
+        # Whether a test runs, and starting one: refused while a session is
+        # open, as the screen's own Start is.
+        # NBT Manager's own phone page: whether a test runs, and the button
+        # that starts one, refused while a session is open as the screen's
+        # own Start is.
+        page = lambda: phone.request(host, 'POST', '/v1/companion', b'manager\n')
+        self.assertEqual(page(), (200, b'COMPANION\tready\n0\ntitle\tNBT Manager\n'
+                                       b'toggle\tselftest\tSelf test running\t0\n'
+                                       b'button\tselftest-start\tStart the self test\n'))
+        event = lambda body: phone.request(host, 'POST', '/v1/companion/event', body)
+        self.assertEqual(event(b'manager\tselftest-start\t\n'), (409, b'ERR busy\n'))
+        self.assertEqual(event(b'manager\tother\t\n')[0], 400)
+        self.assertEqual(event(b'manager\tselftest-start\tx\n')[0], 400)
         self.assertEqual(self.command('CANCEL'), 'OK')
         self.mixer_state.write_text('1 2 0\n')  # before the run: level 1, two gaps earlier
         self.assertEqual(self.command('SELFTEST PREPARE'), READY)
+        host = self.command('SESSION lo 0').split('\t')[1]  # the phone sees it run, and its number
+        self.assertTrue(phone.request(host, 'POST', '/v1/companion', b'manager\n')[1].startswith(
+            b'COMPANION\tready\n3\ntitle\tNBT Manager\ntoggle\tselftest\tSelf test running\t1\n'))
+        self.assertEqual(self.command('CANCEL'), 'OK')
         for _, app in BUNDLED:
             profile = (self.root / 'trust/apps' / f'{app}.conf').read_text()
             self.assertEqual(profile, 'NBTAPP1\ncompat=nbt_6.5_armv7\nsigner=manager\n')
@@ -197,6 +214,8 @@ class SelfTestTests(unittest.TestCase):
         host = self.command('SESSION lo 0').split('\t')[1]
         phone = SoftwarePhone(self.tmp.name)
         phone.pair(self.command, host)
+        self.assertTrue(phone.request(host, 'POST', '/v1/companion', b'manager\n')[1].startswith(
+            b'COMPANION\tready\n2\n'))
         status, body = phone.request(host, 'GET', '/v1/selftest')
         self.assertEqual((status, body), (200, (self.root / 'state/manager/selftest.txt').read_bytes()))
         self.assertEqual(self.command('CANCEL'), 'OK')

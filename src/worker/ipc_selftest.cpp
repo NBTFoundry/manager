@@ -27,9 +27,12 @@ core::Status IpcDispatcher::handleSelfTest(const char *cursor, uint64_t nowMs) {
             return control_.respond("ERR busy\n");
         }
         selfTestPending_ = true;
+        ++worker_.state().selfTestRun; // for a phone taking part (its phone page, self_test.hpp)
+        worker_.state().selfTestSinceMs = nowMs ? nowMs : 1;
         return core::Status();
     }
     if (cursor && !strcmp(cursor, "LAST")) {
+        worker_.state().selfTestSinceMs = 0; // the screen is back on Self test: none runs
         return control_.respond(
             selfTestLast(root_.legacy(), reply, sizeof(reply)) ? "SELFTEST\tnone\n" : reply);
     }
@@ -42,6 +45,7 @@ core::Status IpcDispatcher::handleSelfTest(const char *cursor, uint64_t nowMs) {
         return control_.respond("ERR selftest\n");
     }
     selfTestPrepared_ = false;
+    worker_.state().selfTestSinceMs = 0;
     if (selfTestReport(root_.legacy(), prepared_, cursor[7], cursor[9], reply, sizeof(reply)) < 0 &&
         strncmp(reply, "SELFTEST\t", 9)) {
         return control_.respond("ERR selftest\n");

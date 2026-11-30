@@ -418,10 +418,11 @@ apps key, and `hello-lvgl-dev-0.1.0.nbt`. Keep App Manager open.
 
 Parked, ignition on. An application running is stopped first.
 
-0. Phone: car page › **Self test** › **Take part in the test**, and leave the
-   panel open: the phone answers each test page while the test runs.
-1. Settings › Self test › Start the self test: "Preparing the test
-   applications..." for a few seconds.
+0. Phone: car page › **Self test**, the panel left open: it answers each
+   test page while the test runs, with nothing to tap.
+1. Settings › Self test › Start the self test, or on the phone: car page ›
+   **Self test** › **Start the self test** (App Manager open): "Preparing the
+   test applications..." for a few seconds.
 2. Two test screens: colour bars (red, green, blue), NATIVE then GUEST at the
    bottom. NATIVE stays up to 25 s while it asks the car's units ("ASKING THE
    CAR n/11").

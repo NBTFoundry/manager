@@ -12,6 +12,7 @@
 #include "nbt/fs.h"
 
 #include <stddef.h>
+#include <stdint.h>
 
 namespace nbt {
 namespace worker {
@@ -39,6 +40,23 @@ int selfTestLast(nbt_fs *fs, char *reply, size_t size);
 /* GET /v1/selftest (PROTOCOL.md): the kept report as it is, or
  * "SELFTEST1\tnone\n" without one; an HTTP status. */
 int selfTestPhone(nbt_fs *fs, char *out, size_t size);
+struct WorkerState;
+/* NBT Manager's own phone page (app id `manager` on /v1/companion,
+ * PROTOCOL.md): whether a self test runs, and a button that starts one.
+ *
+ * The button, `selftest-start`: asks the open manager's screen to start the
+ * self test, as Settings › Self test › Start does. `door`: no manager is
+ * open. 200 "OK\n", or 409 "ERR manager-closed\n" or "ERR busy\n" (an
+ * install, a transfer or a test under way). */
+int selfTestStartPhone(WorkerState &state, bool door, uint64_t nowMs, char *out, size_t size,
+                       const char *mark = NULL /* the screen's (gui/phone_wake.hpp) */);
+/* The page after "COMPANION\tready\n": its sequence line, which changes with
+ * each test and when one starts or ends (twice the count of this manager
+ * session's tests, plus one while a test runs), a title, the toggle
+ * `selftest` (on while a test runs) and the button. An HTTP status. */
+int selfTestPagePhone(const WorkerState &state, uint64_t nowMs, char *out, size_t size);
+/* A test under way, for at most ten minutes after its start. */
+bool selfTestUnderWay(const WorkerState &state, uint64_t nowMs);
 
 } // namespace worker
 } // namespace nbt

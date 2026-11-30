@@ -58,6 +58,11 @@ struct WorkerState {
     bool serviceWasRunning = false; // its service ran alone: started again after an update
     bool settingsFailed;
     bool recovery;
+    // The self test as a paired phone sees it (its phone page, self_test.hpp): its
+    // runs counted since this worker started, and one under way since
+    // SELFTEST PREPARE (ended by REPORT or LAST, or given up after ten minutes).
+    unsigned selfTestRun = 0;
+    uint64_t selfTestSinceMs = 0; // 0: none under way
     core::SecureBytes<32> approved;
     Operation op;
     State state;

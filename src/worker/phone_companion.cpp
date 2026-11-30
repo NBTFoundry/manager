@@ -7,6 +7,7 @@
 #include "nbt/process/companion_files.hpp"
 #include "nbt/transaction.h"
 #include "nbt/util.h"
+#include "nbt/worker/self_test.hpp"
 #include "nbt/worker/worker.hpp"
 
 #include <stdio.h>
@@ -38,13 +39,17 @@ int pageOwner(Worker &worker, const char *app) {
     return !running.ok() ? 503 : running.value() ? 200 : 409;
 }
 
+// NBT Manager's own page (nbt/worker/self_test.hpp): no application has this id.
+const char kManager[] = "manager";
+
 const char *bridgeDir(Worker &worker) {
     return nbt_fs_bridge_dir(worker.root().legacy());
 }
 
 } // namespace
 
-int phoneCompanion(Worker &worker, const char *body, core::Span<char> out) {
+int phoneCompanion(Worker &worker, const char *body, bool door, uint64_t nowMs,
+                   core::Span<char> out) {
     char app[NBT_ID_MAX + 2];
     const size_t length = body ? strlen(body) : 0;
     if (length < 2 || length > NBT_ID_MAX + 1 || body[length - 1] != '\n') {
@@ -52,6 +57,16 @@ int phoneCompanion(Worker &worker, const char *body, core::Span<char> out) {
     }
     memcpy(app, body, length - 1);
     app[length - 1] = 0;
+    if (!strcmp(app, kManager)) { // NBT Manager's own page, while it is open
+        static const char kOn[] = "COMPANION\tready\n";
+        if (door || out.size() <= sizeof(kOn)) {
+            snprintf(out.data(), out.size(), "COMPANION\toff\n");
+            return 200;
+        }
+        memcpy(out.data(), kOn, sizeof(kOn) - 1);
+        return selfTestPagePhone(worker.state(), nowMs, out.data() + sizeof(kOn) - 1,
+                                 out.size() - (sizeof(kOn) - 1));
+    }
     const int owner = pageOwner(worker, app);
     static const char kReady[] = "COMPANION\tready\n";
     const size_t header = sizeof(kReady) - 1;
@@ -75,7 +90,8 @@ int phoneCompanion(Worker &worker, const char *body, core::Span<char> out) {
     return 200;
 }
 
-int phoneCompanionEvent(Worker &worker, const char *body, core::Span<char> out) {
+int phoneCompanionEvent(Worker &worker, const char *body, bool door, uint64_t nowMs,
+                        core::Span<char> out) {
     char text[NBT_ID_MAX + NBT_COMPANION_EVENT_LINE_MAX + 4];
     const size_t length = body ? strlen(body) : 0;
     if (length < 2 || length >= sizeof(text) || body[length - 1] != '\n') {
@@ -93,6 +109,11 @@ int phoneCompanionEvent(Worker &worker, const char *body, core::Span<char> out) 
     if (!nbt_companion_id_valid(id, strlen(id)) ||
         !nbt_companion_value_valid(value, strlen(value))) {
         return 400;
+    }
+    if (!strcmp(text, kManager)) { // its one button
+        return strcmp(id, "selftest-start") || value[0]
+                   ? 400
+                   : selfTestStartPhone(worker.state(), door, nowMs, out.data(), out.size());
     }
     const int owner = pageOwner(worker, text);
     if (owner != 200) {
