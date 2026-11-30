@@ -58,10 +58,16 @@ flowchart LR
 - Signed requests use uncompressed SEC1 keys and DER signatures in lowercase hex,
   bounded text replies and uint64 sequences, fixed in PROTOCOL.md and in the shared
   vectors (`tests/phone-signing-vectors.tsv`).
-- **Opening the manager from the phone** is off. The wake rule allows it only on
-  the ID6 home screen (context 3, `LT_Table_ID6L_Pad_Title`); navigation and other
-  contexts answer busy (open by hand), and cameras and invalid contexts are
-  refused.
+- **Opening the manager from the phone** (from 0.15.0, on unless Settings ›
+  Open from phone is off): an action the phone starts while App Manager is
+  closed asks the door for a wake; the plugin opens the manager when the car
+  is stopped (speed 0, read within 3 s), iDrive's surface is alone on the
+  panel (no Android Auto or CarPlay) and iDrive's screen is no camera view
+  (contexts 692 and 1023, a `Camera` or `INVALID` widget). It goes back to the
+  entry's list and then opens the entry, as the driver would, and answers the
+  phone `open` only once the manager is on the panel; after 20 s without that
+  it answers `busy` and sends the hidden manager away. The phone then asks the
+  driver to open App Manager. Every approval stays on the car.
 - The framework's car-data add/get/remove calls and the UTF-16 callback delegate
   are confirmed against the shipped libraries; get and subscription share one
   callback map. Car data is polled, because subscription intervals are debounce

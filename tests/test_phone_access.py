@@ -197,6 +197,8 @@ class PhoneAccessTests(unittest.TestCase):
                     self.assertLess(time.monotonic(), deadline)
                     time.sleep(0.02)
             self.assertEqual((status, data), (200, b'APPS\t0\n'))
+            # Open from phone is on unless switched off.
+            self.assertEqual(self.command('SET manager phone_open off'), 'OK')
             self.assertEqual(self.phone.request(host, 'POST', '/v1/wake'), (200, b'WAKE\toff\n'))
             self.assertEqual(self.phone.request(host, 'POST', '/v1/remove', b'test\n')[0], 403)
             self.assertEqual(self.phone.request(host, 'POST', '/v1/pair', b'x')[0], 403)

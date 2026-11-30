@@ -110,6 +110,7 @@ core::Status Daemon::command(char *line, uint64_t nowMs) {
 int Daemon::run() {
     int result = 1;
     uint64_t nextListen = 0, nextAlso = 0, nextHandover = 0;
+    bool autostartWaits = false; // handed over during an update: started once it ends
     while (!control_.quitting()) {
         core::Result<uint64_t> now = core::monotonicMs();
         if (!now.get()) {
@@ -123,6 +124,13 @@ int Daemon::run() {
             nextHandover = now.value() + 250;
             if (gui::flagRecordTake(gui::autostartHandoverPath())) {
                 nbt_logf("autostart: handed over by the boot's automatic start");
+                autostartWaits = true;
+            }
+            // Not during an update: its application's host refuses to start
+            // ("update in progress") and nothing tried again (car, 0.13.0).
+            const WorkerState &work = worker_.state();
+            if (autostartWaits && !work.updateLock.valid() && work.state != State::Installing) {
+                autostartWaits = false;
                 (void)autostartDispatch(root_.legacy());
             }
             const char slot = gui::flagRecordTakeValue(gui::shortcutHandoverPath());

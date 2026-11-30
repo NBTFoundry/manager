@@ -41,6 +41,7 @@ setting_invert = Invert knob
 setting_release = Hand back controller
 setting_native_audio = Native audio
 setting_theme = Theme
+setting_phone_open = Open from phone
 value_audio_interrupt = Interrupting (at least 25)
 value_audio_media = Media source
 value_on = on

@@ -38,6 +38,7 @@ setting_invert = Inverti la manopola
 setting_release = Restituisci il controller
 setting_native_audio = Audio nativo
 setting_theme = Tema
+setting_phone_open = Apri dal telefono
 value_audio_interrupt = Interruzione (almeno 25)
 value_audio_media = Sorgente multimediale
 value_on = attivo

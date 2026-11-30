@@ -38,6 +38,7 @@ setting_invert = Inverser la molette
 setting_release = Rendre le contrôleur
 setting_native_audio = Audio natif
 setting_theme = Thème
+setting_phone_open = Ouvrir depuis le téléphone
 value_audio_interrupt = Interruption (au moins 25)
 value_audio_media = Source multimédia
 value_on = activé

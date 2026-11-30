@@ -171,7 +171,7 @@ class AppSettingsTests(unittest.TestCase):
         self.assertIn("key0000000000011=fghijklmnopq\n", values)
         self.assertEqual(values, (self.state / "settings").read_text())
         self.assertTrue(command("SETTINGS plain live").startswith("SETTINGS\t0\trestart"))
-        self.assertTrue(command("SETTINGS manager live").startswith("SETTINGS\t5\trestart"))
+        self.assertTrue(command("SETTINGS manager live").startswith("SETTINGS\t6\trestart"))
         for line in ("SETTINGS test unknown", "SETTINGS test live x"):
             self.assertEqual(command(line), "ERR invalid-command")
         # Exercise the largest environment: 12 values plus both paths,
@@ -289,10 +289,17 @@ class AppSettingsTests(unittest.TestCase):
         manager = self.root / "manager"
         log, old, conf = manager / "debug.log", manager / "debug.log.1", manager / "controller.conf"
         self.assertEqual(command("SETTINGS manager"),
-                         "SETTINGS\t5\tdebug_log|Debug log|off|off,on\tinvert|Invert knob|off|off,on"
+                         "SETTINGS\t6\tdebug_log|Debug log|off|off,on\tinvert|Invert knob|off|off,on"
                          "\trelease|Hand back controller|off|off,on"
                          "\tnative_audio|Native audio|interrupt|interrupt,media"
-                         "\ttheme|Theme|auto|auto,bmw,mini,supra")
+                         "\ttheme|Theme|auto|auto,bmw,mini,supra"
+                         "\tphone_open|Open from phone|on|off,on")
+        # Open from phone: on unless switched off (state/manager/phone-open).
+        self.assertEqual(command("SET manager phone_open off"), "OK")
+        self.assertEqual((self.root / "state/manager/phone-open").read_text(), "off\n")
+        self.assertIn("\tphone_open|Open from phone|off|off,on", command("SETTINGS manager"))
+        self.assertEqual(command("SET manager phone_open on"), "OK")
+        self.assertIn("\tphone_open|Open from phone|on|off,on", command("SETTINGS manager"))
         # The theme: one line in manager/theme; anything else there is Automatic.
         self.assertEqual(command("SET manager theme supra"), "OK")
         self.assertEqual((manager / "theme").read_text(), "supra\n")
@@ -377,7 +384,7 @@ class AppSettingsTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(command("SET manager language " + value), "ERR settings")
         self.assertEqual(language.read_text(), "auto\n")
-        self.assertEqual(command("SETTINGS manager").count("\t"), 6)
+        self.assertEqual(command("SETTINGS manager").count("\t"), 7)
         self.assertNotIn("language", command("SETTINGS manager"))
         self.assertEqual(command("QUIT"), "OK")
 

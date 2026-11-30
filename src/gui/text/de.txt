@@ -38,6 +38,7 @@ setting_invert = Drehknopf umkehren
 setting_release = Controller zurückgeben
 setting_native_audio = Natives Audio
 setting_theme = Design
+setting_phone_open = Vom Telefon öffnen
 value_audio_interrupt = Unterbrechend (mind. 25)
 value_audio_media = Medienquelle
 value_on = an

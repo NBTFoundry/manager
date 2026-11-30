@@ -256,25 +256,30 @@ bool phoneSpeed(const char *json, unsigned &speed) {
     speed = static_cast<unsigned>(value);
     return true;
 }
-bool phoneContextSafe(const char *json) {
-    // Exact observed ID6 home widget. Other contexts require manual opening
-    // until their display/camera behavior has been validated on this firmware.
-    const char prefix[] = "{\"graphicalContext\":{\"visibleContext\":3,\"focusIndex\":";
+bool phoneContextRead(const char *json, int &context) {
+    const char prefix[] = "{\"graphicalContext\":{\"visibleContext\":";
     if (!json || strlen(json) > 2048 || strncmp(json, prefix, sizeof(prefix) - 1)) {
         return false;
     }
     const char *p = json + sizeof(prefix) - 1;
-    size_t n = strspn(p, "0123456789");
-    if (!n || n > 10 || strncmp(p + n, ",\"listIndex\":", 13)) {
+    const bool negative = *p == '-';
+    p += negative ? 1 : 0;
+    uint64_t value;
+    if (!number(p, value) || value > 2147483647u || (*p != ',' && *p != '}')) {
         return false;
     }
-    p += n + 13;
-    if (*p == '-') {
-        ++p;
-    }
-    n = strspn(p, "0123456789");
-    const char widget[] = ",\"widgetType\":\"LT_Table_ID6L_Pad_Title\",";
-    return n && n <= 10 && !strncmp(p + n, widget, sizeof(widget) - 1);
+    context = negative ? -static_cast<int>(value) : static_cast<int>(value);
+    return true;
+}
+bool phoneContextSafe(const char *json) {
+    // Any screen of iDrive's but a camera view: 1023 (F-series NBTevo_Y24073J)
+    // and 692 (Supra Top View) are cameras, and a camera opened by its button
+    // can report GFXIDENTIFIER_INVALID (docs/bridge-design.md). The opening
+    // itself is iDrive's own (back to the entry's list, then the entry), and
+    // the manager covers iDrive only once iDrive holds on its blank state.
+    int context = 0;
+    return phoneContextRead(json, context) && context >= 0 && context != 692 && context != 1023 &&
+           !strstr(json, "Camera") && !strstr(json, "camera") && !strstr(json, "INVALID");
 }
 
 } // namespace gui

@@ -385,7 +385,7 @@ then these rows. NBT-AAD's notes are the reference for what differs.
 | Panel size | The debug log's panel size (NBT-AAD's Toyota default is 1280x480, the SDK's desktop size): the menu fills it (1280x480 and 1440x540 at scale 2: a 640x240 and a 720x270 frame), apps report the same size |
 | iDrive entry | App Manager in the Toyota menu. NBT-AAD reports one firmware (NBTevo_T22181I, Middle East) whose HmiMain3D never loads a plugin: record the firmware |
 | Controller and buttons | Which hard keys reach the manager; MENU closes it, BACK goes back |
-| Phone opens the manager | Only from the home screen context `visibleContext 3` (`phoneContextSafe`): record `hmi.graphicalContext` on the home screen |
+| Phone opens the manager | App Manager closed, car stopped, an install from the phone with iDrive on home, navigation and media in turn: the manager shows each time; record the `phone wake` lines (screen numbers); Top View: `phone wake busy`, iDrive untouched |
 | Camera views | Top View (context 692 in NBT-AAD) and reverse take the screen over an app, and the app comes back after |
 | Self test | Every row passes or skips with a reason; the report shared from the phone |
 | Theme | Automatic shows the Supra theme (orange-red glow line): the log's `theme auto, car supra`. `car unknown`: record whether `/var/opt/conn/carplay/carplay.ini` exists |

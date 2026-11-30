@@ -164,6 +164,28 @@ static void test_refused_focus_and_failed_start(void) {
     CHECK(poll_after(&h, nbt::gui::kHoldPollMs, 1) == (SHOW | POLL));
 }
 
+static void test_phone_open(void) {
+    nbt::gui::HmiHold h;
+    /* Opened for a paired phone: iDrive is on any screen, so back to the
+     * entry's list and then the entry from the first try, as a retry does. */
+    h.reset();
+    CHECK(h.entry(now, false, true) == (nbt::gui::HoldSpawn | nbt::gui::HoldReopen | POLL));
+    CHECK(h.phase == nbt::gui::HoldStarting && h.tries == 2);
+    h.focus(nbt::gui::HoldParent, 1, now + 30);
+    CHECK(poll_after(&h, nbt::gui::kHoldPollMs, 0) == (FOCUS | POLL));
+    h.focus(nbt::gui::HoldParent, 0, now);
+    h.focus(nbt::gui::HoldBlank, 1, now);
+    CHECK(poll_after(&h, nbt::gui::kHoldPollMs, 0) == POLL && !h.shown);
+    CHECK(poll_after(&h, nbt::gui::kHoldPollMs, 1) == (SHOW | POLL) && h.shown);
+    /* iDrive refuses (a popup): two more tries, then nothing; never shown. */
+    h.reset();
+    CHECK(h.entry(now, true, true) == (nbt::gui::HoldReopen | POLL));
+    CHECK(poll_after(&h, 1000, 1) == (nbt::gui::HoldReopen | POLL));
+    CHECK(poll_after(&h, 1000, 1) == (nbt::gui::HoldReopen | POLL));
+    CHECK(h.tries == nbt::gui::kHoldTries);
+    CHECK(poll_after(&h, 1000, 1) == POLL && poll_after(&h, 5000, 1) == POLL && !h.shown);
+}
+
 static void test_signal_file(void) {
     static const char *bad[] = {"",
                                 "aside\n",
@@ -479,6 +501,7 @@ int main(void) {
     test_back_is_held_and_exit_releases();
     test_hard_key_steps_aside();
     test_refused_focus_and_failed_start();
+    test_phone_open();
     test_signal_file();
     test_liveness();
     test_shmem_hardening();

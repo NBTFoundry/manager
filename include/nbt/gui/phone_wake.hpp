@@ -56,6 +56,9 @@ PhoneWakeState phoneWakeRule(bool enabled, bool speedKnown, unsigned speed, uint
                              bool idriveAlone, bool contextSafe, uint64_t contextMs,
                              bool alreadyOpen, uint64_t now);
 bool phoneSpeed(const char *json, unsigned &speed);
+/* The visible context number of an `hmi.graphicalContext` value. */
+bool phoneContextRead(const char *json, int &context);
+/* A screen the phone may open the manager over: any but a camera view. */
 bool phoneContextSafe(const char *json);
 } // namespace gui
 } // namespace nbt

@@ -125,7 +125,7 @@ void HmiHold::reset() {
     *this = HmiHold();
 }
 
-unsigned HmiHold::entry(uint64_t now, bool running) {
+unsigned HmiHold::entry(uint64_t now, bool running, bool phone) {
     unsigned actions = HoldPoll;
     if (phase == HoldStarting) {
     } else if (running) {
@@ -137,7 +137,8 @@ unsigned HmiHold::entry(uint64_t now, bool running) {
     }
     seen = blank;
     shown = false; // the GUI shows once iDrive is held on the blank state (poll)
-    tries = 0;
+    // For a phone iDrive can be on any screen: event 51, then 52, from the first try.
+    tries = phone ? 1u : 0u;
     return actions | focusAgain(*this, now);
 }
 

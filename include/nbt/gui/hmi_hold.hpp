@@ -43,7 +43,9 @@ class HmiHold {
 public:
     HmiHold();
     void reset();
-    unsigned entry(uint64_t nowMs, bool running);
+    /* The entry selected, or `phone`: opened for a paired phone (its wake
+     * request), from whatever screen iDrive shows. */
+    unsigned entry(uint64_t nowMs, bool running, bool phone = false);
     void focus(HoldState state, bool focused, uint64_t nowMs);
     unsigned poll(uint64_t nowMs, bool running);
 

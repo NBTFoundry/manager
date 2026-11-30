@@ -190,6 +190,10 @@ bool PhoneStore::remove(const char *id) {
     return lock.valid() && !nbt_fs_unlink(root_.legacy(), NBT_FS_PHONE, "manager", id) && sync();
 }
 bool PhoneStore::openEnabled() {
+    // On unless switched off: no file is on (0.15.0; before, opening was off).
+    if (nbt_fs_exists(root_.legacy(), NBT_FS_PHONE_OPEN, "manager", NULL) == 0) {
+        return true;
+    }
     core::Result<core::UniqueFd> fd = root_.open(NBT_FS_PHONE_OPEN, "manager", NULL, NBT_FS_READ);
     char text[4] = {};
     return fd.ok() && ::read(fd.value().get(), text, sizeof(text)) == 3 && !memcmp(text, "on\n", 3);

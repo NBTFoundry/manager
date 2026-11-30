@@ -2,6 +2,7 @@
 #include "phone_runtime.hpp"
 #include "car_data.hpp"
 #include "nbt/log.h"
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
@@ -11,11 +12,13 @@
 namespace nbt {
 namespace plugin {
 namespace {
-/* Off from dev48: firing iDrive's open event from this timer froze iDrive until
- * its watchdog restarted it (dev47, unlogged). Off, the plugin reads no car
- * data and answers every wake request "off"; the phone asks the driver to
- * open App Manager. To be turned on again only with a logged test build. */
-const bool kOpenFromPhone = false;
+/* Opening from the phone was off from dev48 to 0.13.x: in dev47 iDrive froze
+ * once after a wake (unlogged). Focus events then went out from iDrive's own
+ * thread, which waits for iDrive with no timeout; they go out from the
+ * plugin's sender thread now, and an unanswered one drops the hold after 3 s
+ * (focus_events.cpp). How long a wake may take before the phone hears busy and
+ * a manager that never got the screen is sent away: */
+const uint64_t kOpeningMs = 20000;
 uint64_t clockMs() {
     struct timespec ts;
     return clock_gettime(CLOCK_MONOTONIC, &ts) ? 0
@@ -38,6 +41,8 @@ bool ascii(const bmw::BasicString<unsigned short> &value, char *out, size_t size
     }
     return false;
 }
+/* On unless the driver switched it off (Settings, Open from phone): no file is
+ * on, "off" is off, and a file the manager would not have written is off. */
 bool enabled() {
     const char path[] = "/var/opt/nbt-manager/state/manager/phone-open";
     int flags = O_RDONLY | O_NONBLOCK;
@@ -46,15 +51,15 @@ bool enabled() {
 #endif
     const int fd = open(path, flags);
     if (fd < 0) {
-        return false;
+        return errno == ENOENT;
     }
     struct stat st;
-    char text[4] = {};
-    const bool ok = !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_uid == geteuid() &&
-                    st.st_nlink == 1 && !(st.st_mode & 0077) && read(fd, text, sizeof(text)) == 3 &&
-                    !memcmp(text, "on\n", 3);
+    char text[5] = {};
+    const bool owned = !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_uid == geteuid() &&
+                       st.st_nlink == 1 && !(st.st_mode & 0077);
+    const ssize_t n = owned ? read(fd, text, sizeof(text)) : -1;
     close(fd);
-    return ok;
+    return n == 3 && !memcmp(text, "on\n", 3);
 }
 } // namespace
 void PhoneRuntime::start(bmw::PluginApp *instance, uint64_t now) {
@@ -68,9 +73,7 @@ void PhoneRuntime::start(bmw::PluginApp *instance, uint64_t now) {
     display.fd = -1;
     display.pid = 0;
     display.used = 0;
-    if (!kOpenFromPhone) {
-        return;
-    }
+    context = -1;
     bmw::BasicString<char> speedName("driving.speedActual"), contextName("hmi.graphicalContext");
     bmw::CdsDelegate speedHandler = {this, &PhoneRuntime::onSpeed};
     bmw::CdsDelegate contextHandler = {this, &PhoneRuntime::onContext};
@@ -82,12 +85,9 @@ void PhoneRuntime::stop() {
         return;
     }
     display.stop();
-    if (kOpenFromPhone) {
-        bmw::BasicString<char> speedName("driving.speedActual"),
-            contextName("hmi.graphicalContext");
-        app->cdsRemovePropertyChangedEventHandler(speedName);
-        app->cdsRemovePropertyChangedEventHandler(contextName);
-    }
+    bmw::BasicString<char> speedName("driving.speedActual"), contextName("hmi.graphicalContext");
+    app->cdsRemovePropertyChangedEventHandler(speedName);
+    app->cdsRemovePropertyChangedEventHandler(contextName);
     app = NULL;
 }
 bool PhoneRuntime::onSpeed(void *self, const bmw::BasicString<unsigned short> &value) {
@@ -111,7 +111,11 @@ bool PhoneRuntime::onContext(void *self, const bmw::BasicString<unsigned short> 
     PhoneRuntime &runtime = *static_cast<PhoneRuntime *>(self);
     CarData::offer("hmi.graphicalContext", value);
     char text[2049];
-    runtime.contextSafe = ascii(value, text, sizeof(text)) && gui::phoneContextSafe(text);
+    const bool read = ascii(value, text, sizeof(text));
+    runtime.contextSafe = read && gui::phoneContextSafe(text);
+    if (!read || !gui::phoneContextRead(text, runtime.context)) {
+        runtime.context = -1;
+    }
     runtime.contextMs = clockMs();
     return true;
 }
@@ -149,17 +153,15 @@ bool PhoneRuntime::doorDue(uint64_t now) {
     guardReset = false;
     return gui::phoneDoorClaim("/dev/shmem/nbt-manager.door-starts");
 }
-bool PhoneRuntime::poll(uint64_t now, bool open) {
+void PhoneRuntime::answer(gui::PhoneWake &wake, gui::PhoneWakeState state, const char *why) {
+    wake.state = state;
+    (void)gui::phoneWakeWrite(gui::kPhoneWakePath, wake);
+    nbt_logf("phone wake %s: %s (speed %u%s, screen %d)", gui::phoneWakeName(state), why,
+             speedKnown ? speed : 0u, speedKnown ? "" : " unknown", context);
+}
+PhoneStep PhoneRuntime::poll(uint64_t now, bool shown) {
     if (!app) {
-        return false;
-    }
-    if (!kOpenFromPhone) {
-        gui::PhoneWake request;
-        if (gui::phoneWakeRead(gui::kPhoneWakePath, request) && request.state == gui::WakeOpening) {
-            request.state = gui::WakeOff;
-            (void)gui::phoneWakeWrite(gui::kPhoneWakePath, request);
-        }
-        return false;
+        return PhoneNothing;
     }
     if (now >= nextSample) {
         (void)nbt_log_open_path(NBT_LOG_PATH, "plugin");
@@ -172,55 +174,62 @@ bool PhoneRuntime::poll(uint64_t now, bool open) {
         nextSample = now + 1000;
     }
     if (opening) {
-        if (open || now < openingMs || now - openingMs > 5000) {
-            request.state = open ? gui::WakeOpen : gui::WakeBusy;
-            (void)gui::phoneWakeWrite(gui::kPhoneWakePath, request);
+        // Open for the phone only once the manager is on the panel: before,
+        // a confirmation it asks for would wait unseen.
+        if (shown) {
+            answer(request, gui::WakeOpen, "the manager is shown");
             opening = false;
+        } else if (now < openingMs || now - openingMs > kOpeningMs) {
+            answer(request, gui::WakeBusy, "iDrive did not take the manager's screen");
+            opening = false;
+            return PhoneGiveUp;
         }
-        return false;
+        return PhoneNothing;
     }
     gui::PhoneWake wake;
-    if (gui::phoneWakeRead(gui::kPhoneWakePath, wake) && wake.state == gui::WakeOpen && !open) {
-        wake.state = gui::WakeBusy;
+    if (gui::phoneWakeRead(gui::kPhoneWakePath, wake) && wake.state == gui::WakeOpen && !shown) {
+        wake.state = gui::WakeBusy; // the manager has gone since: a repeated wake hears busy
         (void)gui::phoneWakeWrite(gui::kPhoneWakePath, wake);
     }
     if (!gui::phoneWakeRead(gui::kPhoneWakePath, wake) || wake.state != gui::WakeOpening ||
         now < wake.when || now - wake.when > 5000) {
         display.reset();
-        return false;
+        return PhoneNothing;
     }
     const gui::PhoneWakeState gate = gui::phoneWakeRule(enabled(), speedKnown, speed, speedMs, true,
-                                                        contextSafe, contextMs, open, now);
+                                                        contextSafe, contextMs, shown, now);
     if (gate != gui::WakeOpening) {
-        wake.state = gate;
-        (void)gui::phoneWakeWrite(gui::kPhoneWakePath, wake);
-        return false;
+        answer(wake, gate,
+               gate == gui::WakeOff      ? "Open from phone is off"
+               : gate == gui::WakeOpen   ? "already shown"
+               : gate == gui::WakeMoving ? "not stopped"
+                                         : "iDrive's screen");
+        return PhoneNothing;
     }
     if (display.fd < 0) {
         if (display.start(now)) {
-            return false;
+            return PhoneNothing;
         }
-        wake.state = gui::WakeBusy;
-    } else {
-        const int alone = display.poll(now);
-        if (alone < 0) {
-            return false;
-        }
-        if (alone) {
-            request = wake;
-            opening = true;
-            openingMs = now;
-            return true;
-        }
-        wake.state = gui::WakeBusy;
+        answer(wake, gui::WakeBusy, "no display probe");
+        return PhoneNothing;
     }
-    (void)gui::phoneWakeWrite(gui::kPhoneWakePath, wake);
-    return false;
+    const int alone = display.poll(now);
+    if (alone < 0) {
+        return PhoneNothing;
+    }
+    if (!alone) {
+        answer(wake, gui::WakeBusy, "another surface on the panel");
+        return PhoneNothing;
+    }
+    request = wake;
+    opening = true;
+    openingMs = now;
+    nbt_logf("phone wake: opening the manager (screen %d)", context);
+    return PhoneOpen;
 }
 void PhoneRuntime::openFailed() {
     if (opening) {
-        request.state = gui::WakeBusy;
-        (void)gui::phoneWakeWrite(gui::kPhoneWakePath, request);
+        answer(request, gui::WakeBusy, "the launcher did not start");
         opening = false;
     }
 }

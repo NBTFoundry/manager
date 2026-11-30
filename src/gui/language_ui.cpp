@@ -119,6 +119,9 @@ const char *settingLabel(const UiController &ui, const nbt_setting &setting) {
         if (!strcmp(setting.key, "theme")) {
             return text(T_SETTING_THEME);
         }
+        if (!strcmp(setting.key, "phone_open")) {
+            return text(T_SETTING_PHONE_OPEN);
+        }
     }
     return setting.label;
 }

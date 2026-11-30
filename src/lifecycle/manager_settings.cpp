@@ -18,15 +18,13 @@ namespace nbt {
 namespace lifecycle {
 namespace {
 
-/* "Open from phone" is not shown from dev48: the plugin opening the manager froze
- * iDrive until its watchdog restarted it (dev47). SET still takes phone_open for
- * the door's tests; the plugin refuses to open either way (plugin/phone_runtime). */
 const char *const kDeclarations[] = {
     "debug_log|Debug log|off|off,on",
     "invert|Invert knob|off|off,on",
     "release|Hand back controller|off|off,on",
     "native_audio|Native audio|interrupt|interrupt,media",
     "theme|Theme|auto|auto,bmw,mini,supra",
+    "phone_open|Open from phone|on|off,on",
 };
 
 int barrier(nbt_fs *fs) {
@@ -220,6 +218,8 @@ int loadLegacy(nbt_fs *fs, nbt_settings *settings) {
     setValue(settings, "debug_log", log);
     setValue(settings, "invert", config.invert);
     setValue(settings, "release", config.release);
+    storage::ManagedRoot root(*fs);
+    setValue(settings, "phone_open", storage::PhoneStore(root).openEnabled());
     const int audio = nbt_settings_find(settings, "native_audio");
     if (audio >= 0 && nbt_manager_native_audio(fs)) {
         strcpy(settings->items[audio].value, "media");

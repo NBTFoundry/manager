@@ -39,6 +39,7 @@ setting_invert = 反转旋钮
 setting_release = 交还控制器
 setting_native_audio = 原生音频
 setting_theme = 主题
+setting_phone_open = 从手机打开
 value_audio_interrupt = 插播（至少 25）
 value_audio_media = 媒体音源
 value_on = 开

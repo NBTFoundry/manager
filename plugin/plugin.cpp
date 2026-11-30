@@ -64,7 +64,7 @@ nbt::plugin::PhoneRuntime phoneRuntime;
 nbt::plugin::CarLanguage carLanguage;
 nbt::plugin::CarData carData;
 nbt::plugin::CaptureDiagLogState captureDiagState;
-bool requestOpen(bmw::PluginApp *app);
+bool requestOpen(bmw::PluginApp *app, bool phone = false);
 
 void signalGui(nbt::gui::HoldSignal signal) {
     uint64_t now = nowMs();
@@ -170,12 +170,20 @@ void runnablePoll(void *) {
         if (phoneRuntime.autostartDue(now)) { // with iDrive's preloads: applications draw
             (void)spawnLauncher("--autostart");
         }
-        if (phoneRuntime.poll(now, running) && !requestOpen(instance)) {
+        const bool shown = running && hold->phase == nbt::gui::HoldOpen && hold->shown;
+        const nbt::plugin::PhoneStep step = phoneRuntime.poll(now, shown);
+        if (step == nbt::plugin::PhoneOpen && !requestOpen(instance, true)) {
             phoneRuntime.openFailed();
+        } else if (step == nbt::plugin::PhoneGiveUp && !hold->shown) {
+            // Never held: the hidden manager goes, iDrive back to the entry's list.
+            const bool ours = hold->blank || hold->parent;
+            hold->reset();
+            signalGui(nbt::gui::SignalAside);
+            apply(instance, ours ? static_cast<unsigned>(nbt::gui::HoldRelease) : 0u);
         }
         apply(instance, hold->poll(now, guiRunning()));
         if (nbt::plugin::shortcutOpenDue(now)) {
-            (void)requestOpen(instance);
+            (void)requestOpen(instance, false);
         }
         pollAppHold(instance);
         carLanguage.poll(now);
@@ -189,11 +197,12 @@ void runnablePoll(void *) {
     }
 }
 
-bool requestOpen(bmw::PluginApp *app) {
+bool requestOpen(bmw::PluginApp *app, bool phone) {
     (void)nbt_log_open_path(NBT_LOG_PATH, "plugin");
     const bool running = guiRunning();
-    nbt_logf("entry selected; manager %s", running ? "running" : "not running");
-    unsigned actions = hold->entry(nowMs(), running);
+    nbt_logf("%s; manager %s", phone ? "opening for the phone" : "entry selected",
+             running ? "running" : "not running");
+    unsigned actions = hold->entry(nowMs(), running, phone);
     if ((actions & nbt::gui::HoldSpawn) && !spawnLauncher()) {
         hold->reset();
         return false;
@@ -203,7 +212,7 @@ bool requestOpen(bmw::PluginApp *app) {
 }
 
 bool openManager(void *object, const bmw::Parcel &) {
-    return requestOpen(static_cast<bmw::PluginApp *>(object));
+    return requestOpen(static_cast<bmw::PluginApp *>(object), false);
 }
 
 bool onBlankFocus(void *, const bmw::Parcel &parcel) {

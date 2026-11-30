@@ -227,7 +227,7 @@ shim stays off until a new one is installed or you use **Shim on**.
    background, choose `green` and push: it now reads "Background color: green".
    Press BACK: the main menu, on `test`.
 4. Push on **Settings**: the banner changes to "Settings" and shows "Debug
-   log: on" (switched on in step 3), "Open from phone: off", "Invert knob:
+   log: on" (switched on in step 3), "Open from phone: on", "Invert knob:
    off", "Hand back controller: off" and **Paired phones**. Push on **Invert knob**, choose `on`, then press BACK
    and MENU to close the manager. Open it again: turning the knob now moves
    the focus the other way. Set **Invert knob** back to `off` the same way.
@@ -451,30 +451,21 @@ Parked, ignition on. An application running is stopped first.
 
 ## 8. Boot listener and opening from the phone
 
-**Opening from the phone is off**: the plugin answers every wake request
-"off", the setting is hidden, and the app asks you to open App Manager. Only the
-boot listener is checked here: with App Manager closed, **Read applications** in
-the app should still list the car's applications through the door. The steps
-below apply only to a build with opening from the phone enabled.
+**Open from phone** is on unless switched off in Settings. With App Manager
+closed, an action started from the phone opens it on the car.
 
-
-1. The door is started by the launcher that **Install** (step 2) put on the car
-   with this kit. An update sent from the phone replaces only the manager, not
-   the launcher. If step 2 was refused for a different plugin, do the removal it
-   describes first. Finish steps 6 and 7 before switching **Open from phone** on.
-2. Switch ignition off and on. iDrive and Android Auto must start normally.
-   The phone should reach the door within one minute of boot.
-3. While parked on iDrive's home screen, request an update. The manager should
-   open through its ordinary entry path and show the package review. Android
-   Auto on screen must return busy and remain visible.
-4. Try a navigation screen while parked: the car answers busy (open by hand);
-   only the ID6 home context opens. Record the graphical context the debug log
-   shows.
-5. Unknown, stale and non-zero speeds are covered by host tests; the debug log
-   records the speed values of an ordinary drive. Do not send wake requests
-   while driving.
-6. Switch Open from phone off and confirm wake returns off. The door's signed
-   application list/settings remain available; no phone can approve an install.
+1. Ignition on, car stopped, App Manager closed, iDrive on any screen but a
+   camera view (home, navigation, media). Debug log on.
+2. In the app, start an action that needs the car: an install or update, or
+   **Self test**. The app says "App Manager is opening on the car"; within a
+   few seconds the manager shows, then the review (or the self test).
+3. Repeat from navigation and from the media screen. Each time, the debug log
+   has `phone wake open: the manager is shown (speed 0, screen <n>)`.
+4. With Android Auto on screen, or a camera view: the app asks you to open App
+   Manager (`phone wake busy` in the log); iDrive stays as it was.
+5. Settings › Open from phone: `off`, then an action from the phone: the app
+   asks you to open App Manager (`phone wake off`). Set it back to `on`.
+6. Never while driving: a moving car answers `moving` (speed in the log).
 
 Record the results with the kit version and the phone and Android versions.
 Stop at a failed step; open by hand.
@@ -512,8 +503,8 @@ and a line for how it started and ended (for example `ended by signal 11
 end shows, newest line last; **Share** sends the whole log and **Clear** empties
 it on the car (do that before a test, so the log holds only that run). The car's page has
 **iDrive log**, the system log the installer's **Save to this computer**
-(Head unit system log) gets over SSH. App Manager must be open on the car,
-unless Open from phone and the boot listener are on. Send both logs when an
+(Head unit system log) gets over SSH. App Manager need not be open: the boot
+listener serves the logs. Send both logs when an
 application crashes.
 
 A crash also leaves a **crash report** on the car, kept apart from the log so

@@ -109,12 +109,14 @@ Static inspection confirms the shared callback map and UTF-16 JSON value;
 source freshness and runtime behavior remain car checks.
 
 A signed wake creates a fixed private marker. Before calling the existing
-entry/open path, the plugin checks Open from phone, zero speed received within
-three seconds, the exact observed home context (3 / LT_Table_ID6L_Pad_Title)
-and iDrive surface 256 alone on the panel. The display query is asynchronous
-and bounded, so it does not block the HMI thread. Camera/unknown contexts and
-Android Auto return busy; unknown/stale speed returns moving. Navigation wake
-requires more car evidence. The car still owns every approval.
+entry/open path (event 51, then 52), the plugin checks Open from phone (on
+unless switched off), zero speed received within three seconds, a graphical
+context that is no camera view (692, 1023, a `Camera` or `INVALID` widget) and
+iDrive surface 256 alone on the panel. The display query is asynchronous and
+bounded, so it does not block the HMI thread. Cameras and Android Auto return
+busy; unknown/stale speed returns moving. The phone hears `open` once the
+manager is shown, `busy` after 20 s without that. The car still owns every
+approval.
 
 Wake/liveness/boot-counter records use the existing QNX shared-memory behavior:
 0600 owned regular objects with the opened inode checked against the name;

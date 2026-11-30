@@ -513,12 +513,12 @@ malformed), `START <app>` replies `ERR quarantined` and the Settings page offers
 | `invert` | Invert knob | `off`, `on` | `invert=` in `manager/controller.conf` |
 | `language` | Language | `auto`, `en`, `fr`, `de`, `it`, `es`, `zh`, `ja` | The language of the manager's screen, one line in `manager/language` (mode 0600, replaced through `manager/language.next`); absent or invalid is `auto`. |
 | `native_audio` | Native audio | `interrupt`, `media` | The head unit's audio connection applications' sound uses, one line in `manager/native-audio` (replaced through its `.next`); absent or invalid is `interrupt`. `interrupt` leaves applications on their own default, the browser's interrupting source 0xb8 (`eSRC_BROWSER`), which the car never turns below volume 25. `media` gives user launches `NBT_AUDIO_CONN=0x1d0` (`eSRC_BON_BROWSER_ENT`, the media player's online stream source, an entertainment source the car turns down to 0) and `NBT_AUDIO_A2I=input_stereo_0` (the io-amp input that source plays); the SDK's audio route builds that connection instead, and its audio output writes that input through A2I instead of the browser's libasound input (an application already running keeps its own until it starts again). The connection is kept out of the table iDrive reads while it is built (`docs/input-capture.md`, "The media connection"); the change applies to applications started after it, once nobody else plays (`docs/audio-mixer.md`). |
-| `phone_open` | Open from phone | `off`, `on` | Enable stationary, home-screen wake requests; defaults off. |
+| `phone_open` | Open from phone | `off`, `on` | Whether a paired phone's wake request opens the manager (stopped car, no camera view; "Door and wake"); one line in `state/manager/phone-open`, absent is `on` (before 0.15.0 the plugin never opened it). |
 | `release` | Hand back controller | `off`, `on` | `release=` in `manager/controller.conf` |
 | `theme` | Theme | `auto`, `bmw`, `mini`, `supra` | The colours and shapes of the manager's screen, one line in `manager/theme` (mode 0600, replaced through `manager/theme.next`); absent or invalid is `auto`. `auto` follows the car's make, read from `[General]` in `/var/opt/conn/carplay/carplay.ini` (`OEMIconLabel`, then `OEMIcon`, then `Manufacturer`: Toyota is `supra`, MINI `mini`); a car without that file, or of another make, shows `bmw`. The GUI checks the file once a second, so a change shows at once. |
 
-`SETTINGS manager` lists `debug_log`, `invert`, `release`, `native_audio` and `theme` only. `SET` also
-takes `phone_open` and `language`: `language` has more choices than a
+`SETTINGS manager` lists `debug_log`, `invert`, `release`, `native_audio`, `theme` and `phone_open`. `SET` also
+takes `language`: `language` has more choices than a
 declaration allows (six), so listing it would make phone apps that check that
 limit reject the whole reply. The GUI has its own Language screen for it.
 
@@ -549,7 +549,7 @@ to the menu, [docs/system-tools.md](docs/system-tools.md)).
 Pair a phone opens a session for the car's Wi-Fi details, then a 60-second
 window, and shows only the Wi-Fi QR. A signed pairing request replaces that code
 with the phone name and the six digits, drawn large on a highlighted panel, with
-No focused. Opening the manager from the phone is off.
+No focused. A paired phone's wake request opens the manager ("Door and wake").
 
 The screen shows English, French, German, Italian, Spanish, Simplified Chinese
 or Japanese (`src/gui/text/<code>.txt`, `nbt/model/language.hpp`). Language
@@ -933,19 +933,22 @@ for the hotspot) every ten seconds. Three unsuccessful starts exhaust the per-bo
 60 seconds of healthy liveness re-arms it. No trial is confirmed by this mode.
 
 A signed wake is limited to one new marker per 30 seconds. Repeating it during
-that interval reads the same marker's outcome. The plugin polls the fixed
-private shared-memory marker every second, reads the off-by-default preference,
-and uses the normal menu-entry opening path only if speed is known, zero, and
-no older than three seconds; iDrive surface 256 is alone on the HMI layer; and
-the graphical context is known safe and fresh. Missing/stale speed returns
-moving; unavailable/camera/Android Auto contexts return busy.
+that interval reads the same marker's outcome, so a phone asks again once a
+second to follow it. The plugin polls the fixed private shared-memory marker
+every second, reads Open from phone (absent is on), and opens the manager only
+if speed is known, zero, and no older than three seconds (else `moving`);
+iDrive surface 256 is alone on the HMI layer and the graphical context is
+fresh and no camera view: contexts 692 and 1023, or a widget naming `Camera`
+or `INVALID` (else `busy`). It opens through the menu entry's path, starting
+with event 51 (back to the entry's list) and then 52, since iDrive can be on
+any screen. The marker says `opening` until the manager is on the panel,
+then `open`; after 20 s it says `busy` and a manager iDrive never held is sent
+aside. A manager already shown answers `open` at once.
 
-The initial safe context is the car-observed ID6 home pair `visibleContext=3`,
-`widgetType=LT_Table_ID6L_Pad_Title`. Other contexts, including navigation, ask
-the driver to open App Manager manually until car evidence establishes them.
 CDS subscriptions are change-driven, so the plugin also calls
-`cdsGetPropertyAsync` once a second with the same delegates. Speed changes
-are included in the optional debug log; no on-road wake test is required.
+`cdsGetPropertyAsync` once a second with the same delegates. Each outcome is
+in the optional debug log (`phone wake <state>: <why> (speed <n>, screen
+<context>)`); no on-road wake test is required.
 
 Shared signing examples are `tests/phone-signing-vectors.tsv`, checked by the
 C++ `phone-test` and intended for the mobile Jest suite. `tests/phone_client.py`

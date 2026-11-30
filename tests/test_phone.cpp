@@ -106,6 +106,23 @@ static bool run() {
     TEST_CHECK(!phoneWakeParse(maxWake, sizeof(maxWake) - 2, parsed));
     TEST_CHECK(!phoneContextSafe(
         "{\"graphicalContext\":{\"visibleContext\":692,\"widgetType\":\"Camera\"}}"));
+    // Any screen of iDrive's but a camera view (0.15.0; before, home only).
+    TEST_CHECK(
+        !phoneContextSafe("{\"graphicalContext\":{\"visibleContext\":1023,\"focusIndex\":0}}"));
+    TEST_CHECK(!phoneContextSafe("{\"graphicalContext\":{\"visibleContext\":692}}"));
+    TEST_CHECK(!phoneContextSafe("{\"graphicalContext\":{\"visibleContext\":40,"
+                                 "\"widgetType\":\"GFXIDENTIFIER_INVALID\"}}"));
+    TEST_CHECK(!phoneContextSafe("{\"graphicalContext\":{\"visibleContext\":-1}}"));
+    TEST_CHECK(!phoneContextSafe("{\"graphicalContext\":{\"visibleContext\":}}"));
+    TEST_CHECK(!phoneContextSafe("{\"graphicalContext\":{\"visibleContext\":12x}}"));
+    TEST_CHECK(!phoneContextSafe("{\"speedActual\":0}"));
+    TEST_CHECK(phoneContextSafe("{\"graphicalContext\":{\"visibleContext\":17,\"focusIndex\":2,"
+                                "\"listIndex\":4,\"widgetType\":\"LT_List\"}}"));
+    int context = 0;
+    TEST_CHECK(phoneContextRead("{\"graphicalContext\":{\"visibleContext\":692}}", context) &&
+               context == 692);
+    TEST_CHECK(
+        !phoneContextRead("{\"graphicalContext\":{\"visibleContext\":2147483648}}", context));
     TEST_CHECK(phoneContextSafe(
         "{\"graphicalContext\":{\"visibleContext\":3,\"focusIndex\":0,\"listIndex\":-1,"
         "\"widgetType\":\"LT_Table_ID6L_Pad_Title\",\"enabled\":\"1\"}}"));
