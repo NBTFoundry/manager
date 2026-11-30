@@ -141,7 +141,10 @@ ConnectionMaster's table of built connections and, at a new entertainment
 source, switches to that source's own screen: the application fell back
 behind iDrive a second after its start (car, 0.5.1, 2026-11-27). The shim
 keeps that one connection out of the table iDrive reads, whether capture is
-on or not (a service plays with the manager closed):
+on or not (a service plays with the manager closed). A start of iDrive
+without the shim (`hmi-restart.md`) has nothing to keep it out: a launch then
+gets the interrupt input, as with the setting off, unless the application
+holds iDrive itself (`hold`; `src/process/bridge_environment.cpp`):
 
 - **The note.** `/dev/shmem/nbt-audio-route`, `NBTROUTE1 <pid> <connection,
   hex>`, written before the connection is built by whoever builds it (the

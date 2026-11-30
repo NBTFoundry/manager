@@ -24,9 +24,10 @@ static const uint64_t kPreviewMs = 15000u, kHealthCheckMs = 45000u,
 GuiSession::GuiSession()
     : config_(), client_(), channel_(client_), ui_(), view_(), shown_(), screen_(), volumeOsd_(),
       panel_(), plugin_(), capture_(), gamepad_(), language_(), theme_(), touchSocket_(),
-      touchApp_(), touchSequence_(0), touchResetPending_(false), touchFrames_(),
-      touchTracker_(60, 24, 320), nowMs_(0), deadlineMs_(0), heartbeatMs_(0), backHoldMs_(0),
-      pacer_(), inputFd_(-1), hidden_(true), updating_(false), exitReason_("error") {
+      touchApp_(), touchTarget_(), touchConnectMs_(0), touchSinceMs_(0), touchSequence_(0),
+      touchResetPending_(false), touchFrames_(), touchTracker_(60, 24, 320), nowMs_(0),
+      deadlineMs_(0), heartbeatMs_(0), backHoldMs_(0), pacer_(), inputFd_(-1), hidden_(true),
+      updating_(false), exitReason_("error") {
 }
 
 GuiSession::~GuiSession() {
@@ -249,14 +250,24 @@ int GuiSession::run(int inputFd, const volatile sig_atomic_t &stopping) {
         return 1;
     }
     while (!stopping && !ui_.wantsExit()) {
+        // Each way out on an error says which (car, 0.10.0: "exit (error)" half a
+        // second after Settings opened, with nothing before it).
         const core::Result<uint64_t> now = core::monotonicMs();
+        errno = 0;
         if (!now.get() || !plugin_.beat(now.value())) {
+            nbt_logf("GUI loop: %s (errno %d)", now.get() ? "liveness not written" : "no clock",
+                     errno);
             return 1;
         }
         nowMs_ = now.value();
         bool shouldExit = false;
-        if (pollHoldSignal(shouldExit) || (!shouldExit && servicePanel(shouldExit)) ||
-            (!shouldExit && stepWorkerAndUi())) {
+        errno = 0;
+        const char *failed = pollHoldSignal(shouldExit)                  ? "iDrive's signal"
+                             : (!shouldExit && servicePanel(shouldExit)) ? "the panel"
+                             : (!shouldExit && stepWorkerAndUi()) ? "the screen or the worker"
+                                                                  : NULL;
+        if (failed) {
+            nbt_logf("GUI loop: %s failed (errno %d)", failed, errno);
             return 1;
         }
         if (shouldExit) {
@@ -273,7 +284,13 @@ int GuiSession::run(int inputFd, const volatile sig_atomic_t &stopping) {
             exitReason_ = inputFd_ >= 0 ? "idle" : "preview ended";
             break;
         }
-        if (sendReadyHeartbeat() || waitInput()) {
+        errno = 0;
+        if (sendReadyHeartbeat()) {
+            nbt_logf("GUI loop: heartbeat not written (errno %d)", errno);
+            return 1;
+        }
+        if (waitInput()) {
+            nbt_logf("GUI loop: wait failed (errno %d)", errno);
             return 1;
         }
     }

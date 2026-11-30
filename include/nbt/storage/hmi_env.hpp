@@ -29,9 +29,10 @@ StarterConfigState starterConfigStateAt(const char *starterCfg);
 int installedShimSha(nbt_fs *fs, unsigned char sha[32]);
 /* The shim's automatic state (state/manager/shim-state, docs/hmi-restart.md):
  * armed (the environment file is written for the next start), kept (iDrive
- * ran 60 s with it; armed again each time), failed (starts with the shim did
- * not reach 60 s: off until another shim or a manual "on"), off (turned off by
- * hand). `strikes` counts starts with the shim that did not reach 60 s. */
+ * ran with it up to the start's check; armed again each time), failed (starts
+ * with the shim did not reach their check: off until another shim or a manual
+ * "on"), off (turned off by hand). `strikes` counts starts with the shim that
+ * did not reach their check. */
 enum ShimState { ShimNone = 0, ShimArmed, ShimKept, ShimFailed, ShimOff };
 struct ShimRecord {
     ShimState state;

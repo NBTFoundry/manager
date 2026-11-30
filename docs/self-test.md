@@ -75,10 +75,10 @@ SELFTEST1	<form>
 | `files` | its files folder listed | no files folder (hard disk) |
 | `cardata` | a value of the speed or the outside temperature within 5 s | none (ignition off) |
 | `policy` | a request outside the signed diagnostics policy (tester present to unit `5f`) refused by the manager (native program) | |
-| `diag` | the engine computer answered a read (native program); the detail names the path, `gateway` or `MOST tunnel` | no gateway, no answer, busy |
+| `diag` | the engine computer answered a read (native program); the detail names the path, `gateway` or `MOST tunnel` | no gateway, no answer (on the MOST tunnel: asleep with the ignition off, or not reached), busy |
 | `obd` | the engine computer answered OBD mode 01 (`01 00`, bridge 1.12; native program) | as `diag`, no answer, no route |
-| `codes` | it answered a fault code read (`19 02`); the detail is their count (native program) | as `diag`, no answer, no route |
-| `units` | at least one other unit of the policy (`13 18 19 29 10 40 60`) answered `22 F150`; the detail lists who did and who did not (native program) | as `diag`, none answered |
+| `codes` | it answered a fault code read (`19 02 0D`: failed, pending or confirmed); the detail is their count (native program) | as `diag`, no answer, no route |
+| `units` | at least one other unit of the policy (`13 18 19 29 10 40 60`) answered `22 F150`; the detail lists who did and who did not (native program) | none answered |
 | `phone` | its phone page published (all three forms: a module's and a guest's through the runner); `published, the phone answered` once the phone app pressed the page's button | |
 | `controller` | a turn and a push within 15 s each (module) | BACK pushed |
 | `touch` | a screen tap within 15 s (module) | no touch in 15 s, BACK pushed |
@@ -86,9 +86,10 @@ SELFTEST1	<form>
 
 The native program asks the car eleven requests in a row, each waited for at
 most 2 s, while its colour bars stay up ("ASKING THE CAR n/11"); when the
-engine computer does not answer, the rest is skipped at once. `units` tells
-whether the MOST tunnel reaches more than the engine computer on this car
-(`engine-diagnostics.md`).
+engine computer does not answer, `obd` and `codes` are skipped and the other
+units are still asked (car, 0.10.0: the body controller answered while the
+engine computer did not). `units` tells whether the MOST tunnel reaches more
+than the engine computer on this car (`engine-diagnostics.md`).
 
 The phone page of each form carries a button, `selftest-answer`. The phone
 app presses it once its user chose "Take part in the test" (Self test
@@ -113,12 +114,18 @@ guest since bridge 1.11, so all three check it.
 A missing report is `start fail` ("no report"). The worker adds
 `manager.release` (verified, version), `manager.runner`, `manager.files`
 (the hard disk's files root), `manager.space` (free space), `manager.audio`,
-`manager.plugin` and the answers `you.screen`, `you.sound`.
+`manager.plugin`, `manager.shim` and the answers `you.screen`, `you.sound`.
 
 `manager.plugin` is what the installer asks the launcher on Connect
 (`--plugin-status`, `install-flow.md`): `loaded` passes. This GUI was started
 by the plugin, so `not-coded` or `pending-restart` here is a warning the
 installer would give wrongly on this car: it fails.
+
+`manager.shim` is the capture shim in this start of iDrive
+(`hmi-restart.md`): `loaded` passes; `not in this start; armed for the next`
+and `off after failed starts` fail (without it iDrive gets the controller's
+keys and takes the screen for media sound); `turned off` and `not installed`
+are skipped.
 
 `manager.audio` is how the sound went while the three played, from the
 audio mixer's state file (`audio-mixer.md`): `media, level L, G gaps, Q

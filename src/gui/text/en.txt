@@ -284,6 +284,7 @@ stc_phone = phone page
 stc_controller = controller
 stc_touch = touch screen
 stc_plugin = iDrive plugin
+stc_shim = input capture
 stc_crash = crash report
 stc_denied = undeclared access
 stc_policy = diagnostics policy

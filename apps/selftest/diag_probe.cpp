@@ -13,6 +13,7 @@ const uint16_t kActiveSession = 0xf186;
 // The other units of the policy (native.args), and one outside it.
 const uint8_t kOthers[selftest::DiagProbe::kUnits] = {0x13, 0x18, 0x19, 0x29, 0x10, 0x40, 0x60};
 const uint8_t kOutside = 0x5f;
+const uint8_t kFaults = 0x0d; // test failed, pending, confirmed
 
 const char *viaText(nbt::app::Diag::Via via) {
     return via == nbt::app::Diag::kViaMost ? "MOST tunnel" : "gateway";
@@ -75,20 +76,24 @@ void DiagProbe::ask() {
         diag_.read(kEngine, kActiveSession, answer, sizeof(answer), &size, &engine_.nrc);
     via_ = diag_.last_via();
     __atomic_store_n(&step_, 2, __ATOMIC_RELEASE);
-    if (engine_.status != D::kOk) {
-        return;
+    if (engine_.status == D::kOk) {
+        const uint8_t supported[] = {0x01, 0x00};
+        obd_.status = diag_.request(kEngine, supported, sizeof(supported), answer, sizeof(answer),
+                                    &size, 1500);
+        obd_.nrc = obd_.status == D::kOk && size >= 3 && answer[0] == 0x7f ? answer[2] : 0;
+        if (obd_.status == D::kOk && !obd_.nrc && (size < 2 || answer[0] != 0x41)) {
+            obd_.status = D::kMalformed;
+        }
+        __atomic_store_n(&step_, 3, __ATOMIC_RELEASE);
+        // Failed, pending or confirmed: the codes a driver would be shown. Every
+        // status (0xff) lists each code the unit knows, more than the MOST
+        // tunnel carries back.
+        codes_.status = diag_.codes(kEngine, kFaults, answer, sizeof(answer), &size, &codes_.nrc);
+        codeCount_ = static_cast<unsigned>(size / 4);
     }
-    const uint8_t supported[] = {0x01, 0x00};
-    obd_.status =
-        diag_.request(kEngine, supported, sizeof(supported), answer, sizeof(answer), &size, 1500);
-    obd_.nrc = obd_.status == D::kOk && size >= 3 && answer[0] == 0x7f ? answer[2] : 0;
-    if (obd_.status == D::kOk && !obd_.nrc && (size < 2 || answer[0] != 0x41)) {
-        obd_.status = D::kMalformed;
-    }
-    __atomic_store_n(&step_, 3, __ATOMIC_RELEASE);
-    codes_.status = diag_.codes(kEngine, 0xff, answer, sizeof(answer), &size, &codes_.nrc);
-    codeCount_ = static_cast<unsigned>(size / 4);
     __atomic_store_n(&step_, 4, __ATOMIC_RELEASE);
+    // Asked even when the engine computer is silent: with the ignition off it
+    // sleeps while the body controller answers (car, 0.10.0).
     const uint8_t index[] = {0x22, 0xf1, 0x50};
     for (unsigned i = 0; i < kUnits; ++i) {
         answered_[i] = diag_.request(kOthers[i], index, sizeof(index), answer, sizeof(answer),
@@ -135,11 +140,11 @@ bool DiagProbe::poll(Report &report) {
             report.set("diag", kPass, "DME answered, %s", viaText(via_));
         }
         break;
-    case D::kTimeout:
-        none = "DME did not answer";
+    case D::kTimeout: // asleep with the ignition off, or not reached
+        none = via_ == D::kViaMost ? "DME silent on the MOST tunnel" : "DME did not answer";
         break;
     case D::kNoRoute:
-        none = "no gateway";
+        none = via_ == D::kViaMost ? "MOST tunnel does not reach the DME" : "no gateway";
         break;
     case D::kBusy:
         none = "gateway busy";
@@ -155,22 +160,21 @@ bool DiagProbe::poll(Report &report) {
         }
         report.set("obd", kSkip, "%s", none);
         report.set("codes", kSkip, "%s", none);
-        report.set("units", kSkip, "%s", none);
-        return true;
-    }
-    if (obd_.status != D::kOk) {
-        unanswered(report, "obd", obd_.status);
-    } else if (obd_.nrc) {
-        report.set("obd", kPass, "negative 0x%02x", obd_.nrc);
     } else {
-        report.set("obd", kPass, "answered");
-    }
-    if (codes_.status != D::kOk) {
-        unanswered(report, "codes", codes_.status);
-    } else if (codes_.nrc) {
-        report.set("codes", kPass, "negative 0x%02x", codes_.nrc);
-    } else {
-        report.set("codes", kPass, "%u codes", codeCount_);
+        if (obd_.status != D::kOk) {
+            unanswered(report, "obd", obd_.status);
+        } else if (obd_.nrc) {
+            report.set("obd", kPass, "negative 0x%02x", obd_.nrc);
+        } else {
+            report.set("obd", kPass, "answered");
+        }
+        if (codes_.status != D::kOk) {
+            unanswered(report, "codes", codes_.status);
+        } else if (codes_.nrc) {
+            report.set("codes", kPass, "negative 0x%02x", codes_.nrc);
+        } else {
+            report.set("codes", kPass, "%u codes", codeCount_);
+        }
     }
     // "yes 18 29; no 13 19 10 40 60": at most 4 + 5 + 7 * 3 characters.
     char yes[3 * kUnits + 1] = "", no[3 * kUnits + 1] = "";

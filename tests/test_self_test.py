@@ -179,6 +179,7 @@ class SelfTestTests(unittest.TestCase):
         rows = reply[4:]
         self.assertIn('manager.audio|f|level 1, 3 gaps, 1 grown', rows)
         self.assertIn('manager.plugin|s|not-installed', rows)  # no head unit here
+        self.assertIn('manager.shim|s|not installed', rows)
         self.assertIn('guest.start|f|no report', rows)
         self.assertIn('guest.crash|f|no crash report', rows)  # it never ended as asked
         self.assertFalse([row for row in rows if row.startswith(('native.crash', 'module.crash'))])
@@ -293,8 +294,8 @@ class SelftestHostTests(unittest.TestCase):
                         status, via, reply = 2, 0, b''
                     elif ecu not in (0x12, 0x18):
                         status, via, reply = 3, 2, b''
-                    elif uds == bytes([0x19, 0x02, 0xff]):
-                        status, via, reply = 0, 2, bytes([0x59, 0x02, 0xff]) + bytes(8)
+                    elif uds == bytes([0x19, 0x02, 0x0d]):
+                        status, via, reply = 0, 2, bytes([0x59, 0x02, 0x0d]) + bytes(8)
                     elif uds[0] == 0x01:
                         status, via, reply = 0, 2, bytes([0x41, 0x00, 0xbe, 0x1f, 0xa8, 0x13])
                     else:

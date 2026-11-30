@@ -303,13 +303,17 @@ class LayerManagerTests(unittest.TestCase):
         endpoint.parent.mkdir(parents=True)
         with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as app, \
              socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
-            app.bind(str(endpoint))
             app.settimeout(5)
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
                 probe.bind(("127.0.0.1", 0))
                 address = probe.getsockname()
             env["NBT_TEST_TOUCH_PORT"] = str(address[1])
             self.start(worker, env)
+            # As in the car: the host opens the application's end once the GUI
+            # has handed the panel over (0.10.0 tried once, before it was there).
+            self.wait_for(lambda: "handing the panel to test" in self.debug.read_text())
+            time.sleep(0.3)
+            app.bind(str(endpoint))
             self.wait_for(lambda: "touch: taken for the shown application" in self.debug.read_text())
             self.assertEqual(app.recv(64)[2], 0)  # fresh focus
             for datagram in ManagerGuiTests.touch_datagrams(1300, 520, 1, 0):

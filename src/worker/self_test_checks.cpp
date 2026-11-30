@@ -5,6 +5,7 @@
 
 #include "nbt/core/unique_fd.hpp"
 #include "nbt/launcher/plugin_status.hpp"
+#include "nbt/launcher/shim_trial.hpp"
 #include "nbt/log/crash_report.hpp"
 #include "nbt/process/audio_mixer.hpp"
 #include "nbt/process/runner_path.hpp"
@@ -101,6 +102,20 @@ void selfTestManagerChecks(nbt_fs *fs, const SelfTestPrepared &prepared, SelfTes
           : known                                  ? 'f'
                                                    : 's',
           launcher::pluginStatusToken(plugin));
+    // The piece inside iDrive that keeps the controller and the media sound
+    // connection from it (docs/hmi-restart.md). Car, 0.10.0: missing after a
+    // wake-up, and nothing in the report said so.
+    const char *starterCfg = "/opt/sys/etc/starter.cfg";
+#ifdef NBT_TESTING
+    starterCfg = getenv("NBT_TEST_STARTER_CFG");
+#endif
+    const launcher::ShimStatus shim = launcher::carShimStatus(fs, starterCfg);
+    r.add("manager", "shim",
+          shim == launcher::ShimStatusLoaded      ? 'p'
+          : shim == launcher::ShimStatusNotLoaded ? 'f'
+          : shim == launcher::ShimStatusFailed    ? 'f'
+                                                  : 's',
+          launcher::shimStatusText(shim));
 }
 
 void selfTestCrashCheck(nbt_fs *fs, const nbt_bundled_app &bundled, SelfTestRows &r) {

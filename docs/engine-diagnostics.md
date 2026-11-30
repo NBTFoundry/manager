@@ -123,7 +123,17 @@ says what that car's links hold even when nothing is found.
   answering (same project's documentation). The request names the unit, so
   whether the tunnel reaches others is the car's to say.
 - Our G31's MOST registry (28 Nov): `06F0`, `06F2` and `06FA` at node 0x1002,
-  `0663` at 0x101E. Not yet used on our car.
+  `0663` at 0x101E.
+- Our G31, 30 Nov (manager 0.10.0, nothing in the OBD port): the engine
+  computer answered `22 F150` and OBD mode 01 through the tunnel (Gauges,
+  engine off); minutes later, after a head unit restart, a fault code read
+  (`19 02 FF`) got no route from 0x12, 0x13, 0x18, 0x19, 0x29, 0x01 and
+  0x30 while the body controller 0x40 answered (two codes), and `22 F186` to
+  0x12 timed out. So the tunnel reaches more than the engine computer (0x40
+  at least). The silent units fit an ignition switched off (they sleep, the
+  body controller does not), not proven: the Manager log of that read was not
+  taken. Applications now ask `19 02 0D`, whose answer stays far below the
+  512 bytes.
 - NBT Manager's `diag` uses it when no gateway answers (manager after 0.6.0,
   [diag-bridge.md](diag-bridge.md)).
 - ID6 Apps (MIT, `source/docs/MOST.md`) waits at least 2 s for a reply; its
@@ -143,6 +153,7 @@ says what that car's links hold even when nothing is found.
 - With an ENET cable alone in the OBD port (no laptop), does the DME answer
   through `169.254.21.3:6801` or a neighbour the gateway search finds? That
   confirms the activation line as the cause on our car.
-- Does the MOST tunnel answer the manager's own DSI client, and which units
-  does it reach (the gearbox 0x18, the transfer case 0x19, DSC 0x29)? A test
-  package that asks them is in the car-test kit (most-probe).
+- Which units does the MOST tunnel reach with the ignition on (the gearbox
+  0x18, the transfer case 0x19, DSC 0x29)? The self test's `control units`
+  lists them, also when the engine computer is silent; the Manager log names
+  the tunnel's refusal code (`the MOST tunnel refuses 19 to 12 (31 xx)`).

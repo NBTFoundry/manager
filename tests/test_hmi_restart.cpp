@@ -226,12 +226,15 @@ int main() {
     assert(d.state == nbt::storage::ShimKept && d.strikes == 0 && d.env == 1);
     d = decideShimCheck(r, false, true); // not read yet (no restart since the update)
     assert(d.state == nbt::storage::ShimArmed && d.env == 0);
-    d = decideShimCheck(r, false, false); // a start with it ended early: once more
+    d = decideShimCheck(r, false, false); // a start with it ended early: again
     assert(d.state == nbt::storage::ShimArmed && d.strikes == 1 && d.env == 1);
     r.strikes = 1;
     r.state = nbt::storage::ShimKept;
-    d = decideShimCheck(r, false, false); // twice: off
-    assert(d.state == nbt::storage::ShimFailed && d.strikes == 2 && d.env == 0);
+    d = decideShimCheck(r, false, false); // twice: again
+    assert(d.state == nbt::storage::ShimArmed && d.strikes == 2 && d.env == 1);
+    r.strikes = 2;
+    d = decideShimCheck(r, false, false); // three times: off
+    assert(d.state == nbt::storage::ShimFailed && d.strikes == 3 && d.env == 0);
     d = decideShimCheck(r, true, false); // a good start clears the strikes
     assert(d.state == nbt::storage::ShimKept && d.strikes == 0 && d.env == 1);
     d = decideShimCheck(r, true, true); // loaded but the file stayed: off, file removed
@@ -245,6 +248,23 @@ int main() {
     memset(&r, 0, sizeof(r)); // no record: armed
     d = decideShimCheck(r, false, false);
     assert(d.state == nbt::storage::ShimArmed && d.env == 1);
+
+    // The self test's `manager.shim`.
+    using nbt::launcher::decideShimStatus;
+    assert(decideShimStatus(false, true, false, nbt::storage::ShimNone) ==
+           nbt::launcher::ShimStatusNotInstalled);
+    assert(decideShimStatus(true, false, false, nbt::storage::ShimArmed) ==
+           nbt::launcher::ShimStatusNoIdrive);
+    assert(decideShimStatus(true, true, true, nbt::storage::ShimArmed) ==
+           nbt::launcher::ShimStatusLoaded);
+    assert(decideShimStatus(true, true, false, nbt::storage::ShimKept) ==
+           nbt::launcher::ShimStatusNotLoaded);
+    assert(decideShimStatus(true, true, false, nbt::storage::ShimFailed) ==
+           nbt::launcher::ShimStatusFailed);
+    assert(decideShimStatus(true, true, false, nbt::storage::ShimOff) ==
+           nbt::launcher::ShimStatusOff);
+    assert(strlen(nbt::launcher::shimStatusText(nbt::launcher::ShimStatusNotLoaded)) <= 40);
+    assert(nbt::launcher::carShimStatus(NULL, NULL) == nbt::launcher::ShimStatusNotInstalled);
 
     using nbt::launcher::decidePluginStatus;
     using nbt::launcher::PluginStatus;

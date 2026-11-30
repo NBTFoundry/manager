@@ -10,6 +10,7 @@
 #include "nbt/process/touch_channel.hpp"
 
 #include <errno.h>
+#include <stdio.h>
 #include <unistd.h>
 
 namespace nbt {
@@ -57,8 +58,11 @@ int GuiSession::showManager() {
 void GuiSession::handOver() {
     nbt_logf("handing the panel to %s", ui_.target);
     endTouch();
-    touchApp_ = process::connectTouch(config_.root, ui_.target);
-    touchResetPending_ = touchApp_.valid();
+    // Its host opens the touch channel as it starts the application, after
+    // the worker's answer that brought us here: connected by serviceTouch.
+    snprintf(touchTarget_, sizeof(touchTarget_), "%s", ui_.target);
+    touchSinceMs_ = touchConnectMs_ = nowMs_;
+    connectAppTouch();
     panel_.place(display::kAppSurface, nowMs_);
     (void)screen_.setVisible(false);
     hidden_ = true;

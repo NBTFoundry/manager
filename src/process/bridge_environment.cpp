@@ -2,12 +2,15 @@
 #include "nbt/process/bridge_environment.hpp"
 #include "nbt/capture/protocol.h"
 #include "nbt/gui/hmi_hold.hpp"
+#include "nbt/launcher/shim_trial.hpp"
 #include "nbt/log.h"
 #include "nbt/manager_settings.h"
+#include "nbt/model/theme.hpp"
 #include "nbt/process/companion_files.hpp"
 #include "nbt/storage/files_root.hpp"
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 namespace nbt {
 namespace process {
@@ -87,7 +90,20 @@ size_t bridgeEnvironment(nbt_app_environment *out, size_t count, const nbt_bridg
     // The manager's native_audio setting: the SDK's audio route, and an
     // application's own player, build this connection instead of their default,
     // and play into the io-amp input its source plays.
-    if (user && fs && nbt_manager_native_audio(const_cast<nbt_fs *>(fs))) {
+    // Without the capture shim in this start of iDrive nothing hides that
+    // connection, and iDrive takes the screen from the application a second
+    // after its first sound (car, 0.10.0, after a wake-up): the interrupt
+    // input then, as with the setting off. An application that holds iDrive
+    // itself (`hold`) keeps the screen either way.
+    const bool media = user && fs && nbt_manager_native_audio(const_cast<nbt_fs *>(fs));
+    const bool bare =
+        media && !nbt_bridge_cap_has(grant.caps, "hold") && launcher::carRunsWithoutShim();
+    if (bare) {
+        nbt_logf("host %s: native audio: no capture shim in this start of iDrive, which would "
+                 "take the screen for the media source; the interrupt input instead",
+                 app ? app : "?");
+    }
+    if (media && !bare) {
         snprintf(out->text[count], sizeof(out->text[0]), "NBT_AUDIO_CONN=0x%x",
                  NBT_NATIVE_AUDIO_MEDIA_CONN);
         out->list[count] = out->text[count];
@@ -99,6 +115,20 @@ size_t bridgeEnvironment(nbt_app_environment *out, size_t count, const nbt_bridg
         // connection notes it here first, and the capture shim keeps it from
         // iDrive's connection table (docs/input-capture.md).
         strcpy(out->text[count], "NBT_AUDIO_ROUTE_NOTE=" NBT_CAPTURE_ROUTE_PATH);
+        out->list[count] = out->text[count];
+        ++count;
+    }
+    // The look of the manager's own screen (its Theme setting, else the car's
+    // make): an application on the panel may match it.
+    if (user && fs && nbt_bridge_cap_has(grant.caps, "show")) {
+        const char *make = model::kCarMakePath;
+#ifdef NBT_TESTING
+        make = getenv("NBT_TEST_CAR_MAKE");
+#endif
+        int choice = model::kThemeAuto;
+        (void)model::themeSettingLoad(const_cast<nbt_fs *>(fs), choice);
+        snprintf(out->text[count], sizeof(out->text[0]), "NBT_THEME=%s",
+                 model::themeCode(model::themeEffective(choice, model::themeCarRead(make))));
         out->list[count] = out->text[count];
         ++count;
     }

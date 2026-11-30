@@ -13,9 +13,9 @@ those files are BMW's and are not part of this repository.
 stateDiagram-v2
   [*] --> armed: Install / Update (load test and live test passed)
   armed --> loaded: iDrive starts, shim loads and deletes hmi.env
-  loaded --> armed: --shim-check after 60 s, shim mapped → kept, file written again
-  loaded --> armed: start ended before 60 s, first time → armed again
-  loaded --> failed: start ended before 60 s, second time
+  loaded --> armed: the start's check, shim mapped → kept, file written again
+  loaded --> armed: start ended before its check, first and second time → armed again
+  loaded --> failed: start ended before its check, third time
   armed --> failed: mapped but file still there
   armed --> off: --shim off
   failed --> armed: --shim on
@@ -108,17 +108,24 @@ Each arming of the file covers one start of iDrive:
 - **Install and Update arm a new shim** once it passed the load test and the live
   test: the file is written and `state/manager/shim-state` records `armed` with the
   shim's SHA-256. The same shim installed again keeps its state.
-- **60 s after iDrive starts, the plugin runs `launcher --shim-check`**
-  (`plugin/phone_runtime.cpp`, `src/launcher/shim_control.cpp`, without the
-  manager's operation lock). It looks at the record, at whether this iDrive has
-  `libnbt-capture.so` mapped (`DCMD_PROC_MAPINFO`, `DCMD_PROC_MAPDEBUG`) and at
-  whether the file is still there:
+- **Each start of the head unit gets one check**
+  (`src/launcher/shim_control.cpp`, without the manager's operation lock): the
+  first launcher job the plugin starts makes it, which is the phone's door 15 s
+  after the plugin started (`--door`), an opening or the automatic starts
+  before that, and `--shim-check` 60 s after iDrive started at the latest. The
+  mark `/dev/shmem/nbt-manager.shim-checked` (RAM) makes later ones do nothing.
+  Until 0.10.0 the 60 s check was the only one: a car that woke for under a
+  minute and slept again had used the file without writing it back, so the next
+  start had no shim, and two such wake-ups in a row turned it off. The check
+  looks at the record, at whether this iDrive has `libnbt-capture.so` mapped
+  (`DCMD_PROC_MAPINFO`, `DCMD_PROC_MAPDEBUG`) and at whether the file is still
+  there:
 
   | Shim mapped | File | Result |
   | --- | --- | --- |
   | yes | gone | `kept`, strikes cleared, the file written again for the next start |
   | no | there | still waiting for a start that reads it (after an update, the next restart of the head unit) |
-  | no | gone | a start with the shim ended before 60 s: armed again the first time; `failed` and no file the second time in a row |
+  | no | gone | a start with the shim ended before its check: armed again twice; `failed` and no file the third time in a row |
   | yes | there | the shim did not delete it: `failed`, file removed |
 
   In state `failed` or `off`, nothing changes.

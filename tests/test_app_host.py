@@ -362,6 +362,7 @@ event("bridge=" + os.environ.get("NBT_BRIDGE", "absent"))
 event("caps=" + os.environ.get("NBT_BRIDGE_CAPS", "absent"))
 event("status=" + os.environ.get("NBT_STATUS_FD", "absent"))
 event("surface=" + os.environ.get("NBT_SURFACE", "absent"))
+event("theme=" + os.environ.get("NBT_THEME", "absent"))
 try:
     os.fstat(5)
     event("fd5=open")
@@ -580,6 +581,7 @@ while not stopping:
         self.assertIn("caps=show", self.events())
         # The one application surface, held by this host for its life.
         self.assertIn("surface=1291", self.events())
+        self.assertIn("theme=bmw", self.events())  # the manager's look: BMW's with no car
         self.assertEqual(lock_holder(self.surface_lock), host)
         for _ in range(20):
             self.assertEqual(command("START test"), "OK screen")
@@ -656,6 +658,7 @@ while not stopping:
         self.assertEqual(command("START test"), "OK")
         self.wait_for(lambda: show_holder(self.host_lock))
         self.assertIn("surface=absent", self.events())
+        self.assertIn("theme=absent", self.events())  # no screen of its own
         self.assertFalse(lock_holder(self.surface_lock))
         self.assertEqual(command("START test"), "OK")
         self.wait_for(lambda: "show" in self.events())
@@ -1893,6 +1896,9 @@ event("exit")
                         "os.environ.get('NBT_AUDIO_ROUTE_NOTE', 'absent'), flush=True)\n"
                         "os.write(3, b'R')\n"
                         "while True:\n    time.sleep(0.5)\n    os.write(3, b'R')\n")
+        no_shim = self.root / "no-shim"
+        os.environ["NBT_TEST_NO_SHIM"] = str(no_shim)
+        self.addCleanup(os.environ.pop, "NBT_TEST_NO_SHIM", None)
         _, command = self.worker()
         row = "native_audio|Native audio|%s|interrupt,media"
         self.assertIn(row % "interrupt", command("SETTINGS manager"))
@@ -1904,6 +1910,15 @@ event("exit")
                       in self.app_log())
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: command("STATUS").split("\t")[7] == "Application stopped")
+        # A start of iDrive without the capture shim: nothing would hide the
+        # media connection, so the launch gets the interrupt input.
+        no_shim.touch()
+        before = len(self.app_log())
+        self.assertEqual(command("START test"), "OK")
+        self.wait_for(lambda: "conn=absent input=absent note=absent" in self.app_log()[before:])
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: command("STATUS").split("\t")[7] == "Application stopped")
+        no_shim.unlink()
         self.assertNotEqual(command("SET manager native_audio browser"), "OK")
         self.assertEqual(command("SET manager native_audio interrupt"), "OK")
         self.assertEqual(command("START test"), "OK")

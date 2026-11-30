@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: MPL-2.0
-/* The capture shim kept automatically: the 60 s check the plugin starts inside
- * iDrive, turning it on or off by hand, and the trial's car operations
+/* The capture shim kept automatically: the check each start of iDrive gets,
+ * turning it on or off by hand, and the trial's car operations
  * (docs/hmi-restart.md). */
 #include "nbt/launcher/shim_trial.hpp"
 
 #include "nbt/log.h"
 
 #include <errno.h>
+#include <fcntl.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 namespace nbt {
 namespace launcher {
@@ -44,19 +47,19 @@ ShimDecision decideShimCheck(const ShimRecord &record, bool loaded, bool envPres
         d.state = storage::ShimKept;
         d.strikes = 0;
         d.env = +1;
-        d.log = "capture: iDrive has run 60 s with the shim; armed for its next start";
+        d.log = "capture: iDrive runs with the shim; armed for its next start";
     } else if (envPresent) {
         d.log = "capture: shim armed; iDrive has not started with it yet (after an update the "
                 "head unit restarts once first)";
     } else if (record.strikes + 1u >= kShimMaxStrikes) {
         d.state = storage::ShimFailed;
         d.strikes = record.strikes + 1u;
-        d.log = "capture: two starts with the shim ended before 60 s; shim off";
+        d.log = "capture: three starts with the shim ended before their check; shim off";
     } else {
         d.state = storage::ShimArmed;
         d.strikes = record.strikes + 1u;
         d.env = +1;
-        d.log = "capture: a start with the shim ended before 60 s; trying it once more";
+        d.log = "capture: a start with the shim ended before its check; trying it again";
     }
     return d;
 }
@@ -99,13 +102,48 @@ int setState(void *c, ShimState state) {
     return errnoOr(storage::shimRecordWrite(shim.fs, record));
 }
 
+/* This start's mark, in RAM: 1 when this call made it, 0 when it was there,
+ * -1 when it cannot be made. */
+int claimStart() {
+#ifdef NBT_TESTING
+    const char *path = getenv("NBT_TEST_SHIM_CHECKED");
+    if (!path || !*path) {
+        return -1; // a test that does not name it: checked each time, as --shim-check
+    }
+#else
+    const char *path = kShimCheckedPath;
+#endif
+    const int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (fd < 0) {
+        return errno == EEXIST ? 0 : -1;
+    }
+    close(fd);
+    return 1;
+}
+
 } // namespace
 
-int shimCheck(nbt_fs *fs, const char *starterCfg, FILE *out) {
+int shimCheck(nbt_fs *fs, const char *starterCfg, FILE *out, bool early) {
+    // One check per start of the head unit: the first launcher job the plugin
+    // starts makes it, and the shim's file is written again at once. A check
+    // after it would find the shim mapped and its file there, which reads as
+    // "the shim did not delete it".
+    const int claimed = claimStart();
+    if (early ? claimed != 1 : claimed == 0) {
+        if (!early) {
+            fprintf(out, "SHIM checked earlier in this start\n");
+        }
+        return 0;
+    }
     unsigned char sha[32];
     if (!installed(fs, starterCfg, sha)) {
-        fprintf(out, "SHIM not installed\n");
+        if (!early) {
+            fprintf(out, "SHIM not installed\n");
+        }
         return 0;
+    }
+    if (early) {
+        (void)nbt_log_open(fs, "launcher");
     }
     ShimRecord record;
     if (storage::shimRecordRead(fs, record) || memcmp(record.sha, sha, 32)) {
@@ -135,6 +173,62 @@ int shimCheck(nbt_fs *fs, const char *starterCfg, FILE *out) {
     nbt_logf("%s%s", d.log, rc ? " (could not be saved)" : "");
     fprintf(out, "SHIM %s\n", d.log);
     return rc ? 1 : 0;
+}
+
+ShimStatus decideShimStatus(bool installed, bool idrive, bool loaded, storage::ShimState state) {
+    if (!installed) {
+        return ShimStatusNotInstalled;
+    }
+    if (!idrive) {
+        return ShimStatusNoIdrive;
+    }
+    if (loaded) {
+        return ShimStatusLoaded;
+    }
+    return state == storage::ShimFailed ? ShimStatusFailed
+           : state == storage::ShimOff  ? ShimStatusOff
+                                        : ShimStatusNotLoaded;
+}
+
+ShimStatus carShimStatus(nbt_fs *fs, const char *starterCfg) {
+    unsigned char sha[32];
+    const bool known = fs && starterCfg && installed(fs, starterCfg, sha);
+    ShimRecord record;
+    if (!known || storage::shimRecordRead(fs, record) || memcmp(record.sha, sha, 32)) {
+        memset(&record, 0, sizeof(record));
+    }
+    const pid_t hmi = carRestartOps().findHmi(NULL);
+    return decideShimStatus(known, hmi > 0, hmi > 0 && processHasLibrary(hmi, "libnbt-capture.so"),
+                            record.state);
+}
+
+bool carRunsWithoutShim() {
+#ifdef NBT_TESTING
+    const char *mark = getenv("NBT_TEST_NO_SHIM");
+    return mark && *mark && !access(mark, F_OK);
+#else
+    const pid_t hmi = carRestartOps().findHmi(NULL);
+    return hmi > 0 && processHasLibrary(hmi, "libNbtManager.so") &&
+           !processHasLibrary(hmi, "libnbt-capture.so");
+#endif
+}
+
+const char *shimStatusText(ShimStatus status) {
+    switch (status) {
+    case ShimStatusLoaded:
+        return "loaded";
+    case ShimStatusNotLoaded:
+        return "not in this start; armed for the next";
+    case ShimStatusFailed:
+        return "off after failed starts";
+    case ShimStatusOff:
+        return "turned off";
+    case ShimStatusNoIdrive:
+        return "no iDrive";
+    case ShimStatusNotInstalled:
+        break;
+    }
+    return "not installed";
 }
 
 int shimSwitch(nbt_fs *fs, const char *starterCfg, bool on, FILE *out) {

@@ -6,6 +6,7 @@
 #include "nbt/gui/gui_session.hpp"
 #include "nbt/gui/ui_renderer.hpp"
 #include "nbt/log.h"
+#include "nbt/process/touch_channel.hpp"
 
 #include "nbt/touch/input.hpp"
 #include <errno.h>
@@ -34,6 +35,7 @@ void GuiSession::endTouch() {
         forwardTouch(TouchSample());
         touchApp_.reset();
     }
+    touchTarget_[0] = 0;
     touchResetPending_ = false;
     if (touchSocket_.own(false)) {
         nbt_logf("touch: back with iDrive");
@@ -66,8 +68,22 @@ void GuiSession::forwardTouch(const TouchSample &sample) {
     }
 }
 
+/* The shown application's touch channel, tried until it is there: ten times
+ * a second at first, then each second (an application without `touch` has
+ * none). Car, 0.10.0: tried once at the hand-over, some 40 ms before the host
+ * had made it, so the application's taps went to iDrive under it. */
+void GuiSession::connectAppTouch() {
+    if (touchApp_.valid() || !touchTarget_[0] || nowMs_ < touchConnectMs_) {
+        return;
+    }
+    touchConnectMs_ = nowMs_ + (nowMs_ - touchSinceMs_ < 10000u ? 100u : 1000u);
+    touchApp_ = process::connectTouch(config_.root, touchTarget_);
+    touchResetPending_ = touchApp_.valid();
+}
+
 void GuiSession::serviceTouch() {
     const bool mine = !hidden_ && panel_.onPanel(display::kManagerSurface);
+    connectAppTouch();
     const size_t panelWidth = screen_.targetWidth(), panelHeight = screen_.targetHeight();
     const Frame &frame = screen_.frame();
     touchSocket_.setPort(touchPort());

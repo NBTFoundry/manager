@@ -282,6 +282,7 @@ stc_phone = 手机页面
 stc_controller = 控制器
 stc_touch = 触摸屏
 stc_plugin = iDrive 插件
+stc_shim = iDrive 输入接管
 stc_crash = 崩溃报告
 stc_denied = 未声明的权限
 stc_policy = 诊断规则

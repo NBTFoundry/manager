@@ -91,6 +91,7 @@ private:
     void serviceTouch();
     void endTouch();
     void forwardTouch(const TouchSample &sample);
+    void connectAppTouch();
     void applyTouch(const TouchGesture &gesture);
     void handOver();
     /* iDrive took the screen from the application shown: its host pauses it
@@ -120,6 +121,9 @@ private:
     ThemeWatch theme_;
     TouchSocket touchSocket_;
     core::UniqueFd touchApp_;
+    char touchTarget_[64];    // the application handed the panel, "" when none
+    uint64_t touchConnectMs_; // when its touch channel is tried next
+    uint64_t touchSinceMs_;   // when the panel was handed to it
     uint32_t touchSequence_;
     bool touchResetPending_;
     TouchFrames touchFrames_;

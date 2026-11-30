@@ -282,6 +282,7 @@ stc_phone = スマホのページ
 stc_controller = コントローラー
 stc_touch = タッチ画面
 stc_plugin = iDrive プラグイン
+stc_shim = iDrive 入力キャプチャ
 stc_crash = クラッシュレポート
 stc_denied = 未宣言のアクセス
 stc_policy = 診断ルール

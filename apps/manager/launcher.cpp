@@ -54,7 +54,8 @@ int main(int argc, char **argv) {
     int removeCapture = argc == 2 && !strcmp(argv[1], "--remove-capture");
     int capabilities = argc == 2 && !strcmp(argv[1], "--capabilities");
     /* The capture shim, kept automatically (docs/hmi-restart.md): --shim-check
-     * (the plugin, 60 s after iDrive started), --shim on|off, --try-shim. */
+     * (the plugin, 60 s after iDrive started; --door, --autostart and --open
+     * make the same check first), --shim on|off, --try-shim. */
     int tryShim = argc == 2 && !strcmp(argv[1], "--try-shim");
     int shimCheck = argc == 2 && !strcmp(argv[1], "--shim-check");
     int shimSwitch = argc == 3 && !strcmp(argv[1], "--shim") &&
@@ -215,6 +216,14 @@ int main(int argc, char **argv) {
         printf(changed & (NBT_REFRESH_PLUGIN | NBT_REFRESH_CAPTURE) ? "REFRESHED plugin\n"
                                                                     : "REFRESHED\n");
         return 0;
+    }
+    if (autostart || (argc == 2 && (!strcmp(argv[1], "--door") || !strcmp(argv[1], "--open")))) {
+        // The plugin's first job in this start of the head unit: iDrive runs,
+        // so the capture shim's file is written again for the next start.
+        const char *hmi = NULL, *starterCfg = NULL;
+        if (!capturePaths(&hmi, &starterCfg) && starterCfg) {
+            (void)nbt::launcher::shimCheck(&fs, starterCfg, stdout, true);
+        }
     }
     if (argc == 2 && !strcmp(argv[1], "--door")) {
         return nbt::launcher::startDoor(&fs);

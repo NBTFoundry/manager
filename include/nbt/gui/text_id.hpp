@@ -265,6 +265,7 @@ enum TextId {
     T_STC_CONTROLLER,
     T_STC_TOUCH,
     T_STC_PLUGIN,
+    T_STC_SHIM,
     T_STC_CRASH,
     T_STC_DENIED,
     T_STC_POLICY,

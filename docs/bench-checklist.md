@@ -319,6 +319,7 @@ head unit before releasing bridge 1.10. Enable the debug log for this check.
 
 | Action | Expected |
 | --- | --- |
+| Start an application with `touch` (the self test's module, Diagnostics); tap, drag | `touch: taken for the shown application` within a second of `handing the panel to ...`; the application follows the finger, iDrive makes no sound under it |
 | Open App Manager | `touch: taken while the manager is shown` |
 | Tap an application, Settings, a setting | As turning to it and pushing; `touch: tap, item <n>`; the row under the finger, not the one above or below (note the offset if any, and the make: MINI's round display) |
 | Drag up and down a long list | The focus moves a row per row of travel |
@@ -335,6 +336,8 @@ with iDrive); the debug log on.
 
 | Action | Expected |
 | --- | --- |
+| Lock the car for a few minutes right after a start, so that the head unit sleeps within a minute of waking; start again; open App Manager; share the Manager log | `launcher ... capture: iDrive runs with the shim; armed for its next start` some 15 s after the plugin's first line in each start; `capture: controller keys kept from iDrive`; the self test's `input capture` says `loaded` |
+| An application with sound in a start without the shim (`no shim in iDrive`) | It stays on screen: `native audio: no capture shim in this start of iDrive ... the interrupt input instead` |
 | Start an application with sound | It stays on the panel; sound as before, the volume down to 0; the plugin logs `capture diag kind=8 (audio connection hidden) fblock=0x03 fkt=0x0c03`; iDrive's entertainment source and its last-source memory unchanged (after the application, the radio is still the source) |
 | The self test | Every form starts and reports; no fall back to iDrive |
 | Switch Native audio to `interrupt`, start the application again | `audio mixer: ended for another audio connection (default)` in the application host's log; sound through the browser source (volume not below 25); no restart of App Manager needed |

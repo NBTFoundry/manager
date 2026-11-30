@@ -281,6 +281,7 @@ stc_phone = página del teléfono
 stc_controller = controlador
 stc_touch = pantalla táctil
 stc_plugin = plugin de iDrive
+stc_shim = captura de mandos
 stc_crash = informe de fallo
 stc_denied = accesos no declarados
 stc_policy = reglas de diagnóstico

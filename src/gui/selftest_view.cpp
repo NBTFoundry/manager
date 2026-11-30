@@ -48,7 +48,7 @@ TextId checkLabel(const char *check) {
                    {"crash", T_STC_CRASH},     {"denied", T_STC_DENIED},
                    {"policy", T_STC_POLICY},   {"obd", T_STC_OBD},
                    {"codes", T_STC_CODES},     {"units", T_STC_UNITS},
-                   {"swipe", T_STC_SWIPE}};
+                   {"swipe", T_STC_SWIPE},     {"shim", T_STC_SHIM}};
     for (size_t i = 0; i < sizeof(kChecks) / sizeof(kChecks[0]); ++i) {
         if (!strcmp(check, kChecks[i].name)) {
             return kChecks[i].id;

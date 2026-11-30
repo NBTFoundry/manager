@@ -175,15 +175,17 @@ class AppSettingsTests(unittest.TestCase):
         for line in ("SETTINGS test unknown", "SETTINGS test live x"):
             self.assertEqual(command(line), "ERR invalid-command")
         # Exercise the largest environment: 12 values plus both paths,
-        # bridge/version, status descriptor, launch mode and surface (19 entries).
+        # bridge/version, status descriptor, the theme, launch mode and surface
+        # (20 entries).
         record = (self.state / "installed").read_text().replace("bridge-uses=\n", "bridge-uses=show,status\n")
         self.private("state/test/installed", record)
         self.assertEqual(command("START test"), "OK screen")
         self.wait_for(lambda: lock_holder(self.state / "lease"))
         env = [e for e in Path(f"/proc/{lock_holder(self.state / 'lease')}/environ").read_bytes().split(b"\0") if e]
         # Plus NBT-AAD's PATH and whichever HMI runtime variables are set.
-        self.assertEqual(len(env), 19 + len(hmi_runtime()))
+        self.assertEqual(len(env), 20 + len(hmi_runtime()))
         self.assertIn(b"NBT_SURFACE=1291", env)
+        self.assertIn(b"NBT_THEME=bmw", env)
         self.assertTrue(set(hmi_runtime()) <= set(env))
         self.assertFalse([e for e in env if e.startswith(b"HOME=")])  # nothing else ambient
         self.assertIn(b"NBT_BRIDGE_CAPS=show,status,live-settings", env)

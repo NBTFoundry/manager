@@ -48,9 +48,9 @@ void checkDenied(const nbt::app::Lifecycle &lifecycle, const char *declared, Rep
  *             session (22 F186: nothing about the car or its owner), and by
  *             which path (the gateway or the head unit's MOST tunnel);
  *   `obd`     it answers OBD mode 01 (01 00, bridge 1.12);
- *   `codes`   it answers a fault code read (19 02), the count only;
+ *   `codes`   it answers a fault code read (19 02 0D), the count only;
  *   `units`   which of the other units in the policy answer 22 F150.
- * The last three are skipped when the engine computer did not answer. */
+ * `obd` and `codes` are skipped when the engine computer did not answer. */
 class DiagProbe {
 public:
     enum { kUnits = 7 };

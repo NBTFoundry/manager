@@ -433,7 +433,11 @@ Parked, ignition on. An application running is stopped first.
 4. Answer the two questions (bars, the tone without breaks).
 5. The results: what failed or was skipped (diagnostics and car data skip
    with the ignition off). **Take a photo.** With nothing in the OBD port,
-   `control units` says which units answer (`yes 18 29; no 13 19 10 40 60`).
+   `control units` says which units answer (`yes 18 29; no 13 19 10 40 60`),
+   also when the engine computer is silent. `input capture` says `loaded`;
+   `not in this start; armed for the next` after an update that replaced it,
+   or after a car that woke and slept before its check: restart the head unit
+   (Settings › Tools) and run again.
 6. Settings › Self test again: "Last test: N passed, M failed" and Last
    results.
 7. Phone: car page › **Self test**: the same results, every check, `phone

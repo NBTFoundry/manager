@@ -393,13 +393,14 @@ class CaptureInstallTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertIn(b"has not started with it yet", r.stdout)
         self.assertTrue(env_file.exists())
-        # A start consumed it and did not reach the check: once more, then off.
+        # A start consumed it and did not reach its check: again, twice, then off.
+        for strikes in (1, 2):
+            env_file.unlink()
+            self.assertIn(b"trying it again", check().stdout)
+            self.assertEqual(env_file.read_bytes(), line)
+            self.assertEqual(record.read_text(), f"v2\nstate=armed\nstrikes={strikes}\nshim={sha}\n")
         env_file.unlink()
-        self.assertIn(b"trying it once more", check().stdout)
-        self.assertEqual(env_file.read_bytes(), line)
-        self.assertEqual(record.read_text(), f"v2\nstate=armed\nstrikes=1\nshim={sha}\n")
-        env_file.unlink()
-        self.assertIn(b"two starts with the shim ended before 60 s; shim off", check().stdout)
+        self.assertIn(b"three starts with the shim ended before their check; shim off", check().stdout)
         self.assertFalse(env_file.exists())
         self.assertIn("state=failed", record.read_text())
         self.assertIn(b"shim off after failed starts", check().stdout)
@@ -408,6 +409,23 @@ class CaptureInstallTests(unittest.TestCase):
         self.assertEqual(launcher("--shim", "on").returncode, 0)
         self.assertEqual(record.read_text(), f"v2\nstate=armed\nstrikes=0\nshim={sha}\n")
         self.assertTrue(env_file.exists())
+        # One check per start of the head unit, made by the plugin's first job
+        # (here the phone's door): --shim-check after it changes nothing. The
+        # car waking for under a minute used to end before the only check.
+        mark = self.path / "shim-checked"
+        started = dict(self.env(), NBT_TEST_SHIM_CHECKED=str(mark))
+        env_file.unlink()
+        run(LAUNCHER, "--door", env=started)
+        self.assertTrue(mark.exists())
+        self.assertEqual(env_file.read_bytes(), line)
+        self.assertEqual(record.read_text(), f"v2\nstate=armed\nstrikes=1\nshim={sha}\n")
+        env_file.unlink()
+        self.assertEqual(run(LAUNCHER, "--shim-check", env=started).stdout,
+                         b"SHIM checked earlier in this start\n")
+        self.assertFalse(env_file.exists())
+        self.assertEqual(record.read_text(), f"v2\nstate=armed\nstrikes=1\nshim={sha}\n")
+        mark.unlink()
+        self.assertEqual(launcher("--shim", "on").returncode, 0)
         self.assertEqual(launcher("--shim", "off").stdout,
                          b"SHIM OFF iDrive starts without the shim from its next start\n")
         self.assertFalse(env_file.exists())
