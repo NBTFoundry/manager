@@ -50,6 +50,59 @@ class CaptureShimTests(unittest.TestCase):
             res, _ = self.run_shim(build, exe_name="NotIdrive", hmi_env=b"LD_PRELOAD=x\n")
             self.assertTrue(res.hmi_env_left, build)
 
+    def test_shim_counts_a_kept_environment_file_down(self):
+        # A file the manager wrote for several starts ("# starts N", once a
+        # start with this shim reached its check) stays, one start fewer; the
+        # last one, and anything else, is deleted as a new shim's file is.
+        line = b"LD_PRELOAD=a.so:b.so:/var/opt/nbt-manager/state/manager/libnbt-capture.so\n"
+        for build in (OBSERVER_SO, ACTIVE_SO):
+            mode = "observer" if build == OBSERVER_SO else "active"
+            for before, after in ((b"# starts 3\n", b"# starts 2\n"), (b"# starts 2\n", b"# starts 1\n"),
+                                  (b"# starts 9\n", b"# starts 8\n"), (b"# starts 1\n", None),
+                                  (b"# starts 0\n", None), (b"# starts 12\n", None),
+                                  (b"# starts 3", None), (b"# starts x\n", None),
+                                  (b"#starts 3\n", None), (b"# starts 3\n\n", None)):
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = Path(tmp) / "hmi.env"
+                    path.write_bytes(line + before)
+                    env = dict(os.environ, LD_PRELOAD=str(build), NBT_TEST_SHIM_HMI_ENV=str(path),
+                               NBT_TEST_CAPTURE_EXE="capture-shim-test",
+                               LD_LIBRARY_PATH=f"{BUILD}:{os.environ.get('LD_LIBRARY_PATH', '')}",
+                               NBT_TEST_CAPTURE_CONTROL=str(Path(tmp) / "ctrl"),
+                               NBT_TEST_GUI_LIVENESS=str(Path(tmp) / "live"),
+                               NBT_TEST_CAPTURE_CLOCK_FILE=str(Path(tmp) / "clock"),
+                               NBT_TEST_CAPTURE_DIAG=str(Path(tmp) / "diag"),
+                               NBT_TEST_DSI_BASE_LIB=str(BUILD / "libfake_dsi_base.so"),
+                               NBT_FAKE_DSI_BASE_LOG=str(Path(tmp) / "forward.log"))
+                    args = [str(SHIM_TEST)] + (["active"] if mode == "active" else [])
+                    res = subprocess.run(args, env=env, capture_output=True, text=True, check=False)
+                    self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
+                    if after is None:
+                        self.assertFalse(path.exists(), before)
+                    else:
+                        self.assertEqual(path.read_bytes(), line + after)
+                    # Another program with the shim preloaded leaves it alone.
+                    path.write_bytes(line + before)
+                    res = subprocess.run(args, env=dict(env, NBT_TEST_CAPTURE_EXE="NotIdrive"),
+                                         capture_output=True, text=True, check=False)
+                    self.assertEqual(path.read_bytes(), line + before)
+            # A file too long to be the manager's is deleted, not edited.
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "hmi.env"
+                path.write_bytes(b"X=" + b"y" * 700 + b"\n# starts 3\n")
+                env = dict(os.environ, LD_PRELOAD=str(build), NBT_TEST_SHIM_HMI_ENV=str(path),
+                           NBT_TEST_CAPTURE_EXE="capture-shim-test",
+                           LD_LIBRARY_PATH=f"{BUILD}:{os.environ.get('LD_LIBRARY_PATH', '')}",
+                           NBT_TEST_CAPTURE_CONTROL=str(Path(tmp) / "ctrl"),
+                           NBT_TEST_GUI_LIVENESS=str(Path(tmp) / "live"),
+                           NBT_TEST_CAPTURE_CLOCK_FILE=str(Path(tmp) / "clock"),
+                           NBT_TEST_CAPTURE_DIAG=str(Path(tmp) / "diag"),
+                           NBT_TEST_DSI_BASE_LIB=str(BUILD / "libfake_dsi_base.so"),
+                           NBT_FAKE_DSI_BASE_LOG=str(Path(tmp) / "forward.log"))
+                subprocess.run([str(SHIM_TEST)] + (["active"] if mode == "active" else []), env=env,
+                               capture_output=True, text=True, check=False)
+                self.assertFalse(path.exists())
+
     def test_active_shim_suppresses_expires_and_escapes(self):
         res, _ = self.run_shim(ACTIVE_SO, mode="active")
         self.assertEqual(res.returncode, 0, res.stderr + res.stdout)

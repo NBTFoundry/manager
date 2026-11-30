@@ -140,12 +140,43 @@ const char *nbt_shim_hmi_env_path(void) {
     return NBT_CAPTURE_HMI_ENV_PATH;
 }
 
-/* Loaded into iDrive through its environment file: delete the file before
- * iDrive's main, so if this start fails the next one is stock. The manager
- * arms it again once iDrive has run 60 s with the shim. */
+/* A file that ends in "# starts N" (N 2 to 9) is kept with N - 1 written in
+ * place, one byte, and committed: the manager writes that line once a start
+ * with this shim reached its check. 1 when the start was counted. */
+static int count_start(const char *path) {
+    static const char tag[] = "\n# starts ";
+    const size_t tag_len = sizeof(tag) - 1;
+    char text[640]; /* the process manager reads lines of up to 512 bytes */
+    char left;
+    ssize_t n;
+    int kept = 0;
+    int fd = open(path, O_RDWR);
+    if (fd < 0) {
+        return 0;
+    }
+    n = read(fd, text, sizeof(text));
+    if (n > (ssize_t)(tag_len + 2) && n < (ssize_t)sizeof(text) && text[n - 1] == '\n' &&
+        text[n - 2] >= '2' && text[n - 2] <= '9' &&
+        memcmp(text + n - 2 - (ssize_t)tag_len, tag, tag_len) == 0) {
+        left = (char)(text[n - 2] - 1);
+        kept = pwrite(fd, &left, 1, (off_t)(n - 2)) == 1 && fsync(fd) == 0;
+    }
+    close(fd);
+    return kept;
+}
+
+/* Loaded into iDrive through its environment file, before iDrive's main: a
+ * start that cannot be counted deletes the file, so if this start fails the
+ * next one is stock. A new shim's file has no count: one start, until the
+ * manager's check finds iDrive running with it. From then on the file allows
+ * a few starts in a row without a check (the car waking for a few seconds),
+ * and three starts that fail are followed by a stock one. */
 __attribute__((constructor)) static void consume_hmi_env(void) {
     if (nbt_shim_is_hmi_process()) {
-        (void)unlink(nbt_shim_hmi_env_path());
+        const char *path = nbt_shim_hmi_env_path();
+        if (!count_start(path)) {
+            (void)unlink(path);
+        }
     }
 }
 

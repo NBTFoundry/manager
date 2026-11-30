@@ -149,6 +149,112 @@ Fake fake() {
 
 } // namespace
 
+/* Starts of the head unit, one after the other, as the shim and the check
+ * treat iDrive's environment file. `long_`: the start reached its check. */
+namespace {
+
+struct Car {
+    nbt::storage::ShimRecord record;
+    bool env;        // the file is there
+    unsigned starts; // its count; 0: none
+    bool loaded;     // this start has the shim
+
+    void start(bool long_) {
+        loaded = env;
+        if (env && starts >= 2) { // the shim, loading: counted
+            --starts;
+        } else if (env) { // or deleted
+            env = false;
+            starts = 0;
+        }
+        if (!long_) {
+            return;
+        }
+        const nbt::launcher::ShimDecision d =
+            nbt::launcher::decideShimCheck(record, loaded, env, starts);
+        record.state = d.state;
+        record.strikes = d.strikes;
+        if (d.env > 0) {
+            env = true;
+            starts = d.starts > 1 ? d.starts : 0;
+        } else if (d.env < 0) {
+            env = false;
+            starts = 0;
+        }
+    }
+};
+
+Car armedCar() {
+    Car car;
+    memset(&car, 0, sizeof(car));
+    car.record.state = nbt::storage::ShimArmed;
+    car.env = true; // a new shim: one start
+    return car;
+}
+
+void shimStartSequences() {
+    using nbt::storage::kShimStarts;
+    // Every pattern of 14 starts after the shim's first checked one, short
+    // wake-ups included. With at most two short starts in a row, every start
+    // has the shim; whatever the pattern, never more than kShimStarts starts
+    // in a row have it without a check, and it is never turned off while
+    // long starts keep coming with it.
+    for (unsigned pattern = 0; pattern < (1u << 14); ++pattern) {
+        Car car = armedCar();
+        car.start(true);
+        assert(car.loaded && car.record.state == nbt::storage::ShimKept && car.env &&
+               car.starts == kShimStarts);
+        unsigned shortRun = 0, maxShortRun = 0, unchecked = 0;
+        bool always = true;
+        for (unsigned i = 0; i < 14; ++i) {
+            const bool long_ = (pattern >> i) & 1u;
+            car.start(long_);
+            always = always && car.loaded;
+            unchecked = car.loaded && !long_ ? unchecked + 1 : 0;
+            assert(unchecked <= kShimStarts);
+            shortRun = long_ ? 0 : shortRun + 1;
+            maxShortRun = shortRun > maxShortRun ? shortRun : maxShortRun;
+            assert(car.record.state != nbt::storage::ShimOff);
+        }
+        if (maxShortRun < kShimStarts) {
+            assert(always && car.record.state == nbt::storage::ShimKept);
+        }
+        // A long start, then another: the shim is back whatever came before,
+        // unless stock starts were the only long ones three times in a row.
+        car.start(true);
+        car.start(true);
+        assert(car.loaded || car.record.state == nbt::storage::ShimFailed);
+    }
+    // A new shim that stops iDrive (its starts never reach a check, the stock
+    // ones do): one bad start at a time, off after three.
+    Car car = armedCar();
+    unsigned bad = 0, row = 0, worst = 0;
+    for (unsigned i = 0; i < 12; ++i) {
+        const bool withShim = car.env;
+        car.start(!withShim);
+        bad += withShim;
+        row = withShim ? row + 1 : 0;
+        worst = row > worst ? row : worst;
+    }
+    assert(bad == 3 && worst == 1 && car.record.state == nbt::storage::ShimFailed && !car.env);
+    // A kept shim that starts to: three bad starts in a row at most, then one
+    // at a time, off after five.
+    car = armedCar();
+    car.start(true);
+    bad = row = worst = 0;
+    for (unsigned i = 0; i < 16; ++i) {
+        const bool withShim = car.env;
+        car.start(!withShim);
+        bad += withShim;
+        row = withShim ? row + 1 : 0;
+        worst = row > worst ? row : worst;
+    }
+    assert(bad == kShimStarts + 2 && worst == kShimStarts &&
+           car.record.state == nbt::storage::ShimFailed && !car.env);
+}
+
+} // namespace
+
 int main() {
     char text[1024];
     Fake f = fake();
@@ -216,29 +322,46 @@ int main() {
     assert(trial(f, log, sizeof(log)) == 1 && strstr(log, "did not come back") && !f.env);
     assert(f.state == nbt::storage::ShimFailed);
 
-    // The automatic check, 60 s after iDrive started (loaded, file still there).
+    // The check each start of the head unit gets.
     using nbt::launcher::decideShimCheck;
     using nbt::launcher::ShimDecision;
+    using nbt::storage::kShimStarts;
     ShimRecord r;
     memset(&r, 0, sizeof(r));
     r.state = nbt::storage::ShimArmed;
-    ShimDecision d = decideShimCheck(r, true, false); // ran 60 s with it: kept, armed again
-    assert(d.state == nbt::storage::ShimKept && d.strikes == 0 && d.env == 1);
+    // A new shim deleted its file and iDrive runs: kept, written for three starts.
+    ShimDecision d = decideShimCheck(r, true, false);
+    assert(d.state == nbt::storage::ShimKept && d.strikes == 0 && d.env == 1 &&
+           d.starts == kShimStarts);
     d = decideShimCheck(r, false, true); // not read yet (no restart since the update)
     assert(d.state == nbt::storage::ShimArmed && d.env == 0);
-    d = decideShimCheck(r, false, false); // a start with it ended early: again
-    assert(d.state == nbt::storage::ShimArmed && d.strikes == 1 && d.env == 1);
+    d = decideShimCheck(r, false, false); // a start with it ended early: again, for one start
+    assert(d.state == nbt::storage::ShimArmed && d.strikes == 1 && d.env == 1 && d.starts == 1);
     r.strikes = 1;
     r.state = nbt::storage::ShimKept;
     d = decideShimCheck(r, false, false); // twice: again
-    assert(d.state == nbt::storage::ShimArmed && d.strikes == 2 && d.env == 1);
+    assert(d.state == nbt::storage::ShimArmed && d.strikes == 2 && d.env == 1 && d.starts == 1);
     r.strikes = 2;
     d = decideShimCheck(r, false, false); // three times: off
     assert(d.state == nbt::storage::ShimFailed && d.strikes == 3 && d.env == 0);
     d = decideShimCheck(r, true, false); // a good start clears the strikes
     assert(d.state == nbt::storage::ShimKept && d.strikes == 0 && d.env == 1);
-    d = decideShimCheck(r, true, true); // loaded but the file stayed: off, file removed
+    // A kept shim counted its start (3 -> 2, or 2 -> 1 after a short wake-up):
+    // kept, written for three again.
+    for (unsigned left = 1; left < kShimStarts; ++left) {
+        d = decideShimCheck(r, true, true, left);
+        assert(d.state == nbt::storage::ShimKept && d.strikes == 0 && d.env == 1 &&
+               d.starts == kShimStarts);
+    }
+    // Loaded, and the file as the manager wrote it (no count, or the full
+    // count): the shim could neither delete nor count. Off, file removed.
+    d = decideShimCheck(r, true, true, 0);
     assert(d.state == nbt::storage::ShimFailed && d.env == -1);
+    d = decideShimCheck(r, true, true, kShimStarts);
+    assert(d.state == nbt::storage::ShimFailed && d.env == -1);
+    // ... unless this may be a second check of the same start (no mark).
+    d = decideShimCheck(r, true, true, kShimStarts, false);
+    assert(d.state == nbt::storage::ShimKept && d.env == 1);
     r.state = nbt::storage::ShimFailed;
     d = decideShimCheck(r, true, false); // failed or off: left alone
     assert(d.state == nbt::storage::ShimFailed && d.env == 0);
@@ -247,7 +370,9 @@ int main() {
     assert(d.state == nbt::storage::ShimOff && d.env == 0);
     memset(&r, 0, sizeof(r)); // no record: armed
     d = decideShimCheck(r, false, false);
-    assert(d.state == nbt::storage::ShimArmed && d.env == 1);
+    assert(d.state == nbt::storage::ShimArmed && d.env == 1 && d.starts == 1);
+
+    shimStartSequences();
 
     // The self test's `manager.shim`.
     using nbt::launcher::decideShimStatus;

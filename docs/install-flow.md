@@ -137,8 +137,9 @@ entry), `--door`, `--capabilities`, `--plugin-status`, `--bootstrap-manager`,
    A different shim deletes the environment file and the shim's state before it
    is written. A verified new shim is armed (the file written, state `armed`) for
    iDrive's next start, and the manager keeps it armed from then on
-   ([hmi-restart.md](hmi-restart.md): the shim deletes the file when it loads,
-   the plugin's 60 s check writes it again). On a downgrade to `NBTRLS1` or
+   ([hmi-restart.md](hmi-restart.md): a new shim deletes the file when it loads,
+   each start's check writes it again, for three starts once iDrive ran with
+   it). On a downgrade to `NBTRLS1` or
    `nbt-manager-launcher --remove-capture`, the environment file is deleted first,
    then `starter.cfg` is restored and verified **before** the shim is deleted. If
    `starter.cfg` has unrelated edits, removal refuses to restore it and keeps the
@@ -165,8 +166,9 @@ entry), `--door`, `--capabilities`, `--plugin-status`, `--bootstrap-manager`,
   files by hand) before setting up again, so the backup never lags behind the
   firmware.
 - **iDrive does not start with the shim** (only if the loader refused it before it
-  ran; the install's load test refuses that case, and the shim deletes the
-  environment file as it loads, so the next start is stock anyway). Over SSH:
+  ran; the install's load test refuses that case, and a new shim deletes the
+  environment file as it loads, a kept one after three starts without a check,
+  so a stock start follows anyway). Over SSH:
   0. Quickest: `rm /var/opt/nbt-manager/state/manager/hmi.env` (or
      `nbt-manager-launcher --shim off`); iDrive's next start is stock.
   1. `mount -uw /net/hu-omap/fs/sda0`

@@ -45,7 +45,7 @@ Reset between runs with `rm debug.log debug.log.1; touch debug.log; chmod 600 de
 | `ls -l /lib/libstdc++.so.6 /usr/lib/libstdc++.so.6` | A readable GNU C++ runtime is present; record its version and checksum with `tools/car_inventory.sh` |
 | Start the manager, then `pidin mem` | The manager starts and its GUI/worker mappings include `libstdc++.so.6`; stop if it is missing or incompatible |
 | `ifconfig uap0` (and `wfd0`) with a phone connected to the head unit's Wi-Fi | An IPv4 address; note it |
-| Screen display size and format | The GUI assumes a 640x240 RGBX8888 window; note the real size |
+| Screen display size and format | The GUI draws at least 640x240 in an RGBX8888 window of the panel's size; note the real size |
 
 ## 2. Plugin and launch
 
@@ -337,7 +337,7 @@ with iDrive); the debug log on.
 
 | Action | Expected |
 | --- | --- |
-| Lock the car for a few minutes right after a start, so that the head unit sleeps within a minute of waking; start again; open App Manager; share the Manager log | `launcher ... capture: iDrive runs with the shim; armed for its next start` some 15 s after the plugin's first line in each start; `capture: controller keys kept from iDrive`; the self test's `input capture` says `loaded` |
+| Lock the car for a few minutes right after a start, so that the head unit sleeps within a minute of waking; start again; open App Manager; share the Manager log | `launcher ... capture: iDrive runs with the shim; kept for its next starts` some 15 s after the plugin's first line in each start, also after wake-ups of a few seconds; `capture: controller keys kept from iDrive`; the self test's `input capture` says `loaded` |
 | An application with sound in a start without the shim (`no shim in iDrive`) | It stays on screen: `native audio: no capture shim in this start of iDrive ... the interrupt input instead` |
 | Start an application with sound | It stays on the panel; sound as before, the volume down to 0; the plugin logs `capture diag kind=8 (audio connection hidden) fblock=0x03 fkt=0x0c03`; iDrive's entertainment source and its last-source memory unchanged (after the application, the radio is still the source) |
 | The self test | Every form starts and reports; no fall back to iDrive |
@@ -381,7 +381,7 @@ then these rows. NBT-AAD's notes are the reference for what differs.
 | Check | Expected, or what to record |
 | --- | --- |
 | Installer, Connect and Enable SSH | The gateway answers discovery; SSH opens, or activation enables it |
-| Panel size | The debug log's panel size (NBT-AAD's Toyota default is 1280x480, the SDK's desktop size): the menu fills it at scale 2, apps report the same size |
+| Panel size | The debug log's panel size (NBT-AAD's Toyota default is 1280x480, the SDK's desktop size): the menu fills it (1280x480 and 1440x540 at scale 2: a 640x240 and a 720x270 frame), apps report the same size |
 | iDrive entry | App Manager in the Toyota menu. NBT-AAD reports one firmware (NBTevo_T22181I, Middle East) whose HmiMain3D never loads a plugin: record the firmware |
 | Controller and buttons | Which hard keys reach the manager; MENU closes it, BACK goes back |
 | Phone opens the manager | Only from the home screen context `visibleContext 3` (`phoneContextSafe`): record `hmi.graphicalContext` on the home screen |

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Captures the manager's GUI for the documentation: the X11 simulator
 (`make simulator`) under Xvfb, driven with XTest key presses, saved as stills
-(PNG) and short animations (GIF), framed like the head unit's 1440x540 panel.
+(PNG) and short animations (GIF), at the head unit's 1440x540 panel size.
 
     make simulator && python3 tools/capture_ui.py [--out docs/assets]
     make simulator && python3 tools/capture_ui.py --languages --out /tmp/languages
@@ -27,8 +27,8 @@ from Xlib.ext import xtest
 
 ROOT = Path(__file__).resolve().parents[1]
 SIM = ROOT / "build" / "nbt-simulator"
-WIDTH, HEIGHT = 1280, 480          # the GUI's 640x240 frame at scale 2, as on the car
-PANEL_W, PANEL_H = 1440, 540       # the head unit's panel; the GUI is centred on black
+WIDTH, HEIGHT = 1440, 540          # the GUI's 720x270 frame at scale 2, as on the car
+PANEL_W, PANEL_H = 1440, 540       # the head unit's panel, which the GUI fills
 DIGEST = "3f9a6c1e8b2d47f0a5c3e9d1b7f2a4c6e8d0b3f5a7c9e1d3b5f7a9c1e3d5b7f9"
 
 
@@ -87,7 +87,7 @@ class Session:
 
 
 def frame_still(src, dst):
-    """The GUI centred on the black panel, in a rounded dark bezel."""
+    """The panel in a rounded dark bezel."""
     bezel = 22
     w, h = PANEL_W + 2 * bezel, PANEL_H + 2 * bezel
     subprocess.run([

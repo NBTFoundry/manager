@@ -39,6 +39,18 @@ core::Status ScreenWindow::open(int width, int height, int surface, bool alpha, 
     if (surface && (windowWidth < width || windowHeight < height)) {
         return core::Status::error(ENODEV, "panel size unknown or smaller than the frame");
     }
+    // The frame takes the whole panel at the largest whole scale that keeps it
+    // at least width x height: 720x270 at scale 2 on a 1440x540 panel, where a
+    // 640x240 one left black borders (car, 0.12.0: "too small" next to the
+    // applications, which fill the panel).
+    const int scale = surface
+                          ? (windowWidth / width < windowHeight / height ? windowWidth / width
+                                                                         : windowHeight / height)
+                          : 1;
+    if (surface) {
+        width = windowWidth / scale;
+        height = windowHeight / scale;
+    }
     frame_.width = static_cast<size_t>(width);
     frame_.height = static_cast<size_t>(height);
     frame_.stride = frame_.width * 4;

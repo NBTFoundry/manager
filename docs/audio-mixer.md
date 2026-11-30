@@ -68,6 +68,15 @@ application on an SDK with the mixer client uses it without a change.
   while any client wants it (`AudioPcm::set_route_wanted`).
 - At most 16 clients.
 
+**Standby.** With the engine off the car puts the head unit to standby after a
+while: its sound system takes nothing and the audio connection is dropped,
+while applications stay as they are. The mixer tries its output until it
+plays again (opened anew every 50 failed writes), then releases the connection
+and builds it again (`audio route 0x... released to build it again` in the
+mixer's log). Until 0.12.0 its output ended after 50 failed writes, and an
+application found on screen after standby stayed silent until it was started
+again.
+
 ## Limits
 
 - An application on an older SDK opens the output itself: while the mixer

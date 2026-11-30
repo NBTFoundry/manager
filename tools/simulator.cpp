@@ -40,7 +40,10 @@
 #include <string.h>
 #include <sys/select.h>
 
-enum { W = 640, H = 240 };
+/* The frame: the GUI's own size on a 1440x540 panel at scale 2 (the car draws
+ * it at the panel's size over its whole scale). NBT_SIM_FRAME=640x240 gives a
+ * 1280x480 panel's. */
+static int W = 720, H = 270;
 
 static volatile sig_atomic_t interrupted;
 static void on_signal(int number) {
@@ -452,7 +455,7 @@ static void blit(const unsigned char *pixels, XImage *image, int scale) {
     for (y = 0; y < H * scale; ++y) {
         for (x = 0; x < W * scale; ++x) {
             uint32_t value;
-            memcpy(&value, pixels + ((size_t)(y / scale) * W + (size_t)(x / scale)) * 4,
+            memcpy(&value, pixels + ((size_t)(y / scale) * (size_t)W + (size_t)(x / scale)) * 4,
                    sizeof(value));
             XPutPixel(image, x, y, value & 0xffffffu);
         }
@@ -460,8 +463,20 @@ static void blit(const unsigned char *pixels, XImage *image, int scale) {
 }
 
 int main(int argc, char **argv) {
-    static unsigned char pixels[W * H * 4];
-    nbt::gui::Frame frame = {pixels, sizeof(pixels), W, H, W * 4};
+    int frameW = 0, frameH = 0;
+    if (getenv("NBT_SIM_FRAME") &&
+        sscanf(getenv("NBT_SIM_FRAME"), "%dx%d", &frameW, &frameH) == 2 && frameW >= 640 &&
+        frameW <= 1920 && frameH >= 240 && frameH <= 720) {
+        W = frameW;
+        H = frameH;
+    }
+    const size_t pixelBytes = static_cast<size_t>(W) * static_cast<size_t>(H) * 4u;
+    unsigned char *pixels = static_cast<unsigned char *>(calloc(pixelBytes, 1));
+    if (!pixels) {
+        return 1;
+    }
+    nbt::gui::Frame frame = {pixels, pixelBytes, static_cast<size_t>(W), static_cast<size_t>(H),
+                             static_cast<size_t>(W) * 4u};
     int scale = argc > 1 ? atoi(argv[1]) : 2, screen, dirty = 1, running = 1, select_down = 0;
     int showing = -1; /* the application on screen instead of the manager */
     Display *display;

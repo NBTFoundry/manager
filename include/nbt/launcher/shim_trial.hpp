@@ -11,25 +11,32 @@
 namespace nbt {
 namespace launcher {
 
-/* The capture shim, kept automatically (docs/hmi-restart.md). The shim deletes
- * iDrive's environment file when it loads into iDrive, so each arming covers
- * one start. The first launcher job the plugin starts in a start of the head
+/* The capture shim, kept automatically (docs/hmi-restart.md). A new shim's
+ * environment file covers one start: the shim deletes it when it loads into
+ * iDrive. The first launcher job the plugin starts in a start of the head
  * unit (the phone's door, 15 s after the plugin; an opening; at the latest
  * --shim-check after 60 s) decides from the record, whether this iDrive has
- * the shim mapped and whether the file is still there. A start that ends
- * before it counts as a strike: the car waking for under a minute and going
- * back to sleep was one until 0.10.0, when the check came only after 60 s. */
+ * the shim mapped and what the shim did with the file. Once a start reached
+ * that check the file is written for storage::kShimStarts starts, which the
+ * shim counts down: the car waking for a few seconds and going back to sleep
+ * no longer leaves the next start without the shim (until 0.12.0 each such
+ * wake-up did, and the sound of applications then kept iDrive's floor of 25).
+ * A stock start after starts that did not reach their check counts as a
+ * strike. */
 static const unsigned kShimMaxStrikes = 3u;
-/* Made by the start's first check, gone with the head unit's RAM. */
-static const char kShimCheckedPath[] = "/dev/shmem/nbt-manager.shim-checked";
 
 struct ShimDecision {
     storage::ShimState state;
     unsigned strikes;
-    int env; // +1 write the environment file, -1 remove it, 0 leave it
+    int env;         // +1 write the environment file, -1 remove it, 0 leave it
+    unsigned starts; // with +1: the starts it is written for
     const char *log;
 };
-ShimDecision decideShimCheck(const storage::ShimRecord &record, bool loaded, bool envPresent);
+/* `envStarts`: the file's count (0 none, as a new shim's). `first`: this is
+ * known to be the start's first check, so a file the shim left as the manager
+ * wrote it means the shim did not handle it. */
+ShimDecision decideShimCheck(const storage::ShimRecord &record, bool loaded, bool envPresent,
+                             unsigned envStarts = 0u, bool first = true);
 
 /* The launcher's --shim-check, --shim on|off and --try-shim, with the car's
  * operations. Each prints one or more lines ("SHIM ...", "SHIM_TRIAL ..."). */

@@ -400,7 +400,7 @@ class CaptureInstallTests(unittest.TestCase):
             self.assertEqual(env_file.read_bytes(), line)
             self.assertEqual(record.read_text(), f"v2\nstate=armed\nstrikes={strikes}\nshim={sha}\n")
         env_file.unlink()
-        self.assertIn(b"three starts with the shim ended before their check; shim off", check().stdout)
+        self.assertIn(b"three times, starts with the shim ended before a check; shim off", check().stdout)
         self.assertFalse(env_file.exists())
         self.assertIn("state=failed", record.read_text())
         self.assertIn(b"shim off after failed starts", check().stdout)
@@ -457,6 +457,118 @@ class CaptureInstallTests(unittest.TestCase):
         self.assertFalse(env_file.exists())
         self.assertFalse(record.exists())
         self.assertEqual(self.cfg.read_bytes(), STOCK_CFG)
+
+    def test_shim_stays_across_starts_of_the_head_unit(self):
+        # The real shim's constructor and the real launcher's check, start
+        # after start of the head unit (docs/hmi-restart.md). Car, 0.10.0 to
+        # 0.12.0: a start that ended before its check left the next one
+        # without the shim, and applications' sound on iDrive's floor of 25.
+        self.setup_fs(2)
+        self.assertEqual(run(PROBE, "install", self.root, self.hmi, self.cfg, self.path / "release-2",
+                             self.pub, "demo-1", env=self.env()).returncode, 0)
+        state = self.root / "state/manager"
+        env_file, record = state / "hmi.env", state / "shim-state"
+        line = b"LD_PRELOAD=" + STOCK_PRELOAD + b":" + SHIM + b"\n"
+        mark, loaded = self.path / "shim-checked", self.path / "shim-loaded"
+        shim_test, shim_so = BUILD / "capture-shim-test", BUILD / "libnbt-capture-active.so"
+
+        def start(long, job="--door"):
+            """One start: iDrive loads the shim when its file is there; a long
+            one reaches the plugin's first launcher job. Whether it had the shim."""
+            for path in (mark, loaded):
+                if path.exists():
+                    path.unlink()
+            had = env_file.exists()
+            if had:
+                env = dict(os.environ, LD_PRELOAD=str(shim_so), NBT_TEST_CAPTURE_EXE="capture-shim-test",
+                           NBT_TEST_SHIM_HMI_ENV=str(env_file),
+                           LD_LIBRARY_PATH=f"{BUILD}:{os.environ.get('LD_LIBRARY_PATH', '')}",
+                           NBT_TEST_CAPTURE_CONTROL=str(self.path / "ctrl"),
+                           NBT_TEST_GUI_LIVENESS=str(self.path / "live"),
+                           NBT_TEST_CAPTURE_CLOCK_FILE=str(self.path / "clock"),
+                           NBT_TEST_CAPTURE_DIAG=str(self.path / "diag"),
+                           NBT_TEST_DSI_BASE_LIB=str(BUILD / "libfake_dsi_base.so"),
+                           NBT_FAKE_DSI_BASE_LOG=str(self.path / "forward.log"))
+                r = subprocess.run([str(shim_test), "active"], env=env, capture_output=True)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                loaded.write_bytes(b"")
+            if long:
+                r = run(LAUNCHER, job, env=self.env(NBT_TEST_SHIM_CHECKED=str(mark),
+                                                    NBT_TEST_SHIM_LOADED=str(loaded)))
+                self.assertTrue(mark.exists(), r.stdout + r.stderr)
+            return had
+
+        # A new shim: its file is for one start, deleted as the shim loads.
+        self.assertEqual(env_file.read_bytes(), line)
+        self.assertTrue(start(long=True))
+        self.assertIn("state=kept\nstrikes=0", record.read_text())
+        self.assertEqual(env_file.read_bytes(), line + b"# starts 3\n")
+        # Kept: each start counts the file down, each check fills it again.
+        for _ in range(4):
+            self.assertTrue(start(long=True))
+            self.assertEqual(env_file.read_bytes(), line + b"# starts 3\n")
+        # The car wakes for a few seconds, twice, then is driven: the shim is
+        # there each time. Then --shim-check alone (no door) fills it too.
+        for wakes in (1, 2, 1, 2, 2):
+            for left in range(wakes):
+                self.assertTrue(start(long=False))
+                self.assertEqual(env_file.read_bytes(), line + b"# starts %d\n" % (2 - left))
+            self.assertTrue(start(long=True, job="--shim-check" if wakes == 1 else "--door"))
+            self.assertEqual(env_file.read_bytes(), line + b"# starts 3\n")
+            self.assertIn("state=kept\nstrikes=0", record.read_text())
+        # A later job of the same start changes nothing.
+        r = run(LAUNCHER, "--shim-check", env=self.env(NBT_TEST_SHIM_CHECKED=str(mark),
+                                                       NBT_TEST_SHIM_LOADED=str(loaded)))
+        self.assertEqual(r.stdout, b"SHIM checked earlier in this start\n")
+        self.assertIn("state=kept", record.read_text())
+        # Three short starts in a row use the file up: the fourth is stock,
+        # and its check arms the shim again, for one start.
+        self.assertEqual([start(long=False) for _ in range(3)], [True] * 3)
+        self.assertFalse(env_file.exists())
+        self.assertFalse(start(long=True))
+        self.assertEqual(env_file.read_bytes(), line)
+        self.assertIn("state=armed\nstrikes=1", record.read_text())
+        self.assertTrue(start(long=True))
+        self.assertIn("state=kept\nstrikes=0", record.read_text())
+        self.assertEqual(env_file.read_bytes(), line + b"# starts 3\n")
+        # A shim that stops iDrive from then on (its starts never reach a
+        # check, the stock ones after them do): three bad starts in a row at
+        # most, five in all, then off for good.
+        history = []
+        for _ in range(12):
+            history.append(start(long=not env_file.exists()))
+        self.assertEqual(history, [True] * 3 + [False, True, False, True] + [False] * 5)
+        self.assertIn("state=failed\nstrikes=3", record.read_text())
+        self.assertFalse(env_file.exists())
+        # A shim that cannot touch its file is turned off by the first check
+        # that finds iDrive running with it.
+        self.assertEqual(run(LAUNCHER, "--shim", "on", env=self.env()).returncode, 0)
+        self.assertTrue(start(long=True))
+        env_file.chmod(0o400)
+        state.chmod(0o500)
+        try:
+            for path in (mark, loaded):
+                path.unlink()
+            subprocess.run([str(shim_test), "active"], capture_output=True,
+                           env=dict(os.environ, LD_PRELOAD=str(shim_so),
+                                    NBT_TEST_CAPTURE_EXE="capture-shim-test",
+                                    NBT_TEST_SHIM_HMI_ENV=str(env_file),
+                                    LD_LIBRARY_PATH=f"{BUILD}:{os.environ.get('LD_LIBRARY_PATH', '')}",
+                                    NBT_TEST_CAPTURE_CONTROL=str(self.path / "ctrl"),
+                                    NBT_TEST_GUI_LIVENESS=str(self.path / "live"),
+                                    NBT_TEST_CAPTURE_CLOCK_FILE=str(self.path / "clock"),
+                                    NBT_TEST_CAPTURE_DIAG=str(self.path / "diag"),
+                                    NBT_TEST_DSI_BASE_LIB=str(BUILD / "libfake_dsi_base.so"),
+                                    NBT_FAKE_DSI_BASE_LOG=str(self.path / "forward.log")))
+            loaded.write_bytes(b"")
+        finally:
+            state.chmod(0o700)
+            env_file.chmod(0o600)
+        self.assertEqual(env_file.read_bytes(), line + b"# starts 3\n")
+        r = run(LAUNCHER, "--door", env=self.env(NBT_TEST_SHIM_CHECKED=str(mark),
+                                                 NBT_TEST_SHIM_LOADED=str(loaded)))
+        self.assertIn("state=failed", record.read_text(), r.stdout + r.stderr)
+        self.assertFalse(env_file.exists())
 
     def script(self, name, body):
         path = self.base / name

@@ -22,8 +22,10 @@ public:
 
     /* frame() is width x height. A positive `surface` names the window for
      * LayerManager (see nbt/display/layer_manager.hpp): the window then fills
-     * the panel as NBT-AAD's do, the frame drawn in it at the largest whole
-     * scale, centred on black. LayerManager alone decides what such a window
+     * the panel as NBT-AAD's do, and so does the frame, at the largest whole
+     * scale that keeps it at least width x height (the panel's size over that
+     * scale: 720x270 on 1440x540 for 640x240; what does not divide is black
+     * around it). LayerManager alone decides what such a window
      * shows, and only the manager GUI puts a surface on the panel
      * (display::Placement): setVisible() leaves its Screen visibility alone. */
     core::Status open(int width, int height, int surface = 0, bool alpha = false,

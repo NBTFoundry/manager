@@ -11,12 +11,14 @@ those files are BMW's and are not part of this repository.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> armed: Install / Update (load test and live test passed)
-  armed --> loaded: iDrive starts, shim loads and deletes hmi.env
-  loaded --> armed: the start's check, shim mapped → kept, file written again
+  [*] --> armed: Install / Update (load test and live test passed): file for one start
+  armed --> loaded: iDrive starts, a new shim loads and deletes hmi.env
+  loaded --> kept: the start's check, shim mapped → file written for three starts
+  kept --> kept: iDrive starts, the shim counts the file down; the check fills it again
+  kept --> armed: three starts in a row without a check used the file up; the stock start after them arms it again
   loaded --> armed: start ended before its check, first and second time → armed again
   loaded --> failed: start ended before its check, third time
-  armed --> failed: mapped but file still there
+  kept --> failed: mapped but the file left as written
   armed --> off: --shim off
   failed --> armed: --shim on
   off --> armed: --shim on
@@ -99,36 +101,51 @@ and iDrive would start as stock. `/fs/sda0` is remounted only for the
 
 ## Keeping the shim
 
-Each arming of the file covers one start of iDrive:
+A new shim's file covers one start of iDrive; a shim that reached a check on
+this car keeps its file over starts that are too short for one:
 
-- **The shim deletes the file when it loads into iDrive** (a constructor in
-  `src/capture/shim_env.c`, before iDrive's `main`, only in HmiMain3D). Whatever
-  happens to that start, the next one is stock unless the manager arms the file
-  again.
+- **The shim handles the file when it loads into iDrive** (a constructor in
+  `src/capture/shim_env.c`, before iDrive's `main`, only in HmiMain3D). A file
+  that ends in the comment line `# starts N` (N from 2 to 9) is kept with N - 1
+  written in place, one byte, and committed. Any other file, a new shim's
+  included, is deleted: whatever happens to that start, the next one is stock
+  unless the manager arms the file again.
 - **Install and Update arm a new shim** once it passed the load test and the live
-  test: the file is written and `state/manager/shim-state` records `armed` with the
-  shim's SHA-256. The same shim installed again keeps its state.
+  test: the file is written for one start and `state/manager/shim-state` records
+  `armed` with the shim's SHA-256. The same shim installed again keeps its state.
+  Arming counts as this start's check: the iDrive that runs has another file's
+  history.
 - **Each start of the head unit gets one check**
   (`src/launcher/shim_control.cpp`, without the manager's operation lock): the
   first launcher job the plugin starts makes it, which is the phone's door 15 s
   after the plugin started (`--door`), an opening or the automatic starts
   before that, and `--shim-check` 60 s after iDrive started at the latest. The
   mark `/dev/shmem/nbt-manager.shim-checked` (RAM) makes later ones do nothing.
-  Until 0.10.0 the 60 s check was the only one: a car that woke for under a
-  minute and slept again had used the file without writing it back, so the next
-  start had no shim, and two such wake-ups in a row turned it off. The check
-  looks at the record, at whether this iDrive has `libnbt-capture.so` mapped
-  (`DCMD_PROC_MAPINFO`, `DCMD_PROC_MAPDEBUG`) and at whether the file is still
-  there:
+  The check looks at the record, at whether this iDrive has `libnbt-capture.so`
+  mapped (`DCMD_PROC_MAPINFO`, `DCMD_PROC_MAPDEBUG`) and at the file:
 
   | Shim mapped | File | Result |
   | --- | --- | --- |
-  | yes | gone | `kept`, strikes cleared, the file written again for the next start |
+  | yes | gone, or counted down | `kept`, strikes cleared, the file written for three starts (`# starts 3`) |
   | no | there | still waiting for a start that reads it (after an update, the next restart of the head unit) |
-  | no | gone | a start with the shim ended before its check: armed again twice; `failed` and no file the third time in a row |
-  | yes | there | the shim did not delete it: `failed`, file removed |
+  | no | gone | starts with the shim ended before a check: armed again for one start, twice; `failed` and no file the third time in a row |
+  | yes | as the manager wrote it (no count, or the full one) | the shim could neither delete nor count it: `failed`, file removed |
 
   In state `failed` or `off`, nothing changes.
+- **Short starts.** The car wakes and sleeps again within seconds (a door, the
+  key nearby): such a start has the shim and takes one of the file's three
+  starts; the next start that reaches its check fills it again. Three in a row
+  use it up, the start after them is stock, and its check arms the shim again.
+  Until 0.10.0 the only check came 60 s after iDrive started and until 0.12.0
+  every start deleted the file: a short start left the next one without the
+  shim, where applications' sound takes the interrupting input and iDrive's
+  volume floor of 25 ([app-bridge.md](app-bridge.md)).
+- **A shim that stops iDrive.** A new one costs one start, then one at each of
+  two more tries: three in all. One that had been kept costs three starts in
+  a row at most, five in all. `tests/test_hmi_restart.cpp` runs every pattern
+  of 14 short and long starts through the check, and
+  `tests/test_capture_install.py` the real shim and launcher through such
+  starts.
 - **`--shim on`** arms it again with no strikes; **`--shim off`** removes the file
   and records `off`. A new shim (Update) is armed whatever the old one's state;
   Remove deletes the file and the record first.

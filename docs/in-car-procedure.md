@@ -437,8 +437,9 @@ Parked, ignition on. An application running is stopped first.
    `control units` says which units answer (`yes 18 29; no 13 19 10 40 60`),
    also when the engine computer is silent. `input capture` says `loaded`;
    `not in this start; armed for the next` after an update that replaced it,
-   or after a car that woke and slept before its check: restart the head unit
-   (Settings › Tools) and run again.
+   or after three starts in a row too short for a check: restart the head
+   unit (Settings › Tools) and run again. Without it, applications' sound
+   stops at volume 25.
 6. Settings › Self test again: "Last test: N passed, M failed" and Last
    results.
 7. Phone: car page › **Self test**: the same results, every check, `phone

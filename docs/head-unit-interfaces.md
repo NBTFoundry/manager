@@ -580,8 +580,10 @@ Android Auto connecting gives runtime facts the dump cannot:
   panel-sized (`LayerManagerControl get screen 0`), with equal source and
   destination regions: NBT-AAD never relies on LayerManager scaling (its volume
   pill is panel-sized because a smaller buffer "showed a grey wash"), so the GUI
-  draws its 640×240 frame at the largest whole scale (×2 on 1440×540), centred
-  on black. It never sets the window's Screen visibility (NBT-AAD's recipe:
+  scales its own frame: the panel's size over the largest whole scale that
+  keeps it at least 640×240 (720×270 at ×2 on 1440×540, 640×240 at ×2 on
+  1280×480), which fills the panel as applications do. Until 0.12.0 the frame
+  was 640×240 on every panel, centred on black. It never sets the window's Screen visibility (NBT-AAD's recipe:
   LayerManager alone decides). It takes the panel only from iDrive or from its
   own other surface: unless surface 256, 1290 or 1291 is alone on the layer
   (Android Auto, for example, is up) it stays off. An application the GUI

@@ -9,9 +9,11 @@
 #include "nbt/util.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <memory>
 #include <new>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -39,17 +41,40 @@ int sync(nbt_fs *fs) {
 
 } // namespace
 
-int hmiEnvEnable(nbt_fs *fs) {
+int hmiEnvEnable(nbt_fs *fs, unsigned starts) {
     char text[256];
-    const int n =
-        snprintf(text, sizeof(text), "LD_PRELOAD=%s\n", StarterConfig::installedPreload());
-    if (n <= 0 || static_cast<size_t>(n) >= sizeof(text)) { // the process manager reads 512
-        return -1;
+    int n = snprintf(text, sizeof(text), "LD_PRELOAD=%s\n", StarterConfig::installedPreload());
+    if (n <= 0 || static_cast<size_t>(n) >= sizeof(text) || starts < 1u || starts > 9u) {
+        return -1; // the process manager reads 512
+    }
+    if (starts > 1u) { // a comment to the process manager; the shim's count
+        const int more =
+            snprintf(text + n, sizeof(text) - static_cast<size_t>(n), "# starts %u\n", starts);
+        if (more <= 0 || static_cast<size_t>(n + more) >= sizeof(text)) {
+            return -1;
+        }
+        n += more;
     }
     return writeFsAtomically(fs, NBT_FS_HMI_ENV_NEXT, NBT_FS_HMI_ENV, text,
                              static_cast<size_t>(n)) ||
                    sync(fs)
                ? -1
+               : 0;
+}
+
+int hmiEnvStarts(nbt_fs *fs) {
+    core::UniqueFd fd(nbt_fs_open(fs, NBT_FS_HMI_ENV, "manager", NULL, NBT_FS_READ));
+    char text[640];
+    const ssize_t n = fd.valid() ? read(fd.get(), text, sizeof(text) - 1) : -1;
+    if (n <= 0) {
+        return -1;
+    }
+    text[n] = 0;
+    static const char tag[] = "\n# starts ";
+    const char *line = strstr(text, tag);
+    const char *digit = line ? line + sizeof(tag) - 1 : NULL;
+    return digit && digit[0] >= '0' && digit[0] <= '9' && digit[1] == '\n' && !digit[2]
+               ? digit[0] - '0'
                : 0;
 }
 
@@ -143,7 +168,28 @@ int shimArm(nbt_fs *fs, const unsigned char sha[32]) {
     memset(&record, 0, sizeof(record));
     record.state = ShimArmed;
     memcpy(record.sha, sha, 32);
-    return shimRecordWrite(fs, record) || hmiEnvEnable(fs) ? -1 : 0;
+    if (shimRecordWrite(fs, record) || hmiEnvEnable(fs)) {
+        return -1;
+    }
+    (void)shimStartChecked();
+    return 0;
+}
+
+int shimStartChecked() {
+#ifdef NBT_TESTING
+    const char *path = getenv("NBT_TEST_SHIM_CHECKED");
+    if (!path || !*path) {
+        return -1; // a test that does not name it: checked each time, as --shim-check
+    }
+#else
+    const char *path = kShimCheckedPath;
+#endif
+    const int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (fd < 0) {
+        return errno == EEXIST ? 0 : -1;
+    }
+    close(fd);
+    return 1;
 }
 
 } // namespace storage

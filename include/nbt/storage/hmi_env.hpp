@@ -14,9 +14,19 @@
 namespace nbt {
 namespace storage {
 
+/* Starts in a row a shim that reached a check may load without another one
+ * (docs/hmi-restart.md). */
+static const unsigned kShimStarts = 3u;
+/* Made by a start's first check, and by arming: gone with the head unit's RAM. */
+static const char kShimCheckedPath[] = "/dev/shmem/nbt-manager.shim-checked";
+
 /* Writes "LD_PRELOAD=<BMW's preloads>:<shim>" whole (renamed into place, then
- * synced), so the process manager never reads half a line. 0 or -1. */
-int hmiEnvEnable(nbt_fs *fs);
+ * synced), so the process manager never reads half a line. `starts` above 1
+ * adds the comment line "# starts N", which the shim counts down in place
+ * instead of deleting the file; 1 is a file for one start. 0 or -1. */
+int hmiEnvEnable(nbt_fs *fs, unsigned starts = 1u);
+/* The file's count: 0 when it has none (one start), -1 missing or unreadable. */
+int hmiEnvStarts(nbt_fs *fs);
 /* Removes the file and syncs; 0 when it is gone (also when it was missing). */
 int hmiEnvDisable(nbt_fs *fs);
 /* 1 present, 0 missing, -1 error. */
@@ -43,8 +53,13 @@ struct ShimRecord {
 int shimRecordRead(nbt_fs *fs, ShimRecord &record);
 int shimRecordWrite(nbt_fs *fs, const ShimRecord &record);
 int shimRecordClear(nbt_fs *fs);
-/* Armed with no strikes for this shim, and the environment file written. */
+/* Armed with no strikes for this shim, and the environment file written for
+ * one start. This start counts as checked: the iDrive that runs now has
+ * another file's history. */
 int shimArm(nbt_fs *fs, const unsigned char sha[32]);
+/* This start's mark, in RAM: 1 when this call made it, 0 when it was there,
+ * -1 when it cannot be made (tests: the file NBT_TEST_SHIM_CHECKED names). */
+int shimStartChecked();
 
 } // namespace storage
 } // namespace nbt
