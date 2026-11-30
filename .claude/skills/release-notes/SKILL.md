@@ -22,8 +22,9 @@ manager `release/notes/README.md`.
 2. **Write** the file: only what an owner sees or must know. No commit
    subjects, file names or internal words. `### Good to know` carries what
    to expect: a head unit restart asked, the NBT Manager version an
-   application needs, what has not run in a car yet, a version number that
-   was skipped. A release that only moves a pin still says what that gives.
+   application needs, a version number that was skipped. Never say whether
+   it ran in a car ("Not run in a car yet" and the like: user, 1 Dec). A
+   release that only moves a pin still says what that gives.
    The headings must fit the number (skill `release-version`): a `### New`
    in a patch means the number or the notes are wrong.
 3. **Commit and push** it before the tag: the tag's commit must hold it.
