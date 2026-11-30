@@ -45,6 +45,10 @@ int main(int argc, char **argv) {
         }
     } else if (!strcmp(argv[3], "recover")) {
         rc = nbt_tx_recover(&fs, argv[2], error, sizeof(error));
+    } else if (!strcmp(argv[3], "prune")) {
+        const int removed = nbt_tx_prune(&fs, argv[2]);
+        printf("pruned=%d\n", removed);
+        rc = 0;
     } else if (!strcmp(argv[3], "confirm")) {
         rc = nbt_tx_confirm(&fs, argv[2], error, sizeof(error));
     } else if (!strcmp(argv[3], "begin") || !strcmp(argv[3], "downgrade")) {

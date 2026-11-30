@@ -41,6 +41,16 @@ Worker::~Worker() {
 core::Status Worker::fail(const char *message) {
     snprintf(state_.message, sizeof(state_.message), "%s", message);
     state_.state = State::Failed;
+    // Whatever failed, the package that was sent goes: it is sent again for
+    // another try, and nothing of it stays on the manager's small partition
+    // (car, 0.13.0: a 45 MB package left there after its install failed).
+    const int saved = errno;
+    (void)nbt_fs_unlink(root_.legacy(), NBT_FS_SESSION_UPLOAD, "manager", NULL);
+    if (state_.app[0] && nbt_token_valid(state_.app, NBT_ID_MAX, 0) &&
+        strcmp(state_.app, "manager")) {
+        (void)nbt_fs_unlink(root_.legacy(), NBT_FS_UPLOAD, state_.app, NULL);
+    }
+    errno = saved;
     return core::Status::error(EIO, "worker operation failed");
 }
 

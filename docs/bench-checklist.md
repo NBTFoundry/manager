@@ -143,6 +143,7 @@ as described in `README.md`; `test-runner` is the same application run by `nbt-r
 | Action | Expected |
 | --- | --- |
 | Kill the worker process during the health check | The GUI restarts it; the next start restores the previous executable if needed; the log shows the recovery |
+| Update an application twice; share the Manager log | No `tx-*` folder stays in `state/<app>` (each update used to leave the previous executable there for good); on a car updated from 0.13.0 or older the log says `storage: N previous version(s) of <app> removed` once, and its `storage` line shows the room back |
 | Kill the worker while the GUI is idle | The GUI reports the failure and starts a replacement without a new launcher |
 | Kill the GUI while it holds focus | The launcher restarts it with backoff; the plugin releases the hold within its liveness bound; `manager/crash.gui` is reported after a fatal signal |
 | Kill the GUI while hidden during an installation | The launcher restarts it; the installation finishes or is restored; the next open shows the result |

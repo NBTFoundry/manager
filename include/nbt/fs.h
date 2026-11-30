@@ -219,6 +219,10 @@ int nbt_fs_replace_text(nbt_fs *fs, nbt_fs_path_kind next, nbt_fs_path_kind targ
                         const char *text, size_t size);
 int nbt_fs_barrier(nbt_fs *fs, const char *app, const char *tx);
 int nbt_fs_create_tx(nbt_fs *fs, const char *app, const char *tx);
+/* Removes what finished transactions left: every state/<app>/tx-<id> folder
+ * and the previous executable in it. Only for an application without a
+ * journal, under its tx lock. The folders removed, or -1. */
+int nbt_fs_discard_tx(nbt_fs *fs, const char *app);
 int nbt_fs_rename(nbt_fs *fs, nbt_fs_path_kind from, nbt_fs_path_kind to, const char *app,
                   const char *tx);
 int nbt_fs_unlink(nbt_fs *fs, nbt_fs_path_kind kind, const char *app, const char *tx);

@@ -47,11 +47,18 @@ bool Worker::finishTask(uint64_t nowMs) {
         return false;
     }
     task_.task = Task::None;
+    // Why it failed too (car, 0.13.0: FBNeo's 45 MB update, "install copy
+    // fbneo: 4347 ms (failed)" with 65 MiB free and nothing to tell why).
+    char outcome[160] = "";
+    if (task_.result < 0) {
+        task_.error[sizeof(task_.error) - 1] = 0;
+        snprintf(outcome, sizeof(outcome), task_.error[0] ? " (failed: %s)" : " (failed)",
+                 task_.error);
+    } else if (task_.result > 0) {
+        snprintf(outcome, sizeof(outcome), " (on trial)"); // SETUP while an update is on trial
+    }
     nbt_logf("%s %s: %llu ms%s", taskName(task), task_.app[0] ? task_.app : "manager",
-             static_cast<unsigned long long>(task_.elapsedMs),
-             task_.result < 0   ? " (failed)"
-             : task_.result > 0 ? " (on trial)" // SETUP while an update is on trial
-                                : "");
+             static_cast<unsigned long long>(task_.elapsedMs), outcome);
     switch (task) {
     case Task::VerifyNew:
     case Task::VerifyInstalled:

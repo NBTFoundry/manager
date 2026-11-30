@@ -59,6 +59,7 @@ int beginLocked(nbt_fs *fs, const char *app, const unsigned char approvedHash[32
         nbt_fs_exists(fs, NBT_FS_RECORD_NEXT, app, NULL) != 0) {
         return TransactionJournal::errorOut(error, errorSize, "recovery required");
     }
+    (void)nbt_fs_discard_tx(fs, app); // room first: what earlier updates left
     if (nbt_tx_installed(fs, app, &oldRecord) ||
         TransactionJournal::fileHash(fs, NBT_FS_ACTIVE, app, NULL, oldHash) ||
         strcmp(oldHash, oldRecord.sha256)) {

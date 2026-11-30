@@ -5,6 +5,7 @@
 #include "nbt/storage/path_policy.hpp"
 #include "nbt/util.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -264,6 +265,41 @@ int nbt_fs_create_tx(nbt_fs *fs, const char *app, const char *tx) {
         return -1;
     }
     return mkdir(path, 0700);
+}
+
+int nbt_fs_discard_tx(nbt_fs *fs, const char *app) {
+    char dir[NBT_PATH_MAX], path[NBT_PATH_MAX];
+    if (nbt_fs_path(fs, NBT_FS_STATE_DIR, app, NULL, dir, sizeof(dir)) ||
+        nbt::storage::SafePathOpen::privateDir(fs, dir, false)) {
+        return -1;
+    }
+    DIR *list = opendir(dir);
+    if (!list) {
+        return -1;
+    }
+    // The names first: nothing is removed from a folder being read.
+    char found[16][33];
+    int count = 0, removed = 0;
+    while (struct dirent *entry = readdir(list)) {
+        unsigned char id[16];
+        if (count < 16 && !strncmp(entry->d_name, "tx-", 3) && strlen(entry->d_name) == 35 &&
+            !nbt_hex_decode(entry->d_name + 3, id, sizeof(id))) {
+            memcpy(found[count++], entry->d_name + 3, 33);
+        }
+    }
+    closedir(list);
+    for (int i = 0; i < count; ++i) {
+        if (nbt_fs_exists(fs, NBT_FS_BACKUP, app, found[i]) == 1 &&
+            nbt_fs_unlink(fs, NBT_FS_BACKUP, app, found[i])) {
+            continue;
+        }
+        // Anything else in it is not ours: the folder then stays.
+        if (!nbt_fs_path(fs, NBT_FS_TX_DIR, app, found[i], path, sizeof(path)) &&
+            !nbt::storage::SafePathOpen::privateDir(fs, path, false) && !rmdir(path)) {
+            ++removed;
+        }
+    }
+    return removed;
 }
 
 int nbt_fs_random_tx(char out[33]) {

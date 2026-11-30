@@ -9,6 +9,8 @@
  * says nothing about the car's layout. */
 #include "nbt/worker/storage_report.hpp"
 
+#include "nbt/transaction.h"
+
 #include "nbt/log.h"
 
 #include <errno.h>
@@ -67,6 +69,23 @@ void describeMount(const char *root, char *out, size_t size) {
 }
 
 } // namespace
+
+void clearLeftovers(nbt_fs *fs) {
+    char names[NBT_APP_LIST_MAX][NBT_APP_NAME_MAX + 1];
+    const int apps = nbt_fs_list_apps(fs, names);
+    for (int i = 0; i < apps; ++i) {
+        const int removed = nbt_tx_prune(fs, names[i]);
+        if (removed > 0) {
+            nbt_logf("storage: %d previous version(s) of %s removed", removed, names[i]);
+        }
+        if (nbt_fs_exists(fs, NBT_FS_UPLOAD, names[i], NULL) == 1 &&
+            !nbt_fs_unlink(fs, NBT_FS_UPLOAD, names[i], NULL)) {
+            nbt_logf("storage: a package left for %s removed", names[i]);
+        }
+    }
+    (void)nbt_fs_unlink(fs, NBT_FS_SESSION_UPLOAD, "manager", NULL);
+    (void)nbt_fs_unlink(fs, NBT_FS_PHONE_UPLOAD, "manager", NULL);
+}
 
 void logStorage(const char *root) {
     char mount[600], var[300], real[PATH_MAX];

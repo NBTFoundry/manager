@@ -34,10 +34,14 @@ int openPrivate(const char *path, bool writing) {
     bool valid = !fcntl(fd, F_SETFD, FD_CLOEXEC) && !fstat(fd, &st) && !lstat(path, &named);
     bool oneName = valid && st.st_nlink == 1;
 #ifdef __QNXNTO__
-    // Car inventory: /dev/shmem objects naturally report 2 or 3 links.
     // Persistent managed-root files still require exactly one name.
     if (valid && !strncmp(path, "/dev/shmem/", 11)) {
-        oneName = st.st_nlink >= 1 && st.st_nlink <= 3;
+        // A /dev/shmem object's link count is one for its name plus one per
+        // open descriptor, anybody's (QNX 6.5 SP1 VM: 2, 3, 4 with one, two,
+        // three opens; link() fails with EXDEV). A bound on it refuses the
+        // file whenever two others read it at that moment (car, 0.13.0: the
+        // GUI's liveness write, EPERM, and the GUI ended).
+        oneName = st.st_nlink >= 1;
     }
 #endif
     valid = valid && S_ISREG(st.st_mode) && S_ISREG(named.st_mode) && st.st_uid == geteuid() &&

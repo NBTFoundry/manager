@@ -32,5 +32,9 @@ int nbt_tx_begin(nbt_fs *fs, const char *app, const unsigned char approved_hash[
                  nbt_package *package, char *error, unsigned error_size);
 int nbt_tx_confirm(nbt_fs *fs, const char *app, char *error, unsigned error_size);
 int nbt_tx_recover(nbt_fs *fs, const char *app, char *error, unsigned error_size);
+/* Removes the previous executables that updates before 0.13.1 left behind
+ * (one per update, for good). Nothing while the application has a journal or
+ * its lock is taken. The folders removed. */
+int nbt_tx_prune(nbt_fs *fs, const char *app);
 
 #endif

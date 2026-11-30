@@ -71,8 +71,12 @@ core::Status Daemon::initialize(const char *root, const char *self) {
     (void)nbt_app_host_set_self(self, NULL);
 #endif
     process::setRunnerBeside(self); // the health check of a runner application
-    if (nbt_log_open(root_.legacy(), "worker") > 0) {
+    const bool logging = nbt_log_open(root_.legacy(), "worker") > 0;
+    if (logging) {
         nbt_logf("start");
+    }
+    clearLeftovers(root_.legacy());
+    if (logging) {
         logStorage(root);
     }
     const int removed = nbt_firewall_close();

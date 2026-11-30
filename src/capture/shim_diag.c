@@ -64,7 +64,12 @@ int nbt_shim_diag_open(int observer) {
     one_name = valid && st.st_nlink == 1;
 #ifdef __QNXNTO__
     if (valid && strncmp(p, "/dev/shmem/", 11) == 0) {
-        one_name = st.st_nlink >= 1 && st.st_nlink <= 3;
+        /* A /dev/shmem object's link count is one for its name plus one per
+         * open descriptor, anybody's (QNX 6.5 SP1 VM: 2, 3, 4 with one, two,
+         * three opens; link() fails with EXDEV). A bound on it refuses the
+         * file whenever two others read it at that moment (car, 0.13.0: the
+         * GUI's liveness write, EPERM, and the GUI ended). */
+        one_name = st.st_nlink >= 1;
     }
 #endif
     valid = valid && S_ISREG(st.st_mode) && S_ISREG(named.st_mode) && st.st_uid == geteuid() &&

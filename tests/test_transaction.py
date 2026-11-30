@@ -323,8 +323,50 @@ class TransactionTests(unittest.TestCase):
         result = self.command("confirm")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(b"sequence=00000000000000000002", (self.state / "installed").read_bytes())
-        self.assertEqual(len(list(self.state.glob("tx-*/old"))), 1)
+        # The previous executable goes with the confirmation: each update
+        # used to leave one for good (car, 0.13.0: the manager's partition
+        # went from 368 to 65 MiB free, and a 45 MB update no longer fitted).
+        self.assertFalse(list(self.state.glob("tx-*")))
         self.assertEqual(self.command("begin").returncode, 1)
+
+    def test_previous_versions_left_by_older_managers_are_removed(self):
+        # What updates before 0.13.1 left: tx-<id>/old, one per update.
+        left = []
+        for i in range(3):
+            folder = self.state / ("tx-%032x" % (i + 1))
+            folder.mkdir(mode=0o700)
+            self.write_private(folder / "old", b"an older version %d" % i)
+            left.append(folder)
+        stray = self.state / "tx-not-ours"
+        stray.mkdir(mode=0o700)
+        other = self.state / ("tx-%032x" % 99)
+        other.mkdir(mode=0o700)
+        self.write_private(other / "old", b"old")
+        self.write_private(other / "something-else", b"kept")
+        result = self.command("prune")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(b"pruned=3", result.stdout)
+        self.assertFalse(any(folder.exists() for folder in left))
+        # Not a transaction's name, or not only its file: left alone.
+        self.assertTrue(stray.is_dir())
+        self.assertTrue((other / "something-else").exists())
+        self.assertEqual(self.active.read_bytes(), self.old)
+        # An update under way keeps its own: nothing is pruned beside a journal.
+        self.assertEqual(self.command("begin").returncode, 0)
+        self.assertEqual(len(list(self.state.glob("tx-*/old"))), 1)
+        self.assertIn(b"pruned=0", self.command("prune").stdout)
+        self.assertEqual(len(list(self.state.glob("tx-*/old"))), 1)
+        self.assertEqual(self.command("recover").returncode, 0)
+        self.assertEqual(self.active.read_bytes(), self.old)
+
+    def test_an_update_first_makes_room(self):
+        folder = self.state / ("tx-%032x" % 7)
+        folder.mkdir(mode=0o700)
+        self.write_private(folder / "old", b"x" * 4096)
+        self.assertEqual(self.command("begin").returncode, 0)
+        self.assertFalse(folder.exists())
+        self.assertEqual(self.command("confirm").returncode, 0)
+        self.assertFalse(list(self.state.glob("tx-*")))
 
     def test_failure_after_each_step_restores_old(self):
         for i, step in enumerate(("candidate", "prepared", "backed-up-rename", "backed-up",
@@ -360,18 +402,16 @@ class TransactionTests(unittest.TestCase):
         self.assertEqual(self.active.read_bytes(), b"unexpected")
         self.assertEqual(len(list(self.state.glob("tx-*/old"))), 1)
 
-    def test_repeated_failed_updates_preserve_known_good_backup(self):
+    def test_repeated_failed_updates_recover_and_leave_nothing(self):
         self.assertEqual(self.command("begin").returncode, 0)
         self.assertEqual(self.command("confirm").returncode, 0)
-        original_backup = next(self.state.glob("tx-*/old"))
-        self.assertEqual(original_backup.read_bytes(), self.old)
         third = self.elf(b"third version")
         for _ in range(3):
             self.make_upload(third, 3)
             self.assertEqual(self.command("begin", fault="installed").returncode, 91)
             self.assertEqual(self.command("recover").returncode, 0)
             self.assertEqual(self.active.read_bytes(), self.new)
-            self.assertEqual(original_backup.read_bytes(), self.old)
+            self.assertFalse(list(self.state.glob("tx-*")))  # nothing piles up
             self.assertIn(b"sequence=00000000000000000002", (self.state / "installed").read_bytes())
 
     def test_corrupt_journal_cannot_introduce_destination(self):
@@ -519,6 +559,12 @@ class TransactionTests(unittest.TestCase):
                 self.assertRegex(log, r"install check (failed|of v2: cannot start)")
             else:  # refused before any check
                 self.assertFalse((self.state / "output.log").exists())
+            # Whatever the outcome, nothing of the try stays: not the package
+            # that was sent, not a copy of either version.
+            self.assertFalse((self.state / "upload").exists())
+            self.assertFalse((self.root / "state/manager/session.upload").exists())
+            self.assertFalse(list(self.state.glob("tx-*")))
+            self.assertFalse(list((self.root / "apps/test/bin").glob(".candidate-*")))
             self.assertEqual(command("QUIT"), "OK")
             _, stderr = daemon.communicate(timeout=5)
             self.assertEqual(daemon.returncode, 0, stderr)

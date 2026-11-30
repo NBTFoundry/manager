@@ -164,6 +164,12 @@ int TransactionJournal::confirm(nbt_fs *fs, const char *app, char *error, unsign
     if (nbt_fs_unlink(fs, NBT_FS_JOURNAL, app, NULL) || nbt_fs_barrier(fs, app, j.tx())) {
         return errorOut(error, errorSize, "cannot complete transaction");
     }
+    // The previous executable has no use from here on, and each update used
+    // to leave one (car, 0.13.0: 65 MiB left of 368, and FBNeo's update no
+    // longer fitted). Left by a crash here: the next update removes it.
+    if (nbt_fs_discard_tx(fs, app) > 0) {
+        (void)nbt_fs_barrier(fs, app, NULL);
+    }
     if (errorSize) {
         *error = 0;
     }
@@ -245,6 +251,9 @@ int TransactionJournal::recover(nbt_fs *fs, const char *app, char *error, unsign
         return errorOut(error, errorSize, "cannot finish recovery");
     }
     NBT_FAULT_POINT("NBT_TEST_FAULT", "recovery-finished");
+    if (nbt_fs_discard_tx(fs, app) > 0) {
+        (void)nbt_fs_barrier(fs, app, NULL);
+    }
     if (errorSize) {
         *error = 0;
     }
@@ -283,4 +292,21 @@ int nbt_tx_confirm(nbt_fs *fs, const char *app, char *error, unsigned error_size
 
 int nbt_tx_recover(nbt_fs *fs, const char *app, char *error, unsigned error_size) {
     return nbt::lifecycle::TransactionJournal::recover(fs, app, error, error_size);
+}
+
+int nbt_tx_prune(nbt_fs *fs, const char *app) {
+    const int lock = nbt_tx_lock(fs, app);
+    if (lock < 0) {
+        return 0; // an update is under way: it cleans up after itself
+    }
+    int removed = 0;
+    if (nbt_fs_exists(fs, NBT_FS_JOURNAL, app, NULL) == 0 &&
+        nbt_fs_exists(fs, NBT_FS_JOURNAL_NEXT, app, NULL) == 0) {
+        removed = nbt_fs_discard_tx(fs, app);
+        if (removed > 0) {
+            (void)nbt_fs_barrier(fs, app, NULL);
+        }
+    }
+    close(lock);
+    return removed > 0 ? removed : 0;
 }
