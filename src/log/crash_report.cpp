@@ -2,7 +2,7 @@
 #include "nbt/log/crash_report.hpp"
 
 #include "nbt/log.h"
-#include "nbt/manager_store.h"
+#include "nbt/log/car_id.hpp"
 #include "nbt/util.h"
 
 #include <errno.h>
@@ -198,13 +198,8 @@ bool writeHeader(nbt_fs *fs, int fd, const CrashFacts &facts, unsigned long numb
                  static_cast<unsigned long long>(facts.ranMs % 1000 / 100));
     }
     text.add("Ended: %s\n", facts.ending && facts.ending[0] ? facts.ending : "unknown");
-    nbt_manager_state state;
-    if (strcmp(facts.app, "manager") && !nbt_manager_store_inspect(fs, &state)) {
-        char version[49];
-        sequenceVersion(state.active.sequence, version, sizeof(version));
-        text.add("NBT Manager: %s (sequence %llu)\n", version,
-                 static_cast<unsigned long long>(state.active.sequence));
-    }
+    char tail[160];
+    text.add("%s", headerTail(fs, facts.app, tail, sizeof(tail)));
     text.add("\n");
     return writeAll(fd, text.data, text.used);
 }

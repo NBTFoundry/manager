@@ -86,11 +86,17 @@ static void slotsAndNumbers(nbt_fs *fs) {
                            "Time: ";
     CHECK(!strncmp(text, expected, strlen(expected)));
     const char *rest = strstr(text, "\nStarted: ");
-    CHECK(rest && !strncmp(rest,
-                           "\nStarted: by hand\nProcess: 42\nRan: 1.5 s\nEnded: ended by signal 7\n"
-                           "\nOutput:\nline one\nline two\n\n",
-                           strlen("\nStarted: by hand\nProcess: 42\nRan: 1.5 s\nEnded: ended by "
-                                  "signal 7\n\nOutput:\nline one\nline two\n\n")));
+    const char *started = "\nStarted: by hand\nProcess: 42\nRan: 1.5 s\nEnded: ended by signal 7\n";
+    CHECK(rest && !strncmp(rest, started, strlen(started)));
+    rest += strlen(started);
+    // The car's random id, the same in every report, then the sections.
+    char car[64];
+    slurp("state/manager/car-id", car, sizeof(car));
+    CHECK(strlen(car) == 33 && car[32] == '\n' && strspn(car, "0123456789abcdef") == 32);
+    CHECK(!strncmp(rest, "Car ID: ", 8) && !strncmp(rest + 8, car, 33));
+    rest += 8 + 33;
+    const char *sections = "\nOutput:\nline one\nline two\n\n";
+    CHECK(!strncmp(rest, sections, strlen(sections)));
     char path[512];
     snprintf(path, sizeof(path), "%s/state/test/crash.1", root);
     struct stat st;
@@ -113,6 +119,32 @@ static void slotsAndNumbers(nbt_fs *fs) {
     CHECK(nbt::log::listCrashReports(fs, "manager", entries, nbt::log::kCrashSlots) == 1);
     CHECK(report(fs, "test", "again") == 0);
     CHECK(nbt::log::listCrashReports(fs, "test", entries, 1) == 1 && entries[0].number == 1);
+}
+
+/* The car id is picked once and kept; a damaged one is replaced. */
+static void carId(nbt_fs *fs) {
+    char before[64], after[64], text[2048];
+    slurp("state/manager/car-id", before, sizeof(before));
+    CHECK(report(fs, "test", "ended by signal 11") >= 0);
+    slurp("state/manager/car-id", after, sizeof(after));
+    CHECK(!strcmp(before, after));
+    char path[512];
+    snprintf(path, sizeof(path), "%s/state/manager/car-id", root);
+    FILE *bad = fopen(path, "w");
+    CHECK(bad && fputs("not an id\n", bad) >= 0 && fclose(bad) == 0);
+    const int slot = report(fs, "test", "ended by signal 11");
+    CHECK(slot >= 0);
+    slurp("state/manager/car-id", after, sizeof(after));
+    CHECK(strlen(after) == 33 && strspn(after, "0123456789abcdef") == 32 && strcmp(before, after));
+    snprintf(path, sizeof(path), "state/test/crash.%d", slot);
+    slurp(path, text, sizeof(text));
+    char line[64];
+    snprintf(line, sizeof(line), "\nCar ID: %s", after);
+    CHECK(strstr(text, line));
+    CHECK(!exists("state/manager/car-id.next"));
+    struct stat st;
+    snprintf(path, sizeof(path), "%s/state/manager/car-id", root);
+    CHECK(stat(path, &st) == 0 && (st.st_mode & 0077) == 0);
 }
 
 static void endings() {
@@ -179,6 +211,7 @@ int main() {
     char error[128];
     CHECK(nbt_fs_init(&fs, root, error, sizeof(error)) == 0);
     slotsAndNumbers(&fs);
+    carId(&fs);
     endings();
     runTail();
     char command[400];

@@ -163,6 +163,12 @@ typedef enum {
      * crash.next, then renamed over the slot. */
     NBT_FS_CRASH_REPORT,
     NBT_FS_CRASH_REPORT_NEXT,
+    /* state/manager/car-id: a random number picked the first time a crash
+     * report is written, named in every report so the phone can tell reports
+     * of one car apart from others' without anything about the car itself
+     * (nbt/log/crash_report.hpp); written through its .next. */
+    NBT_FS_CAR_ID,
+    NBT_FS_CAR_ID_NEXT,
     /* trust/developers/<key id>.conf: the developer keys a paired phone added
      * and the driver approved (nbt/storage/developer_store.hpp), `tx` the key
      * id; replaced through its .next under the developers lock. */
@@ -213,8 +219,9 @@ int nbt_fs_app_data(nbt_fs *fs, const char *app, char out[NBT_PATH_MAX]);
  * their last valid values. The state/<app>/settings file is authoritative. */
 int nbt_fs_settings_write(nbt_fs *fs, const char *app, int fd, const char *text, size_t length);
 /* Bounded durable text record replacement; only the explicitly paired settings,
- * autostart, self test and diagnostics gateway kinds are accepted. Caller
- * serializes with the app tx lock (the gateway: with the diagnostics lock). */
+ * autostart, self test, diagnostics gateway and car id kinds are accepted. Caller
+ * serializes with the app tx lock (the gateway: with the diagnostics lock; the
+ * car id is written once, and a writer that loses a race reads the winner's). */
 int nbt_fs_replace_text(nbt_fs *fs, nbt_fs_path_kind next, nbt_fs_path_kind target, const char *app,
                         const char *text, size_t size);
 int nbt_fs_barrier(nbt_fs *fs, const char *app, const char *tx);

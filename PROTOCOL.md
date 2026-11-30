@@ -874,6 +874,7 @@ Process: 412
 Ran: 73.4 s
 Ended: ended by signal 11 (SIGSEGV, invalid memory access)
 NBT Manager: 0.3.1 (sequence 3001)
+Car ID: 5f0c9a3e71d24b86a0e1f3c27d9b4e58
 
 Its output and its host's notes, the end of this run:
 --- 2026-11-22 14:01:58 started 1.0.23 (pid 412)
@@ -889,7 +890,11 @@ Nov 22 14:03:11 ... run fault pid 412 tid 1 why 11 what 1 ip 0x8104 ...
 `Time` is the car's local clock; `Started` is `by hand`, `autostart` or
 `install check`; `Sequence`, `Started`, `Process` and `Ran` are left out when
 unknown, and `NBT Manager` from the manager's own reports. `Ended` is the note
-the application log has. The output section holds the run's newest 32 KiB
+the application log has. `Car ID` is a random number the first report picks and
+keeps in `state/manager/car-id` (32 hex digits; a damaged one is replaced), the
+same in every report of this car and nothing about the car itself: a phone
+sends a hash of it, never the number, so crash reports of one car can be told
+apart from others' (left out when it cannot be read or saved). The output section holds the run's newest 32 KiB
 (what the application wrote and its host's notes), kept in memory by the host,
 so it is there even when the application log could not be written. Only an end
 by a signal (or a status of 128 or more) adds the system log section: once the

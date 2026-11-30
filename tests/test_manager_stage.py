@@ -900,7 +900,8 @@ open(root + "/worker-stopped", "w").close()
             self.assertEqual(fields[:5], ["NBT Manager crash report", "Application: manager",
                                           "Version: 0.0.1", "Sequence: 1", "Report: 1"])
             # The GUI saw its worker go first and closed (PROTOCOL.md, status 1).
-            self.assertEqual(fields[-1], "Ended: manager GUI exited with status 1")
+            self.assertEqual(fields[-2], "Ended: manager GUI exited with status 1")
+            self.assertRegex(fields[-1], r"^Car ID: [0-9a-f]{32}$")
         finally:
             process.send_signal(signal.SIGTERM)
             process.wait(timeout=10)
