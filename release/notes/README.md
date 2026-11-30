@@ -7,7 +7,7 @@ the same place, `release/notes/` next to `package.args`
 (`.github/workflows/app-release.yml`).
 
 Write for a car owner: what is new, what is fixed, what to know before updating
-(a head unit restart asked, the NBT Manager version an application needs,
-something not yet tried in a car). Headings `### New`, `### Improved`,
+(a head unit restart asked, the NBT Manager version an application needs);
+never whether it ran in a car. Headings `### New`, `### Improved`,
 `### Fixed`, `### Changed`, `### Good to know`, only those with something under
 them; one line per bullet, no commit names or file names.
