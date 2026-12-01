@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/menu_keys.hpp"
+#include "nbt/gui/view_builder.hpp"
 
 #include <string.h>
 
@@ -53,6 +54,34 @@ const char *menuNote(const UiController &ui) {
         return ui.notice;
     }
     return ui.captureNote[0] && strcmp(ui.captureNote, ui.captureSeen) ? ui.captureNote : NULL;
+}
+
+void menuDialog(const UiController &ui, UiView &v) {
+    const char *note = menuNote(ui);
+    if (ui.screen == Restarting) {
+        restartView(ui, v);
+    } else if (ui.trialSinceMs && !ui.holding) { // a manager update being checked (setup_ui.hpp)
+        const uint64_t spent = ui.clockMs > ui.trialSinceMs ? ui.clockMs - ui.trialSinceMs : 0;
+        v.modal.shown = 1;
+        textf(v.modal.title, sizeof(v.modal.title), T_UPDATING_MANAGER);
+        textf(v.modal.text, sizeof(v.modal.text), T_CHECKING_MANAGER, ui.version);
+        v.modal.progress =
+            spent >= kAppHealthMs ? 99 : static_cast<int>(spent * 100u / kAppHealthMs);
+    } else if (ui.holding && ui.holdIndex < ui.appCount && ui.runs(ui.holdIndex) &&
+               ui.clockMs >= ui.holdMs && ui.clockMs - ui.holdMs >= kHoldShowMs) {
+        // Holding stops a running application (ui_input.cpp); nothing to show otherwise.
+        const uint64_t held = ui.clockMs - ui.holdMs;
+        v.modal.shown = 1;
+        textf(v.modal.title, sizeof(v.modal.title), T_STOP_APP, ui.apps[ui.holdIndex]);
+        textf(v.modal.text, sizeof(v.modal.text), T_KEEP_HOLDING);
+        v.modal.progress = held >= kHoldMs ? 100 : static_cast<int>(held * 100u / kHoldMs);
+    } else if (note) {
+        v.modal.shown = 1;
+        ViewBuilder::formatText(v.modal.title, sizeof(v.modal.title), "NBT App Manager");
+        ViewBuilder::formatText(v.modal.text, sizeof(v.modal.text), "%s", note);
+        ViewBuilder::formatText(v.modal.items[0], sizeof(v.modal.items[0]), "%s", text(T_OK));
+        v.modal.itemCount = 1;
+    }
 }
 
 void closeMenuNote(UiController &ui) {

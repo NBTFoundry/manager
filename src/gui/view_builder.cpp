@@ -74,29 +74,7 @@ void buildMainMenu(const UiController &ui, UiView *v) {
     }
     addAction(v, text(T_SETTINGS)); // a paired phone sends packages while this menu shows
     addText(v, ui.appCount ? T_MENU_HINT : T_NO_APPS); // the one line: messages are dialogs
-    const char *note = menuNote(ui);
-    if (ui.trialSinceMs && !ui.holding) { // a manager update being checked (setup_ui.hpp)
-        const uint64_t spent = ui.clockMs > ui.trialSinceMs ? ui.clockMs - ui.trialSinceMs : 0;
-        v->modal.shown = 1;
-        textf(v->modal.title, sizeof(v->modal.title), T_UPDATING_MANAGER);
-        textf(v->modal.text, sizeof(v->modal.text), T_CHECKING_MANAGER, ui.version);
-        v->modal.progress =
-            spent >= kAppHealthMs ? 99 : static_cast<int>(spent * 100u / kAppHealthMs);
-    } else if (ui.holding && ui.holdIndex < ui.appCount && ui.runs(ui.holdIndex) &&
-               ui.clockMs >= ui.holdMs && ui.clockMs - ui.holdMs >= kHoldShowMs) {
-        // Holding stops a running application (ui_input.cpp); nothing to show otherwise.
-        const uint64_t held = ui.clockMs - ui.holdMs;
-        v->modal.shown = 1;
-        textf(v->modal.title, sizeof(v->modal.title), T_STOP_APP, ui.apps[ui.holdIndex]);
-        textf(v->modal.text, sizeof(v->modal.text), T_KEEP_HOLDING);
-        v->modal.progress = held >= kHoldMs ? 100 : static_cast<int>(held * 100u / kHoldMs);
-    } else if (note) {
-        v->modal.shown = 1;
-        ViewBuilder::formatText(v->modal.title, sizeof(v->modal.title), "NBT App Manager");
-        ViewBuilder::formatText(v->modal.text, sizeof(v->modal.text), "%s", note);
-        ViewBuilder::formatText(v->modal.items[0], sizeof(v->modal.items[0]), "%s", text(T_OK));
-        v->modal.itemCount = 1;
-    }
+    menuDialog(ui, *v);                                // menu_keys.hpp
 }
 
 void buildSettings(const UiController &ui, UiView *v) {
@@ -253,6 +231,7 @@ core::Status ViewBuilder::build(const UiController &ui, UiView &v) {
         addText(&v, T_LOADING_APPS);
         break;
     case Apps:
+    case Restarting: // the list behind the restart's dialog (restart_ui.hpp)
         buildMainMenu(ui, &v);
         break;
     case Settings:

@@ -65,7 +65,7 @@ int setupReply(UiController &ui, int kind, const char *reply, uint64_t now) {
          * stays an installation's result. */
         const int resultKind = ui.restartFromTools ? R_IDRIVE_RESTART : 0;
         if (!strcmp(reply, "OK")) {
-            ui.showResult(text(T_RESTARTING), text(T_WHOLE_SYSTEM_RESTARTS), resultKind);
+            restartHeadUnit(ui, resultKind); // a dialog, no input, until it goes down
         } else {
             ui.showResult(text(T_CANNOT_RESTART), text(T_SWITCH_OFF_ON), resultKind);
         }

@@ -283,6 +283,7 @@ Settings › Self test ([self-test.md](self-test.md)); the debug log has one
 | --- | --- |
 | First run after an update | `self test: manager-selftest... installed` three times; each form's colour bars on the panel; none listed on the menu or the phone |
 | The native program's run | Its bars stay while it asks the car ("ASKING THE CAR n/11", up to 25 s); `policy` `refused`; `diag` names the path (`gateway` or `MOST tunnel`); `obd` and `codes` answered; `units` lists who answers (`yes 18 29; no 13 19 10 40 60`): on the MOST tunnel, 19 (transfer case) or 29 (DSC) among the yes means xDrive data with nothing in the OBD port |
+| The run | "Next: colour bars and a rising tone" › Continue once, before the native program; then the three forms follow one another with nothing to press, the manager's screen between them for about a second |
 | The module's run | A tone rising for 3 s, without a click or a break (with an application's service playing, both heard); TURN, then PUSH, then TAP HERE, then SWIPE TO THE RIGHT (BACK skips each prompt) |
 | The run started on the car, the phone's Self test panel open (nothing tapped) | `phone` is `published, the phone answered` in all three forms; each application's log has `the phone answered the page` |
 | Phone: Self test panel › **Start the self test**, App Manager open on its list | The car shows "Preparing the test applications..." within a second (`self test: started for a phone`); with App Manager closed the phone says to open it |
@@ -298,7 +299,7 @@ A kit newer than the installed one, its `.nbtr` sent from the phone's Library.
 
 | Action | Expected |
 | --- | --- |
-| Install on Review update | "Update ready", "NBT Manager <version> starts in a moment"; 3 s later iDrive's blank screen for a moment, then App Manager in the new version without choosing it again; the launcher log has `GUI closed for the manager update`, `phone update staged`, `slot <n> verified, release <seq> (trial)`; the GUI log `started after the manager update; shown at once` |
+| Install on Review update | A dialog "Updating NBT Manager", "NBT Manager <version> starts in a moment", its bar filling; turning, pushing, BACK, OPTION, a tap or a swipe change nothing; 3 s later iDrive's blank screen for a moment, then App Manager in the new version without choosing it again; the launcher log has `GUI closed for the manager update`, `phone update staged`, `slot <n> verified, release <seq> (trial)`; the GUI log `started after the manager update; shown at once` |
 | A camera or warning during those seconds | The camera or warning shows; App Manager stays hidden until it is chosen again |
 | BACK out before the 3 s | App Manager closes; the new version starts at the next opening |
 
@@ -368,7 +369,7 @@ Settings > Tools, after Status. Record `mount`, `pidin arg` and `ls -lR
 
 | Action | Expected |
 | --- | --- |
-| Tools, Restart head unit | The question says the whole system restarts; BACK or Later returns to Tools on that entry; Restart head unit restarts the head unit, the debug log notes `restarting the head unit (OnOffDSICommander appreset)`, and the manager opens again with iDrive |
+| Tools, Restart head unit | The question says the whole system restarts; BACK or Later returns to Tools on that entry; Restart head unit shows a dialog "Restarting the head unit" that takes no input (holding BACK 5 s closes App Manager), the head unit restarts, the debug log notes `restarting the head unit (OnOffDSICommander appreset)`, and the manager opens again with iDrive |
 | Tools, Enable SSH, No | Back on Tools, on Enable SSH; nothing started |
 | Tools, Enable SSH, Enable SSH | "SSH enabled" over "On until the head unit restarts"; the debug log notes `ssh enabled (OPT_DEBUG runs) until the head unit restarts` |
 | SSH and telnet to the head unit as root | `pidin arg` lists `/bin/inetd /etc/inetd.conf`, `sshd -i` and `/bin/qconn`; `mount` still shows `/fs/sda0` read-only; no file under `/var/opt/nbt-manager` changed |

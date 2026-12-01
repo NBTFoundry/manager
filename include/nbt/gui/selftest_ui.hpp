@@ -20,13 +20,17 @@ namespace gui {
 class UiController;
 struct Request;
 
+/* While the run screen shows, the GUI asks the worker this often (RUNNING,
+ * then START): an application that ended is followed at once. */
+static const unsigned kSelfTestPollMs = 250;
+
 struct SelfTestState {
     enum Phase {
         Idle,
         StopOthers,  // the applications running stopped first, one at a time
         Preparing,   // SELFTEST PREPARE sent
         Next,        // the next application, or the questions
-        Instruction, // before the module: what the driver will see and do
+        Instruction, // before the first application: what the driver will see and do
         Starting,    // START sent
         Running,     // on the panel (or running without it)
         Ended,       // RUNNING no longer lists it: once the panel is back, Next
@@ -40,7 +44,7 @@ struct SelfTestState {
     uint64_t phaseMs; // when the phase began
     char apps[NBT_BUNDLED_COUNT][kIdMax + 1];
     size_t count, next;
-    bool instructed; // the module's instruction was shown
+    bool instructed; // the instruction was shown
     char saw, heard; // 'y', 'n' or '-'
     // The last report: counts and what did not pass.
     bool have;

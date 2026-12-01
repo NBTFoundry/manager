@@ -423,11 +423,12 @@ Parked, ignition on. An application running is stopped first.
 1. Settings › Self test › Start the self test, or on the phone: car page ›
    **Self test** › **Start the self test** (App Manager open): "Preparing the
    test applications..." for a few seconds.
-2. Two test screens: colour bars (red, green, blue), NATIVE then GUEST at the
-   bottom. NATIVE stays up to 25 s while it asks the car's units ("ASKING THE
-   CAR n/11").
-3. "Next: colour bars and a rising tone" › Continue: the bars, one tone
-   rising for 3 s (listen for clicks or breaks in it);
+2. "Next: colour bars and a rising tone" › Continue. The three test screens
+   then follow one another with nothing to press.
+3. Colour bars (red, green, blue), NATIVE then GUEST at the bottom. NATIVE
+   stays up to 25 s while it asks the car's units ("ASKING THE CAR n/11").
+   Then the bars again, one tone rising for 3 s (listen for clicks or breaks
+   in it);
    "TURN THE CONTROLLER": turn it; "PUSH THE CONTROLLER": push it;
    "TAP HERE": tap the screen (or press BACK to skip on a non-touch screen);
    "SWIPE TO THE RIGHT": drag a finger across the box.
@@ -477,10 +478,11 @@ than the one installed. Copy that kit's `phone\NBT-Manager-<version>.nbtr` to
 the phone and add it in NBT Manager's **Library**. Open App Manager on the car,
 then in the app: **Applications** → **NBT Manager** (tagged Update) → **Send to
 the car**. The car shows **Review update**, "NBT Manager" with both versions,
-**Reject** focused: choose **Install**. The car says
-**Update ready**, "NBT Manager <version> starts in a moment"; 3 s later App
-Manager closes and opens again by itself in the new version (iDrive's screen
-stays blank meanwhile). It runs on trial, then asks **Restart head unit?** if
+**Reject** focused: choose **Install**. A dialog says **Updating NBT
+Manager**, "NBT Manager <version> starts in a moment", and takes no input
+(holding BACK 5 s still closes App Manager); 3 s later App Manager closes and
+opens again by itself in the new version (iDrive's screen stays blank
+meanwhile). It runs on trial, then asks **Restart head unit?** if
 its iDrive entry changed. If iDrive's menu shows instead, open App Manager:
 the new version is already running. A manager too old for
 this path makes the app report "update NBT Manager once with the installer

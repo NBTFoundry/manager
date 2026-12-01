@@ -28,8 +28,8 @@ bool polling(const UiController &ui) {
 } // namespace
 
 int UiController::press(Key key) {
-    if (screen == Apps && trialSinceMs) {
-        return 0; // a manager update being checked: its dialog holds the menu
+    if (screen == Restarting || (screen == Apps && trialSinceMs)) {
+        return 0; // a restart, or a manager update being checked: its dialog holds the menu
     }
     if (screen == Apps && menuNote(*this)) { // its dialog: the push or BACK closes it
         if (key != KeySelect && key != KeyBack) {
@@ -223,6 +223,7 @@ int UiController::nextRequest(uint64_t nowMs, Request &request) {
     command[0] = 0;
     clockMs = nowMs;
     advanceHold(*this, nowMs);
+    restartPoll(*this, nowMs);
     if (outstanding || fatal) {
         return 0;
     }
@@ -308,7 +309,7 @@ int UiController::nextRequest(uint64_t nowMs, Request &request) {
     outstanding = kind;
     if ((kind == R_STATUS || kind == R_RUNNING || kind == R_PHONE_STATUS || kind == R_FILES_USB) &&
         nowMs <= UINT64_MAX - kPollMs) {
-        nextPollMs = nowMs + kPollMs;
+        nextPollMs = nowMs + (screen == SelfTestRun ? kSelfTestPollMs : kPollMs);
     }
     return 1;
 }

@@ -96,8 +96,9 @@ void updateUiStatus(UiController &ui) {
             if (strcmp(s.app, "manager")) {
                 ui.showResult(text(T_UPDATE_INSTALLED), s.installed);
             } else { // "NBT Manager <version> starts in a moment": the GUI ends then
-                result(ui, T_UPDATE_READY, s.message);
-                ui.managerRestartMs = (ui.clockMs ? ui.clockMs : 1) + kManagerRestartMs;
+                char why[sizeof(ui.detail)];
+                workerText(why, sizeof(why), s.message);
+                restartForUpdate(ui, why); // a dialog until then, no input (restart_ui.hpp)
             }
         } else {
             result(ui, s.state == W_FAILED ? T_UPDATE_FAILED : T_UPDATE_NOT_INSTALLED, s.message);

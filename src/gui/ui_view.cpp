@@ -16,7 +16,8 @@ const char *screenName(Screen screen) {
         "phone-confirm", "phones",        "phone-forget",  "restart-idrive",
         "status",        "gamepad-test",  "language",      "files",
         "file-delete",   "usb-files",     "tools",         "ssh-confirm",
-        "self-test",     "self-test-run", "self-test-ask", "self-test-results"};
+        "self-test",     "self-test-run", "self-test-ask", "self-test-results",
+        "restarting"};
     return static_cast<unsigned>(screen) < sizeof(names) / sizeof(names[0]) ? names[screen]
                                                                             : "unknown";
 }

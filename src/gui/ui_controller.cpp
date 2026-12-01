@@ -251,7 +251,7 @@ bool UiController::installing() const {
 }
 
 int UiController::home() {
-    if (installing()) {
+    if (installing() || screen == Restarting) {
         return 0;
     }
     exitRequested = 1;

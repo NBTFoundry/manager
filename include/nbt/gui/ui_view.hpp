@@ -56,6 +56,7 @@ enum Screen {
     SelfTestRun,     // preparing, running an application, reporting
     SelfTestAsk,     // the colour bars, the beeps
     SelfTestResults, // what did not pass
+    Restarting,      // the manager or the head unit restarts: a dialog, no input (restart_ui.hpp)
 };
 enum Key { KeyUp, KeyDown, KeySelect, KeyBack, KeyOption };
 enum ItemStyle { ItemEntry, ItemAction };

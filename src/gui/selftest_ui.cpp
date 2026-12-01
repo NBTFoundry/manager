@@ -19,6 +19,17 @@ typedef SelfTestState S;
 const uint64_t kSeenMs = 15000, kRunMs = 90000, kStopMs = 20000;
 const char kInteractive[] = "manager-selftest"; // the module (nbt/bundled.h)
 
+// The module's instruction comes before the first application: the run then
+// goes from one application to the next with nothing to wait for.
+bool interactive(const S &t) {
+    for (size_t i = 0; i < t.count; ++i) {
+        if (!strcmp(t.apps[i], kInteractive)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void phase(UiController &ui, S::Phase next) {
     ui.selfTest.phase = next;
     ui.selfTest.phaseMs = ui.clockMs;
@@ -234,7 +245,9 @@ bool selfTestPoll(UiController &ui, int &kind) {
         kind = R_SELFTEST_PREPARE;
         return true;
     }
-    if (t.phase == S::Ended && !ui.appRun) { // the panel is the manager's again
+    // The panel is the manager's again: placing the next one before would
+    // show the held iDrive screen in between (display::Placement::place).
+    if (t.phase == S::Ended && !ui.appRun && !ui.managerPlacing) {
         phase(ui, S::Next);
     }
     if (t.phase == S::Running || t.phase == S::Stopping || t.phase == S::StopOthers) {
@@ -252,7 +265,7 @@ bool selfTestPoll(UiController &ui, int &kind) {
         }
         return false;
     }
-    if (!strcmp(t.apps[t.next], kInteractive) && !t.instructed) {
+    if (!t.instructed && interactive(t)) {
         phase(ui, S::Instruction);
         ui.focus = 0;
         return false;

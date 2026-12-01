@@ -22,6 +22,9 @@ const char *menuNote(const UiController &ui);
  * moves; NULL for nothing. */
 const char *rowNote(const UiController &ui, size_t i);
 void closeMenuNote(UiController &ui);
+/* The main menu's dialog, if any: a restart's (restart_ui.hpp), the manager
+ * update's check, the held push stopping an application, else menuNote's. */
+void menuDialog(const UiController &ui, UiView &v);
 } // namespace gui
 } // namespace nbt
 #endif

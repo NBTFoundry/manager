@@ -879,7 +879,7 @@ static void test_install_flow(void) {
     press(&ui, nbt::gui::KeyBack, 0);
     poll_status(&ui, "STATUS\t4\ttest\tv2\t-\t0\t-\tUpdate installed");
     CHECK(ui.screen == nbt::gui::Result && view_contains(&ui, "Update installed") &&
-          view_contains(&ui, "v2") && !ui.managerRestartMs);
+          view_contains(&ui, "v2") && !ui.restart.dueMs);
     press(&ui, nbt::gui::KeySelect, 1);
     CHECK(ui.screen == nbt::gui::Apps && ui.focus == 1 && !installing(&ui) && !ui.app[0] &&
           !ui.updating());
@@ -1066,8 +1066,20 @@ static void test_setup_and_idrive_restart(void) {
     press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeySelect, 1);
     CHECK(ui.nextRequest(now, request) == 1 && !strcmp(request.command, "IDRIVE RESTART"));
-    CHECK(ui.reply("OK", now) == 0 && ui.screen == nbt::gui::Result &&
-          view_contains(&ui, "Restarting the head unit"));
+    /* A dialog with no answer while the head unit goes down. */
+    CHECK(ui.reply("OK", now) == 0 && ui.screen == nbt::gui::Restarting);
+    UiView r = view(&ui);
+    CHECK(r.modal.shown && !r.modal.itemCount && r.modal.progress == -1 && r.busy &&
+          !strcmp(r.modal.title, "Restarting the head unit") &&
+          !strcmp(r.modal.text, "The whole system restarts"));
+    press(&ui, nbt::gui::KeySelect, 0);
+    press(&ui, nbt::gui::KeyBack, 0);
+    CHECK(ui.nextRequest(now + nbt::gui::kRestartGiveUpMs - 1, request) == 0 &&
+          ui.screen == nbt::gui::Restarting);
+    /* It did not go down within a minute: switch the car off and on. */
+    CHECK(ui.nextRequest(now + nbt::gui::kRestartGiveUpMs, request) == 0 &&
+          ui.screen == nbt::gui::Result && view_contains(&ui, "Cannot restart") &&
+          view_contains(&ui, "Switch the car off and on instead"));
     CHECK(!strcmp(view(&ui).title, "Install or update")); /* not Tools (tools_ui.hpp) */
     /* Checked once per opening, apart from the retries during a trial. */
     CHECK(!ui.setupDue);
@@ -1172,8 +1184,22 @@ static void test_self_test(void) {
           view_contains(&run, "Preparing the test applications..."));
     exchange(&run, "SELFTEST PREPARE",
              "SELFTEST\tready\tmanager-selftest-native,manager-selftest-guest,manager-selftest");
+    /* The instruction first: then the three run with nothing to wait for. */
+    now += nbt::gui::kPollMs;
+    CHECK(run.nextRequest(now, request) == 0);
+    v = view(&run);
+    CHECK(!v.busy && v.itemCount == 1 && !strcmp(v.items[0], "Continue") &&
+          view_contains(&run, "Next: colour bars and a rising tone") &&
+          view_contains(&run, "Then turn and push") && view_contains(&run, "screen if fitted"));
+    press(&run, nbt::gui::KeySelect, 1);
     self_test_app(&run, "manager-selftest-native");
     CHECK(view_contains(&run, "Test 1 of 3"));
+    /* Followed closely, and the next one waits for the manager's surface
+     * back on the panel (GuiSession sets managerPlacing). */
+    CHECK(run.nextPollMs == now + nbt::gui::kSelfTestPollMs);
+    run.managerPlacing = true;
+    CHECK(run.nextRequest(now + nbt::gui::kSelfTestPollMs, request) == 0);
+    run.managerPlacing = false;
     /* One that never shows: stopped without a fault, then the next. */
     now += nbt::gui::kPollMs;
     exchange(&run, "START manager-selftest-guest", "OK screen");
@@ -1186,14 +1212,7 @@ static void test_self_test(void) {
     now += nbt::gui::kPollMs;
     exchange(&run, "RUNNING status", "RUNNING\t0");
     CHECK(!run.stopping);
-    /* The module: its instruction first. */
-    now += nbt::gui::kPollMs;
-    CHECK(run.nextRequest(now, request) == 0);
-    v = view(&run);
-    CHECK(!v.busy && v.itemCount == 1 && !strcmp(v.items[0], "Continue") &&
-          view_contains(&run, "Next: colour bars and a rising tone") &&
-          view_contains(&run, "Then turn and push") && view_contains(&run, "screen if fitted"));
-    press(&run, nbt::gui::KeySelect, 1);
+    /* The module next, at once: no second instruction. */
     self_test_app(&run, "manager-selftest");
     /* The two questions: Yes to the bars, No to the tone. */
     now += nbt::gui::kPollMs;
@@ -1292,8 +1311,11 @@ static void test_tools_menu(void) {
     CHECK(ui.nextRequest(now, request) == 1 && !strcmp(request.command, "IDRIVE RESTART"));
     /* While it runs, the question keeps the Tools wording. */
     CHECK(ui.screen == nbt::gui::RestartIdrive && view(&ui).lineCount == 1);
-    CHECK(ui.reply("OK", now) == 0 && ui.screen == nbt::gui::Result &&
-          !strcmp(view(&ui).title, "Tools") && view_contains(&ui, "Restarting the head unit"));
+    CHECK(ui.reply("OK", now) == 0 && ui.screen == nbt::gui::Restarting &&
+          view_contains(&ui, "Restarting the head unit") && !view(&ui).modal.itemCount);
+    now += nbt::gui::kRestartGiveUpMs;
+    CHECK(ui.nextRequest(now, request) == 0 && ui.screen == nbt::gui::Result &&
+          !strcmp(view(&ui).title, "Tools") && view_contains(&ui, "Cannot restart"));
     CHECK(!ui.restartFromTools);
     /* Back to the list, then Settings > Tools > Enable SSH: asked first. */
     press(&ui, nbt::gui::KeySelect, 1); /* OK */
@@ -1345,10 +1367,11 @@ static void test_manager_update_review(void) {
           !strcmp(v.items[1], "Install") && v.focus == 0);
 }
 
-/* An approved manager update shows 3 s, then the GUI ends for the launcher to
- * start it (NBT_MANAGER_GUI_EXIT_UPDATE). */
+/* An approved manager update shows 3 s in a dialog that takes no input, then
+ * the GUI ends for the launcher to start it (NBT_MANAGER_GUI_EXIT_UPDATE). */
 static void test_manager_update_restarts(void) {
     UiController ui;
+    Request request;
     char reply[256], approve[128];
     loaded(&ui, "APPS\t1\ttest", "RUNNING\t0");
     open_session(&ui, "SESSION lo 0", "SESSION\t127.0.0.1:4567");
@@ -1363,13 +1386,32 @@ static void test_manager_update_restarts(void) {
     CHECK(ui.screen == nbt::gui::Progress);
     snprintf(approve, sizeof(approve), "APPROVE %s normal", DIGEST_A);
     exchange(&ui, approve, "OK installing");
-    CHECK(!ui.managerRestartMs);
+    CHECK(!ui.restart.dueMs);
     poll_status(&ui, "STATUS\t4\tmanager\tv3\t-\t0\t-\tNBT Manager v3 starts in a moment");
-    CHECK(ui.screen == nbt::gui::Result && view_contains(&ui, "Update ready") &&
-          view_contains(&ui, "NBT Manager v3 starts in a moment"));
-    CHECK(ui.managerRestartMs == now + nbt::gui::kManagerRestartMs);
+    /* A dialog over the list with no answer: nothing moves until the GUI ends
+     * (holding BACK 5 s still closes it: GuiSession). */
+    UiView v = view(&ui);
+    CHECK(ui.screen == nbt::gui::Restarting && v.modal.shown && !v.modal.itemCount &&
+          !strcmp(v.modal.title, "Updating NBT Manager") &&
+          !strcmp(v.modal.text, "NBT Manager v3 starts in a moment") && v.modal.progress == 0);
+    CHECK(!strcmp(nbt::gui::screenName(ui.screen), "restarting"));
+    press(&ui, nbt::gui::KeyDown, 0);
+    press(&ui, nbt::gui::KeySelect, 0);
+    press(&ui, nbt::gui::KeyBack, 0);
+    press(&ui, nbt::gui::KeyOption, 0);
+    CHECK(!ui.home() && !ui.wantsExit() && !nbt::gui::selfTestStartFromPhone(ui));
+    CHECK(ui.screen == nbt::gui::Restarting && !ui.queued && !ui.outstanding);
+    CHECK(ui.restart.dueMs == now + nbt::gui::kManagerRestartMs);
     CHECK(!ui.managerRestartDue(now + nbt::gui::kManagerRestartMs - 1) &&
           ui.managerRestartDue(now + nbt::gui::kManagerRestartMs));
+    /* Filled as its moment comes, with no request meanwhile. */
+    CHECK(ui.nextRequest(now + nbt::gui::kManagerRestartMs / 2, request) == 0 &&
+          view(&ui).modal.progress == 50);
+    /* Still here long after (no launcher to end for): the result, as before. */
+    now += nbt::gui::kManagerRestartMs + nbt::gui::kRestartGiveUpMs;
+    CHECK(ui.nextRequest(now, request) == 0 && ui.screen == nbt::gui::Result &&
+          view_contains(&ui, "Update ready") &&
+          view_contains(&ui, "NBT Manager v3 starts in a moment") && ui.managerRestartDue(now));
 }
 
 static void test_pairing_timeout(void) {

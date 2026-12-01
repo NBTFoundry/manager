@@ -6,6 +6,7 @@
 #include "nbt/core/span.hpp"
 #include "nbt/core/status.hpp"
 #include "nbt/gui/files_state.hpp"
+#include "nbt/gui/restart_ui.hpp"
 #include "nbt/gui/selftest_ui.hpp"
 #include "nbt/gui/status_page.hpp"
 #include "nbt/gui/text.hpp"
@@ -27,9 +28,6 @@ static const unsigned kPollMs = 1000;
 static const unsigned kPairingMs = 60000;
 static const unsigned kHoldMs = 1500;
 static const unsigned kHoldShowMs = 500;
-// An approved manager update shows for this long, then the GUI ends and the
-// launcher starts the new release (NBT_MANAGER_GUI_EXIT_UPDATE).
-static const unsigned kManagerRestartMs = 3000;
 static const size_t kVersionMax = 23;
 /* An installed candidate counts as healthy after NBT_HEALTHY_MS ready. */
 static const unsigned kAppHealthMs = NBT_HEALTHY_MS;
@@ -136,7 +134,7 @@ public:
     }
     /* A manager update was approved and its moment to start has come. */
     bool managerRestartDue(uint64_t nowMs) const {
-        return managerRestartMs && nowMs >= managerRestartMs;
+        return restart.dueMs && nowMs >= restart.dueMs;
     }
     /* True once after START answered "OK screen": `target` is to have the panel. */
     bool takeHandover() {
@@ -273,7 +271,8 @@ public:
     int appRun = 0;             // the handed-over application: 1 started, 2 seen running, 3 ended
     bool targetRunning = false; // the last RUNNING listed `target`
     uint64_t healthMs = 0;      // when the installed candidate's health check began
-    uint64_t managerRestartMs = 0; // an approved manager update starts then (kManagerRestartMs)
+    RestartState restart = RestartState(); // the manager or the head unit restarting
+    bool managerPlacing = false; // GuiSession: the manager's surface not back on the panel yet
     uint64_t nextPollMs;
     uint64_t pairingDeadlineMs;
     unsigned pairingLeftS;

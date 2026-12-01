@@ -21,7 +21,7 @@ PROBE = BUILD / "ui-probe"
 DAEMON = BUILD / "managerd-test"
 PACK = ROOT / "tools/package.py"
 LOADING, APPS, SETTINGS, PAIRING, REVIEW, CONFIRM, PROGRESS, RESULT, ERROR, CHOICE, UNINSTALL, WAITING, PHONE_CONFIRM = range(13)
-RESTART, STATUS, GAMEPAD_TEST, TOOLS, SSH_CONFIRM = 15, 16, 17, 22, 23
+RESTART, STATUS, GAMEPAD_TEST, TOOLS, SSH_CONFIRM, RESTARTING = 15, 16, 17, 22, 23, 28
 TEST_APP = BUILD / "test-app-host"
 
 
@@ -458,10 +458,11 @@ class ManagerUiTests(unittest.TestCase):
         self.send("back")
         self.finish()
 
-    def test_tools_restart_and_enable_ssh(self):
-        # Settings > Tools, after Status and Self test: restarting the head unit (asked first,
-        # the existing IDRIVE RESTART) and enabling SSH, which the worker turns
-        # into the head unit's OPT_DEBUG package (recorded by the host build).
+    def test_tools_enable_ssh_and_restart(self):
+        # Settings > Tools, after Status and Self test: enabling SSH, which the worker turns
+        # into the head unit's OPT_DEBUG package (recorded by the host build), and restarting
+        # the head unit (asked first, the existing IDRIVE RESTART): last, as its dialog takes
+        # no input.
         view = self.send("down", "select")
         self.assertEqual(view.screen, SETTINGS, view.text())
         self.assertEqual(view.items[-1], "Tools")
@@ -470,24 +471,7 @@ class ManagerUiTests(unittest.TestCase):
                          (TOOLS, "Tools", ["Restart head unit", "Enable SSH"]))
         view = self.send("back")
         self.assertEqual((view.screen, view.focus), (SETTINGS, 11), view.text())
-        # Restart head unit asks first, Later focused; the answer sends IDRIVE RESTART.
-        view = self.send("select", "select")
-        self.assertEqual((view.screen, view.title, view.focus, view.items),
-                         (RESTART, "Restart head unit?", 0, ["Later", "Restart head unit"]))
-        self.assertEqual(view.lines, ["The whole system restarts, as car off/on"])
-        view = self.send("down", "select")
-        if view.screen != RESULT:
-            view = self.until(RESULT)
-        self.assertEqual(view.title, "Tools")
-        self.assertIn("Restarting the head unit", view.lines)
-        # Back on the list, Settings focused, then Settings > Tools > Enable SSH?
-        view = self.send("select")  # OK
-        view = self.until(APPS)
-        self.assertEqual(view.focus, 1)
-        self.send("select")
-        view = self.send(*(["down"] * 11), "select")
-        self.assertEqual(view.screen, TOOLS)
-        view = self.send("down", "select")
+        view = self.send("select", "down", "select")
         self.assertEqual((view.screen, view.title, view.focus, view.items),
                          (SSH_CONFIRM, "Enable SSH?", 0, ["No", "Enable SSH"]))
         self.assertIn("SSH, Telnet and qconn open as root to the car's network", view.lines)
@@ -502,8 +486,28 @@ class ManagerUiTests(unittest.TestCase):
         self.assertEqual(view.title, "Tools")
         self.assertIn("SSH enabled", view.lines)
         self.assertIn("On until the head unit restarts", view.lines)
+        # Back on the list, Settings focused, then Settings > Tools > Restart head unit?
+        view = self.send("select")  # OK
+        view = self.until(APPS)
+        self.assertEqual(view.focus, 1)
+        self.send("select")
+        view = self.send(*(["down"] * 11), "select")
+        self.assertEqual(view.screen, TOOLS)
+        # Restart head unit asks first, Later focused; the answer sends IDRIVE RESTART.
+        view = self.send("select")
+        self.assertEqual((view.screen, view.title, view.focus, view.items),
+                         (RESTART, "Restart head unit?", 0, ["Later", "Restart head unit"]))
+        self.assertEqual(view.lines, ["The whole system restarts, as car off/on"])
+        view = self.send("down", "select")
+        if view.screen != RESTARTING:
+            view = self.until(RESTARTING)
+        self.assertEqual((view.modal_title, view.modal_text, view.modal_items),
+                         ("Restarting the head unit", "The whole system restarts", []))
+        # Nothing moves while the head unit goes down.
+        view = self.send("back", "down", "select")
+        self.assertEqual(view.screen, RESTARTING, view.text())
         self.assertEqual(self.system_log.read_text().splitlines()[-2:],
-                         ["restart idrive", "enable ssh"])
+                         ["enable ssh", "restart idrive"])
         self.finish()
 
     def lock_holder(self, path):

@@ -41,10 +41,14 @@ each an ordinary signed package (`apps/selftest/`), signed with the
 2. `SELFTEST PREPARE` (worker's job): verifies the release, installs or
    keeps each bundled application, clears their fault guards and last
    reports. `SELFTEST\tready\t<app>,<app>,...` or `ERR selftest <reason>`.
-3. Each application in turn, as `START` does (`OK screen`, the panel handed
-   over, back when it ends or after 10 s without a frame). Before the
-   module: "Watch and listen: colour bars, a rising tone; then turn and push
-   the controller; tap and swipe the screen if fitted."
+3. "Next: colour bars and a rising tone. Then turn and push the controller;
+   tap and swipe the screen if fitted" › Continue, then each application in
+   turn with nothing to wait for, as `START` does (`OK screen`, the panel
+   handed over, back when it ends or after 10 s without a frame). The screen
+   asks the worker every 250 ms meanwhile (`kSelfTestPollMs`): the next one
+   starts as soon as the manager's own surface is back on the panel. Each
+   application ends as soon as its report is written; the native program and
+   the guest show their colour bars 2 s, the module 4 s (its tone).
 4. Two questions: the colour bars, the tone (Yes / No). The tone rises from
    400 to 1600 Hz in 3 s: a break or a skip in the sound is a click or a jump
    in it.
@@ -109,8 +113,8 @@ The page's button leaves a mark in RAM
 third of a second (`selfTestStartPoll`, `src/gui/selftest_ui.cpp`): from the
 list, a settings page or a result it starts as its own Start does; during an
 install, a pairing or with an application on the panel it waits five seconds,
-then drops the request. The driver still presses Continue before the module
-and answers the two questions on the car.
+then drops the request. The driver still presses Continue before the first
+application and answers the two questions on the car.
 
 The guest ends with exit status 125 once its report is written: 124 and
 above is a crash to its host (`nbt/log/crash_report.hpp`), which writes a

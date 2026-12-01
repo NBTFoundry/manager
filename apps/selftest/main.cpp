@@ -50,7 +50,9 @@ namespace {
 using nbt::frontend::Overlay;
 using namespace selftest;
 
-const uint64_t kBarsMs = 4000, kAskMs = 15000, kDoneMs = 1500;
+// The colour bars: long enough to be seen, and in the module for the whole
+// tone (0.5 to 3.5 s). Once the report is written the application ends.
+const uint64_t kBarsMs = NBT_SELFTEST_INTERACTIVE ? 4000 : 2000, kAskMs = 15000;
 
 struct Controls {
     bool turned, pushed, back;
@@ -142,7 +144,7 @@ int main(int argc, char **argv) {
     uint64_t phaseAt = start, framesAt = 0;
     unsigned frames = 0;
     Phase phase = kBars;
-    while (phase != kDone || now - phaseAt < kDoneMs) {
+    while (phase != kDone) {
         if (lifecycle.stopping()) {
             if (NBT_SELFTEST_INTERACTIVE && !report.has("controller")) {
                 report.set("controller", selftest::kSkip, "stopped");
