@@ -24,6 +24,7 @@ sdk/host/linux/x86/usr/lib/gcc/arm-unknown-nto-qnx6.5.0eabi/4.8.3/cc1
 sdk/host/linux/x86/usr/lib/gcc/arm-unknown-nto-qnx6.5.0eabi/4.8.3/cc1plus
 sdk/host/linux/x86/usr/lib/gcc/arm-unknown-nto-qnx6.5.0eabi/4.8.3/crtbegin.o
 sdk/host/linux/x86/usr/lib/gcc/arm-unknown-nto-qnx6.5.0eabi/4.8.3/crtend.o
+sdk/host/linux/x86/usr/lib/gcc/arm-unknown-nto-qnx6.5.0eabi/4.8.3/include/arm_neon.h
 sdk/host/linux/x86/usr/lib/gcc/arm-unknown-nto-qnx6.5.0eabi/4.8.3/include/stdarg.h
 sdk/host/linux/x86/usr/lib/gcc/arm-unknown-nto-qnx6.5.0eabi/4.8.3/include/stdbool.h
 sdk/host/linux/x86/usr/lib/gcc/arm-unknown-nto-qnx6.5.0eabi/4.8.3/include/stddef.h
