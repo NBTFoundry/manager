@@ -27,8 +27,12 @@ struct PhoneRuntime {
     /* Once per boot, 25 s after iDrive started (after the door's job): the
      * applications set to start with the car (--autostart). */
     bool autostartDue(uint64_t now);
-    /* Once a second. `shown`: the manager is on the panel, iDrive held. */
+    /* Once a second, every 100 ms while probing. `shown`: the manager is on
+     * the panel, iDrive held. */
     PhoneStep poll(uint64_t now, bool shown);
+    bool probing() const {
+        return display.fd >= 0;
+    }
     void openFailed();
     void answer(gui::PhoneWake &wake, gui::PhoneWakeState state, const char *why);
     static bool onSpeed(void *, const bmw::BasicString<unsigned short> &);

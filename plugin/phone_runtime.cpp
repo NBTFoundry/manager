@@ -67,6 +67,7 @@ void PhoneRuntime::start(bmw::PluginApp *instance, uint64_t now) {
     display.otherCount = 0;
     display.otherNext = -1;
     display.blocking = 0;
+    display.why = NULL;
     context = gear = pdc = -1;
     for (unsigned i = 0; i < kWatched; ++i) {
         bmw::BasicString<char> name(kWatch[i].name);
@@ -245,7 +246,7 @@ PhoneStep PhoneRuntime::poll(uint64_t now, bool shown) {
         if (display.blocking) {
             snprintf(why, sizeof(why), "surface %d shown on the panel", display.blocking);
         } else {
-            snprintf(why, sizeof(why), "another surface on the panel");
+            snprintf(why, sizeof(why), "%s", display.why ? display.why : "the panel is busy");
         }
         answer(wake, gui::WakeBusy, why);
         return PhoneNothing;

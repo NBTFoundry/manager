@@ -193,7 +193,9 @@ void runnablePoll(void *) {
         if (!polling) {
             polling = true;
             instance->post(reinterpret_cast<bmw::Runnable *>(&pollRunnable),
-                           nbt::plugin::shortcutPending() ? 250 : 1000);
+                           phoneRuntime.probing()           ? 100
+                           : nbt::plugin::shortcutPending() ? 250
+                                                            : 1000);
         }
     }
 }

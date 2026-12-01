@@ -131,8 +131,9 @@ unless switched off), zero speed received within three seconds, a graphical
 context that is no camera view (692, 1023, a `Camera` widget), neither reverse
 gear nor park assist, and iDrive surface 256 the only one shown on the panel's layer (other
 surfaces there must be hidden: Android Auto waiting in the background keeps its own; the log names
-the shown one that blocks). The display query is asynchronous and
-bounded, so it does not block the HMI thread. Cameras and Android Auto return
+the shown one that blocks, or why the layer could not be read). The display query is asynchronous,
+polled every 100 ms while it runs and bounded (3 s per LayerManagerControl answer), so it does not
+block the HMI thread. Cameras and Android Auto return
 busy; unknown/stale speed returns moving. The phone hears `open` once the
 manager is shown, `busy` after 20 s without that. The car still owns every
 approval.

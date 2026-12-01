@@ -12,6 +12,10 @@ namespace plugin {
  * waiting in the background keeps its surfaces there) does not count. */
 struct PhoneDisplayProbe {
     static const int kOthersMax = 8;
+    // Each LayerManagerControl answers within this; the plugin polls the probe
+    // every 100 ms meanwhile (dev 0.18.1: once a second, two polls per answer
+    // were always past the 2 s it had, and every wake was refused).
+    static const uint64_t kAnswerMs = 3000;
     int fd;
     int pid;
     uint64_t started;
@@ -19,7 +23,8 @@ struct PhoneDisplayProbe {
     char output[1024];
     int others[kOthersMax]; // the render order's surfaces other than 256
     int otherCount, otherNext;
-    int blocking; // the shown surface that kept iDrive from being alone, else 0
+    int blocking;    // the shown surface that kept iDrive from being alone, else 0
+    const char *why; // else what the probe could not tell, for the log
     void reset();
     void stop();
     bool start(uint64_t now);

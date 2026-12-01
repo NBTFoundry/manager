@@ -62,9 +62,13 @@ bool phoneCarValue(const char *json, const char *key, unsigned &value);
  * sensors.PDCStatus 1 (park assist on), NBT-AAD's car-verified values; -1 is
  * unknown. */
 /* LayerManagerControl `get layer 0x80000000`: the surfaces of its render order
- * other than iDrive's 256, at most `max`; -1 when 256 is not in it, the order
- * is missing or there are more than `max` (the panel then counts as busy). */
+ * other than iDrive's 256, at most `max`; -2 when 256 is not in it, -1 when the
+ * order is missing or there are more than `max` (the panel then counts as busy). */
 int phoneRenderOthers(const char *output, int *others, int max);
+/* Reads all a non-blocking pipe holds into out[used..], NUL-terminated: 1 once
+ * its writer has closed it, 0 while more may come, -1 on an error or when
+ * `size` bytes do not hold it. */
+int phoneDrain(int fd, char *out, size_t size, size_t &used);
 /* `get surface <id>`: true only for "visibility: 0". */
 bool phoneSurfaceHidden(const char *output);
 bool phoneParking(int gear, int pdc);

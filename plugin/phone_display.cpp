@@ -48,6 +48,7 @@ bool PhoneDisplayProbe::start(uint64_t now) {
     otherCount = 0;
     otherNext = -1; // the layer first
     blocking = 0;
+    why = "no LayerManagerControl";
     return spawnControl(now, "layer", "0x80000000");
 }
 bool PhoneDisplayProbe::spawnControl(uint64_t now, const char *what, const char *id) {
@@ -101,6 +102,8 @@ int PhoneDisplayProbe::layerDone(uint64_t now) {
     otherCount = gui::phoneRenderOthers(output, others, kOthersMax);
     reset();
     if (otherCount < 0) {
+        why = otherCount == -2 ? "iDrive's surface not on the panel"
+                               : "no render order from LayerManager";
         otherCount = 0;
         return 0;
     }
@@ -113,22 +116,18 @@ int PhoneDisplayProbe::layerDone(uint64_t now) {
     return spawnControl(now, "surface", id) ? -1 : 0;
 }
 int PhoneDisplayProbe::poll(uint64_t now) {
-    if (fd < 0 || now < started || now - started > 2000 || used == sizeof(output) - 1) {
+    if (fd < 0 || now < started || now - started > kAnswerMs) {
+        why = fd < 0 ? "no LayerManagerControl" : "LayerManager did not answer in time";
         reset();
         return 0;
     }
-    const ssize_t n = read(fd, output + used, sizeof(output) - 1 - used);
-    if (n < 0 && (errno == EAGAIN || errno == EINTR)) {
-        return -1;
-    }
-    if (n > 0) {
-        used += static_cast<size_t>(n);
-        output[used] = 0;
-        return -1;
-    }
-    if (n < 0) {
-        reset();
-        return 0;
+    const int drained = gui::phoneDrain(fd, output, sizeof(output), used);
+    if (drained <= 0) {
+        if (drained < 0) {
+            why = "LayerManager's answer unreadable";
+            reset();
+        }
+        return drained < 0 ? 0 : -1;
     }
     if (otherNext < 0) {
         return layerDone(now);

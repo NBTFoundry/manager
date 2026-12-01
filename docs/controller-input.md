@@ -327,8 +327,9 @@ uninstall default to refusal and require actual controller input in the GUI.
 The plugin subscribes to driving.speedActual and hmi.graphicalContext and also
 requests them each second; only callbacks update their receipt timestamps.
 Speed changes enter the optional debug log for ordinary-drive observation.
-The display probe accepts only surface 256 alone; Android Auto surfaces or
-unavailable output are busy. Automatic opening refuses camera views (contexts
+The display probe accepts surface 256 with only hidden surfaces beside it;
+a shown one (Android Auto on screen) or no answer within 3 s is busy, and the
+log says which. Automatic opening refuses camera views (contexts
 692 and 1023, a `Camera` widget), reverse gear and park assist (`driving.gear`
 2, `sensors.PDCStatus` 1) and is on unless switched off
 (Settings › Phone › Open from phone). The hold starts with event 51 (back to the

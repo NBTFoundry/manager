@@ -3,8 +3,10 @@
  * display probe (plugin/phone_display.cpp; nbt/gui/phone_wake.hpp). */
 #include "nbt/gui/phone_wake.hpp"
 
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 namespace nbt {
 namespace gui {
@@ -36,7 +38,22 @@ int phoneRenderOthers(const char *output, int *others, int max) {
             ++p;
         }
     }
-    return iDrive ? count : -1;
+    return iDrive ? count : -2;
+}
+
+int phoneDrain(int fd, char *out, size_t size, size_t &used) {
+    while (used + 1 < size) {
+        const ssize_t n = read(fd, out + used, size - 1 - used);
+        if (n > 0) {
+            used += static_cast<size_t>(n);
+            out[used] = 0;
+        } else if (n == 0) {
+            return 1;
+        } else if (errno != EINTR) {
+            return errno == EAGAIN ? 0 : -1;
+        }
+    }
+    return -1;
 }
 
 bool phoneSurfaceHidden(const char *output) {

@@ -7,6 +7,7 @@
 #include "nbt/worker/worker.hpp"
 #include "phone_vectors.hpp"
 #include "support/check.hpp"
+#include <fcntl.h>
 #include <openssl/ec.h>
 #include <openssl/ecdsa.h>
 #include <openssl/obj_mac.h>
@@ -111,7 +112,27 @@ static bool run() {
                                  "  - opacity: 1\n",
                                  others, 8) == 2 &&
                others[0] == 1283 && others[1] == 1024);
-    TEST_CHECK(phoneRenderOthers("  - surface render order: 1290(0x50a),\n", others, 8) == -1);
+    TEST_CHECK(phoneRenderOthers("  - surface render order: 1290(0x50a),\n", others, 8) == -2);
+    {
+        // LayerManagerControl's answer: all of it and its end in one poll.
+        int ends[2];
+        TEST_CHECK(pipe(ends) == 0 && fcntl(ends[0], F_SETFL, O_NONBLOCK) == 0);
+        char got[8];
+        size_t used = 0;
+        TEST_CHECK(phoneDrain(ends[0], got, sizeof(got), used) == 0 && used == 0);
+        TEST_CHECK(write(ends[1], "abc", 3) == 3);
+        TEST_CHECK(phoneDrain(ends[0], got, sizeof(got), used) == 0 && !strcmp(got, "abc"));
+        TEST_CHECK(write(ends[1], "de", 2) == 2 && close(ends[1]) == 0);
+        TEST_CHECK(phoneDrain(ends[0], got, sizeof(got), used) == 1 && !strcmp(got, "abcde"));
+        close(ends[0]);
+        TEST_CHECK(pipe(ends) == 0 && fcntl(ends[0], F_SETFL, O_NONBLOCK) == 0);
+        TEST_CHECK(write(ends[1], "12345678", 8) == 8 && close(ends[1]) == 0);
+        used = 0;
+        TEST_CHECK(phoneDrain(ends[0], got, sizeof(got), used) == -1 && used == 7);
+        close(ends[0]);
+        used = 0;
+        TEST_CHECK(phoneDrain(-1, got, sizeof(got), used) == -1);
+    }
     TEST_CHECK(phoneRenderOthers("  - surface render order: 256(0x100), 1(0x1), 2(0x2)\n", others,
                                  1) == -1);
     TEST_CHECK(phoneRenderOthers("no such layer", others, 8) == -1);
