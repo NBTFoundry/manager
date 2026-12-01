@@ -51,9 +51,19 @@ public:
     bool enabledByUs() const {
         return enabledByUs_;
     }
+    /* Paired phones reach the car on the group: while some are, a group the
+     * manager switched on stays on until the worker ends (shutdown). */
+    void keepForPhones(bool keep) {
+        keepForPhones_ = keep;
+    }
+    bool restoreDue() const {
+        return enabledByUs_ && !keepForPhones_;
+    }
 
     bool prepareSession(const char *iface, uint64_t nowMs, ReadyWifiCredentials *out);
-    void restore(uint64_t nowMs);
+    /* Switches a group the manager switched on back off, unless something
+     * still uses it; `final` (the worker's end) ignores paired phones. */
+    void restore(uint64_t nowMs, bool final = false);
     void shutdown();
 
 private:
@@ -61,6 +71,7 @@ private:
     WfdHealth health_;
     bool unavailableLogged_;
     bool enabledByUs_;
+    bool keepForPhones_;
 };
 
 } // namespace worker

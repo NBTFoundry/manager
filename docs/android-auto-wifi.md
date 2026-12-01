@@ -25,10 +25,20 @@ is up and NBT-AAD is set to use it.
 ## Car side
 
 - **Switching the group on.** Only when WLANState3 is 0. A group already on
-  is used as it is and never switched off.
+  is used as it is and never switched off. Pair a phone switches it on; so
+  does the manager's start once a phone is paired (`Wi-Fi Direct: bringing
+  the group up for paired phones`, three tries 30 s apart), since a paired
+  phone reaches the car only on it.
+- **Keeping it on for paired phones.** While a phone is paired, a group the
+  manager switched on stays on until the worker ends (`A0.03 group left on
+  while the manager runs: paired phones reach the car on it`). Switched off
+  at Cancel, the phone lost the car 50 ms after the driver confirmed Pair a
+  phone, before it read the result (car without Miracast or Android Auto,
+  1 Dec).
 - **Switching it back off.** The manager switches the group off at the end
-  of the session (Cancel, expiry, worker exit) only if it switched it on, and
-  only if Android Auto does not use it. `androidAutoUsesWifiDirect()`
+  of the session (Cancel, expiry) only if it switched it on, no phone is
+  paired and Android Auto does not use it; at the worker's exit, whatever
+  the phones, unless Android Auto uses it. `androidAutoUsesWifiDirect()`
   (`src/worker/android_auto_wifi.cpp`) reads NBT-AAD's choice as NBT-AAD
   does:
   - `NBT_ALT_WIFI` among the first 15 settings of `/opt/aa/nbt-aad.env`

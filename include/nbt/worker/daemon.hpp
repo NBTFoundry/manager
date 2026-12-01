@@ -30,6 +30,7 @@ public:
 
 private:
     void logChanges();
+    void keepGroupForPhones(uint64_t nowMs);
 
     storage::ManagedRoot root_;
     process::RealChildRunner children_;
@@ -44,6 +45,10 @@ private:
     State loggedState_;
     bool loggedOpened_;
     char loggedMessage_[128];
+    uint64_t phonesCheckMs_;
+    uint64_t groupTryMs_;
+    unsigned groupTries_;
+    bool groupUp_; // up for paired phones (or already up): no more tries
 };
 
 int doorMain(const char *root, int argc, char **argv);

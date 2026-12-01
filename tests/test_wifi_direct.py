@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from phone_client import SoftwarePhone
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,7 +90,22 @@ class WifiDirectTests(unittest.TestCase):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data if isinstance(data, bytes) else data.encode())
 
-    def session(self, iface="lo", extra_env=None, dsi_script=None, after=None):
+    def pair_phone(self):
+        phone = SoftwarePhone(self.tmp.name)
+        phones = self.root / "trust/phones"
+        phones.mkdir(mode=0o700, exist_ok=True)
+        record = phones / f"{phone.id}.conf"
+        record.write_text(f"NBTPHONE1\nname={phone.name}\nkey={phone.public.hex()}\npaired=1796000000\n")
+        record.chmod(0o600)
+
+    def debug_log(self):
+        (self.root / "manager").mkdir(mode=0o700, exist_ok=True)
+        debug = self.root / "manager/debug.log"
+        debug.write_bytes(b"")
+        debug.chmod(0o600)
+        return debug
+
+    def session(self, iface="lo", extra_env=None, dsi_script=None, after=None, pause=0):
         try:
             parent, child = socket.socketpair()
         except PermissionError:
@@ -121,6 +137,7 @@ class WifiDirectTests(unittest.TestCase):
 
         try:
             self.assertEqual(command("HELLO 1"), "HELLO\t1")
+            time.sleep(pause)
             reply = command(f"SESSION {iface} 0")
             if after:
                 after(command)
@@ -199,6 +216,68 @@ class WifiDirectTests(unittest.TestCase):
                 self.assertIn("03000000010001", log)
                 self.assertIn("03000000020000", log)
                 self.assertNotIn("a001", log)  # never touches CarPlay A0.01
+
+    def test_most_wfd_kept_on_for_paired_phones_until_the_worker_ends(self):
+        # Car, 1 Dec (no Miracast, no Android Auto): the group went off 50 ms
+        # after the driver confirmed Pair a phone, before the phone read the
+        # result; no phone was ever saved and no request reached the car.
+        self.pair_phone()
+        debug = self.debug_log()
+        reg = most_registry([(0x203F, 0xA003)])
+        cfg = wlan_config_payload("DIRECT-03-LIVE", "LiveWfdKey99", visible=1)
+        script = [
+            f"ON1 a003100c01 {most_rx_msg(0xC10, 0x0C, bytes([0]))}",
+            f"ON a003110c060000000000000003000000010001 {most_rx_msg(0xC11, 0x0D, bytes([1, 0, 1]))}",
+            f"ON a003120c01 {most_rx_msg(0xC12, 0x0C, cfg)}",
+            f"ON a003110c060000000000000003000000020000 {most_rx_msg(0xC11, 0x0D, bytes([2, 0, 0]))}",
+            f"ID c0000001 {reg}",
+        ]
+        log_file = Path(self.tmp.name) / "dsi.log"
+        during = []
+
+        def cancel(cmd):
+            self.assertEqual(cmd("CANCEL"), "OK")
+            time.sleep(0.3)
+            during.append(log_file.read_text())
+
+        fields = self.session(dsi_script=script, after=cancel,
+                              extra_env={"NBT_TEST_WFD_KEEP_IFACE": "off"})
+        self.assertEqual(fields[2:], ["DIRECT-03-LIVE", "LiveWfdKey99"])
+        self.assertIn("03000000010001", during[0])
+        self.assertNotIn("03000000020000", during[0])  # still on after CANCEL
+        self.assertIn("03000000020000", log_file.read_text())  # off when the worker ends
+        self.assertIn("left on while the manager runs: paired phones", debug.read_text())
+
+    def test_most_wfd_brought_up_at_start_for_paired_phones(self):
+        # The manager's start brings the group up for paired phones; Pair a
+        # phone meanwhile takes the running preparation over, or prepares the
+        # group again once it is up.
+        reg = most_registry([(0x203F, 0xA003)])
+        cfg = wlan_config_payload("DIRECT-03-LIVE", "LiveWfdKey99", visible=1)
+        script = [
+            f"ON1 a003100c01 {most_rx_msg(0xC10, 0x0C, bytes([0]))}",
+            f"ON a003110c060000000000000003000000010001 {most_rx_msg(0xC11, 0x0D, bytes([1, 0, 1]))}",
+            f"ON a003120c01 {most_rx_msg(0xC12, 0x0C, cfg)}",
+            f"ON a003110c060000000000000003000000020000 {most_rx_msg(0xC11, 0x0D, bytes([2, 0, 0]))}",
+            f"ID c0000001 {reg}",
+            "WAIT 1000",  # every matching rule answers: the group is on by now
+            f"ON a003100c01 {most_rx_msg(0xC10, 0x0C, bytes([1]))}",
+        ]
+        self.pair_phone()
+        for pause in (0, 1.5):
+            with self.subTest(pause=pause):
+                debug = self.debug_log()
+                log_file = Path(self.tmp.name) / "dsi.log"
+                if log_file.exists():
+                    log_file.unlink()
+                fields = self.session(dsi_script=script, pause=pause,
+                                      extra_env={"NBT_TEST_WFD_KEEP_IFACE": "lo"})
+                self.assertEqual(fields[0], "SESSION")
+                self.assertEqual(fields[2:], ["DIRECT-03-LIVE", "LiveWfdKey99"])
+                log = log_file.read_text()
+                self.assertEqual(log.count("03000000010001"), 1)  # switched on once
+                self.assertIn("03000000020000", log)  # and off when the worker ends
+                self.assertIn("bringing the group up for paired phones", debug.read_text())
 
     def test_most_wfd_left_on_when_android_auto_uses_it(self):
         # NBT-AAD set to the Wi-Fi Direct group: switching the group off after

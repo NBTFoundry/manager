@@ -32,10 +32,16 @@ public:
     /* True when preparing `iface` needs the controller (wfd0); otherwise a
      * session needs no preparation. */
     bool required(const char *iface) const;
-    /* Starts preparing `iface`; false when one is running or no thread starts. */
+    /* Starts preparing `iface`; false when one is running or no thread starts.
+     * A background preparation still running becomes this one; one already
+     * ended is dropped and the group prepared again (already up: quick). */
     bool start(const char *iface, uint64_t nowMs);
     /* Once the preparation ended: true, with its outcome and credentials. */
     bool finish(bool *ok, ReadyWifiCredentials *out);
+    /* Brings the group up for paired phones, nobody waiting on the answer. */
+    bool startBackground(const char *iface, uint64_t nowMs);
+    /* Once a background preparation ended: true, with its outcome. */
+    bool finishBackground(bool *ok);
     bool running() const;
 
     /* The loop's use of the controller, skipped while a preparation runs. */
@@ -43,12 +49,15 @@ public:
     void sets(fd_set *readers, int *highest) const;
     void poll(uint64_t nowMs);
     bool enabledByUs() const;
+    void keepForPhones(bool keep);
+    bool restoreDue() const;
     void restore(uint64_t nowMs);
     /* Waits for a running preparation, then shuts the controller down. */
     void shutdown();
 
 private:
     enum Phase { Idle, Running, Done };
+    bool begin(const char *iface, uint64_t nowMs, bool background);
     static void *run(void *self);
     void join();
 
@@ -57,6 +66,7 @@ private:
     pthread_t thread_;
     bool joinable_;
     Phase phase_;
+    bool background_;
     char iface_[32];
     uint64_t startMs_;
     bool ok_;

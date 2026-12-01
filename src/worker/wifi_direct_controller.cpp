@@ -61,7 +61,7 @@ bool resolvePassphrase(const WfdConfig &cfg, ReadyWifiCredentials *out) {
 } // namespace
 
 WifiDirectController::WifiDirectController()
-    : client_(), unavailableLogged_(false), enabledByUs_(false) {
+    : client_(), unavailableLogged_(false), enabledByUs_(false), keepForPhones_(false) {
 }
 
 WifiDirectController::~WifiDirectController() {
@@ -174,9 +174,19 @@ bool WifiDirectController::prepareSession(const char *iface, uint64_t nowMs,
     return true;
 }
 
-void WifiDirectController::restore(uint64_t nowMs) {
+void WifiDirectController::restore(uint64_t nowMs, bool final) {
     logWfdSessionEnd(&health_);
     if (!enabledByUs_) {
+        return;
+    }
+    // Without Miracast coded (and without Android Auto on it) the group is up
+    // only while the manager keeps it: switched off right after Pair a phone,
+    // the phone lost the car before reading the result, and every later
+    // request found no network (car, 1 Dec: 11 pairings, no phone saved).
+    if (keepForPhones_ && !final) {
+        nbt_logf(
+            "Wi-Fi Direct: A0.03 group left on while the manager runs: paired phones reach the "
+            "car on it");
         return;
     }
     enabledByUs_ = false;
@@ -199,7 +209,7 @@ void WifiDirectController::restore(uint64_t nowMs) {
 
 void WifiDirectController::shutdown() {
     if (client_.active()) {
-        restore(currentMonotonic(0));
+        restore(currentMonotonic(0), true);
     }
     client_.close();
 }

@@ -13,8 +13,8 @@ namespace nbt {
 namespace worker {
 
 WifiDirectJob::WifiDirectJob(WifiDirectController &wfd)
-    : wfd_(wfd), mutex_(), thread_(), joinable_(false), phase_(Idle), startMs_(0), ok_(false),
-      result_() {
+    : wfd_(wfd), mutex_(), thread_(), joinable_(false), phase_(Idle), background_(false),
+      startMs_(0), ok_(false), result_() {
     iface_[0] = 0;
     wake_[0] = wake_[1] = -1;
 }
@@ -45,6 +45,27 @@ bool WifiDirectJob::required(const char *iface) const {
 }
 
 bool WifiDirectJob::start(const char *iface, uint64_t nowMs) {
+    return begin(iface, nowMs, false);
+}
+
+bool WifiDirectJob::startBackground(const char *iface, uint64_t nowMs) {
+    return begin(iface, nowMs, true);
+}
+
+bool WifiDirectJob::begin(const char *iface, uint64_t nowMs, bool background) {
+    {
+        core::LockGuard guard(mutex_);
+        if (!background && background_ && iface && !strcmp(iface, iface_)) {
+            if (phase_ == Running) { // the session takes the running preparation over
+                background_ = false;
+                return true;
+            }
+            if (phase_ == Done) {
+                result_.clear();
+                phase_ = Idle;
+            }
+        }
+    }
     join(); // a finished preparation's thread
     {
         core::LockGuard guard(mutex_);
@@ -54,6 +75,7 @@ bool WifiDirectJob::start(const char *iface, uint64_t nowMs) {
         snprintf(iface_, sizeof(iface_), "%s", iface);
         startMs_ = nowMs;
         result_.clear();
+        background_ = background;
         phase_ = Running;
     }
     // Signals stay with the worker's loop.
@@ -106,7 +128,7 @@ bool WifiDirectJob::finish(bool *ok, ReadyWifiCredentials *out) {
     }
     {
         core::LockGuard guard(mutex_);
-        if (phase_ != Done || !ok || !out) {
+        if (phase_ != Done || background_ || !ok || !out) {
             return false;
         }
         *ok = ok_;
@@ -117,6 +139,24 @@ bool WifiDirectJob::finish(bool *ok, ReadyWifiCredentials *out) {
         out->source = result_.source;
         result_.clear();
         phase_ = Idle;
+    }
+    join();
+    return true;
+}
+
+bool WifiDirectJob::finishBackground(bool *ok) {
+    {
+        core::LockGuard guard(mutex_);
+        if (phase_ != Done || !background_ || !ok) {
+            return false;
+        }
+        *ok = ok_;
+        result_.clear();
+        background_ = false;
+        phase_ = Idle;
+    }
+    char drained[16];
+    while (wake_[0] >= 0 && read(wake_[0], drained, sizeof(drained)) > 0) {
     }
     join();
     return true;
@@ -170,6 +210,18 @@ void WifiDirectJob::poll(uint64_t nowMs) {
 bool WifiDirectJob::enabledByUs() const {
     core::LockGuard guard(mutex_);
     return phase_ == Idle && wfd_.enabledByUs();
+}
+
+void WifiDirectJob::keepForPhones(bool keep) {
+    core::LockGuard guard(mutex_);
+    if (phase_ == Idle) { // otherwise the next loop's call
+        wfd_.keepForPhones(keep);
+    }
+}
+
+bool WifiDirectJob::restoreDue() const {
+    core::LockGuard guard(mutex_);
+    return phase_ == Idle && wfd_.restoreDue();
 }
 
 void WifiDirectJob::restore(uint64_t nowMs) {
