@@ -30,9 +30,18 @@ uint64_t clockMs() {
 
 void fire(bmw::PluginApp *app, unsigned event) {
     const uint64_t start = clockMs();
-    nbt_logf("focus event %u begin", event);
-    app->triggerEvent(event);
-    nbt_logf("focus event %u returned after %u ms", event,
+    const unsigned id = event & ~kPopupClose;
+    const char *what = event == kPopupEvent  ? " (popup)"
+                       : event & kPopupClose ? " (popup close)"
+                                             : "";
+    nbt_logf("focus event %u%s begin", id, what);
+    if (event & kPopupClose) {
+        const bmw::Parcel closed(false);
+        app->triggerEvent(id, closed);
+    } else {
+        app->triggerEvent(event);
+    }
+    nbt_logf("focus event %u%s returned after %u ms", id, what,
              static_cast<unsigned>(clockMs() - start));
 }
 
@@ -97,6 +106,9 @@ void holdFocusEvents(bmw::PluginApp *app, unsigned actions) {
     if (actions & nbt::gui::HoldToParent) {
         focusEvent(app, kOpenEvent);
     }
+    if (actions & nbt::gui::HoldPhoneOpen) {
+        focusEvent(app, kPhoneEvent);
+    }
     if (actions & nbt::gui::HoldFocus) {
         focusEvent(app, kHoldEvent);
     }
@@ -110,10 +122,10 @@ void holdActionsText(unsigned actions, char *out, size_t size) {
         unsigned bit;
         const char *text;
     } kNames[] = {
-        {nbt::gui::HoldSpawn, " spawn"},     {nbt::gui::HoldReopen, " reopen (list, then open)"},
-        {nbt::gui::HoldToParent, " open"},   {nbt::gui::HoldFocus, " hold"},
-        {nbt::gui::HoldRelease, " release"}, {nbt::gui::HoldAside, " aside"},
-        {nbt::gui::HoldShow, " show"}};
+        {nbt::gui::HoldSpawn, " spawn"},   {nbt::gui::HoldReopen, " reopen (list, then open)"},
+        {nbt::gui::HoldToParent, " open"}, {nbt::gui::HoldPhoneOpen, " open (phone)"},
+        {nbt::gui::HoldFocus, " hold"},    {nbt::gui::HoldRelease, " release"},
+        {nbt::gui::HoldAside, " aside"},   {nbt::gui::HoldShow, " show"}};
     if (!out || !size) {
         return;
     }

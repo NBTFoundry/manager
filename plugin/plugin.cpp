@@ -170,8 +170,7 @@ void runnablePoll(void *) {
         if (phoneRuntime.autostartDue(now)) { // with iDrive's preloads: applications draw
             (void)spawnLauncher("--autostart");
         }
-        const bool shown = running && hold->phase == nbt::gui::HoldOpen && hold->shown;
-        const nbt::plugin::PhoneStep step = phoneRuntime.poll(now, shown);
+        const nbt::plugin::PhoneStep step = phoneRuntime.poll(now, *hold, running);
         if (step == nbt::plugin::PhoneOpen && !requestOpen(instance, true)) {
             phoneRuntime.openFailed();
         } else if (step == nbt::plugin::PhoneGiveUp && !hold->shown) {
@@ -181,7 +180,7 @@ void runnablePoll(void *) {
             signalGui(nbt::gui::SignalAside);
             apply(instance, ours ? static_cast<unsigned>(nbt::gui::HoldRelease) : 0u);
         }
-        apply(instance, hold->poll(now, guiRunning()));
+        apply(instance, hold->poll(nowMs(), guiRunning()));
         if (nbt::plugin::shortcutOpenDue(now)) {
             (void)requestOpen(instance, false);
         }
@@ -258,6 +257,7 @@ bool onInit(bmw::PluginApp *app) {
     nbt::plugin::addHandler(app, kBlankState, kFocusHandler, &onBlankFocus);
     nbt::plugin::addHandler(app, kParentState, kFocusHandler, &onParentFocus);
     nbt::plugin::addShortcutHandlers(app);
+    nbt::plugin::PhoneRuntime::addHandlers(app);
     const bool initialized = app->onInit();
     if (initialized) {
         nbt::plugin::startFocusEvents(app);

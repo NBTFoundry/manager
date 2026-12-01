@@ -166,24 +166,47 @@ static void test_refused_focus_and_failed_start(void) {
 
 static void test_phone_open(void) {
     nbt::gui::HmiHold h;
-    /* Opened for a paired phone: iDrive is on any screen, so back to the
-     * entry's list and then the entry from the first try, as a retry does. */
+    const unsigned PHONE = nbt::gui::HoldPhoneOpen;
+    /* Opened for a paired phone: iDrive is on any screen, with the plugin's
+     * popup up. The phone's own event (54) opens the parent, never by way of
+     * the entry's list (51 would take iDrive away from the popup). */
     h.reset();
-    CHECK(h.entry(now, false, true) == (nbt::gui::HoldSpawn | nbt::gui::HoldReopen | POLL));
-    CHECK(h.phase == nbt::gui::HoldStarting && h.tries == 2);
+    CHECK(h.entry(now, false, true) == (nbt::gui::HoldSpawn | PHONE | POLL));
+    CHECK(h.phase == nbt::gui::HoldStarting && h.tries == 1 && h.phone);
     h.focus(nbt::gui::HoldParent, 1, now + 30);
     CHECK(poll_after(&h, nbt::gui::kHoldPollMs, 0) == (FOCUS | POLL));
     h.focus(nbt::gui::HoldParent, 0, now);
     h.focus(nbt::gui::HoldBlank, 1, now);
     CHECK(poll_after(&h, nbt::gui::kHoldPollMs, 0) == POLL && !h.shown);
     CHECK(poll_after(&h, nbt::gui::kHoldPollMs, 1) == (SHOW | POLL) && h.shown);
-    /* iDrive refuses (a popup): two more tries, then nothing; never shown. */
+    /* The plugin's poll read its clock just before opening for the phone
+     * (car, 0.18.2): that older clock is no time yet, the retries follow. */
     h.reset();
-    CHECK(h.entry(now, true, true) == (nbt::gui::HoldReopen | POLL));
+    CHECK(h.entry(now + 1, false, true) == (nbt::gui::HoldSpawn | PHONE | POLL));
+    CHECK(h.poll(now, 0) == POLL && h.phase == nbt::gui::HoldStarting);
+    CHECK(poll_after(&h, nbt::gui::kHoldPollMs, 1) == POLL && h.phase == nbt::gui::HoldOpen);
+    CHECK(poll_after(&h, 1000, 1) == (PHONE | POLL));
+    /* iDrive still refuses; the driver selects the popup's button (its
+     * hmiAction opens the parent): held and shown as from the entry. */
+    CHECK(poll_after(&h, 1000, 1) == (PHONE | POLL));
+    CHECK(poll_after(&h, 1000, 1) == (PHONE | POLL) && h.tries == nbt::gui::kHoldTries);
+    CHECK(poll_after(&h, 1000, 1) == POLL && poll_after(&h, 9000, 1) == POLL && !h.shown);
+    h.focus(nbt::gui::HoldParent, 1, now + 10);
+    CHECK(poll_after(&h, nbt::gui::kHoldPollMs, 1) == (FOCUS | POLL));
+    h.focus(nbt::gui::HoldParent, 0, now + 10);
+    h.focus(nbt::gui::HoldBlank, 1, now + 20);
+    CHECK(poll_after(&h, nbt::gui::kHoldPollMs, 1) == (SHOW | POLL) && h.shown);
+    /* Left the blank state after this poll's clock read: not yet stepped aside. */
+    h.focus(nbt::gui::HoldBlank, 0, now + 600);
+    CHECK(h.poll(now, 1) == POLL && h.phase == nbt::gui::HoldOpen);
+    /* BACK to the parent in a phone's session holds again with 50. */
+    h.focus(nbt::gui::HoldParent, 1, now + 700);
+    CHECK(poll_after(&h, 800, 1) == (FOCUS | POLL));
+    /* The entry selected afterwards is the driver's: 52 again, then 51 and 52. */
+    h.reset();
+    CHECK(h.entry(now, true, true) == (PHONE | POLL));
+    CHECK(h.entry(now, true) == (PARENT | POLL) && !h.phone);
     CHECK(poll_after(&h, 1000, 1) == (nbt::gui::HoldReopen | POLL));
-    CHECK(poll_after(&h, 1000, 1) == (nbt::gui::HoldReopen | POLL));
-    CHECK(h.tries == nbt::gui::kHoldTries);
-    CHECK(poll_after(&h, 1000, 1) == POLL && poll_after(&h, 5000, 1) == POLL && !h.shown);
 }
 
 static void test_signal_file(void) {

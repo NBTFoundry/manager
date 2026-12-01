@@ -459,9 +459,12 @@ closed, an action started from the phone opens it on the car.
    camera view (home, navigation, media). Debug log on.
 2. In the app, start an action that needs the car: an install or update, or
    **Self test**. The app says "App Manager is opening on the car"; within a
-   few seconds the manager shows, then the review (or the self test).
+   few seconds the manager shows, then the review (or the self test). If a
+   popup "App Manager" stays on the screen instead, press the controller on its
+   button: the manager shows. Note which of the two happened.
 3. Repeat from navigation and from the media screen. Each time, the debug log
-   has `phone wake open: the manager is shown (speed 0, screen <n>, ...)`.
+   has `phone wake open: the manager is shown (speed 0, screen <n>, ...)`, and
+   `phone popup focus 1` if the popup came up.
 4. With Android Auto on screen, a camera view or reverse gear: the app asks you
    to open App Manager (`phone wake busy` in the log); iDrive stays as it was.
 5. Settings › Phone › Open from phone: `off`, then an action from the phone: the app

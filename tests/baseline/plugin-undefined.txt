@@ -11,6 +11,7 @@
          U _ZN3bmw9PluginApp10onFinalizeEv
          U _ZN3bmw9PluginApp11setPropertyEjjRKNS_6ParcelE
          U _ZN3bmw9PluginApp12triggerEventEj
+         U _ZN3bmw9PluginApp12triggerEventEjRKNS_6ParcelE
          U _ZN3bmw9PluginApp19cdsGetPropertyAsyncERNS_11BasicStringIcEERKNS_8DelegateIbRKNS1_ItEEvvvEE
          U _ZN3bmw9PluginApp33cdsAddPropertyChangedEventHandlerERNS_11BasicStringIcEEjRKNS_8DelegateIbRKNS1_ItEEvvvEE
          U _ZN3bmw9PluginApp36cdsRemovePropertyChangedEventHandlerERNS_11BasicStringIcEE

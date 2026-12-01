@@ -332,9 +332,16 @@ a shown one (Android Auto on screen) or no answer within 3 s is busy, and the
 log says which. Automatic opening refuses camera views (contexts
 692 and 1023, a `Camera` widget), reverse gear and park assist (`driving.gear`
 2, `sensors.PDCStatus` 1) and is on unless switched off
-(Settings › Phone › Open from phone). The hold starts with event 51 (back to the
-entry's list), then 52, as its retries do: iDrive can be on any screen. The
-phone hears `open` only once the manager is shown; after 20 s it hears `busy`
-and a manager iDrive never held is sent aside (it exits). See
+(Settings › Phone › Open from phone). iDrive can be on any screen, where it
+ignores the plugin's focus events (see "Focus and popup events" in
+[head-unit-interfaces.md](head-unit-interfaces.md)), so the plugin first raises
+its popup (event 53, state 18: "App Manager" with one button), then sends the
+phone's own event 54 to the parent state 15, retried each second up to four
+times. Taken, the hold goes on as from the entry and the popup is closed. Not
+taken, the driver selects the popup's button: its `hmiAction` opens 15 like a
+menu selection, which no focus-event limit applies to. The phone hears `open`
+only once the manager is shown; after 20 s it hears `busy`, the popup closes and
+a manager iDrive never held is sent aside (it exits). Log: `focus event 53
+(popup)`, `phone popup focus 1`, `hold phase ...: open (phone)`. See
 [phone-access.md](phone-access.md) and the signed commands in
 [PROTOCOL.md](../PROTOCOL.md).

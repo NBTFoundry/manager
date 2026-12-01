@@ -44,6 +44,7 @@ public:
     void addHandler(unsigned, unsigned, const ActionDelegate &);
     void setProperty(unsigned component, unsigned property, const Parcel &value);
     void triggerEvent(unsigned);
+    void triggerEvent(unsigned, const Parcel &); // a popup event: Parcel(false) closes it
     void post(Runnable *, unsigned);
     void cdsAddPropertyChangedEventHandler(BasicString<char> &, unsigned, const CdsDelegate &);
     void cdsGetPropertyAsync(BasicString<char> &, const CdsDelegate &);

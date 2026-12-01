@@ -142,6 +142,24 @@ class PluginResourcesTest(unittest.TestCase):
         # The preview state stays first: plugin states are numbered in XML order.
         self.assertEqual(menu.find("hmiStates/hmiState").get("id"),
                          menu.find("models/raPreviewModel").get("previewState"))
+        # Opening for the phone: the phone's own event to the parent, and a
+        # popup (any screen) whose one button opens the parent by an hmiAction,
+        # the driver's press, which no focus-event limit applies to.
+        self.assertEqual(events[constant("kPhoneEvent")].get("target"), parent)
+        self.assertNotIn(constant("kPhoneEvent"), {constant(n) for n in ("kHoldEvent", "kReleaseEvent", "kOpenEvent")})
+        popup_event = menu.find("events/popupEvent[@id='%s']" % constant("kPopupEvent"))
+        self.assertIsNotNone(popup_event)
+        runtime = (ROOT / "plugin/phone_runtime.cpp").read_text()
+        popup_state = re.search(r"const unsigned kPopupState = (\d+);", runtime).group(1)
+        self.assertEqual(popup_event.get("target"), popup_state)
+        popup = menu.find("hmiStates/popupHmiState[@id='%s']" % popup_state)
+        buttons = popup.findall("components/button")
+        self.assertEqual(len(buttons), 1)
+        action = menu.find("actions/hmiAction[@id='%s']" % buttons[0].get("action"))
+        self.assertEqual(action.get("target"), parent)
+        # Appended after the hold states: 14 and 15 keep their numbers.
+        order = [e.get("id") for e in menu.find("hmiStates")]
+        self.assertEqual(order[-1], popup_state)
 
     def test_shortcut_actions_are_declared_in_the_first_entry(self):
         # NBT-AAD's working favourite entry uses an action its first pluginApp

@@ -12,7 +12,7 @@
          favourite entry uses an action its first pluginApp also declares. Every id in this file is unique, as in
          BMW's own plugins: up to 0.16, actions 3 and 4 had the ids of models 3 and 4 below, and iDrive delivered
          no App shortcut press (test_plugin_resources.py checks it). -->
-    <actions><raAction id="2"/><raAction id="102"/><raAction id="202"/><raAction id="302"/></actions>
+    <actions><raAction id="2"/><raAction id="102"/><raAction id="202"/><raAction id="302"/><hmiAction id="20" target="15"/></actions>
     <models>
       <textIdModel id="3" textId="1"><synonyms/></textIdModel>
       <imageIdModel id="4" imageId="55001"/>
@@ -23,11 +23,17 @@
     </models>
     <!-- 52 opens the top-level state 15 (iDrive takes it from the list, as NBT-AAD's event 53 opens its menu);
          from there 50 holds iDrive on its child, the blank state 14, while the manager window is shown (iDrive
-         ignored 50 fired from the list); 51 returns to the list. -->
+         ignored 50 fired from the list); 51 returns to the list. Opening for the phone: popup 53 (state 18) comes up on
+         any screen, as BMW's SecurityMenu popups do, and 54 opens 15 from there. HmiMain3D refuses a plugin's focus
+         event while one of iDrive's own popups is open, and each event after its tenth use since iDrive started unless
+         the plugin is the application in use; 54 is the phone's alone, and the popup's button (hmiAction 20, the
+         driver's own press) opens 15 without any focus event. -->
     <events>
       <focusEvent id="50" target="14"/>
       <focusEvent id="51" targetModel="40"/>
       <focusEvent id="52" target="15"/>
+      <focusEvent id="54" target="15"/>
+      <popupEvent id="53" priority="3" target="18"/>
     </events>
     <hmiStates>
       <hmiState id="10" text="App Manager" textModel="3">
@@ -74,6 +80,11 @@
           </image>
         </components>
       </hmiState>
+      <popupHmiState id="18" text="App Manager" textModel="3">
+        <components>
+          <button action="20" id="19" imageModel="4" model="3" text="App Manager"/>
+        </components>
+      </popupHmiState>
     </hmiStates>
   </pluginApp>
   <!-- App shortcut 1-3 (raActions 102, 202, 302, also declared in the App Manager's pluginApp): one-press entries, after

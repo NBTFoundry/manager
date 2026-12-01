@@ -18,21 +18,17 @@ static const size_t kSignalMax = 48;
 static const size_t kLivenessMax = 64;
 
 // iDrive takes a focus event for our child state 14 only while its parent 15
-// is on top (NBT-AAD fires its event 52 from its menu, never from a list; dev28
-// fired ours from the Media list and iDrive ignored it). From anywhere else the
-// parent comes first, as NBT-AAD's entry opens its own top-level menu.
-//
-// After the car starts, iDrive shows its last menu again and ignores event 52
-// from it until the driver goes there anew (car, 0.5.3, 2026-11-28: 53 s,
-// until MENU and the entry again). So from the second try on, iDrive goes
-// back to the entry's list first, as the driver's MENU did.
+// is on top (dev28: ours from the Media list was ignored), so the parent comes
+// first, as NBT-AAD's entry opens its own top-level menu. After the car starts,
+// iDrive ignores event 52 from its restored menu (car, 0.5.3: 53 s, until MENU
+// and the entry again): from the second try on, back to the entry's list first.
 unsigned focusAgain(HmiHold &hold, uint64_t now) {
     ++hold.tries;
     hold.focusMs = now;
     if (hold.parent || hold.blank) {
         return HoldFocus;
     }
-    return hold.tries >= 2 ? HoldReopen : HoldToParent;
+    return hold.phone ? HoldPhoneOpen : hold.tries >= 2 ? HoldReopen : HoldToParent;
 }
 
 unsigned finish(HmiHold &hold) {
@@ -118,14 +114,14 @@ bool decimal(const char *text, size_t size, size_t &offset, uint64_t &value) {
 
 HmiHold::HmiHold()
     : phase(HoldIdle), startedMs(0), focusMs(0), leftMs(0), parentMs(0), tries(0), blank(false),
-      parent(false), seen(false), shown(false) {
+      parent(false), seen(false), shown(false), phone(false) {
 }
 
 void HmiHold::reset() {
     *this = HmiHold();
 }
 
-unsigned HmiHold::entry(uint64_t now, bool running, bool phone) {
+unsigned HmiHold::entry(uint64_t now, bool running, bool fromPhone) {
     unsigned actions = HoldPoll;
     if (phase == HoldStarting) {
     } else if (running) {
@@ -136,9 +132,9 @@ unsigned HmiHold::entry(uint64_t now, bool running, bool phone) {
         actions |= HoldSpawn;
     }
     seen = blank;
-    shown = false; // the GUI shows once iDrive is held on the blank state (poll)
-    // For a phone iDrive can be on any screen: event 51, then 52, from the first try.
-    tries = phone ? 1u : 0u;
+    shown = false;     // the GUI shows once iDrive is held on the blank state (poll)
+    phone = fromPhone; // iDrive may show any screen: the phone's own event (focusAgain)
+    tries = 0;
     return actions | focusAgain(*this, now);
 }
 
@@ -161,6 +157,10 @@ void HmiHold::focus(HoldState state, bool focused, uint64_t now) {
 }
 
 unsigned HmiHold::poll(uint64_t now, bool running) {
+    // A clock read before the last stamp is no time yet (car, 0.18.2: read just
+    // before the phone's entry, it wrapped and ended that hold before any retry).
+    const uint64_t last = focusMs > leftMs ? focusMs : leftMs;
+    now = now > last ? now : last;
     switch (phase) {
     case HoldIdle:
         return 0;

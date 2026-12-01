@@ -359,6 +359,41 @@ proof.
   `CHmiIntegrator`. NBT Manager's databases are deflated, as Python's
   zipfile writes them.
 
+### Focus and popup events
+
+Static findings in `HmiMain3D` (NBTevo_Y21432J, SHA-256 `f397906974addd57…`, the
+`hmigenengine/events` code; addresses are virtual):
+
+- `PluginApp::triggerEvent(id)` reaches `CFocusEvent::perform` (`0x10e7604`)
+  for a `<focusEvent>`. It first asks `isCurrentlyAllowed` (`0x10e53b8`):
+  refused while a popup is open unless the topmost popup is a plugin's
+  (remote) one, or when the event carries the parameter `force`.
+- Opening a state (`performInternal` for a container, `0x10e56cc`) is refused
+  under speed lock "LeaveApp", and with "FORBIDDEN: No UNLIMITED_FOCUS_EVENTS
+  or FocusEvent counter > 10" when the event object's counter (offset 36, one
+  per event id, 0 when iDrive builds the plugin's events, no reset found)
+  is above 10, unless the application has permission 13 (the
+  UNLIMITED_FOCUS_EVENTS of the message) or one of two checks of the
+  application passes, which the entry's own presses meet (car: openings from
+  the entry have never been refused). Each event that gets past `isCurrentlyAllowed` adds
+  one to its counter, refused or not.
+- An event that iDrive takes returns from `triggerEvent` after 10-60 ms; a
+  refused one after 0-1 ms (car logs, 0.5.x to 0.18.2). In the car the
+  plugin's events 51 and 52 were refused from the Media screen 39 s after a
+  start, and every event 52 an Android Auto hold sent late in a long session.
+- `<popupEvent id priority target>` opens a `<popupHmiState>` over any screen
+  (`CPopupEvent`, refused only under speed lock "LeaveApp"); BMW's SecurityMenu
+  raises its popups with `triggerEvent(id)` from car data
+  (`SecurityMenu_Base::cdsReceive`) and closes them with
+  `triggerEvent(id, Parcel(false))` (`onAction_Abbrechen`, `onHide`), with
+  priority 3. Popups cannot be opened by an `hmiAction` or a focus event.
+- A popup button's `hmiAction` (`<hmiAction id target>`, as NBT-AAD's menu
+  rows) is the driver's own transition, not a focus event.
+
+NBT Manager opens for the phone with its popup and its own event 54
+([controller-input.md](controller-input.md)). Not yet confirmed in the car:
+the popup on screen, event 54 from it, and the button's `hmiAction`.
+
 ### Other firmware versions
 
 ID6 Apps (MIT, `source/docs/COMPATIBILITY.md`) compared the framework
