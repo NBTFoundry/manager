@@ -157,7 +157,7 @@ $(BUILD_DIR)/liblvgl.a: $(patsubst $(LVGL_DIR)/src/%.c,$(BUILD_DIR)/lvgl/%.o,$(L
 	$(AR) rcs $@ $^
 
 HOST_BINS = phone-test most-monitor core-test bridge-test most-test target-test nbt-verify nbt-verify-release release-copy-probe manager-state-test manager-store-probe manager-stage-probe manager-setup-probe manager-plugin-probe manager-plugin-swap-probe manager-refresh-probe fs-probe transaction-probe frame-test ui-test hold-test controller-config-test log-test test-app-host session-test http-test process-probe manager-probe managerd-test client-probe ui-probe qr-probe most-input-probe manager-gui-host launcher-host
-HOST_BINS += touch-test app-log-test crash-report-test controller-feed-test gamepad-test usb-gamepad-test focus-test app-pause-test input-trace-test capture-test capture-shim-test capture-install-probe hmi-restart-test language-test theme-test redraw-test
+HOST_BINS += touch-test app-log-test crash-report-test controller-feed-test gamepad-test usb-gamepad-test focus-test app-pause-test input-trace-test capture-test capture-shim-test capture-install-probe hmi-restart-test language-test theme-test redraw-test plugin-texts
 host: $(addprefix $(BUILD_DIR)/,$(HOST_BINS)) $(BUILD_DIR)/libfake_dsi.so $(BUILD_DIR)/libfake_dsi_base.so $(BUILD_DIR)/libnbt-capture-observer.so $(BUILD_DIR)/libnbt-capture-active.so
 
 define HOST_LINK
@@ -497,9 +497,16 @@ qnx-check: qnx qnx-plugin qnx-capture qnx-runner
 	+$(MAKE) selftest-apps
 	QNX_READELF="$(QNX_READELF)" QNX_NM="$(QNX_NM)" QNX_SIZE="$(QNX_SIZE)" python3 tools/check_qnx_artifacts.py
 
-plugin-resources: | $(BUILD_DIR)
+# The text database comes from the code the manager renames the App shortcut
+# entries with (nbt/model/plugin_texts.hpp): the release's copy is its output
+# with no application assigned, byte for byte.
+$(BUILD_DIR)/plugin-texts: $(OBJ_DIR)/host/tools/plugin_texts.o $(OBJ_DIR)/host/src/model/plugin_texts.o
+	$(CXX) $(CXXFLAGS) -o $@ $^
+
+plugin-resources: $(BUILD_DIR)/plugin-texts | $(BUILD_DIR)
 	mkdir -p $(BUILD_DIR)/NbtManager
 	python3 plugin/make_resources.py $(BUILD_DIR)/NbtManager
+	$(BUILD_DIR)/plugin-texts $(BUILD_DIR)/NbtManager/NbtManager_ALL_Texts.zip
 	cp plugin/NbtManager.manifest plugin/NbtManager.xml $(BUILD_DIR)/NbtManager/
 
 qnx-plugin: plugin-resources

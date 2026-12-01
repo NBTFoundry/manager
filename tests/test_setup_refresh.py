@@ -15,6 +15,7 @@ SETUP = BUILD / "manager-setup-probe"
 PLUGIN = BUILD / "manager-plugin-probe"
 STAGE = BUILD / "manager-stage-probe"
 LAUNCHER = BUILD / "launcher-host"
+TEXTS = BUILD / "plugin-texts"
 PACK = ROOT / "tools/package_release.py"
 NAMES = ("libNbtManager.so", "NbtManager.manifest", "NbtManager.xml", "NbtManager_ALL_Texts.zip",
          "NbtManager_ALL_Images.zip")
@@ -22,6 +23,14 @@ NAMES = ("libNbtManager.so", "NbtManager.manifest", "NbtManager.xml", "NbtManage
 
 def run(*args, env=None):
     return subprocess.run([str(arg) for arg in args], env=env, capture_output=True, check=False)
+
+
+def texts(path, *apps):
+    """The text database plugin-texts writes for these App shortcut assignments."""
+    result = run(TEXTS, path, *apps)
+    if result.returncode:
+        raise RuntimeError(result.stderr.decode())
+    return Path(path).read_bytes()
 
 
 class SetupRefreshTests(unittest.TestCase):
@@ -54,6 +63,8 @@ class SetupRefreshTests(unittest.TestCase):
             (plugin / "libNbtManager.so").write_bytes(elf)
             for name in NAMES[1:]:
                 (plugin / name).write_bytes(f"{name} generation {generation}".encode())
+            # As a release carries it: the text database with no shortcut assigned.
+            texts(plugin / "NbtManager_ALL_Texts.zip")
             result = run("python3", PACK, "--version", f"v{sequence}", "--sequence", sequence,
                          "--compat", "demo-1", "--key", key, "--output", cls.path / f"release-{sequence}",
                          "--launcher", folder / "launcher", "--gui", folder / "gui",
@@ -127,6 +138,31 @@ class SetupRefreshTests(unittest.TestCase):
         result = run(LAUNCHER, "--refresh-setup", env=env)
         self.assertEqual((result.returncode, result.stdout), (0, b"REFRESHED\n"), result.stderr)
         self.assertEqual({p: p.stat().st_mtime_ns for p in before}, before)
+
+    def test_shortcut_assignments_rename_the_entries(self):
+        """The App shortcut entries bear their applications' names: SETUP writes
+        the text database for manager/shortcuts, and only that file changes."""
+        self.install(4)
+        shortcuts = self.root / "manager/shortcuts"
+        shortcuts.write_text("android-auto\n\ndoom\n")
+        shortcuts.chmod(0o600)
+        result = self.refresh()
+        self.assertEqual(result.stdout, b"remount rw\nremount ro\nchanged=2\n", result.stderr)
+        live, plain = self.plugin(), self.expected_plugin(4)
+        named = texts(Path(self.tmp.name) / "named.zip", "android-auto", "-", "doom")
+        self.assertEqual(live["NbtManager_ALL_Texts.zip"], named)
+        self.assertEqual({k: v for k, v in live.items() if k != "NbtManager_ALL_Texts.zip"},
+                         {k: v for k, v in plain.items() if k != "NbtManager_ALL_Texts.zip"})
+        again = self.refresh("rw")  # current: no remount
+        self.assertEqual((again.returncode, again.stdout), (0, b"changed=0\n"), again.stderr)
+        # Reinstalling over the renamed plugin is no conflict.
+        result = run(PLUGIN, self.hmi, self.path / "release-4", self.path / "manager.pub", "demo-1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # None assigned: the release's names again.
+        shortcuts.write_text("\n\n\n")
+        result = self.refresh()
+        self.assertEqual(result.stdout, b"remount rw\nremount ro\nchanged=2\n", result.stderr)
+        self.assertEqual(self.plugin(), plain)
 
     def test_launcher_alone_needs_no_remount(self):
         self.install(4, launcher_from=1)

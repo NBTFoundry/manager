@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/shortcut_ui.hpp"
+#include "nbt/model/plugin_texts.hpp"
 
 #include "nbt/gui/reply_parser.hpp"
 #include "nbt/gui/shortcut_record.hpp"
@@ -49,6 +50,10 @@ int shortcutReply(UiController &ui, const char *reply) {
     ui.focus = ui.shortcutItem();
     if (saved) {
         nbt_logf("%s: App shortcut %d", ui.settingsApp, ui.shortcutPick);
+        // Back on the list, SETUP writes the entries' new names and asks to
+        // restart the head unit, which reads them (setup_ui.hpp).
+        ui.setupDue = 1;
+        ui.setupAtMs = ui.clockMs;
     } else {
         textf(ui.message, sizeof(ui.message), T_CANNOT_SAVE_SETTING);
     }
@@ -68,7 +73,9 @@ bool shortcutNote(const UiController &ui, char *out, size_t size) {
     }
     char number[4];
     snprintf(number, sizeof(number), "%d", ui.shortcut);
-    textf(out, size, T_APP_SHORTCUT_NOTE, number);
+    char name[NBT_ID_MAX + 1]; // the entry's name once iDrive restarts (plugin_texts.hpp)
+    model::pluginTextsName(ui.settingsApp, name, sizeof(name));
+    textf(out, size, T_APP_SHORTCUT_NOTE, number, name);
     return true;
 }
 

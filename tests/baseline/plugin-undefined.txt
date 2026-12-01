@@ -4,9 +4,12 @@
          w _Jv_RegisterClasses
          U _ZN3bmw11BasicStringIcEC1EPKc
          U _ZN3bmw11BasicStringIcED1Ev
+         U _ZN3bmw6ParcelC1Eb
+         U _ZN3bmw6ParcelD1Ev
          U _ZN3bmw9PluginApp10addHandlerEjRKNS_8DelegateIbRKNS_6ParcelEvvvEE
          U _ZN3bmw9PluginApp10addHandlerEjjRKNS_8DelegateIbRKNS_6ParcelEvvvEE
          U _ZN3bmw9PluginApp10onFinalizeEv
+         U _ZN3bmw9PluginApp11setPropertyEjjRKNS_6ParcelE
          U _ZN3bmw9PluginApp12triggerEventEj
          U _ZN3bmw9PluginApp19cdsGetPropertyAsyncERNS_11BasicStringIcEERKNS_8DelegateIbRKNS1_ItEEvvvEE
          U _ZN3bmw9PluginApp33cdsAddPropertyChangedEventHandlerERNS_11BasicStringIcEEjRKNS_8DelegateIbRKNS1_ItEEvvvEE

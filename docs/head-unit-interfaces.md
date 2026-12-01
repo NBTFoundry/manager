@@ -330,6 +330,27 @@ BMW's own plugins (`ActiveSeating`, `SecurityMenu`):
 This is build-level agreement with this firmware's libraries, not runtime
 proof.
 
+### Actions from a plugin's entries
+
+- A press reaches the plugin as message `0xC0000000`: `PluginApp::handleMessage`
+  reads a 16-bit action id from it and calls `invokeCommand(id, parcel)`, which
+  looks the id up in the handlers `addHandler(id, delegate)` registered. No
+  application or entry is checked there: what decides whether a press arrives
+  is HmiMain3D (`CRemoteAppAction`, "RAACTION remoteId=<app>.<action>").
+- One `PluginApp` object serves every `<pluginApp>` of the plugin's XML:
+  `create()` is called once (NBT-AAD's log), and BMW's SecurityMenu serves its
+  ten entries from one object with helper classes.
+- BMW's plugins never give two things one id across the whole XML; NBT-AAD
+  declares one raAction in two `pluginApp`s and its second entry works (car).
+  NBT Manager's App shortcut actions 3 and 4 shared their ids with the App
+  Manager's text and image models up to 0.16, and no press arrived (dev126 and
+  later). Unique ids since: not yet confirmed in the car.
+- Entry visibility: BMW's SecurityMenu ships every entryButton with RHMI
+  property 3 (visible) false and imports `PluginApp::setProperty(component,
+  property, Parcel)` with `Parcel(bool)`; NBT-AAD sets properties of its menu
+  components the same way (car). NBT Manager hides its unassigned App
+  shortcut entries with it: not yet confirmed for an entryButton in the car.
+
 ### Other firmware versions
 
 ID6 Apps (MIT, `source/docs/COMPATIBILITY.md`) compared the framework

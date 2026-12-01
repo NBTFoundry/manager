@@ -8,10 +8,11 @@
         <property id="55" value="dc34102a-5f22-47f7-a511-b60e0d9f3a35"/>
       </properties>
     </entryButton>
-    <!-- 3-5 are the App shortcut entries' actions, declared here as well: on the car (dev126) iDrive never
-         delivered them while they were declared only in their own pluginApp, and NBT-AAD's favourite entry,
-         which works, uses an action its first pluginApp also declares. -->
-    <actions><raAction id="2"/><raAction id="3"/><raAction id="4"/><raAction id="5"/></actions>
+    <!-- 102, 202 and 302 are the App shortcut entries' actions, declared here as well, as NBT-AAD's working
+         favourite entry uses an action its first pluginApp also declares. Every id in this file is unique, as in
+         BMW's own plugins: up to 0.16, actions 3 and 4 had the ids of models 3 and 4 below, and iDrive delivered
+         no App shortcut press (test_plugin_resources.py checks it). -->
+    <actions><raAction id="2"/><raAction id="102"/><raAction id="202"/><raAction id="302"/></actions>
     <models>
       <textIdModel id="3" textId="1"><synonyms/></textIdModel>
       <imageIdModel id="4" imageId="55001"/>
@@ -75,19 +76,19 @@
       </hmiState>
     </hmiStates>
   </pluginApp>
-  <!-- App shortcut 1-3 (raActions 3-5, also declared in the App Manager's pluginApp): one-press entries, after
+  <!-- App shortcut 1-3 (raActions 102, 202, 302, also declared in the App Manager's pluginApp): one-press entries, after
        App Manager, each opening the application the manager assigns to it (nbt/manager_settings.h;
        worker/shortcut_dispatch.hpp). Property 55 is its UUID: iDrive stores only plugin entries with one on a
        favourite button (as NBT-AAD's "Open Android Auto"). Keep the UUIDs: a new one orphans the buttons already
        stored. Their states come after the App Manager's (14 and 15 keep their numbers). -->
   <pluginApp applicationType="Custom" applicationWeight="197" entryButtonFocusID="32756" insertAfterFocusID="32755" insertStateID="20" text="App shortcut 1">
     <comment/>
-    <entryButton action="3" id="101" model="103" imageModel="104" previewModel="113">
+    <entryButton action="102" id="101" model="103" imageModel="104" previewModel="113">
       <properties>
         <property id="55" value="69d2ab11-95de-4045-b09c-c8e546a5a358"/>
       </properties>
     </entryButton>
-    <actions><raAction id="3"/></actions>
+    <actions><raAction id="102"/></actions>
     <models>
       <textIdModel id="103" textId="2"><synonyms/></textIdModel>
       <imageIdModel id="104" imageId="55001"/>
@@ -112,12 +113,12 @@
   </pluginApp>
   <pluginApp applicationType="Custom" applicationWeight="196" entryButtonFocusID="32757" insertAfterFocusID="32756" insertStateID="20" text="App shortcut 2">
     <comment/>
-    <entryButton action="4" id="201" model="203" imageModel="204" previewModel="213">
+    <entryButton action="202" id="201" model="203" imageModel="204" previewModel="213">
       <properties>
         <property id="55" value="80c03e69-7c81-488a-a1b4-db06e143c2c7"/>
       </properties>
     </entryButton>
-    <actions><raAction id="4"/></actions>
+    <actions><raAction id="202"/></actions>
     <models>
       <textIdModel id="203" textId="3"><synonyms/></textIdModel>
       <imageIdModel id="204" imageId="55001"/>
@@ -142,12 +143,12 @@
   </pluginApp>
   <pluginApp applicationType="Custom" applicationWeight="195" entryButtonFocusID="32758" insertAfterFocusID="32757" insertStateID="20" text="App shortcut 3">
     <comment/>
-    <entryButton action="5" id="301" model="303" imageModel="304" previewModel="313">
+    <entryButton action="302" id="301" model="303" imageModel="304" previewModel="313">
       <properties>
         <property id="55" value="cfb30717-426c-43b9-a75b-56537bc2bb61"/>
       </properties>
     </entryButton>
-    <actions><raAction id="5"/></actions>
+    <actions><raAction id="302"/></actions>
     <models>
       <textIdModel id="303" textId="4"><synonyms/></textIdModel>
       <imageIdModel id="304" imageId="55001"/>

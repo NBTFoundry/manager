@@ -201,11 +201,13 @@ After "Restart iDrive" for the plugin with the three entries:
 
 | Action | Expected |
 | --- | --- |
-| Media list | **App shortcut 1**, **2** and **3** after **App Manager**, with its icon and preview |
-| Choose **App shortcut 1** in the Media list | `App shortcut 1 pressed` in the debug log (dev126: no press reached the plugin while actions 3-5 were declared only in their own entries) |
+| Media list, nothing assigned | Only **App Manager**: the debug log has `App shortcut entries shown: none` (0.16 and earlier: **App shortcut 1**, **2** and **3** always shown) |
+| An application assigned to App shortcut 1 | Within a second its entry shows after **App Manager** (`App shortcut entries shown: 1`), with the icon and preview; its name after the head unit restarts |
+| Choose **App shortcut 1** in the Media list | `App shortcut 1 pressed` in the debug log (up to 0.16 no press reached the plugin: actions 3 and 4 had the ids of two models); the `App shortcut 1: state focus` and `visible` lines say what iDrive sent for the entry |
 | Highlight **App shortcut 1**, hold a favourite button | iDrive stores it (no "unable to save") |
 | The button with nothing assigned | The manager opens (`App shortcut 1 pressed`, `shortcut 1: the manager opens`) |
 | An application's page: **App shortcut** pressed once | The row reads 1; the note names iDrive's entry; `manager/shortcuts` holds it on line 1 |
+| Back on the list | **Restart head unit?** (the entry was updated); after the restart the Media list's first shortcut entry bears the application's name ("Android Auto" for android-auto); none assigned: "App shortcut 1" again after the next restart |
 | The button, the application stopped | The manager opens and starts it, as if chosen in its list (`App shortcut: starting <app>`) |
 | The button, Android Auto running behind iDrive (after a camera, a warning, the phone's exit) | Android Auto comes back; the manager does not open (`shortcut 1: android-auto asked to come back`, the host's `show forwarded`) |
 | The button with the manager already open | The same, through the open session's worker (`its worker takes the press`) |

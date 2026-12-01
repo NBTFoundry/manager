@@ -7,7 +7,14 @@ class Bundle;
 class Runnable;
 class Parcel {
 public:
+    explicit Parcel(bool value);      // _ZN3bmw6ParcelC1Eb (libCoreFramework), 0x14 bytes
+    ~Parcel();                        // _ZN3bmw6ParcelD1Ev (libAppFramework)
     void readBool(bool &value) const; // _ZNK3bmw6Parcel8readBoolERb
+
+private:
+    Parcel(const Parcel &);
+    Parcel &operator=(const Parcel &);
+    unsigned char storage_[32]; // more than the framework's object
 };
 enum RHMIInterfaceVersion { RHMI_INTERFACE_VERSION_1 = 1 };
 template <typename T> class BasicString {
@@ -35,6 +42,7 @@ public:
               const Bundle &, const Bundle &);
     void addHandler(unsigned, const ActionDelegate &);
     void addHandler(unsigned, unsigned, const ActionDelegate &);
+    void setProperty(unsigned component, unsigned property, const Parcel &value);
     void triggerEvent(unsigned);
     void post(Runnable *, unsigned);
     void cdsAddPropertyChangedEventHandler(BasicString<char> &, unsigned, const CdsDelegate &);

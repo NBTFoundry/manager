@@ -1,27 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-"""Build small, reproducible resource databases for the PluginApp."""
+"""Build the PluginApp's image database. Its text database is written by
+build/plugin-texts (tools/plugin_texts.cpp), the code the manager renames the
+App shortcut entries with (make plugin-resources)."""
 import argparse
 import zipfile
 from pathlib import Path
 
 ASSETS = Path(__file__).resolve().parent / "assets"
-
-
-LANGUAGES = {
-    "de": "Deutsch", "en-UK": "English (UK)", "en-US": "English (US)",
-    "es-ES": "Espanol", "es-US": "Espanol (US)", "fr-FR": "Francais",
-    "fr-CA": "Francais (CA)", "it": "Italiano", "pt": "Portugues", "ru": "Russian",
-}
-
-# Texts 2-4, the App shortcut entries (NbtManager.xml), as the manager's
-# settings page names them (src/gui/text, app_shortcut).
-SHORTCUT = {
-    "de": "App-Kurzbefehl", "en-UK": "App shortcut", "en-US": "App shortcut",
-    "es-ES": "Acceso directo", "es-US": "Acceso directo", "fr-FR": "Raccourci appli",
-    "fr-CA": "Raccourci appli", "it": "Scorciatoia app", "pt": "Atalho de app",
-    "ru": "App shortcut",  # as NBT-AAD's Russian entries: English (Cyrillic not car-tested)
-}
 
 
 def icon(name):
@@ -43,11 +29,6 @@ def main():
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(args.output / "NbtManager_ALL_Texts.zip", "w") as archive:
-        for lang, name in LANGUAGES.items():
-            shortcuts = "".join(f"{1 + n}={SHORTCUT[lang]} {n}\n" for n in (1, 2, 3))
-            write_entry(archive, lang + ".txt",
-                        ("100000=" + name + "\n1=App Manager\n" + shortcuts).encode())
     with zipfile.ZipFile(args.output / "NbtManager_ALL_Images.zip", "w") as archive:
         write_entry(archive, "55001.png", icon("55001.png"))
         write_entry(archive, "55002.png", icon("55002.png"))

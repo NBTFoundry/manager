@@ -268,6 +268,9 @@ int nbt_fs_app_remove(nbt_fs *fs, const char *app);
 /* The only setup operation outside the managed root is this fixed HMI plugin
  * directory. Indexes identify the five signed plugin roles, never paths. */
 #define NBT_HMI_FILES 5
+/* NbtManager_ALL_Texts.zip: written from the App shortcut assignments
+ * (nbt/model/plugin_texts.hpp), not always the release's copy. */
+#define NBT_HMI_TEXTS 3
 
 typedef struct {
     char root[NBT_PATH_MAX];

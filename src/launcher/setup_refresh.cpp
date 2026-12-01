@@ -9,7 +9,9 @@
 #include "nbt/launcher/plugin_installer.hpp"
 #include "nbt/launcher/slot_fs.hpp"
 #include "nbt/launcher/slot_verifier.hpp"
+#include "nbt/manager_settings.h"
 #include "nbt/manager_store.h"
+#include "nbt/model/plugin_texts.hpp"
 #include "nbt/release.h"
 #include "nbt/storage/capture_install.hpp"
 #include "nbt/util.h"
@@ -82,9 +84,22 @@ bool liveFileMatches(const char *hmiRoot, unsigned index, const nbt_release_comp
     return ok && used == component.size && nbt_constant_equal(digest, component.sha256, 32);
 }
 
-/* Current: every live file matches and no replaced folder is left behind
- * (iDrive could take a leftover for a second plugin). */
-bool pluginCurrent(const char *hmiRoot, const nbt_release &release) {
+/* The text database for the App shortcut assignments (nbt/model/plugin_texts.hpp):
+ * the entries bear the assigned applications' names once iDrive restarts. */
+struct Texts {
+    unsigned char data[nbt::model::kPluginTextsMax];
+    size_t size;
+};
+
+void shortcutTexts(nbt_fs *fs, Texts &texts) {
+    char apps[NBT_SHORTCUTS][NBT_ID_MAX + 1];
+    (void)nbt_manager_shortcuts_load(fs, apps); // unreadable: none assigned
+    texts.size = nbt::model::pluginTexts(apps, texts.data, sizeof(texts.data));
+}
+
+/* Current: every live file matches (the texts as generated) and no replaced
+ * folder is left behind (iDrive could take a leftover for a second plugin). */
+bool pluginCurrent(const char *hmiRoot, const nbt_release &release, const Texts &texts) {
     char old[NBT_PATH_MAX];
     struct stat st;
     if (snprintf(old, sizeof(old), "%s/Plugins/.NbtManager.old", hmiRoot) >=
@@ -92,8 +107,12 @@ bool pluginCurrent(const char *hmiRoot, const nbt_release &release) {
         !lstat(old, &st) || errno != ENOENT) {
         return false;
     }
+    nbt_release_component textsFile = release.components[NBT_HMI_TEXTS + 3];
+    textsFile.size = texts.size;
+    SHA256(texts.data, texts.size, textsFile.sha256);
     for (unsigned i = 0; i < NBT_HMI_FILES; ++i) {
-        if (!liveFileMatches(hmiRoot, i, release.components[i + 3])) {
+        if (!liveFileMatches(hmiRoot, i,
+                             i == NBT_HMI_TEXTS ? textsFile : release.components[i + 3])) {
             return false;
         }
     }
@@ -136,7 +155,8 @@ int refreshLauncher(nbt_fs *fs, int releaseFd, const nbt_release &release) {
 
 /* Plugin replacement between the two remounts. */
 int refreshPlugin(const char *hmiRoot, int releaseFd, int keyFd, const char *compat,
-                  const nbt_release &release, bool &changed, char *error, unsigned errorSize) {
+                  const nbt_release &release, const Texts &texts, bool &changed, char *error,
+                  unsigned errorSize) {
     nbt_hmi_fs hmi;
     const char *reason = NULL;
     char text[96];
@@ -146,6 +166,7 @@ int refreshPlugin(const char *hmiRoot, int releaseFd, int keyFd, const char *com
     }
     nbt::launcher::RealReleaseVerifier verifier;
     nbt::launcher::PluginInstaller installer(verifier);
+    installer.setTexts(texts.data, texts.size);
     if (!installer.refresh(hmi, releaseFd, keyFd, compat, release.sha256, changed, error, errorSize)
              .ok()) {
         if (error && errorSize && !*error) {
@@ -190,13 +211,17 @@ int refreshLocked(nbt_fs *fs, const char *hmiRoot, nbt_remount_fn remount, bool 
     } else {
         *changed |= launcherOld ? NBT_REFRESH_LAUNCHER : 0u;
         result = 0;
-        if (!pluginCurrent(hmiRoot, release)) {
+        static Texts texts; // 4 KiB: not on the stack
+        shortcutTexts(fs, texts);
+        if (!texts.size) {
+            result = fail(error, errorSize, "cannot write the iDrive entries' names");
+        } else if (!pluginCurrent(hmiRoot, release, texts)) {
             if (remount && remount(1)) {
                 result = fail(error, errorSize, "cannot make the iDrive plugin folder writable");
             } else {
                 bool pluginChanged = false;
-                result = refreshPlugin(hmiRoot, file, key, compat, release, pluginChanged, error,
-                                       errorSize);
+                result = refreshPlugin(hmiRoot, file, key, compat, release, texts, pluginChanged,
+                                       error, errorSize);
                 if (remount && remount(0) && !result) {
                     result = fail(error, errorSize,
                                   "cannot make the iDrive plugin folder "

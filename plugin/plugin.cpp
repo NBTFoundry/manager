@@ -186,6 +186,7 @@ void runnablePoll(void *) {
             (void)requestOpen(instance, false);
         }
         pollAppHold(instance);
+        nbt::plugin::pollShortcutEntries(instance);
         carLanguage.poll(now);
         carData.poll(now);
         nbt::plugin::pollCaptureDiag(captureDiagState);
@@ -258,6 +259,7 @@ bool onInit(bmw::PluginApp *app) {
     const bool initialized = app->onInit();
     if (initialized) {
         nbt::plugin::startFocusEvents(app);
+        nbt::plugin::pollShortcutEntries(app);
         phoneRuntime.start(app, nowMs());
         carLanguage.start(app, nowMs());
         carData.start(app);

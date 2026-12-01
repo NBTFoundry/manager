@@ -2111,12 +2111,15 @@ static void test_autostart_setting(void) {
     press(&ui, nbt::gui::KeyDown, 1);
     CHECK(ui.focus == ui.shortcutItem());
     press(&ui, nbt::gui::KeySelect, 1);
+    ui.setupDue = 0;
     exchange(&ui, "SET manager shortcut1 demo", "OK");
+    /* Back on the list, SETUP writes the entries' new names (setup_ui.hpp). */
+    CHECK(ui.setupDue && ui.setupAtMs == now);
     exchange(
         &ui, "SETTINGS demo live",
         "SETTINGS\t1\trestart+shortcut1\tbackground|Background color|blue|blue,red,green,black");
     CHECK(ui.focus == ui.shortcutItem() && !strcmp(view(&ui).items[2], "App shortcut: 1"));
-    CHECK(view_contains(&ui, "In iDrive: Media > App shortcut 1, storable on a favourite button"));
+    CHECK(view_contains(&ui, "In iDrive: Media > Demo, storable on a favourite button"));
     press(&ui, nbt::gui::KeySelect, 1);
     exchange(&ui, "SET manager shortcut2 demo", "OK");
     exchange(

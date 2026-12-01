@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/launcher/plugin_installer.hpp"
+#include "nbt/launcher/slot_fs.hpp"
 
 #include "nbt/manager_plugin.h"
 #include "nbt/util.h"
@@ -91,18 +92,37 @@ core::Status RealReleaseVerifier::verify(int releaseFd, int keyFd, const char *c
     return core::Status();
 }
 
+void PluginInstaller::setTexts(const unsigned char *data, size_t size) {
+    texts_ = data;
+    textsSize_ = size;
+    SHA256(data, size, textsSha_);
+}
+
+void PluginInstaller::expected(const nbt_release &release,
+                               nbt_release_component files[NBT_HMI_FILES]) const {
+    for (unsigned i = 0; i < NBT_HMI_FILES; ++i) {
+        files[i] = release.components[i + 3];
+    }
+    if (texts_) {
+        files[NBT_HMI_TEXTS].size = textsSize_;
+        memcpy(files[NBT_HMI_TEXTS].sha256, textsSha_, sizeof(textsSha_));
+    }
+}
+
 core::Status PluginInstaller::preflight(nbt_hmi_fs &hmi, int releaseFd, int keyFd,
                                         const char *compat, const unsigned char digest[32],
                                         char *error, unsigned errorSize) {
     nbt_release release;
+    nbt_release_component files[NBT_HMI_FILES];
     uint64_t size = 0;
     if (!digest || !nbt_token_valid(compat, 48, NBT_TOKEN_DOT) ||
         !verifier_.verify(releaseFd, keyFd, compat, release, NULL, 0).ok() ||
         !nbt_constant_equal(release.sha256, digest, 32)) {
         return fail(error, errorSize, "invalid manager plugin release");
     }
+    expected(release, files);
     for (unsigned i = 0; i < NBT_HMI_FILES; ++i) {
-        size += release.components[i + 3].size;
+        size += files[i].size;
     }
     if (nbt_hmi_space(&hmi, size)) {
         return fail(error, errorSize, "insufficient HMI storage");
@@ -112,9 +132,9 @@ core::Status PluginInstaller::preflight(nbt_hmi_fs &hmi, int releaseFd, int keyF
     if (final < 0 || temporary < 0) {
         return fail(error, errorSize, "unsafe HMI plugin directory");
     }
-    if (final) {
+    if (final) { // ours: the texts may bear the App shortcut names, SETUP keeps them
         for (unsigned i = 0; i < NBT_HMI_FILES; ++i) {
-            if (matches(hmi, 0, i, release.components[i + 3])) {
+            if (i != NBT_HMI_TEXTS && matches(hmi, 0, i, files[i])) {
                 return fail(error, errorSize, "existing HMI plugin conflicts with release");
             }
         }
@@ -193,9 +213,11 @@ core::Status PluginInstaller::refresh(nbt_hmi_fs &hmi, int releaseFd, int keyFd,
     }
     unsigned same = 0;
     uint64_t size = 0;
+    nbt_release_component files[NBT_HMI_FILES];
+    expected(release, files);
     for (unsigned i = 0; i < NBT_HMI_FILES; ++i) {
-        same += matches(hmi, 0, i, release.components[i + 3]) ? 0u : 1u;
-        size += release.components[i + 3].size;
+        same += matches(hmi, 0, i, files[i]) ? 0u : 1u;
+        size += files[i].size;
     }
     if (same == NBT_HMI_FILES) {
         return core::Status();
@@ -225,13 +247,15 @@ core::Status PluginInstaller::refresh(nbt_hmi_fs &hmi, int releaseFd, int keyFd,
 core::Status PluginInstaller::writeTemporary(nbt_hmi_fs &hmi, int releaseFd,
                                              const nbt_release &release, char *error,
                                              unsigned errorSize) {
+    nbt_release_component files[NBT_HMI_FILES];
+    expected(release, files);
     for (unsigned i = 0; i < NBT_HMI_FILES; ++i) {
         int fd = nbt_hmi_open(&hmi, 1, i, 0);
         if (fd >= 0) {
             if (close(fd)) {
                 return fail(error, errorSize, "cannot inspect HMI plugin file");
             }
-            if (!matches(hmi, 1, i, release.components[i + 3])) {
+            if (!matches(hmi, 1, i, files[i])) {
                 continue;
             }
             if (nbt_hmi_discard(&hmi, i)) {
@@ -245,7 +269,9 @@ core::Status PluginInstaller::writeTemporary(nbt_hmi_fs &hmi, int releaseFd,
             return fail(error, errorSize, "cannot create HMI plugin file");
         }
         fault("created", i);
-        if (nbt_release_copy_component(releaseFd, &release, i + 3, fd, NULL, 0) ||
+        const bool texts = i == NBT_HMI_TEXTS && texts_;
+        if ((texts ? SlotFs::writeAll(fd, texts_, textsSize_) != 0
+                   : nbt_release_copy_component(releaseFd, &release, i + 3, fd, NULL, 0) != 0) ||
             fchmod(fd, i ? 0644 : 0755)) {
             close(fd);
             return fail(error, errorSize, "cannot write HMI plugin file");
@@ -256,7 +282,7 @@ core::Status PluginInstaller::writeTemporary(nbt_hmi_fs &hmi, int releaseFd,
             return fail(error, errorSize, "cannot sync HMI plugin file");
         }
         fault("synced", i);
-        if (close(fd) || matches(hmi, 1, i, release.components[i + 3])) {
+        if (close(fd) || matches(hmi, 1, i, files[i])) {
             return fail(error, errorSize, "HMI plugin file verification failed");
         }
     }
