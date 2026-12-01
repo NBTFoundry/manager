@@ -144,6 +144,7 @@ public:
         const bool requested = handover != 0;
         handover = 0;
         appRun = requested ? 1 : appRun;
+        launching[0] = requested ? 0 : launching[0]; // the list again once the manager shows
         return requested;
     }
     /* True once when the application handed the panel was seen running in
@@ -270,7 +271,12 @@ public:
     int handover;
     int appRun = 0;             // the handed-over application: 1 started, 2 seen running, 3 ended
     bool targetRunning = false; // the last RUNNING listed `target`
-    uint64_t healthMs = 0;      // when the installed candidate's health check began
+    // The manager opened for an App shortcut starting this application: "Starting
+    // <app>..." and a spinner instead of the list, until it starts (shortcut_ui.hpp).
+    char launching[kIdMax + 1] = {};
+    uint64_t launchSinceMs = 0;            // ...shown since
+    uint64_t launchMs = 0;                 // ...the clock its spinner turns with
+    uint64_t healthMs = 0;                 // when the installed candidate's health check began
     RestartState restart = RestartState(); // the manager or the head unit restarting
     bool managerPlacing = false; // GuiSession: the manager's surface not back on the panel yet
     uint64_t nextPollMs;

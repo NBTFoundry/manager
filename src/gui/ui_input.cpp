@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/autostart_ui.hpp"
-#include "nbt/gui/shortcut_ui.hpp"
-#include "nbt/gui/ui_controller.hpp"
-
 #include "nbt/gui/files_ui.hpp"
 #include "nbt/gui/language_ui.hpp"
 #include "nbt/gui/menu_keys.hpp"
@@ -10,7 +7,9 @@
 #include "nbt/gui/reply_parser.hpp"
 #include "nbt/gui/settings_sections.hpp"
 #include "nbt/gui/setup_ui.hpp"
+#include "nbt/gui/shortcut_ui.hpp"
 #include "nbt/gui/tools_ui.hpp"
+#include "nbt/gui/ui_controller.hpp"
 
 #include <stdio.h>
 #include <string.h>
@@ -29,8 +28,9 @@ bool polling(const UiController &ui) {
 } // namespace
 
 int UiController::press(Key key) {
-    if (screen == Restarting || (screen == Apps && trialSinceMs)) {
-        return 0; // a restart, or a manager update being checked: its dialog holds the menu
+    if (screen == Restarting || (screen == Apps && trialSinceMs) ||
+        (launching[0] && key != KeyBack && (screen == Apps || screen == Loading))) {
+        return 0; // a restart, an update being checked, an App shortcut's start: no menu
     }
     if (screen == Apps && menuNote(*this)) { // its dialog: the push or BACK closes it
         if (key != KeySelect && key != KeyBack) {

@@ -115,6 +115,33 @@ int renderList(lv_obj_t *screen, const UiView *v, const lv_font_t *itemFont, int
     return 0;
 }
 
+/* A wait's lines and spinner, centred below the header (top `y`): where the
+ * page goes on, or -1. */
+int32_t renderSpinner(lv_obj_t *screen, const UiView *v, const lv_font_t *font, int32_t textRight,
+                      int32_t y, int32_t frameHeight) {
+    const int32_t margin = px(kMargin), lineHeight = lv_font_get_line_height(font) + px(4);
+    const int32_t size = px(56), gap = px(20);
+    const int32_t linesHeight = static_cast<int32_t>(v->lineCount) * lineHeight;
+    const int32_t room = frameHeight - y - linesHeight - gap - size;
+    int32_t top = y + (room > 0 ? room / 2 : 0);
+    next.lines.area = area(margin, top, textRight - margin, linesHeight);
+    for (size_t i = 0; i < v->lineCount; ++i, top += lineHeight) {
+        lv_obj_t *line =
+            label(screen, v->lines[i], font, colors->foreground, margin, top, textRight - margin);
+        if (!line) {
+            return -1;
+        }
+        lv_obj_set_style_text_align(line, LV_TEXT_ALIGN_CENTER, 0);
+    }
+    const int32_t cx = (margin + textRight) / 2, cy = top + gap + size / 2;
+    if (draw::spinner(*colors, screen, cx, cy, size, v->spinAngle)) {
+        return -1;
+    }
+    next.bar.area = area(cx - size / 2, cy - size / 2, size, size);
+    next.bar.key = redraw::barKey(*v);
+    return cy + size / 2 + px(6);
+}
+
 } // namespace
 
 void UiRenderer::invalidate() {
@@ -209,11 +236,20 @@ core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &
     }
     next.header.area = area(titleX, top, textRight - titleX, lv_font_get_line_height(titleFont));
     next.header.key = redraw::headerKey(*v);
+    if (v->spinner) { // the lines centred in the title's font, the spinner under them
+        y = renderSpinner(screen, v, titleFont, textRight, y, static_cast<int32_t>(frame->height));
+        if (y < 0) {
+            forget = true;
+            return core::Status::error(EINVAL, "cannot render UI");
+        }
+    }
     const int32_t lineHeight = lv_font_get_line_height(lineFont) + px(2);
-    next.lines.area =
-        area(margin, y, textRight - margin, static_cast<int32_t>(v->lineCount) * lineHeight);
+    if (!v->spinner) {
+        next.lines.area =
+            area(margin, y, textRight - margin, static_cast<int32_t>(v->lineCount) * lineHeight);
+    }
     next.lines.key = redraw::linesKey(*v);
-    for (size_t i = 0; i < v->lineCount; ++i, y += lineHeight) {
+    for (size_t i = 0; i < v->lineCount && !v->spinner; ++i, y += lineHeight) {
         label(screen, v->lines[i], lineFont, colors->muted, margin, y, textRight - margin);
     }
     if (v->code[0]) { // the pairing code, large on a highlighted panel, as on the phone

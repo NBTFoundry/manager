@@ -205,6 +205,9 @@ core::Status ViewBuilder::build(const UiController &ui, UiView &v) {
     v.screen = ui.screen;
     v.theme = currentTheme();
     v.progress = v.modal.progress = -1;
+    if (shortcutLaunchView(ui, v)) { // an App shortcut's application starting
+        return core::Status();
+    }
     // A background poll (every kPollMs on the waiting, pairing and review screens) does
     // not light the indicator; requests the driver started do.
     const bool poll =

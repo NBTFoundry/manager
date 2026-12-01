@@ -50,12 +50,13 @@ bool Modal::operator==(const Modal &other) const {
 
 bool UiView::valid() const {
     return lineCount <= kLines && itemCount <= kItems && progress >= -1 && progress <= 100 &&
-           (!itemCount || focus < itemCount) && modal.valid();
+           (!itemCount || focus < itemCount) && spinAngle >= 0 && spinAngle < 360 && modal.valid();
 }
 
 bool UiView::operator==(const UiView &other) const {
     return screen == other.screen && focus == other.focus && busy == other.busy &&
-           theme == other.theme && progress == other.progress && lineCount == other.lineCount &&
+           theme == other.theme && progress == other.progress && spinner == other.spinner &&
+           spinAngle == other.spinAngle && lineCount == other.lineCount &&
            itemCount == other.itemCount && !memcmp(title, other.title, sizeof(title)) &&
            !memcmp(code, other.code, sizeof(code)) && !memcmp(lines, other.lines, sizeof(lines)) &&
            !memcmp(items, other.items, sizeof(items)) &&

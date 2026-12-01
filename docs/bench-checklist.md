@@ -210,7 +210,7 @@ After "Restart iDrive" for the plugin with the three entries:
 | BACK after a change | **Restart head unit?** at once, with "The App shortcut entries take their applications' names", **Later** focused. Later: back to the sections, nothing in iDrive's folder changes. Restart: `SETUP NAMES`, then the restart dialog; after the restart the entries bear their applications' names ("Android Auto" for android-auto). Leaving without a change asks nothing |
 | Next opening with names not applied | The list asks **Restart head unit?** at once (SETUP's `names`); Settings › Maintenance › Tools › Restart head unit also applies them |
 | Plugin log after a restart that changed visibility | `App shortcut entries shown: ...`; no `iDrive stopped while their visibility changed` line (two in a row turn hiding off: all entries shown) |
-| The button, the application stopped | The manager opens and starts it, as if chosen in its list (`App shortcut: starting <app>`) |
+| The button, the application stopped | The manager opens on "Starting <app>..." with a spinner, never its list, and starts it (`App shortcut: starting <app>`) |
 | The button, Android Auto running behind iDrive (after a camera, a warning, the phone's exit) | Android Auto comes back; the manager does not open (`shortcut 1: android-auto asked to come back`, the host's `show forwarded`) |
 | The button with the manager already open | The same, through the open session's worker (`its worker takes the press`) |
 

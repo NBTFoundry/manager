@@ -8,6 +8,7 @@
  * after their applications (setup_ui.hpp). */
 #ifndef NBT_GUI_SHORTCUT_UI_HPP
 #define NBT_GUI_SHORTCUT_UI_HPP
+#include "nbt/gui/shortcut_record.hpp"
 #include "nbt/gui/ui_controller.hpp"
 namespace nbt {
 namespace gui {
@@ -18,8 +19,12 @@ void shortcutView(const UiController &ui, UiView &view);
 size_t shortcutItemCount(const UiController &ui);
 /* The manager opened for an App shortcut whose application does not run
  * (shortcut_record.hpp, "start <app>"): once the list shows, it is started as
- * if chosen there, once (the record then says "taken"). */
-void shortcutStartPoll(UiController &ui, uint64_t nowMs);
+ * if chosen there, once (the record then says "taken"). From the start, while
+ * the list loads, until the application has the panel or its start failed,
+ * "Starting <app>..." and a spinner show instead (UiController::launching). */
+void shortcutStartPoll(UiController &ui, uint64_t nowMs, const char *path = shortcutRecordPath());
+/* That screen, while it shows: false for any other. */
+bool shortcutLaunchView(const UiController &ui, UiView &view);
 } // namespace gui
 } // namespace nbt
 #endif

@@ -435,8 +435,11 @@ to come back (`START`'s show, for an application granted `show` or `hold`)
 and writes nothing; otherwise it writes `/dev/shmem/nbt-manager.shortcut`,
 `<monotonic ms> open` (no application, or one that cannot come back by
 itself) or `<ms> start <app>` (not running). The plugin, which polls it every
-250 ms for 15 s after the press, opens the manager; the GUI, once its list
-shows, starts `<app>` as if chosen there and writes `<ms> taken`. While an
+250 ms for 15 s after the press, opens the manager; the GUI shows "Starting
+<app>..." with a spinner from its first frame instead of its list (keys but
+BACK ignored) and, once its list is loaded, starts `<app>` as if chosen there
+and writes `<ms> taken`; the list shows when the start fails or ends in the
+background, or 15 s after. While an
 open session holds the lock, the launcher writes `n` to
 `/dev/shmem/nbt-manager.shortcut-pending` and that session's worker, which
 looks every 250 ms, does the same.

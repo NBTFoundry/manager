@@ -55,6 +55,9 @@ int32_t gutter(const Palette &c);
  * controller's knob at its left. `line` is the row's full line (the gutter,
  * then `body`, w x h). */
 int mark(const Palette &c, lv_obj_t *line, lv_obj_t *body, int32_t w, int32_t h);
+/* A spinner `size` wide centred on (cx, cy): a ring in the track's colour with
+ * an arc of the accent's turned to `angle` degrees. */
+int spinner(const Palette &c, lv_obj_t *parent, int32_t cx, int32_t cy, int32_t size, int angle);
 int dialog(const Palette &c, lv_obj_t *screen, const Modal *m, const lv_font_t *titleFont,
            const lv_font_t *lineFont, const lv_font_t *itemFont, int32_t width, int32_t height);
 

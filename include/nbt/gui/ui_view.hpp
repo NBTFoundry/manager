@@ -91,6 +91,10 @@ struct UiView {
     size_t focus;
     int busy;
     int progress;
+    /* A wait with nothing to choose (an App shortcut starting its application):
+     * the lines centred, a spinner under them turned to `spinAngle` degrees. */
+    int spinner;
+    int spinAngle;
     int theme; // a model::Theme: the palette (theme.hpp)
     Modal modal;
 

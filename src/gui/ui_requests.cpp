@@ -119,6 +119,7 @@ int UiController::reply(const char *replyText, uint64_t nowMs) {
             // manager stays open, its list showing the application running.
             // A start with the car never comes here (the worker's --autostart).
             message[0] = 0; // its row shows it running
+            launching[0] = 0;
             queued = R_RUNNING;
             return 0;
         }
@@ -129,6 +130,7 @@ int UiController::reply(const char *replyText, uint64_t nowMs) {
         if (!ReplyParser::isError(replyText)) {
             break;
         }
+        launching[0] = 0; // the list, saying why
         if (!strcmp(replyText, "ERR quarantined")) {
             strcpy(quarantinedApp, target);
         }
@@ -249,6 +251,7 @@ void UiController::abortApp(TextId why) {
     }
     appRun = 0;
     handover = 0;
+    launching[0] = 0;
     const size_t i = appIndex(target);
     mainMenu(i < appCount ? i : 0);
     if (why == T_STOPPING_APP) { // its row says "stopping"

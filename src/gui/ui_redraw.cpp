@@ -161,6 +161,7 @@ uint32_t layoutKey(const UiView &v, const Frame &frame, const UiFonts &fonts, co
     h = hashValue(h, v.lineCount);
     h = hashText(h, v.code);
     h = hashValue(h, static_cast<unsigned char>(v.progress >= 0));
+    h = hashValue(h, v.spinner);
     h = hashValue(h, v.itemCount);
     h = hashValue(h, v.modal.shown);
     if (v.modal.shown) {
@@ -200,7 +201,7 @@ uint32_t linesKey(const UiView &v) {
 }
 
 uint32_t barKey(const UiView &v) {
-    return hashValue(kSeed, v.progress);
+    return hashValue(hashValue(kSeed, v.progress), v.spinAngle);
 }
 
 void setList(Drawn &d, const UiView &v, int32_t y, int32_t width, int32_t rowHeight, size_t rows,

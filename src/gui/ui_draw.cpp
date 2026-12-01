@@ -63,6 +63,28 @@ int32_t inset(const Palette &c) {
     return px(kMargin / 2) + c.edge + (c.radius < 0 ? px(8) : 0);
 }
 
+int spinner(const Palette &c, lv_obj_t *parent, int32_t cx, int32_t cy, int32_t size, int angle) {
+    lv_obj_t *arc = lv_arc_create(parent);
+    if (!arc) {
+        return -1;
+    }
+    lv_obj_remove_style_all(arc); // no knob, no background: the two arcs only
+    lv_obj_set_pos(arc, cx - size / 2, cy - size / 2);
+    lv_obj_set_size(arc, size, size);
+    lv_arc_set_bg_angles(arc, 0, 360);
+    lv_arc_set_angles(arc, static_cast<lv_value_precise_t>(angle),
+                      static_cast<lv_value_precise_t>((angle + 100) % 360));
+    const int32_t width = size / 9 > 1 ? size / 9 : 2;
+    const lv_part_t parts[] = {LV_PART_MAIN, LV_PART_INDICATOR};
+    for (size_t i = 0; i < 2; ++i) {
+        lv_obj_set_style_arc_width(arc, width, parts[i]);
+        lv_obj_set_style_arc_color(arc, lv_color_hex(i ? c.accent : c.track), parts[i]);
+        lv_obj_set_style_arc_opa(arc, LV_OPA_COVER, parts[i]);
+        lv_obj_set_style_arc_rounded(arc, true, parts[i]);
+    }
+    return 0;
+}
+
 int bar(const Palette &c, lv_obj_t *parent, int32_t x, int32_t y, int32_t width, int progress) {
     const int32_t height = px(kBarHeight), filled = width * progress / 100, r = corner(c, height);
     lv_obj_t *track = box(parent, x, y, width, height, c.track, LV_OPA_COVER, r);

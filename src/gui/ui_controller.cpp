@@ -49,6 +49,9 @@ void UiController::go(Screen nextScreen) {
         restartRename = 0;
         restartFromShortcuts = 0;
     }
+    if (nextScreen != Apps && nextScreen != Loading) {
+        launching[0] = 0; // a shortcut's start ended elsewhere: an error, an install question
+    }
     if (nextScreen == Review || nextScreen == Confirm) {
         // A stop asked from the menu ends behind the install question: its
         // outcome is read on the menu only, and would keep every key ignored.
@@ -254,6 +257,7 @@ void UiController::logChanges() {
 
 void UiController::handoverFailed() {
     appRun = 0;
+    launching[0] = 0;
     textf(message, sizeof(message), T_APP_NOT_SHOWN, target);
 }
 

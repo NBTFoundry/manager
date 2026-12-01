@@ -2,7 +2,6 @@
 #include "nbt/gui/shortcut_ui.hpp"
 #include "nbt/gui/reply_parser.hpp"
 #include "nbt/gui/settings_sections.hpp"
-#include "nbt/gui/shortcut_record.hpp"
 #include "nbt/gui/view_builder.hpp"
 #include "nbt/log.h"
 #include "nbt/model/plugin_texts.hpp"
@@ -253,27 +252,6 @@ void shortcutView(const UiController &ui, UiView &v) {
         }
         ViewBuilder::formatText(v.items[v.itemCount++], sizeof(v.items[0]), "%s", label);
     }
-}
-
-void shortcutStartPoll(UiController &ui, uint64_t nowMs) {
-    static uint64_t nextMs = 0;
-    if (nowMs < nextMs || ui.screen != Apps || ui.queued || ui.inputBusy() || ui.stopping) {
-        return;
-    }
-    nextMs = nowMs + 300;
-    ShortcutRecord record;
-    if (!shortcutRecordRead(shortcutRecordPath(), record) || !shortcutRecordDue(record, 0, nowMs)) {
-        return;
-    }
-    const bool start = record.word == ShortcutStart && ui.appIndex(record.app) < ui.appCount;
-    record.word = ShortcutTaken;
-    if (!shortcutRecordWrite(shortcutRecordPath(), record) || !start) {
-        return;
-    }
-    snprintf(ui.target, sizeof(ui.target), "%s", record.app);
-    nbt_logf("App shortcut: starting %s", ui.target);
-    ui.queued = R_START;
-    ui.message[0] = 0; // its row says "starting"
 }
 
 } // namespace gui

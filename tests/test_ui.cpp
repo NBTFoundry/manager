@@ -5,6 +5,8 @@
 #include "nbt/gui/reply_parser.hpp"
 #include "nbt/gui/settings_sections.hpp"
 #include "nbt/gui/setup_ui.hpp"
+#include "nbt/gui/shortcut_record.hpp"
+#include "nbt/gui/shortcut_ui.hpp"
 #include "nbt/gui/theme.hpp"
 #include "nbt/gui/ui_controller.hpp"
 #include "nbt/gui/ui_renderer.hpp"
@@ -129,6 +131,7 @@ static int encodeQr(QrCode &qr, const unsigned char *data, size_t size, int mask
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #define CHECK(condition)                                                                           \
     do {                                                                                           \
@@ -727,6 +730,147 @@ static void test_application_on_the_panel_ends(void) {
     now += nbt::gui::kPollMs;
     exchange(&ui, "RUNNING status", "RUNNING\t0");
     CHECK(!ui.takeAppEnded());
+}
+
+/* An App shortcut's application starting (shortcut_ui.hpp): "Starting
+ * <app>..." and a turning spinner from the first frame, no list, no keys but
+ * BACK, until it has the panel or its start failed. */
+static void shortcut_record(const char *path, const char *word, const char *app) {
+    nbt::gui::ShortcutRecord record;
+    memset(&record, 0, sizeof(record));
+    record.ms = now;
+    record.word = !strcmp(word, "start") ? nbt::gui::ShortcutStart : nbt::gui::ShortcutOpen;
+    snprintf(record.app, sizeof(record.app), "%s", app);
+    CHECK(nbt::gui::shortcutRecordWrite(path, record));
+}
+
+static bool launching(const UiController &ui, const char *app) {
+    const UiView v = view(&ui);
+    return !strcmp(ui.launching, app) && v.spinner && !v.itemCount && v.lineCount == 1 &&
+           strstr(v.lines[0], "Starting ") && strstr(v.lines[0], "...") && !v.modal.shown;
+}
+
+static void test_shortcut_launch_screen(void) {
+    char dir[] = "/tmp/nbt-ui-shortcut-XXXXXX";
+    CHECK(mkdtemp(dir));
+    char path[64];
+    snprintf(path, sizeof(path), "%s/record", dir);
+    nbt::gui::ShortcutRecord read;
+    {
+        UiController ui;
+        CHECK(initUi(&ui, "lo", 0) == 0);
+        now += 1000;
+        shortcut_record(path, "start", "test");
+        nbt::gui::shortcutStartPoll(ui, now, path);
+        CHECK(ui.screen == nbt::gui::Loading && launching(ui, "test"));
+        CHECK(view(&ui).spinAngle == 0 && !view(&ui).busy);
+        now += 120;
+        nbt::gui::shortcutStartPoll(ui, now, path);
+        CHECK(view(&ui).spinAngle == 36); // a step each 50 ms
+        CHECK(nbt::gui::shortcutRecordRead(path, read) && read.word == nbt::gui::ShortcutStart);
+        exchange(&ui, "LIST", "APPS\t2\tdoom\ttest");
+        exchange(&ui, "RUNNING status", "RUNNING\t0");
+        CHECK(ui.screen == nbt::gui::Apps && launching(ui, "test"));
+        CHECK(pressUi(&ui, nbt::gui::KeyDown) == 0 && pressUi(&ui, nbt::gui::KeySelect) == 0);
+        CHECK(ui.focus == 0 && !ui.holding);
+        nbt::gui::shortcutStartPoll(ui, now, path); // at once once the list is there
+        CHECK(nbt::gui::shortcutRecordRead(path, read) && read.word == nbt::gui::ShortcutTaken);
+        exchange(&ui, "START test", "OK screen");
+        CHECK(launching(ui, "test"));
+        CHECK(ui.takeHandover() && !ui.launching[0]);
+        UiView v = view(&ui);
+        CHECK(!v.spinner && v.itemCount == 3); // the list, when the manager shows again
+    }
+    {
+        /* A start that fails: the list says why. */
+        UiController ui;
+        CHECK(initUi(&ui, "lo", 0) == 0);
+        now += 1000;
+        shortcut_record(path, "start", "test");
+        nbt::gui::shortcutStartPoll(ui, now, path);
+        exchange(&ui, "LIST", "APPS\t1\ttest");
+        exchange(&ui, "RUNNING status", "RUNNING\t0");
+        nbt::gui::shortcutStartPoll(ui, now, path);
+        exchange(&ui, "START test", "ERR screen");
+        CHECK(!ui.launching[0] && !view(&ui).spinner && view(&ui).modal.shown);
+    }
+    {
+        /* Started in the background: its row says it runs. */
+        UiController ui;
+        CHECK(initUi(&ui, "lo", 0) == 0);
+        now += 1000;
+        shortcut_record(path, "start", "test");
+        nbt::gui::shortcutStartPoll(ui, now, path);
+        exchange(&ui, "LIST", "APPS\t1\ttest");
+        exchange(&ui, "RUNNING status", "RUNNING\t0");
+        nbt::gui::shortcutStartPoll(ui, now, path);
+        exchange(&ui, "START test", "OK");
+        CHECK(!ui.launching[0] && !view(&ui).spinner);
+    }
+    {
+        /* Not installed any more, an old record, a plain open: the list. */
+        UiController ui;
+        CHECK(initUi(&ui, "lo", 0) == 0);
+        now += 1000;
+        shortcut_record(path, "start", "gone");
+        nbt::gui::shortcutStartPoll(ui, now, path);
+        CHECK(launching(ui, "gone"));
+        exchange(&ui, "LIST", "APPS\t1\ttest");
+        exchange(&ui, "RUNNING status", "RUNNING\t0");
+        nbt::gui::shortcutStartPoll(ui, now, path);
+        CHECK(!ui.launching[0] && !ui.queued && view(&ui).itemCount == 2);
+        UiController stale;
+        CHECK(initUi(&stale, "lo", 0) == 0);
+        now += 1000;
+        shortcut_record(path, "start", "test");
+        now += nbt::gui::kShortcutFreshMs + 1;
+        nbt::gui::shortcutStartPoll(stale, now, path);
+        CHECK(!stale.launching[0]);
+        UiController open;
+        CHECK(initUi(&open, "lo", 0) == 0);
+        now += 1000;
+        shortcut_record(path, "open", "");
+        nbt::gui::shortcutStartPoll(open, now, path);
+        CHECK(!open.launching[0] && !view(&open).spinner);
+        /* A list that never comes: not stuck on it past the record's life. */
+        UiController slow;
+        CHECK(initUi(&slow, "lo", 0) == 0);
+        now += 1000;
+        shortcut_record(path, "start", "test");
+        nbt::gui::shortcutStartPoll(slow, now, path);
+        CHECK(launching(slow, "test"));
+        now += nbt::gui::kShortcutFreshMs;
+        nbt::gui::shortcutStartPoll(slow, now, path);
+        CHECK(launching(slow, "test"));
+        now += 1;
+        nbt::gui::shortcutStartPoll(slow, now, path);
+        CHECK(!slow.launching[0] && !view(&slow).spinner);
+    }
+    {
+        /* Drawn: the centred line and the spinner, its turn redrawn alone. */
+        enum { W = 640, H = 240 };
+        static unsigned char memory[W * H * 4];
+        Frame frame;
+        frame.pixels = memory;
+        frame.bytes = sizeof(memory);
+        frame.width = W;
+        frame.height = H;
+        frame.stride = W * 4;
+        UiController ui;
+        CHECK(initUi(&ui, "lo", 0) == 0);
+        now += 1000;
+        shortcut_record(path, "start", "test");
+        nbt::gui::shortcutStartPoll(ui, now, path);
+        UiView v = view(&ui);
+        CHECK(renderUi(&v, NULL, &frame) == 0);
+        UiRenderer renderer;
+        nbt::gui::Area changed;
+        v.spinAngle = 90;
+        CHECK(renderer.render(v, NULL, frame, &changed).ok());
+        CHECK(!changed.empty() && changed.width <= 2 * 56 && changed.height <= 2 * 56);
+    }
+    unlink(path);
+    rmdir(dir);
 }
 
 static void test_new_application(void) {
@@ -2485,6 +2629,7 @@ int main(void) {
     test_uninstall();
     test_new_application();
     test_application_on_the_panel_ends();
+    test_shortcut_launch_screen();
     test_install_flow();
     test_recovery_and_reject();
     test_package_change_requires_new_review();
