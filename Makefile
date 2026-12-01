@@ -136,7 +136,7 @@ $(LAUNCHER_TESTING_LIB): $(LAUNCHER_TESTING_OBJ) | $(BUILD_DIR)
 
 LVGL_SRC = $(sort $(shell find $(LVGL_DIR)/src -name '*.c' 2>/dev/null))
 LVGL_CFLAGS = $(CFLAGS) -fstack-protector-all -w
-LVGL_DEPS = config/lvgl/lv_conf.h $(LVGL_DIR)/include/lvgl/lvgl.h
+LVGL_DEPS = config/lvgl/lv_conf.h config/lvgl/nbt_lvgl_neon.h $(LVGL_DIR)/include/lvgl/lvgl.h
 
 $(LVGL_DIR)/include/lvgl/lvgl.h:
 	@echo "LVGL is missing: run 'git submodule update --init'" >&2; exit 1
@@ -485,8 +485,12 @@ qnx-runner: | $(BUILD_DIR)
 $(BUILD_DIR)/redraw-test-qnx: $(OBJ_DIR)/qnx/tests/test_redraw.o $(QNX_LIB) $(BUILD_DIR)/liblvgl-qnx.a
 	$(QCC) $(QNX_VARIANT) -lang-c++ $^ -lm -o $@
 
-vm-test: $(BUILD_DIR)/redraw-test-qnx
-	QEMU_RUN_SECS=300 $(NBT_SDK_DIR)/tools/qnx65-vm/run.sh -c "redraw-test-qnx" -x 'redraw-test: OK' $<
+# Each digest the desktop prints, the car's build must print too: the same pixels.
+vm-test: $(BUILD_DIR)/redraw-test-qnx $(BUILD_DIR)/redraw-test
+	$(BUILD_DIR)/redraw-test --digests >$(BUILD_DIR)/redraw-digests.txt
+	set --; while read -r line; do set -- "$$@" -x "$$line"; done <$(BUILD_DIR)/redraw-digests.txt; \
+	QEMU_RUN_SECS=600 $(NBT_SDK_DIR)/tools/qnx65-vm/run.sh -c "redraw-test-qnx --digests" \
+		-c "redraw-test-qnx" "$$@" -x 'redraw-test: OK' $<
 
 qnx-check: qnx qnx-plugin qnx-capture qnx-runner
 	+$(MAKE) test-apps

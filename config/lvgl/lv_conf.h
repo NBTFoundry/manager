@@ -36,9 +36,12 @@
 /* NEON blending where the compiler targets NEON: the car's LVGL objects
  * (Makefile, QNX_LVGL_COMPILE). Its loads and stores take 32-bit pixels at
  * 4-byte-aligned addresses, bytes elsewhere (masks, 24-bit pixels): the head
- * unit enforces alignment, also for NEON (PCSX 0.2.1, SIGBUS). */
+ * unit enforces alignment, also for NEON (PCSX 0.2.1, SIGBUS). Its blenders
+ * leave 0 in the fourth byte, which the car reads as transparency:
+ * nbt_lvgl_neon.h sets it (make vm-test checks the car's pixels). */
 #if defined(__ARM_NEON__) || defined(__ARM_NEON)
 #define LV_USE_DRAW_SW_ASM LV_DRAW_SW_ASM_NEON
+#define LV_DRAW_SW_NEON_CUSTOM_INCLUDE "nbt_lvgl_neon.h"
 #endif
 
 /* Text uses the manager's own fonts, in its languages (src/gui/fonts/,

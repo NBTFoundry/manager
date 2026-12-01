@@ -298,7 +298,41 @@ void test_window(int buffers, size_t panelWidth, size_t panelHeight, int width, 
 
 } // namespace
 
-int main(void) {
+/* A digest of each step's frame drawn whole, all four bytes of each pixel:
+ * the car's build (make vm-test, the QNX 6.5 VM) must print the desktop's.
+ * 0.16.2's NEON blending left 0 in the fourth byte, which the car's
+ * compositor takes for transparency: text and shades showed through. */
+void print_digests() {
+    for (int theme = 0; theme < static_cast<int>(nbt::model::kThemeCount); ++theme) {
+        for (int size = 0; size < 2; ++size) {
+            const size_t width = size ? 1440 : 720, height = size ? 540 : 270;
+            std::vector<unsigned char> pixels(width * height * 4);
+            Frame frame = {pixels.data(), pixels.size(), width, height, width * 4};
+            QrCode qr;
+            const char link[] = "nbtmanager://pair?code=123456";
+            CHECK(qr.encode(reinterpret_cast<const unsigned char *>(link), sizeof(link) - 1, -1)
+                      .ok());
+            const std::vector<Step> all = steps(theme);
+            UiRenderer renderer;
+            for (size_t k = 0; k < all.size(); k += 6) {
+                UiRenderer::invalidate();
+                CHECK(renderer.render(all[k].view, all[k].qr ? &qr : NULL, frame).ok());
+                uint32_t h = 2166136261u;
+                for (size_t i = 0; i < pixels.size(); ++i) {
+                    h = (h ^ pixels[i]) * 16777619u;
+                }
+                printf("redraw-test: digest %zux%zu theme %d step %zu %08x\n", width, height, theme,
+                       k, static_cast<unsigned>(h));
+            }
+        }
+    }
+}
+
+int main(int argc, char **argv) {
+    if (argc > 1 && !strcmp(argv[1], "--digests")) {
+        print_digests();
+        return 0;
+    }
     for (int theme = 0; theme < static_cast<int>(nbt::model::kThemeCount); ++theme) {
         test_partial(720, 270, theme);
         test_partial(1440, 540, theme);
