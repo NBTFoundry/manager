@@ -310,8 +310,7 @@ requests. The adapter's view of the daemon is in that repository's
   signal NBT-AAD wants needs no manager release; the focus hold for an
   application that places its own surface (`hold`, with `aside` back); a
   signed firewall rule the host adds and removes (`bridge-net`), replacing
-  the daemon's `pfctl -d` and `src/worker/android_auto_wifi.cpp`'s reading of
-  `/opt/aa`. Autostart and the favourite entry as designed above.
+  the daemon's `pfctl -d` and the manager's former reading of `/opt/aa`. Autostart and the favourite entry as designed above.
 - Its plugin is retired by an explicit setup step, after the managed
   package runs healthy (the legacy plugin must not launch the managed
   executable). No compatibility symlinks are used.

@@ -10,7 +10,6 @@
 #include "nbt/fs.h"
 #include "nbt/log.h"
 #include "nbt/manager_settings.h"
-#include "nbt/storage/phone_store.hpp"
 #include "nbt/transaction.h"
 #include "nbt/util.h"
 #include "nbt/worker/wifi_direct.hpp"
@@ -262,9 +261,7 @@ core::Status IpcDispatcher::dispatch(char *line, uint64_t nowMs) {
     if (!strcmp(name, "CANCEL") && !cursor) {
         web_.dropClients(worker_);
         worker_.cancel(nowMs);
-        // Read now: the phone paired a moment ago needs the group as much.
-        wfd_.keepForPhones(storage::PhoneStore(root_).any());
-        wfd_.restore(nowMs);
+        wfd_.endSession();
         char ignored[32];
         (void)web_.api().local("PHONE CLOSE", nowMs, core::Span<char>(ignored, sizeof(ignored)));
         return control_.respond("OK\n");

@@ -28,8 +28,8 @@ WifiDirectJob::~WifiDirectJob() {
     }
 }
 
-void WifiDirectJob::initialize() {
-    wfd_.initialize();
+void WifiDirectJob::initialize(const char *name) {
+    wfd_.initialize(name);
     if (wake_[0] < 0 && !pipe(wake_)) {
         for (int i = 0; i < 2; ++i) {
             const int flags = fcntl(wake_[i], F_GETFL);
@@ -212,22 +212,10 @@ bool WifiDirectJob::enabledByUs() const {
     return phase_ == Idle && wfd_.enabledByUs();
 }
 
-void WifiDirectJob::keepForPhones(bool keep) {
-    core::LockGuard guard(mutex_);
-    if (phase_ == Idle) { // otherwise the next loop's call
-        wfd_.keepForPhones(keep);
-    }
-}
-
-bool WifiDirectJob::restoreDue() const {
-    core::LockGuard guard(mutex_);
-    return phase_ == Idle && wfd_.restoreDue();
-}
-
-void WifiDirectJob::restore(uint64_t nowMs) {
+void WifiDirectJob::endSession() {
     core::LockGuard guard(mutex_);
     if (phase_ == Idle) {
-        wfd_.restore(nowMs);
+        wfd_.endSession();
     }
 }
 

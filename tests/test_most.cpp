@@ -8,7 +8,6 @@
 #include "nbt/most/volume.hpp"
 #include "nbt/most_policy.h"
 #include "nbt/most_wire.h"
-#include "nbt/worker/android_auto_wifi.hpp"
 #include "nbt/worker/wfd_health.hpp"
 #include "nbt/worker/wifi_direct_most.hpp"
 
@@ -514,42 +513,6 @@ static void wifi_direct_most(void) {
            !nbt::worker::validWfdPassphrase("bad\npass!", 9));
 }
 
-/* NBT-AAD's Wi-Fi choice: NBT_ALT_WIFI among the first 15 settings wins,
- * else its "Use WiFi Direct Network" flag file. */
-static void android_auto_wifi(void) {
-    using nbt::worker::aadWifiSetting;
-    using nbt::worker::kAadCarplayHotspot;
-    using nbt::worker::kAadWifiDirect;
-    struct Case {
-        const char *env;
-        bool flag;
-        nbt::worker::AadWifi want;
-    } cases[] = {
-        {"", false, kAadCarplayHotspot},
-        {"", true, kAadWifiDirect},
-        {"NBT_ALT_WIFI=DIRECT\n", false, kAadWifiDirect},
-        {"NBT_ALT_WIFI= direct \r\n", false, kAadWifiDirect},
-        {"NBT_ALT_WIFI=wfd", false, kAadWifiDirect},
-        {"NBT_ALT_WIFI=P2P\n", false, kAadWifiDirect},
-        {"NBT_ALT_WIFI=CARPLAY\n", true, kAadCarplayHotspot},
-        {"NBT_ALT_WIFI=BOTH\n", true, kAadCarplayHotspot},
-        {"NBT_ALT_WIFI=\nNBT_ALT_WIFI=CARPLAY\n", true, kAadWifiDirect},
-        {"# NBT_ALT_WIFI=DIRECT\nNBT_X=1\n", false, kAadCarplayHotspot},
-        {" NBT_ALT_WIFI=DIRECT\n", false, kAadCarplayHotspot},
-        {"NBT_ALT_WIFI=DIRECTLY\n", false, kAadCarplayHotspot},
-        {"A=1\nB=2\nC=3\nD=4\nE=5\nF=6\nG=7\nH=8\nI=9\nJ=10\nK=11\nL=12\nM=13\nN=14\n"
-         "NBT_ALT_WIFI=DIRECT\n",
-         false, kAadWifiDirect},
-        {"A=1\nB=2\nC=3\nD=4\nE=5\nF=6\nG=7\nH=8\nI=9\nJ=10\nK=11\nL=12\nM=13\nN=14\nO=15\n"
-         "NBT_ALT_WIFI=DIRECT\n",
-         false, kAadCarplayHotspot},
-    };
-    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
-        assert(aadWifiSetting(cases[i].env, strlen(cases[i].env), cases[i].flag) == cases[i].want);
-    }
-    assert(aadWifiSetting(NULL, 0, true) == kAadWifiDirect);
-}
-
 /* dhcpd's leases file: one "lease " block per address handed out. */
 static void dhcp_leases(void) {
     const char text[] = "# comment lease 1\nlease 172.16.222.100 {\n  starts 4 2000/01/01;\n}\n"
@@ -667,7 +630,6 @@ int main(void) {
     subscriptions();
     subscription_budget();
     wifi_direct_most();
-    android_auto_wifi();
     dhcp_leases();
     volume_level();
     tunnel();

@@ -19,7 +19,8 @@ public:
     WfdMostClient &operator=(const WfdMostClient &) = delete;
     ~WfdMostClient();
 
-    void initialize();
+    /* Registers as NBTAPP_<name>: the worker's "wfd", the door's "wfdboot". */
+    void initialize(const char *name = "wfd");
     void close();
     bool active() const {
         return active_;

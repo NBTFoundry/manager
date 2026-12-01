@@ -16,10 +16,6 @@ public:
     }
     bool initialize();
     int list(Phone output[4]);
-    bool any() {
-        Phone phones[4];
-        return list(phones) > 0;
-    }
     bool find(const char *id, Phone &output);
     bool add(const Phone &phone);
     bool remove(const char *id);

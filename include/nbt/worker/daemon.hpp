@@ -7,6 +7,7 @@
 #include "nbt/storage/managed_root.hpp"
 #include "nbt/worker/control_protocol.hpp"
 #include "nbt/worker/ipc_dispatcher.hpp"
+#include "nbt/worker/phone_group.hpp"
 #include "nbt/worker/web.hpp"
 #include "nbt/worker/wifi_direct_controller.hpp"
 #include "nbt/worker/wifi_direct_job.hpp"
@@ -30,7 +31,6 @@ public:
 
 private:
     void logChanges();
-    void keepGroupForPhones(uint64_t nowMs);
 
     storage::ManagedRoot root_;
     process::RealChildRunner children_;
@@ -45,10 +45,7 @@ private:
     State loggedState_;
     bool loggedOpened_;
     char loggedMessage_[128];
-    uint64_t phonesCheckMs_;
-    uint64_t groupTryMs_;
-    unsigned groupTries_;
-    bool groupUp_; // up for paired phones (or already up): no more tries
+    PhoneGroup phoneGroup_;
 };
 
 int doorMain(const char *root, int argc, char **argv);

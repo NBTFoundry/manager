@@ -42,7 +42,7 @@ core::Status IpcDispatcher::finishSession(bool prepared, ReadyWifiCredentials &w
             nbt_logf("session: %s not prepared", sessionIface_);
         }
         wifi.clear();
-        wfd_.restore(nowMs);
+        wfd_.endSession();
         worker_.cancel(nowMs);
         return control_.respond("ERR network-unavailable\n");
     }

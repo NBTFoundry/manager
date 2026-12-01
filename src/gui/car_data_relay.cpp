@@ -102,30 +102,6 @@ int netRecordWrite(const char *dir, const char *app, uint64_t now, const char *p
                : appRecordWrite(dir, app, "net", now, policy);
 }
 
-bool netWfd0InUse(const char *dir, uint64_t now) {
-    DIR *d = dir ? opendir(dir) : NULL;
-    bool used = false;
-    if (!d) {
-        return false;
-    }
-    struct dirent *entry;
-    while (!used && (entry = readdir(d)) != NULL) {
-        char file[160], text[NBT_NET_POLICY_MAX + 1];
-        nbt_net_policy policy;
-        if (!appRecordEntry(entry->d_name, "net") ||
-            snprintf(file, sizeof(file), "%s/%s", dir, entry->d_name) >=
-                static_cast<int>(sizeof(file)) ||
-            !appRecordRead(file, now, text, sizeof(text)) || nbt_net_policy_parse(text, &policy)) {
-            continue;
-        }
-        for (unsigned i = 0; i < policy.count; ++i) {
-            used = used || (policy.rules[i].interfaces & NBT_NET_WFD0) != 0;
-        }
-    }
-    closedir(d);
-    return used;
-}
-
 int carDataWantPath(const char *dir, const char *app, char *out, size_t size) {
     return appRecordPath(dir, app, "want", out, size);
 }

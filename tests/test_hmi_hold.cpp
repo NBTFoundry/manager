@@ -582,12 +582,8 @@ static void test_bridge_files(void) {
     CHECK(!nbt::gui::carDataValuePath(dir, "driving.gear", path, sizeof(path)) &&
           strstr(path, "/nbt-bridge1-cds-driving.gear") &&
           nbt::gui::carDataValuePath(dir, "../x", path, sizeof(path)) == -1);
-    CHECK(!nbt::gui::netWfd0InUse(dir, 30000));
     CHECK(!nbt::gui::netRecordWrite(dir, "android-auto", 30000, "tcp:5277@uap0"));
-    CHECK(!nbt::gui::netWfd0InUse(dir, 30000)); /* uap0 only */
     CHECK(!nbt::gui::netRecordWrite(dir, "demo", 30000, "tcp:5277@uap0+wfd0"));
-    CHECK(nbt::gui::netWfd0InUse(dir, 30500) &&
-          !nbt::gui::netWfd0InUse(dir, 30001 + NBT_HOLD_FRESH_MS));
     CHECK(!nbt::gui::appRecordPath(dir, "demo", "net", path, sizeof(path)) &&
           nbt::gui::appRecordRead(path, 30000, text, sizeof(text)) &&
           !strcmp(text, "tcp:5277@uap0+wfd0"));

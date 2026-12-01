@@ -31,10 +31,8 @@ bool appRecordRead(const char *path, uint64_t nowMs, char *out, size_t size);
 bool appRecordEntry(const char *entry, const char *suffix);
 
 /* Network rules (capability `net`): the host's <app>.net record holds the
- * rules it opened; whether a running application has one on wfd0 (the Wi-Fi
- * Direct group then stays on). */
+ * rules it opened. */
 int netRecordWrite(const char *dir, const char *app, uint64_t nowMs, const char *policy);
-bool netWfd0InUse(const char *dir, uint64_t nowMs);
 
 int carDataWantPath(const char *dir, const char *app, char *out, size_t size);
 int carDataWantWrite(const char *dir, const char *app, uint64_t nowMs, const char *names);

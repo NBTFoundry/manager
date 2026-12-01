@@ -42,7 +42,7 @@ public:
     WifiDirectController &operator=(const WifiDirectController &) = delete;
     ~WifiDirectController();
 
-    void initialize();
+    void initialize(const char *name = "wfd");
     int fd() const;
     void sets(fd_set *readers, int *highest) const;
     void poll(uint64_t nowMs);
@@ -51,19 +51,12 @@ public:
     bool enabledByUs() const {
         return enabledByUs_;
     }
-    /* Paired phones reach the car on the group: while some are, a group the
-     * manager switched on stays on until the worker ends (shutdown). */
-    void keepForPhones(bool keep) {
-        keepForPhones_ = keep;
-    }
-    bool restoreDue() const {
-        return enabledByUs_ && !keepForPhones_;
-    }
-
     bool prepareSession(const char *iface, uint64_t nowMs, ReadyWifiCredentials *out);
-    /* Switches a group the manager switched on back off, unless something
-     * still uses it; `final` (the worker's end) ignores paired phones. */
-    void restore(uint64_t nowMs, bool final = false);
+    /* The end of a Pair a phone session: its Wi-Fi health line. The group
+     * stays on: paired phones, and the applications they start, reach the car
+     * on it at any time, and pairing is quicker with it up (the manager never
+     * switches it off; the door brings it up at boot). */
+    void endSession();
     void shutdown();
 
 private:
@@ -71,7 +64,6 @@ private:
     WfdHealth health_;
     bool unavailableLogged_;
     bool enabledByUs_;
-    bool keepForPhones_;
 };
 
 } // namespace worker

@@ -7,7 +7,7 @@
  * wfd0 for up to 10 s; on the worker's loop that stalled the phone API, the
  * door and the GUI's requests (dev62 in the car: the GUI lost its heartbeat and
  * the manager closed). While a preparation runs, its thread alone uses the
- * controller: the loop's poll, sets and restore come through here and are
+ * controller: the loop's poll, sets and endSession come through here and are
  * skipped, and the loop learns the result through wakeFd() and finish().
  * Shared state is under mutex_. */
 
@@ -28,7 +28,7 @@ public:
     WifiDirectJob(const WifiDirectJob &) = delete;
     WifiDirectJob &operator=(const WifiDirectJob &) = delete;
 
-    void initialize();
+    void initialize(const char *name = "wfd");
     /* True when preparing `iface` needs the controller (wfd0); otherwise a
      * session needs no preparation. */
     bool required(const char *iface) const;
@@ -49,9 +49,7 @@ public:
     void sets(fd_set *readers, int *highest) const;
     void poll(uint64_t nowMs);
     bool enabledByUs() const;
-    void keepForPhones(bool keep);
-    bool restoreDue() const;
-    void restore(uint64_t nowMs);
+    void endSession();
     /* Waits for a running preparation, then shuts the controller down. */
     void shutdown();
 

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/core/system.hpp"
 #include "nbt/gui/phone_wake.hpp"
+#include "nbt/log.h"
 #include "nbt/storage/path_open.hpp"
 #include "nbt/util.h"
 #include "nbt/worker/daemon.hpp"
+#include "nbt/worker/phone_group.hpp"
 #include <errno.h>
 #include <signal.h>
 #include <stdio.h>
@@ -96,11 +98,24 @@ int doorMain(const char *rootPath, int argc, char **argv) {
             return 1;
         }
     }
+    (void)nbt_log_open(root.legacy(), "door");
+    // From boot, for phones and phone-started applications: its own MOST
+    // client, open only until the group is up (the worker has "wfd").
+    WifiDirectController wfd;
+    WifiDirectJob wfdJob(wfd);
+    PhoneGroup group(wfdJob);
+    wfdJob.initialize("wfdboot");
+    bool closed = false;
     uint64_t nextListen = 0, nextAlso = 0, nextLive = 0;
     while (!doorStopping) {
         core::Result<uint64_t> now = core::monotonicMs();
         if (!now.ok()) {
             return 1;
+        }
+        group.poll(now.value(), iface, !closed);
+        if (!closed && (group.up() || group.gaveUp())) {
+            wfdJob.shutdown(); // closes the MOST client; the group stays on
+            closed = true;
         }
         if (!web.listening() && now.value() >= nextListen) {
             (void)web.listen(iface, port);

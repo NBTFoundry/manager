@@ -14,7 +14,6 @@
 #include "nbt/manager_store.h"
 #include "nbt/process/runner_path.hpp"
 #include "nbt/process/sandbox_limits.hpp"
-#include "nbt/storage/phone_store.hpp"
 #include "nbt/transaction.h"
 #include "nbt/worker/shortcut_dispatch.hpp"
 #include "nbt/worker/storage_report.hpp"
@@ -22,7 +21,6 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <sys/select.h>
 #include <unistd.h>
@@ -49,8 +47,7 @@ Daemon::Daemon(int controlFd)
     : root_(), children_(), hosts_(), worker_(root_, children_, hosts_), web_(worker_), wfd_(),
       wfdJob_(wfd_), controlOwner_(controlFd), control_(controlFd),
       dispatcher_(root_, worker_, web_, wfdJob_, control_), loggedState_(State::Idle),
-      loggedOpened_(false), loggedMessage_(), phonesCheckMs_(0), groupTryMs_(0), groupTries_(0),
-      groupUp_(false) {
+      loggedOpened_(false), loggedMessage_(), phoneGroup_(wfdJob_) {
     loggedMessage_[0] = 0;
 }
 
@@ -116,48 +113,6 @@ core::Status Daemon::command(char *line, uint64_t nowMs) {
     return dispatcher_.dispatch(line, nowMs);
 }
 
-/* Paired phones reach the car on the Wi-Fi Direct group. Without Miracast
- * coded it is off until asked for, so the manager brings it up when it starts
- * and keeps it while it runs (WifiDirectController::restore). */
-void Daemon::keepGroupForPhones(uint64_t nowMs) {
-    bool ok = false;
-    if (wfdJob_.finishBackground(&ok)) {
-        groupUp_ = ok;
-        groupTryMs_ = nowMs + (ok ? 0 : 30000);
-    }
-    if (nowMs < phonesCheckMs_) {
-        return;
-    }
-    phonesCheckMs_ = nowMs + 2000;
-    const bool paired = storage::PhoneStore(root_).any();
-    wfdJob_.keepForPhones(paired);
-    if (!paired) {
-        groupUp_ = false;
-        groupTries_ = 0;
-        return;
-    }
-    const char *iface = "wfd0";
-#ifdef NBT_TESTING
-    const char *testIface = getenv("NBT_TEST_WFD_KEEP_IFACE");
-    if (testIface && testIface[0]) {
-        iface = testIface;
-    }
-    if (!strcmp(iface, "off")) {
-        return;
-    }
-#endif
-    if (groupUp_ || wfdJob_.enabledByUs() || groupTries_ >= 3 || nowMs < groupTryMs_ ||
-        wfdJob_.running() || dispatcher_.replyPending() || worker_.state().state != State::Idle ||
-        !wfdJob_.required(iface)) {
-        return;
-    }
-    if (wfdJob_.startBackground(iface, nowMs)) {
-        ++groupTries_;
-        groupTryMs_ = nowMs + 30000;
-        nbt_logf("Wi-Fi Direct: bringing the group up for paired phones");
-    }
-}
-
 int Daemon::run() {
     int result = 1;
     uint64_t nextListen = 0, nextAlso = 0, nextHandover = 0;
@@ -190,14 +145,8 @@ int Daemon::run() {
                 (void)shortcutDispatch(root_.legacy(), static_cast<unsigned>(slot - '0'));
             }
         }
-        keepGroupForPhones(now.value());
-        if (wfdJob_.restoreDue()) {
-            const State st = worker_.state().state;
-            if (st != State::Session && st != State::Verified && st != State::Installing &&
-                st != State::Installed) {
-                wfdJob_.restore(now.value());
-            }
-        }
+        phoneGroup_.poll(now.value(), "wfd0",
+                         !dispatcher_.replyPending() && worker_.state().state == State::Idle);
         // Not while SESSION waits for Wi-Fi Direct: it listens on its own interface after.
         if (!web_.listening() && !dispatcher_.replyPending() && now.value() >= nextListen) {
             (void)web_.listen("wfd0", 8080);

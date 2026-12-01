@@ -2,9 +2,7 @@
 #include "nbt/worker/wifi_direct_controller.hpp"
 
 #include "nbt/core/system.hpp"
-#include "nbt/gui/car_data_relay.hpp"
 #include "nbt/log.h"
-#include "nbt/worker/android_auto_wifi.hpp"
 #include "nbt/worker/phone_network.hpp"
 #include "nbt/worker/wfd_health.hpp"
 
@@ -16,7 +14,6 @@ namespace worker {
 namespace {
 
 const uint64_t kPrepareTimeoutMs = 10000;
-const uint64_t kRestoreTimeoutMs = 2000;
 
 uint64_t configuredTimeout(const char *envName, uint64_t fallbackMs) {
 #ifdef NBT_TESTING
@@ -32,11 +29,6 @@ uint64_t configuredTimeout(const char *envName, uint64_t fallbackMs) {
     (void)envName;
 #endif
     return fallbackMs;
-}
-
-uint64_t currentMonotonic(uint64_t fallbackMs) {
-    const core::Result<uint64_t> now = core::monotonicMs();
-    return now.get() ? now.value() : fallbackMs;
 }
 
 /* WFDPass.conf first: dev69 in the car, MOST's WLANAccessPointKey differed
@@ -61,15 +53,15 @@ bool resolvePassphrase(const WfdConfig &cfg, ReadyWifiCredentials *out) {
 } // namespace
 
 WifiDirectController::WifiDirectController()
-    : client_(), unavailableLogged_(false), enabledByUs_(false), keepForPhones_(false) {
+    : client_(), unavailableLogged_(false), enabledByUs_(false) {
 }
 
 WifiDirectController::~WifiDirectController() {
     shutdown();
 }
 
-void WifiDirectController::initialize() {
-    client_.initialize();
+void WifiDirectController::initialize(const char *name) {
+    client_.initialize(name);
 }
 
 int WifiDirectController::fd() const {
@@ -130,17 +122,12 @@ bool WifiDirectController::prepareSession(const char *iface, uint64_t nowMs,
     if (state == 0) {
         nbt_logf("Wi-Fi Direct: enabling A0.03 group");
         if (!client_.selectState(1, deadlineMs)) {
-            if (client_.cachedState() == 1) {
-                enabledByUs_ = true;
-                restore(currentMonotonic(nowMs));
-            }
             return false;
         }
         enabledByUs_ = true;
         if (client_.cachedState() != 1 && (!client_.queryState(deadlineMs, &state) || state != 1)) {
             nbt_logf("Wi-Fi Direct: WLANState3 remained %u after enable",
                      static_cast<unsigned>(client_.cachedState()));
-            restore(currentMonotonic(nowMs));
             return false;
         }
     } else if (state != 1) {
@@ -153,7 +140,6 @@ bool WifiDirectController::prepareSession(const char *iface, uint64_t nowMs,
         nbt_logf("Wi-Fi Direct: live configuration unusable (visible=%u)",
                  cfg.hasSsidVisible ? static_cast<unsigned>(cfg.ssidVisible) : 1u);
         out->clear();
-        restore(currentMonotonic(nowMs));
         return false;
     }
     char ip[40] = {0};
@@ -164,7 +150,6 @@ bool WifiDirectController::prepareSession(const char *iface, uint64_t nowMs,
     if (!ready) {
         nbt_logf("Wi-Fi Direct: interface %s is not ready", iface);
         out->clear();
-        restore(currentMonotonic(nowMs));
         return false;
     }
     logWfdReady(cfg, &health_);
@@ -174,43 +159,11 @@ bool WifiDirectController::prepareSession(const char *iface, uint64_t nowMs,
     return true;
 }
 
-void WifiDirectController::restore(uint64_t nowMs, bool final) {
+void WifiDirectController::endSession() {
     logWfdSessionEnd(&health_);
-    if (!enabledByUs_) {
-        return;
-    }
-    // Without Miracast coded (and without Android Auto on it) the group is up
-    // only while the manager keeps it: switched off right after Pair a phone,
-    // the phone lost the car before reading the result, and every later
-    // request found no network (car, 1 Dec: 11 pairings, no phone saved).
-    if (keepForPhones_ && !final) {
-        nbt_logf(
-            "Wi-Fi Direct: A0.03 group left on while the manager runs: paired phones reach the "
-            "car on it");
-        return;
-    }
-    enabledByUs_ = false;
-    if (androidAutoUsesWifiDirect()) {
-        nbt_logf("Wi-Fi Direct: A0.03 group left on: Android Auto (NBT-AAD) uses it");
-        return;
-    }
-    if (gui::netWfd0InUse(gui::kCarDataDir, nowMs)) {
-        nbt_logf(
-            "Wi-Fi Direct: A0.03 group left on: a running application lets connections in on it");
-        return;
-    }
-    if (!client_.active() || !client_.linkUpWithTarget()) {
-        return;
-    }
-    nbt_logf("Wi-Fi Direct: restoring A0.03 group to disabled");
-    (void)client_.selectState(
-        0, nowMs + configuredTimeout("NBT_TEST_WFD_RESTORE_MS", kRestoreTimeoutMs));
 }
 
 void WifiDirectController::shutdown() {
-    if (client_.active()) {
-        restore(currentMonotonic(0), true);
-    }
     client_.close();
 }
 

@@ -509,9 +509,10 @@ underneath ([bridge-design.md](bridge-design.md)).
   application gets `NBT_NET=<the rules>` only when all were opened (it may
   then leave the filter alone; NBT-AAD's `NBT_KEEP_PF=1`).
 - **Wi-Fi Direct.** While it runs the host keeps
-  `/dev/shmem/nbt-bridge1-<app>.net`; a fresh one with a `wfd0` rule keeps
-  the group on when a phone session ends (`wifi_direct_controller.cpp`), as
-  standalone NBT-AAD's own setting does.
+  `/dev/shmem/nbt-bridge1-<app>.net`, its open rules. The manager keeps the
+  group on from boot and never switches it off
+  ([android-auto-wifi.md](android-auto-wifi.md)), so a `wfd0` rule needs
+  nothing more.
 
 ### 8. Applications built without the QNX SDP (capability `runner`, bridge 1.7)
 
