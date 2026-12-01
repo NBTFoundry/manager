@@ -29,10 +29,14 @@ public:
      * scale allows, the panel's own size on a car (the manager's menu, drawn
      * for it: ui_draw.hpp). LayerManager alone decides what such a window
      * shows, and only the manager GUI puts a surface on the panel
-     * (display::Placement): setVisible() leaves its Screen visibility alone. */
+     * (display::Placement): setVisible() leaves its Screen visibility alone.
+     * `buffers` 2: drawn into one while Screen shows the other (one when
+     * Screen refuses two). */
     core::Status open(int width, int height, int surface = 0, bool alpha = false,
-                      int panelWidth = 0, int panelHeight = 0, int density = 1);
-    core::Status post();
+                      int panelWidth = 0, int panelHeight = 0, int density = 1, int buffers = 1);
+    /* Shows the frame; `changed`, when given, is the part of it that differs
+     * from the frame posted last (nothing to do when empty). */
+    core::Status post(const Area *changed = NULL);
     core::Status setVisible(bool visible);
     void close();
     Frame &frame() {
@@ -49,12 +53,18 @@ public:
     }
 
 private:
+    core::Status openBuffers(int count);
+    void copy(const Area &area, unsigned char *pixels);
+
     nbt_screen_context context_;
     nbt_screen_window window_;
-    nbt_screen_buffer buffer_;
+    nbt_screen_buffer buffers_[2];
+    unsigned char *pixels_[2];
+    Area stale_[2]; // per buffer, the part of the frame it lacks
+    int bufferCount_;
     std::unique_ptr<unsigned char[]> canvas_;
     Frame frame_;  // what callers draw: canvas_
-    Frame target_; // the window's buffer
+    Frame target_; // the window's buffers: their size and stride
     size_t scale_, offsetX_, offsetY_;
     bool visible_;
     int surface_;

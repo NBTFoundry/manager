@@ -13,13 +13,16 @@ typedef struct {
     int used;
     int has_window;
     int has_buffer;
+    int has_buffer2; /* the second buffer's handle */
+    int buffers;
+    int front; /* the buffer posted last */
     int visible;
     int posted;
     int width;
     int height;
     int format;
     char id[33];
-    unsigned char pixels[1440 * 540 * 4];
+    unsigned char pixels[2][1440 * 540 * 4];
 } FakeScreenSlot;
 
 static FakeScreenSlot slots[MAX_SLOTS];
@@ -52,13 +55,26 @@ static FakeScreenSlot *slotFromWindow(nbt_screen_window w) {
     return NULL;
 }
 
-static FakeScreenSlot *slotFromBuffer(nbt_screen_buffer b) {
+/* The slot of a buffer handle, and which of its buffers it is. */
+static FakeScreenSlot *slotFromBuffer(nbt_screen_buffer b, int *index) {
     for (int i = 0; i < MAX_SLOTS; ++i) {
-        if (slots[i].used && slots[i].has_buffer && b == (nbt_screen_buffer)&slots[i].has_buffer) {
+        if (!slots[i].used || !slots[i].has_buffer) {
+            continue;
+        }
+        if (b == (nbt_screen_buffer)&slots[i].has_buffer) {
+            *index = 0;
+            return &slots[i];
+        }
+        if (slots[i].buffers == 2 && b == (nbt_screen_buffer)&slots[i].has_buffer2) {
+            *index = 1;
             return &slots[i];
         }
     }
     return NULL;
+}
+
+static nbt_screen_buffer bufferHandle(FakeScreenSlot *s, int index) {
+    return index ? (nbt_screen_buffer)&s->has_buffer2 : (nbt_screen_buffer)&s->has_buffer;
 }
 
 int screen_create_context(nbt_screen_context *p, int flags) {
@@ -106,6 +122,7 @@ int screen_destroy_window(nbt_screen_window p) {
     }
     s->has_window = 0;
     s->has_buffer = 0;
+    s->buffers = 0;
     return 0;
 }
 
@@ -119,7 +136,7 @@ int screen_set_window_property_iv(nbt_screen_window w, int prop, const int *valu
     } else if (prop == NBT_SCREEN_PROPERTY_BUFFER_SIZE) {
         char event[64];
         if (value[0] <= 0 || value[1] <= 0 ||
-            (size_t)value[0] * (size_t)value[1] * 4 > sizeof(s->pixels)) {
+            (size_t)value[0] * (size_t)value[1] * 4 > sizeof(s->pixels[0])) {
             return -1;
         }
         s->width = value[0];
@@ -151,10 +168,12 @@ int screen_set_window_property_cv(nbt_screen_window w, int prop, int length, con
 
 int screen_create_window_buffers(nbt_screen_window w, int n) {
     FakeScreenSlot *s = slotFromWindow(w);
-    if (!s || n != 1) {
+    if (!s || n < 1 || n > 2 || (n == 2 && getenv("NBT_FAKE_SCREEN_ONE_BUFFER"))) {
         return -1;
     }
     s->has_buffer = 1;
+    s->buffers = n;
+    s->front = n - 1; /* the first render buffer is buffer 0 */
     return 0;
 }
 
@@ -163,21 +182,27 @@ int screen_get_window_property_pv(nbt_screen_window w, int prop, void **value) {
     if (!s || !s->has_buffer || prop != NBT_SCREEN_PROPERTY_RENDER_BUFFERS || !value) {
         return -1;
     }
-    *value = &s->has_buffer;
+    /* The one not shown first: after a post, Screen keeps the posted one. */
+    value[0] = bufferHandle(s, s->buffers == 2 ? !s->front : 0);
+    if (s->buffers == 2) {
+        value[1] = bufferHandle(s, s->front);
+    }
     return 0;
 }
 
 int screen_get_buffer_property_pv(nbt_screen_buffer b, int prop, void **value) {
-    FakeScreenSlot *s = slotFromBuffer(b);
+    int index = 0;
+    FakeScreenSlot *s = slotFromBuffer(b, &index);
     if (!s || prop != NBT_SCREEN_PROPERTY_POINTER || !value) {
         return -1;
     }
-    *value = s->pixels;
+    *value = s->pixels[index];
     return 0;
 }
 
 int screen_get_buffer_property_iv(nbt_screen_buffer b, int prop, int *value) {
-    FakeScreenSlot *s = slotFromBuffer(b);
+    int index = 0;
+    FakeScreenSlot *s = slotFromBuffer(b, &index);
     if (!s || !value) {
         return -1;
     }
@@ -203,17 +228,31 @@ static int has_nonzero_pixel(const unsigned char *pixels, int width, int height)
 
 int screen_post_window(nbt_screen_window w, nbt_screen_buffer b, int n, const int *r, int flags) {
     FakeScreenSlot *s = slotFromWindow(w);
-    if (!s || slotFromBuffer(b) != s || n != 1 || !r || flags != 0) {
+    int index = 0;
+    unsigned char *pixels;
+    if (!s || slotFromBuffer(b, &index) != s || n != 1 || !r || flags != 0 || r[0] < 0 ||
+        r[1] < 0 || r[2] <= 0 || r[3] <= 0 || r[0] + r[2] > s->width || r[1] + r[3] > s->height) {
         return -1;
     }
+    pixels = s->pixels[index];
+    s->front = index;
     s->posted = 1;
+    {
+        /* What Screen would show: the posted buffer, whole. */
+        const char *path = getenv("NBT_FAKE_SCREEN_DUMP");
+        FILE *file;
+        if (path && (file = fopen(path, "wb")) != NULL) {
+            fwrite(pixels, 4, (size_t)s->width * (size_t)s->height, file);
+            fclose(file);
+        }
+    }
     trace("post");
     if (s->format == NBT_SCREEN_FORMAT_RGBA8888 && s->id[0]) {
         const char *vpath = getenv("NBT_FAKE_VOLUME_SCREEN_LOG");
         FILE *vfile;
         if (vpath && (vfile = fopen(vpath, "a")) != NULL) {
             fprintf(vfile, "%s %s\n", s->id,
-                    has_nonzero_pixel(s->pixels, s->width, s->height) ? "drawn" : "clear");
+                    has_nonzero_pixel(pixels, s->width, s->height) ? "drawn" : "clear");
             fclose(vfile);
         }
     }
@@ -230,7 +269,7 @@ int screen_post_window(nbt_screen_window w, nbt_screen_buffer b, int n, const in
         const char *path = getenv("NBT_FAKE_SCREEN_COLOR_LOG");
         FILE *file;
         uint32_t color;
-        memcpy(&color, s->pixels, sizeof(color));
+        memcpy(&color, pixels, sizeof(color));
         if (path && (file = fopen(path, "a")) != NULL) {
             fprintf(file, "%08x\n", (unsigned)color);
             fclose(file);

@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: MPL-2.0
-/* Renders the GUI view model with LVGL into a Frame. */
+/* Renders the GUI view model with LVGL into a Frame. LVGL draws straight into
+ * the frame's pixels (direct mode), which keep the last view: each render
+ * builds the object tree again with invalidation off, then invalidates only
+ * what changed (ui_redraw.hpp), so moving the focus redraws a few rows
+ * instead of the panel (1440x540 on a car). */
 #include "nbt/gui/ui_renderer.hpp"
 
 #include "lvgl/lvgl.h"
 #include "nbt/gui/text.hpp"
 #include "nbt/gui/ui_draw.hpp"
 #include "nbt/gui/ui_fonts.hpp"
-#include "nbt/util.h"
+#include "nbt/gui/ui_redraw.hpp"
 
 #include <errno.h>
-#include <stdlib.h>
 #include <string.h>
 
 namespace nbt {
@@ -24,72 +27,19 @@ using draw::kBarHeight;
 using draw::kMargin;
 using draw::label;
 using draw::px;
-const size_t kDrawLines = 40, kMaxSide = 4096u;
+const size_t kMaxSide = 4096u;
+
+using redraw::area;
+using redraw::Drawn;
 
 lv_display_t *display;
-size_t displayWidth, displayHeight, listCount, listRows;
-void *drawBuffer;
-Frame *target;
-int initialized;
+bool forget = true; // draw the whole frame next time
+Drawn last, next;
 int32_t listScroll;
+size_t listCount, listRows;
 char listTitle[kTextMax + 1];
 // Where the last frame drew its list, for touches (UiRenderer::itemAt).
 int32_t hitTop, hitRow, hitHeight, hitRight;
-
-uint32_t tick() {
-    uint64_t ms = 0;
-    return nbt_monotonic_ms(&ms) ? 0 : static_cast<uint32_t>(ms);
-}
-
-void flush(lv_display_t *d, const lv_area_t *area, uint8_t *pixels) {
-    const int32_t width = lv_area_get_width(area);
-    const uint32_t stride =
-        lv_draw_buf_width_to_stride(static_cast<uint32_t>(width), LV_COLOR_FORMAT_XRGB8888);
-    if (target && area->x1 >= 0 && area->y1 >= 0 && static_cast<size_t>(area->x2) < target->width &&
-        static_cast<size_t>(area->y2) < target->height) {
-        for (int32_t y = area->y1; y <= area->y2; ++y) {
-            memcpy(target->pixels + static_cast<size_t>(y) * target->stride +
-                       static_cast<size_t>(area->x1) * 4,
-                   pixels + static_cast<size_t>(y - area->y1) * stride,
-                   static_cast<size_t>(width) * 4);
-        }
-    }
-    lv_display_flush_ready(d);
-}
-
-int ensureDisplay(size_t width, size_t height) {
-    if (!initialized) {
-        lv_init();
-        lv_tick_set_cb(tick);
-        initialized = 1;
-    }
-    if (display && displayWidth == width && displayHeight == height) {
-        return 0;
-    }
-    if (display) {
-        lv_display_delete(display);
-    }
-    free(drawBuffer);
-    const size_t bytes = static_cast<size_t>(lv_draw_buf_width_to_stride(
-                             static_cast<uint32_t>(width), LV_COLOR_FORMAT_XRGB8888)) *
-                         (height < kDrawLines ? height : kDrawLines);
-    drawBuffer = malloc(bytes);
-    display = drawBuffer
-                  ? lv_display_create(static_cast<int32_t>(width), static_cast<int32_t>(height))
-                  : NULL;
-    if (!display) {
-        free(drawBuffer);
-        drawBuffer = NULL;
-        return -1;
-    }
-    lv_display_set_color_format(display, LV_COLOR_FORMAT_XRGB8888);
-    lv_display_set_buffers(display, drawBuffer, NULL, static_cast<uint32_t>(bytes),
-                           LV_DISPLAY_RENDER_MODE_PARTIAL);
-    lv_display_set_flush_cb(display, flush);
-    displayWidth = width;
-    displayHeight = height;
-    return 0;
-}
 
 int renderList(lv_obj_t *screen, const UiView *v, const lv_font_t *itemFont, int32_t textRight,
                int32_t y, size_t frameHeight) {
@@ -161,10 +111,15 @@ int renderList(lv_obj_t *screen, const UiView *v, const lv_font_t *itemFont, int
     memcpy(listTitle, v->title, sizeof(listTitle));
     listCount = v->itemCount;
     listRows = rows;
+    redraw::setList(next, *v, y, listWidth, rowHeight, rows, listScroll);
     return 0;
 }
 
 } // namespace
+
+void UiRenderer::invalidate() {
+    forget = true;
+}
 
 int UiRenderer::itemAt(int x, int y) {
     if (hitRow <= 0 || x < 0 || x >= hitRight || y < hitTop || y >= hitTop + hitHeight) {
@@ -178,14 +133,18 @@ int UiRenderer::rowHeight() {
     return hitRow > 0 ? static_cast<int>(hitRow) : static_cast<int>(px(30));
 }
 
-core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &frameRef) {
+core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &frameRef,
+                                Area *changed) {
     const UiView *v = &viewRef;
     hitRow = 0; // no list in this frame until one is drawn
     Frame *frame = &frameRef;
     size_t qrScale = 0, qx = 0, qy = 0;
+    if (changed) {
+        *changed = Area();
+    }
     if (!v || !frame->valid() || frame->width > kMaxSide || frame->height > kMaxSide ||
         !v->valid() || (qr && (!qr->size() || qr->size() > kQrMaxSize)) ||
-        ensureDisplay(frame->width, frame->height)) {
+        !(display = redraw::bind(*frame, forget))) {
         return core::Status::error(EINVAL, "cannot render UI");
     }
     // A car's panel at its full size: every size twice, fonts drawn for it.
@@ -211,7 +170,27 @@ core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &
             qrScale = 0;
         }
     }
+    next = Drawn();
+    next.valid = true;
+    next.layout = redraw::layoutKey(*v, *frame, fonts, qr, qx, qy, qrScale);
+    next.header.area = next.lines.area = next.bar.area = next.list = redraw::none();
     lv_obj_t *screen = lv_display_get_screen_active(display);
+    // The tree is built anew; what it draws differently is invalidated after.
+    struct Invalidation { // off while building, back on for any return
+        bool off;
+        Invalidation() : off(true) {
+            lv_display_enable_invalidation(display, false);
+        }
+        ~Invalidation() {
+            on();
+        }
+        void on() {
+            if (off) {
+                lv_display_enable_invalidation(display, true);
+                off = false;
+            }
+        }
+    } invalidation;
     lv_obj_clean(screen);
     lv_obj_set_scrollable(screen, false);
     const int32_t top = px(10);
@@ -220,6 +199,7 @@ core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &
     if (draw::backdrop(*colors, screen, static_cast<int32_t>(frame->width),
                        static_cast<int32_t>(frame->height), y - px(4)) ||
         draw::rule(*colors, screen, margin, y - px(4), textRight - margin, false)) {
+        forget = true;
         return core::Status::error(EINVAL, "cannot render UI");
     }
     label(screen, v->title, titleFont, colors->foreground, titleX, top,
@@ -227,7 +207,12 @@ core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &
     if (v->busy) {
         label(screen, "...", titleFont, colors->muted, textRight - px(32), top, px(32));
     }
+    next.header.area = area(titleX, top, textRight - titleX, lv_font_get_line_height(titleFont));
+    next.header.key = redraw::headerKey(*v);
     const int32_t lineHeight = lv_font_get_line_height(lineFont) + px(2);
+    next.lines.area =
+        area(margin, y, textRight - margin, static_cast<int32_t>(v->lineCount) * lineHeight);
+    next.lines.key = redraw::linesKey(*v);
     for (size_t i = 0; i < v->lineCount; ++i, y += lineHeight) {
         label(screen, v->lines[i], lineFont, colors->muted, margin, y, textRight - margin);
     }
@@ -240,6 +225,7 @@ core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &
                                          textRight - 2 * margin)
                                  : NULL;
         if (!digits) {
+            forget = true;
             return core::Status::error(EINVAL, "cannot render UI");
         }
         lv_obj_set_style_text_align(digits, LV_TEXT_ALIGN_CENTER, 0);
@@ -247,23 +233,48 @@ core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &
     }
     if (v->progress >= 0 && textRight > margin) {
         if (draw::bar(*colors, screen, margin, y + px(2), textRight - margin, v->progress)) {
+            forget = true;
             return core::Status::error(EINVAL, "cannot render UI");
         }
+        next.bar.area = area(margin, y + px(2), textRight - margin, px(kBarHeight));
+        next.bar.key = redraw::barKey(*v);
         y += px(kBarHeight) + px(6);
     }
     if (v->itemCount && renderList(screen, v, itemFont, textRight, y + px(6), frame->height)) {
+        forget = true;
         return core::Status::error(EINVAL, "cannot render UI");
     }
     if (v->modal.shown &&
         draw::dialog(*colors, screen, &v->modal, titleFont, lineFont, itemFont,
                      static_cast<int32_t>(frame->width), static_cast<int32_t>(frame->height))) {
+        forget = true;
         return core::Status::error(EINVAL, "cannot render UI");
     }
-    target = frame;
-    lv_obj_invalidate(screen);
-    lv_refr_now(display);
-    target = NULL;
-    return qrScale ? qr->render(*frame, qx, qy, qrScale) : core::Status();
+    lv_obj_update_layout(screen); // positions settle before invalidation is back on
+    invalidation.on();
+    redraw::invalidate(screen, last, next, forget);
+    Area drawn = Area();
+    redraw::refresh(display, drawn);
+    last = next;
+    const bool whole = forget;
+    forget = false;
+    if (qrScale) { // drawn over LVGL's pixels: again wherever LVGL drew
+        const size_t side = (qr->size() + 2 * kQrQuiet) * qrScale;
+        const Area code = {qx, qy, side, side};
+        if (whole || (!drawn.empty() && drawn.x < qx + side && qx < drawn.x + drawn.width &&
+                      drawn.y < qy + side && qy < drawn.y + drawn.height)) {
+            const core::Status status = qr->render(*frame, qx, qy, qrScale);
+            if (!status.ok()) {
+                forget = true;
+                return status;
+            }
+            drawn.add(code);
+        }
+    }
+    if (changed) {
+        *changed = drawn;
+    }
+    return core::Status();
 }
 
 } // namespace gui

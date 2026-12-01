@@ -49,7 +49,7 @@ export BUILD_DIR DIST_DIR MANAGER_VERSION MANAGER_SEQUENCE MANAGER_COMPAT
 export MANAGER_SIGNING_KEY MANAGER_PUBLIC_KEY APPS_PUBLIC_KEY CARGO NBT_INSTALLER_DIR
 export INSTALLER_TARGET_DIR
 
-.PHONY: all host release installer-release test clean simulator run-simulator qnx qnx-plugin qnx-capture qnx-runner qnx-check test-apps selftest-apps selftest-host plugin-resources windows-kit kit check-cxx check-static-init stack-report pre-commit format fuzz FORCE tsan
+.PHONY: all host release installer-release test clean simulator run-simulator qnx qnx-plugin qnx-capture qnx-runner qnx-check vm-test test-apps selftest-apps selftest-host plugin-resources windows-kit kit check-cxx check-static-init stack-report pre-commit format fuzz FORCE tsan
 all: release
 
 # The whole kit procedure from a clean commit: QNX checks, kit, copy to the
@@ -157,7 +157,7 @@ $(BUILD_DIR)/liblvgl.a: $(patsubst $(LVGL_DIR)/src/%.c,$(BUILD_DIR)/lvgl/%.o,$(L
 	$(AR) rcs $@ $^
 
 HOST_BINS = phone-test most-monitor core-test bridge-test most-test target-test nbt-verify nbt-verify-release release-copy-probe manager-state-test manager-store-probe manager-stage-probe manager-setup-probe manager-plugin-probe manager-plugin-swap-probe manager-refresh-probe fs-probe transaction-probe frame-test ui-test hold-test controller-config-test log-test test-app-host session-test http-test process-probe manager-probe managerd-test client-probe ui-probe qr-probe most-input-probe manager-gui-host launcher-host
-HOST_BINS += touch-test app-log-test crash-report-test controller-feed-test gamepad-test usb-gamepad-test focus-test app-pause-test input-trace-test capture-test capture-shim-test capture-install-probe hmi-restart-test language-test theme-test
+HOST_BINS += touch-test app-log-test crash-report-test controller-feed-test gamepad-test usb-gamepad-test focus-test app-pause-test input-trace-test capture-test capture-shim-test capture-install-probe hmi-restart-test language-test theme-test redraw-test
 host: $(addprefix $(BUILD_DIR)/,$(HOST_BINS)) $(BUILD_DIR)/libfake_dsi.so $(BUILD_DIR)/libfake_dsi_base.so $(BUILD_DIR)/libnbt-capture-observer.so $(BUILD_DIR)/libnbt-capture-active.so
 
 define HOST_LINK
@@ -230,6 +230,8 @@ $(BUILD_DIR)/ui-test: $(OBJ_DIR)/host/tests/test_ui.o $(HOST_LIB) $(BUILD_DIR)/l
 $(BUILD_DIR)/language-test: $(OBJ_DIR)/host/tests/test_language.o $(HOST_LIB) $(BUILD_DIR)/liblvgl.a
 	$(HOST_LINK) -lm
 $(BUILD_DIR)/theme-test: $(OBJ_DIR)/testing/tests/test_theme.o $(TESTING_LIB) $(BUILD_DIR)/liblvgl.a
+	$(HOST_LINK) -lm
+$(BUILD_DIR)/redraw-test: $(OBJ_DIR)/testing/tests/test_redraw.o $(OBJ_DIR)/testing/tests/fake_screen.o $(TESTING_LIB) $(BUILD_DIR)/liblvgl.a
 	$(HOST_LINK) -lm
 
 $(BUILD_DIR)/manager-store-probe: $(OBJ_DIR)/testing/tests/manager_store_probe.o $(TESTING_LIB)
@@ -307,6 +309,7 @@ test: host check-cxx
 	$(BUILD_DIR)/ui-test
 	$(BUILD_DIR)/language-test
 	$(BUILD_DIR)/theme-test
+	$(BUILD_DIR)/redraw-test
 	$(BUILD_DIR)/hold-test
 	$(BUILD_DIR)/touch-test
 	$(BUILD_DIR)/focus-test
@@ -395,7 +398,9 @@ $(OBJ_DIR)/qnx/%.o: %.cpp $(call stamp,qnx)
 	$(QCC) $(QNX_CXXFLAGS) $(QNX_DEPFLAGS) -c $< -o $@
 
 QNX_C_COMPILE = $(QCC) -O2 -Vgcc_ntoarmv7le -D_QNX_SOURCE -Wc,-std=c99 -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fstack-protector-all -Iinclude
-QNX_LVGL_COMPILE = $(QCC) -O2 -Vgcc_ntoarmv7le -D_QNX_SOURCE -Wc,-std=c99 -fstack-protector-all -w $(QNX_LVGL_CPPFLAGS)
+# LVGL with NEON (lv_conf.h: its blending), the same calling convention as the
+# rest (softfp); gcc 4.8 does not vectorise on its own at -O2.
+QNX_LVGL_COMPILE = $(QCC) -O2 -Vgcc_ntoarmv7le -Wc,-mfpu=neon -D_QNX_SOURCE -Wc,-std=c99 -fstack-protector-all -w $(QNX_LVGL_CPPFLAGS)
 
 $(OBJ_DIR)/qnx/%.o: %.c $(call stamp,qnx)
 	@mkdir -p $(dir $@)
@@ -474,6 +479,15 @@ qnx-runner: | $(BUILD_DIR)
 	$(QNX_STRIP) -o $(BUILD_DIR)/nbt-runner $(BUILD_DIR)/sdk/nbt-runner
 
 # (test-apps after qnx-runner: both build in $(BUILD_DIR)/sdk.)
+# The renderer's partial redraws as the car runs them (NEON LVGL), in the QNX
+# 6.5 VM (the SDK's tools/qnx65-vm), which refuses misaligned accesses as the
+# head unit does.
+$(BUILD_DIR)/redraw-test-qnx: $(OBJ_DIR)/qnx/tests/test_redraw.o $(QNX_LIB) $(BUILD_DIR)/liblvgl-qnx.a
+	$(QCC) $(QNX_VARIANT) -lang-c++ $^ -lm -o $@
+
+vm-test: $(BUILD_DIR)/redraw-test-qnx
+	QEMU_RUN_SECS=300 $(NBT_SDK_DIR)/tools/qnx65-vm/run.sh -c "redraw-test-qnx" -x 'redraw-test: OK' $<
+
 qnx-check: qnx qnx-plugin qnx-capture qnx-runner
 	+$(MAKE) test-apps
 	+$(MAKE) selftest-apps

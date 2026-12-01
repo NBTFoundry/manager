@@ -10,6 +10,20 @@
 namespace nbt {
 namespace gui {
 
+/* A rectangle of a frame's pixels; empty when width or height is 0. */
+struct Area {
+    size_t x;
+    size_t y;
+    size_t width;
+    size_t height;
+
+    bool empty() const {
+        return !width || !height;
+    }
+    /* Grows to cover `other` too. */
+    void add(const Area &other);
+};
+
 struct Frame {
     unsigned char *pixels;
     size_t bytes;

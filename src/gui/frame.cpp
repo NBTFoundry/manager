@@ -8,6 +8,22 @@
 namespace nbt {
 namespace gui {
 
+void Area::add(const Area &other) {
+    if (other.empty()) {
+        return;
+    }
+    if (empty()) {
+        *this = other;
+        return;
+    }
+    const size_t right = x + width > other.x + other.width ? x + width : other.x + other.width;
+    const size_t bottom = y + height > other.y + other.height ? y + height : other.y + other.height;
+    x = x < other.x ? x : other.x;
+    y = y < other.y ? y : other.y;
+    width = right - x;
+    height = bottom - y;
+}
+
 bool Frame::valid() const {
     const Frame *f = this;
     if (!f || !f->pixels || !f->width || !f->height || f->width > SIZE_MAX / 4 ||

@@ -69,7 +69,9 @@ existing contracts and callers before changing behavior.
   memory-sensitive changes, use the sanitizer build documented in `README.md`
   and run the time-boxed `make fuzz` suite. Cross-compile affected QNX targets
   and run `make qnx-check stack-report` when the toolchain and target libraries
-  are available; report skipped checks.
+  are available; report skipped checks. After a change to the GUI's rendering
+  or LVGL's configuration, also `make vm-test`: the renderer in the QNX 6.5 VM
+  with LVGL's NEON code, which faults on misaligned accesses as the car does.
 - Add focused behavior and regression tests for changed contracts, error paths
   and security boundaries. For transaction changes, exercise interruption and
   recovery; for parsers and path policy, cover malformed and boundary inputs.

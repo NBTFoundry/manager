@@ -12,8 +12,8 @@ namespace nbt {
 namespace gui {
 
 ScreenWindow::ScreenWindow()
-    : context_(NULL), window_(NULL), buffer_(NULL), canvas_(), frame_(), target_(), scale_(1),
-      offsetX_(0), offsetY_(0), visible_(false), surface_(0) {
+    : context_(NULL), window_(NULL), buffers_(), pixels_(), stale_(), bufferCount_(0), canvas_(),
+      frame_(), target_(), scale_(1), offsetX_(0), offsetY_(0), visible_(false), surface_(0) {
 }
 
 ScreenWindow::~ScreenWindow() {
@@ -21,8 +21,12 @@ ScreenWindow::~ScreenWindow() {
 }
 
 core::Status ScreenWindow::open(int width, int height, int surface, bool alpha, int panelWidth,
-                                int panelHeight, int density) {
+                                int panelHeight, int density, int buffers) {
     close();
+    const int askedWidth = width, askedHeight = height;
+    if (buffers != 1 && buffers != 2) {
+        return core::Status::error(EINVAL, "invalid window buffer count");
+    }
     if (width <= 0 || height <= 0 || width > 4096 || height > 4096 || surface < 0) {
         return core::Status::error(EINVAL, "invalid window size");
     }
@@ -68,10 +72,8 @@ core::Status ScreenWindow::open(int width, int height, int surface, bool alpha, 
     char id[16];
     snprintf(id, sizeof(id), "%d", surface);
     int size[2] = {windowWidth, windowHeight};
-    int stride = 0, bytes = 0;
     int usage = alpha ? (NBT_SCREEN_USAGE_NATIVE | NBT_SCREEN_USAGE_WRITE) : NBT_SCREEN_USAGE_WRITE;
     int format = alpha ? NBT_SCREEN_FORMAT_RGBA8888 : NBT_SCREEN_FORMAT_RGBX8888;
-    void *pixels = NULL;
     if (screen_create_context(&context_, NBT_SCREEN_APPLICATION_CONTEXT) ||
         screen_create_window(&window_, context_) ||
         (surface && screen_set_window_property_cv(window_, NBT_SCREEN_PROPERTY_ID_STRING,
@@ -79,50 +81,76 @@ core::Status ScreenWindow::open(int width, int height, int surface, bool alpha, 
         screen_set_window_property_iv(window_, NBT_SCREEN_PROPERTY_USAGE, &usage) ||
         screen_set_window_property_iv(window_, NBT_SCREEN_PROPERTY_FORMAT, &format) ||
         screen_set_window_property_iv(window_, NBT_SCREEN_PROPERTY_BUFFER_SIZE, size) ||
-        screen_set_window_property_iv(window_, NBT_SCREEN_PROPERTY_SIZE, size) ||
-        screen_create_window_buffers(window_, 1) ||
-        screen_get_window_property_pv(window_, NBT_SCREEN_PROPERTY_RENDER_BUFFERS,
-                                      reinterpret_cast<void **>(&buffer_)) ||
-        !buffer_ || screen_get_buffer_property_pv(buffer_, NBT_SCREEN_PROPERTY_POINTER, &pixels) ||
-        screen_get_buffer_property_iv(buffer_, NBT_SCREEN_PROPERTY_STRIDE, &stride) ||
-        screen_get_buffer_property_iv(buffer_, NBT_SCREEN_PROPERTY_SIZE, &bytes) || !pixels ||
-        stride <= 0 || bytes <= 0) {
+        screen_set_window_property_iv(window_, NBT_SCREEN_PROPERTY_SIZE, size)) {
         close();
         return core::Status::fromErrno("screen window creation failed");
     }
-    target_.pixels = static_cast<unsigned char *>(pixels);
-    target_.bytes = static_cast<size_t>(bytes);
     target_.width = static_cast<size_t>(windowWidth);
     target_.height = static_cast<size_t>(windowHeight);
-    target_.stride = static_cast<size_t>(stride);
-    if (!target_.valid()) {
+    core::Status status = openBuffers(buffers);
+    if (!status.ok() && buffers == 2) { // Screen may refuse a second buffer: one, as before
         close();
-        return core::Status::error(EINVAL, "invalid screen buffer");
+        return open(askedWidth, askedHeight, surface, alpha, panelWidth, panelHeight, density, 1);
+    }
+    if (!status.ok()) {
+        close();
+        return status;
     }
     scale_ = target_.width / frame_.width < target_.height / frame_.height
                  ? target_.width / frame_.width
                  : target_.height / frame_.height;
     offsetX_ = (target_.width - frame_.width * scale_) / 2;
     offsetY_ = (target_.height - frame_.height * scale_) / 2;
-    memset(target_.pixels, 0, target_.bytes); // black around the frame
     surface_ = surface;
     return core::Status();
 }
 
-core::Status ScreenWindow::post() {
-    if (!window_ || !buffer_ || !canvas_) {
-        return core::Status::error(EBADF, "screen window is closed");
+core::Status ScreenWindow::openBuffers(int count) {
+    nbt_screen_buffer buffers[2] = {NULL, NULL};
+    if (screen_create_window_buffers(window_, count) ||
+        screen_get_window_property_pv(window_, NBT_SCREEN_PROPERTY_RENDER_BUFFERS,
+                                      reinterpret_cast<void **>(buffers))) {
+        return core::Status::fromErrno("screen window creation failed");
     }
-    // open() checked that frame_ times scale_, at the offsets, fits target_.
-    const size_t rowBytes = frame_.width * scale_ * 4;
-    for (size_t y = 0; y < frame_.height; ++y) {
-        const unsigned char *source = frame_.pixels + y * frame_.stride;
+    for (int i = 0; i < count; ++i) {
+        void *pixels = NULL;
+        int stride = 0, bytes = 0;
+        if (!buffers[i] ||
+            screen_get_buffer_property_pv(buffers[i], NBT_SCREEN_PROPERTY_POINTER, &pixels) ||
+            screen_get_buffer_property_iv(buffers[i], NBT_SCREEN_PROPERTY_STRIDE, &stride) ||
+            screen_get_buffer_property_iv(buffers[i], NBT_SCREEN_PROPERTY_SIZE, &bytes) ||
+            !pixels || stride <= 0 || bytes <= 0 ||
+            (i && (static_cast<size_t>(stride) != target_.stride ||
+                   static_cast<size_t>(bytes) != target_.bytes))) {
+            return core::Status::error(EINVAL, "invalid screen buffer");
+        }
+        target_.pixels = static_cast<unsigned char *>(pixels);
+        target_.stride = static_cast<size_t>(stride);
+        target_.bytes = static_cast<size_t>(bytes);
+        if (!target_.valid()) {
+            return core::Status::error(EINVAL, "invalid screen buffer");
+        }
+        memset(pixels, 0, target_.bytes); // black around the frame
+        buffers_[i] = buffers[i];
+        pixels_[i] = static_cast<unsigned char *>(pixels);
+        const Area whole = {0, 0, frame_.width, frame_.height};
+        stale_[i] = whole;
+    }
+    bufferCount_ = count;
+    return core::Status();
+}
+
+void ScreenWindow::copy(const Area &area, unsigned char *pixels) {
+    // open() checked that frame_ times scale_, at the offsets, fits the buffers.
+    const size_t rowBytes = area.width * scale_ * 4;
+    for (size_t y = area.y; y < area.y + area.height; ++y) {
+        const unsigned char *source = frame_.pixels + y * frame_.stride + area.x * 4;
         unsigned char *row =
-            target_.pixels + (offsetY_ + y * scale_) * target_.stride + offsetX_ * 4;
+            pixels + (offsetY_ + y * scale_) * target_.stride + (offsetX_ + area.x * scale_) * 4;
         if (scale_ == 1) {
             memcpy(row, source, rowBytes);
         } else {
-            for (size_t x = 0; x < frame_.width; ++x) {
+            for (size_t x = 0; x < area.width; ++x) {
                 for (size_t k = 0; k < scale_; ++k) {
                     memcpy(row + (x * scale_ + k) * 4, source + x * 4, 4);
                 }
@@ -132,9 +160,52 @@ core::Status ScreenWindow::post() {
             memcpy(row + k * target_.stride, row, rowBytes);
         }
     }
-    const int rectangle[4] = {0, 0, static_cast<int>(target_.width),
-                              static_cast<int>(target_.height)};
-    if (screen_post_window(window_, buffer_, 1, rectangle, 0)) {
+}
+
+core::Status ScreenWindow::post(const Area *changed) {
+    if (!window_ || !bufferCount_ || !canvas_) {
+        return core::Status::error(EBADF, "screen window is closed");
+    }
+    Area area = {0, 0, frame_.width, frame_.height};
+    if (changed) {
+        if (changed->empty()) {
+            return core::Status();
+        }
+        if (changed->x >= frame_.width || changed->y >= frame_.height ||
+            changed->width > frame_.width - changed->x ||
+            changed->height > frame_.height - changed->y) {
+            return core::Status::error(EINVAL, "changed area outside the frame");
+        }
+        area = *changed;
+    }
+    int index = 0;
+    if (bufferCount_ == 2) { // the one Screen does not show
+        nbt_screen_buffer render[2] = {NULL, NULL};
+        if (screen_get_window_property_pv(window_, NBT_SCREEN_PROPERTY_RENDER_BUFFERS,
+                                          reinterpret_cast<void **>(render))) {
+            return core::Status::fromErrno("screen render buffer");
+        }
+        index = render[0] == buffers_[0] ? 0 : render[0] == buffers_[1] ? 1 : -1;
+        if (index < 0) {
+            return core::Status::error(EINVAL, "unknown screen render buffer");
+        }
+    }
+    // This buffer also lacks what changed while the other one was shown.
+    Area copied = stale_[index];
+    copied.add(area);
+    copy(copied, pixels_[index]);
+    stale_[index] = Area();
+    for (int i = 0; i < bufferCount_; ++i) {
+        if (i != index) {
+            stale_[i].add(area);
+        }
+    }
+    const int rectangle[4] = {static_cast<int>(offsetX_ + copied.x * scale_),
+                              static_cast<int>(offsetY_ + copied.y * scale_),
+                              static_cast<int>(copied.width * scale_),
+                              static_cast<int>(copied.height * scale_)};
+    if (screen_post_window(window_, buffers_[index], 1, rectangle, 0)) {
+        stale_[index] = copied; // posted nothing: still to copy
         return core::Status::fromErrno("screen post failed");
     }
     return core::Status();
@@ -163,7 +234,10 @@ void ScreenWindow::close() {
     if (context_) {
         (void)screen_destroy_context(context_);
     }
-    buffer_ = NULL;
+    buffers_[0] = buffers_[1] = NULL;
+    pixels_[0] = pixels_[1] = NULL;
+    stale_[0] = stale_[1] = Area();
+    bufferCount_ = 0;
     window_ = NULL;
     context_ = NULL;
     canvas_.reset();

@@ -51,8 +51,10 @@ int GuiSession::drawUi(const UiView &view) {
         view.screen == Pairing && ui_.pairingLink(core::Span<char>(link, sizeof(link))).ok() &&
         qr.encode(reinterpret_cast<const unsigned char *>(link), strlen(link), -1).ok();
     UiRenderer renderer;
-    const core::Status drawn = renderer.render(view, withQr ? &qr : NULL, screen_.frame());
-    const core::Status posted = drawn.ok() ? screen_.post() : drawn;
+    Area changed = Area();
+    const core::Status drawn =
+        renderer.render(view, withQr ? &qr : NULL, screen_.frame(), &changed);
+    const core::Status posted = drawn.ok() ? screen_.post(&changed) : drawn;
     core::secureClear(link, sizeof(link));
     if (!posted.ok()) {
         // Car, 0.5.3: the GUI ended here after a scroll on a package review.
@@ -114,8 +116,8 @@ int GuiSession::start(bool &workerStarted) {
         return -1;
     }
     // At least 640x240: the panel's size over the largest whole scale, drawn at
-    // density 2 (1440x540 on a 1440x540 panel).
-    core::Status status = screen_.open(640, 240, display::kManagerSurface, false, 0, 0, 2);
+    // density 2 (1440x540 on a 1440x540 panel); two buffers: none shown half drawn.
+    core::Status status = screen_.open(640, 240, display::kManagerSurface, false, 0, 0, 2, 2);
     if (!status.ok()) {
         nbt_logf("screen window: %s (errno %d)", status.message(), status.code());
         // dev79, 33 s after a boot: LayerManager answered nothing for 28 s, and
@@ -128,7 +130,8 @@ int GuiSession::start(bool &workerStarted) {
              static_cast<unsigned>(screen_.frame().width),
              static_cast<unsigned>(screen_.frame().height));
     shown_.setErrorMessage(text(T_STARTING));
-    if (drawUi(shown_)) { // the first post makes LayerManager create the surface
+    UiRenderer::invalidate(); // a new frame: drawn whole
+    if (drawUi(shown_)) {     // the first post makes LayerManager create the surface
         nbt_logf("first frame failed");
         return -1;
     }

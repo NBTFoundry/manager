@@ -10,9 +10,17 @@
 namespace nbt {
 namespace gui {
 
+/* Draws a view into a frame. The frame keeps what the last call drew there:
+ * the next call redraws only what changed (the title, the lines, the
+ * progress bar, the list's rows that differ; everything when the layout,
+ * the theme or the language did, or the frame is another one). */
 class UiRenderer {
 public:
-    core::Status render(const UiView &view, const QrCode *qr, Frame &frame);
+    /* `changed`, when given: the part of the frame drawn (empty: none). */
+    core::Status render(const UiView &view, const QrCode *qr, Frame &frame, Area *changed = NULL);
+    /* The next render draws the whole frame: its pixels were changed
+     * elsewhere (a window opened again). */
+    static void invalidate();
     /* The item of the last frame's list at a point of the frame, or -1. */
     static int itemAt(int x, int y);
     /* That list's row height in frame pixels (a usual one without a list). */

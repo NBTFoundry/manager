@@ -33,6 +33,13 @@
 #define LV_DRAW_SW_SUPPORT_AL88 0
 #define LV_DRAW_SW_SUPPORT_A8 1
 #define LV_DRAW_SW_SUPPORT_I1 1
+/* NEON blending where the compiler targets NEON: the car's LVGL objects
+ * (Makefile, QNX_LVGL_COMPILE). Its loads and stores take 32-bit pixels at
+ * 4-byte-aligned addresses, bytes elsewhere (masks, 24-bit pixels): the head
+ * unit enforces alignment, also for NEON (PCSX 0.2.1, SIGBUS). */
+#if defined(__ARM_NEON__) || defined(__ARM_NEON)
+#define LV_USE_DRAW_SW_ASM LV_DRAW_SW_ASM_NEON
+#endif
 
 /* Text uses the manager's own fonts, in its languages (src/gui/fonts/,
  * tools/make_fonts.py): the built-in Montserrat covers ASCII only. */
