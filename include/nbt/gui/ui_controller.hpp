@@ -64,7 +64,8 @@ enum RequestKind {
     R_PHONE_NO,
     R_PHONES,
     R_PHONE_FORGET,
-    R_SETUP, // after R_PHONE_*: replies go through phoneReply, then setupReply
+    R_SETUP,       // after R_PHONE_*: replies go through phoneReply, then setupReply
+    R_SETUP_NAMES, // SETUP NAMES: the App shortcut names, right before a restart
     R_IDRIVE_RESTART,
     R_SSH_ENABLE, // SSH ENABLE: toolsReply starts sshd, telnetd and qconn until a restart
     R_LANGUAGE,   // SET manager language: languageReply, after setupReply
@@ -299,7 +300,9 @@ public:
     uint64_t setupAtMs = 0; // not before
     uint64_t trialSinceMs = 0; // this manager runs on trial since (SETUP "trial"), 0: not
     int restartFromTools = 0;  // the restart confirmation came from Tools (tools_ui.hpp)
-    int resultKind = 0;        // the Tools request whose result the Result screen shows, else 0
+    int renameDue = 0;     // an App shortcut changed: on the list, asked to restart (setup_ui.hpp)
+    int restartRename = 0; // the restart question applies the App shortcut names first
+    int resultKind = 0;    // the Tools request whose result the Result screen shows, else 0
     int faultStop = 0;
     char quarantinedApp[kIdMax + 1] = {};
     char stopNote[kTextMax + 1] = {};          // "Stopping <app>" while that is the message shown

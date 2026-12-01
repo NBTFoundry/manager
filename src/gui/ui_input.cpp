@@ -239,6 +239,12 @@ int UiController::nextRequest(uint64_t nowMs, Request &request) {
         if (exitRequested || nowMs < nextPollMs) {
             return 0;
         }
+        if (renameQuestionDue(*this)) {
+            renameDue = 0;
+            go(RestartIdrive);
+            restartRename = 1;
+            return 0;
+        }
         if (screen == Apps && !holding && !stopping) {
             kind = setupNow(*this, nowMs) ? R_SETUP : R_RUNNING;
         } else if (selfTestPoll(*this, kind)) {

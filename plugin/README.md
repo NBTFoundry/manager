@@ -14,13 +14,20 @@ plugins: up to 0.16 actions 3 and 4 had the ids of the App Manager's text and
 image models, and iDrive delivered no press (`tests/test_plugin_resources.py`). Their
 names come from the plugin's text database, which iDrive reads when the head
 unit starts: an entry bears the name of the application assigned to it
-("android-auto" shows "Android Auto"), else "App shortcut <n>". SETUP writes
-that file from `manager/shortcuts` (`nbt/model/plugin_texts.hpp`; the release
-carries it with none assigned, made by the same code) and, once it changed,
-the manager asks to restart the head unit. Only the entries with an
-application assigned show: the plugin reads `manager/shortcuts` each second
-and hides the others (RHMI property 3, visible, on their entryButtons, as
-BMW's SecurityMenu shows its own; they stay shown should that fail). A press spawns the
+("android-auto" shows "Android Auto"), else "App shortcut <n>". Names change
+only when the driver applies them: after an App shortcut change the list asks
+"Restart head unit?"; Restart writes `manager/shortcut-names` and the text
+database (SETUP NAMES), then restarts; Later writes nothing. The release
+carries the database exactly as every release has (`make_resources.py`); the
+one the manager writes has the same layout, byte for byte, and must pass
+`pluginTextsValid` (read back, inflated, checksums) before it goes in
+(`nbt/model/plugin_texts.hpp`, `tests/test_plugin_resources.py`). Only the
+entries with an application assigned show: the plugin reads
+`manager/shortcuts` each second and hides the others (RHMI property 3,
+visible, on their entryButtons; they start shown, so they stay usable should
+that fail). Each change opens a 60 s window on flash
+(`state/manager/entries-guard`): iDrive stopping twice in a row with one open
+turns hiding off for that plugin build (`plugin/entry_guard.hpp`). A press spawns the
 launcher with `--shortcut<n>`; its worker brings a running application back
 or writes `/dev/shmem/nbt-manager.shortcut` ("open", "start <app>"), and the
 plugin then opens the manager as for its own entry (`plugin/shortcut.cpp`,

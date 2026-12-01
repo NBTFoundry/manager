@@ -22,8 +22,9 @@ void addHandler(bmw::PluginApp *app, unsigned id, unsigned type,
 void addShortcutHandlers(bmw::PluginApp *app);
 /* Shows the App shortcut entries that have an application assigned
  * (manager/shortcuts) and hides the others; called at start and on each poll,
- * it acts only when the assignments changed. */
-void pollShortcutEntries(bmw::PluginApp *app);
+ * it acts only when the assignments changed, within the guard's window
+ * (entry_guard.hpp). */
+void pollShortcutEntries(bmw::PluginApp *app, uint64_t now);
 /* While a press waits for its answer: poll every 250 ms, not every second. */
 bool shortcutPending();
 /* True once when the manager window is to open for the last press. */

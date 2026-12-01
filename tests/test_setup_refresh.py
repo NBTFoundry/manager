@@ -63,7 +63,8 @@ class SetupRefreshTests(unittest.TestCase):
             (plugin / "libNbtManager.so").write_bytes(elf)
             for name in NAMES[1:]:
                 (plugin / name).write_bytes(f"{name} generation {generation}".encode())
-            # As a release carries it: the text database with no shortcut assigned.
+            # As a release carries it (make_resources.py): equal to plugin-texts with
+            # none named (tests/test_plugin_resources.py).
             texts(plugin / "NbtManager_ALL_Texts.zip")
             result = run("python3", PACK, "--version", f"v{sequence}", "--sequence", sequence,
                          "--compat", "demo-1", "--key", key, "--output", cls.path / f"release-{sequence}",
@@ -139,16 +140,24 @@ class SetupRefreshTests(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout), (0, b"REFRESHED\n"), result.stderr)
         self.assertEqual({p: p.stat().st_mtime_ns for p in before}, before)
 
-    def test_shortcut_assignments_rename_the_entries(self):
-        """The App shortcut entries bear their applications' names: SETUP writes
-        the text database for manager/shortcuts, and only that file changes."""
+    def test_applied_names_rename_the_entries(self):
+        """The App shortcut entries bear their applications' names once the
+        driver applies them (manager/shortcut-names, SETUP NAMES right before a
+        restart): an assignment alone changes nothing in iDrive's folder."""
         self.install(4)
         shortcuts = self.root / "manager/shortcuts"
         shortcuts.write_text("android-auto\n\ndoom\n")
         shortcuts.chmod(0o600)
+        plain = self.expected_plugin(4)
+        result = self.refresh("rw")  # nothing to write: no remount
+        self.assertEqual((result.returncode, result.stdout), (0, b"changed=0\n"), result.stderr)
+        self.assertEqual(self.plugin(), plain)
+        names = self.root / "manager/shortcut-names"
+        names.write_text("android-auto\n\ndoom\n")
+        names.chmod(0o600)
         result = self.refresh()
         self.assertEqual(result.stdout, b"remount rw\nremount ro\nchanged=2\n", result.stderr)
-        live, plain = self.plugin(), self.expected_plugin(4)
+        live = self.plugin()
         named = texts(Path(self.tmp.name) / "named.zip", "android-auto", "-", "doom")
         self.assertEqual(live["NbtManager_ALL_Texts.zip"], named)
         self.assertEqual({k: v for k, v in live.items() if k != "NbtManager_ALL_Texts.zip"},
@@ -158,8 +167,8 @@ class SetupRefreshTests(unittest.TestCase):
         # Reinstalling over the renamed plugin is no conflict.
         result = run(PLUGIN, self.hmi, self.path / "release-4", self.path / "manager.pub", "demo-1")
         self.assertEqual(result.returncode, 0, result.stderr)
-        # None assigned: the release's names again.
-        shortcuts.write_text("\n\n\n")
+        # None named: the release's own file again.
+        names.write_text("\n\n\n")
         result = self.refresh()
         self.assertEqual(result.stdout, b"remount rw\nremount ro\nchanged=2\n", result.stderr)
         self.assertEqual(self.plugin(), plain)

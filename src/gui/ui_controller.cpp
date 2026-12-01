@@ -44,6 +44,7 @@ void UiController::go(Screen nextScreen) {
     }
     if (nextScreen != RestartIdrive) {
         restartFromTools = 0; // the restart asks from Tools otherwise (tools_ui.hpp)
+        restartRename = 0;
     }
     screen = nextScreen;
     focus = 0;

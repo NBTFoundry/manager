@@ -7,7 +7,10 @@
  * That request runs OnOffDSICommander appreset, which restarts the whole head
  * unit (the user, 2026-11-18), not iDrive alone. While the update is on trial
  * the list shows a modal with the check's progress (the launcher confirms
- * after NBT_HEALTHY_MS), so the question follows in the same sitting. */
+ * after NBT_HEALTHY_MS), so the question follows in the same sitting.
+ * After an App shortcut change the list asks the same question: Restart first
+ * writes the entries' names (SETUP NAMES), then restarts; Later changes
+ * nothing in iDrive's folder. */
 #include "nbt/gui/setup_ui.hpp"
 #include "nbt/gui/autostart_ui.hpp"
 #include "nbt/gui/files_ui.hpp"
@@ -21,6 +24,11 @@
 namespace nbt {
 namespace gui {
 
+bool renameQuestionDue(const UiController &ui) {
+    return ui.renameDue && ui.screen == Apps && !ui.queued && !ui.outstanding && !ui.holding &&
+           !ui.stopping && !ui.trialSinceMs && !ui.setupDue;
+}
+
 bool setupNow(const UiController &ui, uint64_t nowMs) {
     return ui.setupDue && ui.screen == Apps && !ui.holding && nowMs >= ui.setupAtMs;
 }
@@ -28,6 +36,9 @@ bool setupNow(const UiController &ui, uint64_t nowMs) {
 bool setupPress(UiController &ui, Key key) {
     if (ui.screen != RestartIdrive) {
         return false;
+    }
+    if (ui.queued == R_SETUP_NAMES || ui.outstanding == R_SETUP_NAMES) {
+        return true; // the names are being written: the restart follows
     }
     if (key == KeyBack || ui.focus == 0) {
         if (ui.restartFromTools) { // Settings > Tools: back to the menu it came from
@@ -37,8 +48,9 @@ bool setupPress(UiController &ui, Key key) {
         } else {
             ui.go(Apps);
         }
-    } else {
-        ui.queued = R_IDRIVE_RESTART; // restartFromTools stays for the view and the result
+    } else if (!ui.queued && !ui.outstanding) {
+        // The names first (the plugin's text database), then the restart.
+        ui.queued = ui.restartRename ? R_SETUP_NAMES : R_IDRIVE_RESTART;
     }
     return true;
 }
@@ -47,6 +59,11 @@ bool setupRequest(int kind, Request &request) {
     if (kind == R_SETUP) {
         snprintf(request.command, sizeof(request.command), "SETUP");
         request.timeoutMs = 120000; // a plugin replacement copies and syncs about 1 MB
+        return true;
+    }
+    if (kind == R_SETUP_NAMES) {
+        snprintf(request.command, sizeof(request.command), "SETUP NAMES");
+        request.timeoutMs = 120000;
         return true;
     }
     if (kind == R_IDRIVE_RESTART) {
@@ -86,6 +103,22 @@ int setupReply(UiController &ui, int kind, const char *reply, uint64_t now) {
     if (kind == R_SHORTCUT) {
         return shortcutReply(ui, reply);
     }
+    if (kind == R_SETUP_NAMES) { // written: restart now; nothing to load: no restart
+        if (!strcmp(reply, "SETUP\tplugin") || !strcmp(reply, "SETUP\tboth")) {
+            nbt_logf("App shortcut names applied; restarting the head unit");
+            ui.queued = R_IDRIVE_RESTART;
+        } else if (!strcmp(reply, "SETUP\tcurrent") || !strcmp(reply, "SETUP\tlauncher")) {
+            ui.go(Apps);
+        } else if (!strcmp(reply, "SETUP\ttrial") || !strcmp(reply, "SETUP\tbusy")) {
+            ui.renameDue = 1; // asked again once the update's check is over
+            ui.showResult(text(T_CANNOT_RESTART), text(T_ST_BUSY));
+        } else if (ReplyParser::isError(reply)) {
+            ui.showResult(text(T_CANNOT_RESTART), text(T_CANNOT_SAVE_SETTING));
+        } else {
+            return -1;
+        }
+        return 0;
+    }
     if (kind != R_SETUP) {
         return -1;
     }
@@ -117,7 +150,9 @@ int setupReply(UiController &ui, int kind, const char *reply, uint64_t now) {
 
 void setupView(const UiController &ui, UiView &v) {
     textf(v.title, sizeof(v.title), T_RESTART_QUESTION);
-    if (!ui.restartFromTools) { // Tools asks without the plugin update's lines
+    if (ui.restartRename) { // App shortcut names: applied only with the restart
+        textf(v.lines[v.lineCount++], sizeof(v.lines[0]), T_NAMES_ON_RESTART);
+    } else if (!ui.restartFromTools) { // Tools asks without the plugin update's lines
         textf(v.lines[v.lineCount++], sizeof(v.lines[0]), T_ENTRY_UPDATED);
         textf(v.lines[v.lineCount++], sizeof(v.lines[0]), T_LOADS_ON_RESTART);
     }

@@ -26,10 +26,10 @@ bool PathPolicy::canCreate(PathKind kind) {
            kind == NBT_FS_APP_LOG || kind == NBT_FS_SERVICE_LOG || kind == NBT_FS_HMI_ENV_NEXT ||
            kind == NBT_FS_SHIM_STATE_NEXT || kind == NBT_FS_CAPTURE_SHIM_NEXT ||
            kind == NBT_FS_MANAGER_LANGUAGE_NEXT || kind == NBT_FS_MANAGER_SHORTCUTS_NEXT ||
-           kind == NBT_FS_MANAGER_NATIVE_AUDIO_NEXT || kind == NBT_FS_CRASH_REPORT_NEXT ||
-           kind == NBT_FS_MANAGER_SELFTEST_NEXT || kind == NBT_FS_MANAGER_BUNDLED ||
-           kind == NBT_FS_MANAGER_THEME_NEXT || kind == NBT_FS_DIAG_GATEWAY_NEXT ||
-           kind == NBT_FS_CAR_ID_NEXT;
+           kind == NBT_FS_MANAGER_SHORTCUT_NAMES_NEXT || kind == NBT_FS_MANAGER_NATIVE_AUDIO_NEXT ||
+           kind == NBT_FS_CRASH_REPORT_NEXT || kind == NBT_FS_MANAGER_SELFTEST_NEXT ||
+           kind == NBT_FS_MANAGER_BUNDLED || kind == NBT_FS_MANAGER_THEME_NEXT ||
+           kind == NBT_FS_DIAG_GATEWAY_NEXT || kind == NBT_FS_CAR_ID_NEXT;
 }
 
 bool PathPolicy::canLock(PathKind kind) {
@@ -77,6 +77,7 @@ bool PathPolicy::canReplace(PathKind from, PathKind to) {
             to == NBT_FS_MANAGER_CONTROLLER_CONFIG) ||
            (from == NBT_FS_MANAGER_LANGUAGE_NEXT && to == NBT_FS_MANAGER_LANGUAGE) ||
            (from == NBT_FS_MANAGER_SHORTCUTS_NEXT && to == NBT_FS_MANAGER_SHORTCUTS) ||
+           (from == NBT_FS_MANAGER_SHORTCUT_NAMES_NEXT && to == NBT_FS_MANAGER_SHORTCUT_NAMES) ||
            (from == NBT_FS_MANAGER_NATIVE_AUDIO_NEXT && to == NBT_FS_MANAGER_NATIVE_AUDIO) ||
            (from == NBT_FS_CRASH_REPORT_NEXT && to == NBT_FS_CRASH_REPORT) ||
            (from == NBT_FS_MANAGER_SELFTEST_NEXT && to == NBT_FS_MANAGER_SELFTEST) ||

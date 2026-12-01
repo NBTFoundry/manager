@@ -346,10 +346,18 @@ proof.
   Manager's text and image models up to 0.16, and no press arrived (dev126 and
   later). Unique ids since: not yet confirmed in the car.
 - Entry visibility: BMW's SecurityMenu ships every entryButton with RHMI
-  property 3 (visible) false and imports `PluginApp::setProperty(component,
-  property, Parcel)` with `Parcel(bool)`; NBT-AAD sets properties of its menu
+  property 3 (visible) false and sets property 3 on its components with
+  `PluginApp::setProperty(component, 3, Parcel(bool))`
+  (`SecurityMenu_Base::updateImage`); NBT-AAD sets properties of its menu
   components the same way (car). NBT Manager hides its unassigned App
-  shortcut entries with it: not yet confirmed for an entryButton in the car.
+  shortcut entries with it, behind a guard (`plugin/entry_guard.hpp`): not yet
+  confirmed for an entryButton in the car.
+- Resource databases: iDrive reads text and image databases with
+  `libhmizip.so` (`CHmiZipFileHeader::getFileContent`): compression method 0
+  is copied as is, others go to `hmi_uncompress`; a database it cannot read
+  ends in "TextDB is not a Zip file, or broken" and an assertion in
+  `CHmiIntegrator`. NBT Manager's databases are deflated, as Python's
+  zipfile writes them.
 
 ### Other firmware versions
 

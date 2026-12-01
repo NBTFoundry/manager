@@ -10,6 +10,7 @@
 #include "nbt/fs.h"
 #include "nbt/log.h"
 #include "nbt/manager_refresh.h"
+#include "nbt/manager_settings.h"
 #include "nbt/storage/capture_install.hpp"
 #include "nbt/util.h"
 #include "nbt/worker/autostart_request.hpp"
@@ -59,11 +60,17 @@ core::Status IpcDispatcher::handleSystem(bool setup, const char *cursor) {
         }
         return control_.respond(nbt_system_restart_idrive() ? "ERR restart\n" : "OK\n");
     }
-    if (cursor) {
+    // SETUP NAMES: the driver applies the App shortcut names, then restarts
+    // the head unit (setup_ui.hpp): iDrive's entries are renamed only then.
+    if (cursor && strcmp(cursor, "NAMES")) {
         return control_.respond("ERR invalid-command\n");
     }
     if (worker_.state().updateLock.valid()) {
         return control_.respond("SETUP\tbusy\n");
+    }
+    if (cursor && nbt_manager_shortcut_names_apply(root_.legacy())) {
+        nbt_logf("setup: the App shortcut names could not be recorded (errno %d)", errno);
+        return control_.respond("ERR setup\n");
     }
     const char *hmiRoot = "/opt/hmi/ID5/data/ro";
 #ifdef NBT_TESTING

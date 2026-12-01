@@ -146,6 +146,11 @@ typedef enum {
      * (nbt/manager_settings.h), replaced through its .next. */
     NBT_FS_MANAGER_SHORTCUTS,
     NBT_FS_MANAGER_SHORTCUTS_NEXT,
+    /* manager/shortcut-names: the assignments iDrive's entries were last
+     * named after (the plugin's text database; nbt/model/plugin_texts.hpp),
+     * written only when the driver applies them; replaced through its .next. */
+    NBT_FS_MANAGER_SHORTCUT_NAMES,
+    NBT_FS_MANAGER_SHORTCUT_NAMES_NEXT,
     /* manager/slots/<n>/runner: nbt-runner from the slot's release (NBTRLS3),
      * which runs applications built without the QNX SDP. */
     NBT_FS_MANAGER_SLOT_RUNNER,

@@ -224,6 +224,7 @@ updating_manager = NBT Manager wird aktualisiert
 checking_manager = Version {1} wird geprüft, einige Sekunden...
 manager_updated = NBT Manager {1} ist bereit
 loads_on_restart = Er wird beim Neustart der Headunit geladen
+names_on_restart = Die App-Kurzbefehle erhalten die Namen ihrer Anwendungen
 restart_like_off_on = Das gesamte System startet neu, wie bei Fahrzeug aus/ein
 later = Später
 restart_head_unit = Headunit neu starten

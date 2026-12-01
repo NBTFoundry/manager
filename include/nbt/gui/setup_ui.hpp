@@ -10,6 +10,10 @@ static const uint64_t kSetupRetryMs = 12000; // a busy worker
 /* While an update is on trial the GUI asks again this often, so the restart
  * question follows the launcher's confirmation (NBT_HEALTHY_MS) at once. */
 static const uint64_t kTrialPollMs = 1500;
+/* An App shortcut changed and the list shows, nothing under way: time for
+ * "Restart head unit?", which applies the names (SETUP NAMES) only when
+ * answered Restart, then restarts. */
+bool renameQuestionDue(const UiController &ui);
 bool setupNow(const UiController &ui, uint64_t nowMs);
 bool setupPress(UiController &ui, Key key);
 bool setupRequest(int kind, Request &request);

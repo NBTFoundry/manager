@@ -227,6 +227,7 @@ updating_manager = Updating NBT Manager
 checking_manager = Checking version {1}, a few seconds...
 manager_updated = NBT Manager {1} is ready
 loads_on_restart = It loads when the head unit restarts
+names_on_restart = The App shortcut entries take their applications' names
 restart_like_off_on = The whole system restarts, as car off/on
 later = Later
 restart_head_unit = Restart head unit

@@ -50,10 +50,9 @@ int shortcutReply(UiController &ui, const char *reply) {
     ui.focus = ui.shortcutItem();
     if (saved) {
         nbt_logf("%s: App shortcut %d", ui.settingsApp, ui.shortcutPick);
-        // Back on the list, SETUP writes the entries' new names and asks to
-        // restart the head unit, which reads them (setup_ui.hpp).
-        ui.setupDue = 1;
-        ui.setupAtMs = ui.clockMs;
+        // Back on the list: "Restart head unit?", which applies the entries'
+        // names first (setup_ui.hpp). Nothing in iDrive's folder changes before.
+        ui.renameDue = 1;
     } else {
         textf(ui.message, sizeof(ui.message), T_CANNOT_SAVE_SETTING);
     }

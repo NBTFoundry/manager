@@ -84,20 +84,19 @@ bool liveFileMatches(const char *hmiRoot, unsigned index, const nbt_release_comp
     return ok && used == component.size && nbt_constant_equal(digest, component.sha256, 32);
 }
 
-/* The text database for the App shortcut assignments (nbt/model/plugin_texts.hpp):
- * the entries bear the assigned applications' names once iDrive restarts. */
+/* The text database iDrive's entries are named with (nbt/model/plugin_texts.hpp):
+ * the release's own (size 0) until the driver applies names, then one
+ * written for manager/shortcut-names, used only once it passed its check. */
 struct Texts {
     unsigned char data[nbt::model::kPluginTextsMax];
     size_t size;
 };
 
 void shortcutTexts(nbt_fs *fs, Texts &texts) {
-    char apps[NBT_SHORTCUTS][NBT_ID_MAX + 1];
-    (void)nbt_manager_shortcuts_load(fs, apps); // unreadable: none assigned
-    texts.size = nbt::model::pluginTexts(apps, texts.data, sizeof(texts.data));
+    texts.size = nbt_manager_shortcut_texts(fs, texts.data, sizeof(texts.data));
 }
 
-/* Current: every live file matches (the texts as generated) and no replaced
+/* Current: every live file matches (the texts as named) and no replaced
  * folder is left behind (iDrive could take a leftover for a second plugin). */
 bool pluginCurrent(const char *hmiRoot, const nbt_release &release, const Texts &texts) {
     char old[NBT_PATH_MAX];
@@ -108,8 +107,10 @@ bool pluginCurrent(const char *hmiRoot, const nbt_release &release, const Texts 
         return false;
     }
     nbt_release_component textsFile = release.components[NBT_HMI_TEXTS + 3];
-    textsFile.size = texts.size;
-    SHA256(texts.data, texts.size, textsFile.sha256);
+    if (texts.size) {
+        textsFile.size = texts.size;
+        SHA256(texts.data, texts.size, textsFile.sha256);
+    }
     for (unsigned i = 0; i < NBT_HMI_FILES; ++i) {
         if (!liveFileMatches(hmiRoot, i,
                              i == NBT_HMI_TEXTS ? textsFile : release.components[i + 3])) {
@@ -166,7 +167,9 @@ int refreshPlugin(const char *hmiRoot, int releaseFd, int keyFd, const char *com
     }
     nbt::launcher::RealReleaseVerifier verifier;
     nbt::launcher::PluginInstaller installer(verifier);
-    installer.setTexts(texts.data, texts.size);
+    if (texts.size) {
+        installer.setTexts(texts.data, texts.size);
+    }
     if (!installer.refresh(hmi, releaseFd, keyFd, compat, release.sha256, changed, error, errorSize)
              .ok()) {
         if (error && errorSize && !*error) {
@@ -213,9 +216,7 @@ int refreshLocked(nbt_fs *fs, const char *hmiRoot, nbt_remount_fn remount, bool 
         result = 0;
         static Texts texts; // 4 KiB: not on the stack
         shortcutTexts(fs, texts);
-        if (!texts.size) {
-            result = fail(error, errorSize, "cannot write the iDrive entries' names");
-        } else if (!pluginCurrent(hmiRoot, release, texts)) {
+        if (!pluginCurrent(hmiRoot, release, texts)) {
             if (remount && remount(1)) {
                 result = fail(error, errorSize, "cannot make the iDrive plugin folder writable");
             } else {

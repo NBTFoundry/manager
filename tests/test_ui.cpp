@@ -1414,6 +1414,64 @@ static void test_manager_update_restarts(void) {
           view_contains(&ui, "NBT Manager v3 starts in a moment") && ui.managerRestartDue(now));
 }
 
+/* After an App shortcut change the list asks "Restart head unit?": Restart
+ * writes the entries' names (SETUP NAMES), then restarts; Later writes nothing. */
+static void test_shortcut_names_question(void) {
+    UiController ui;
+    Request request;
+    loaded(&ui, "APPS\t1\tdemo", "RUNNING\t0");
+    ui.setupDue = 0;
+    ui.renameDue = 1;
+    now += nbt::gui::kPollMs;
+    CHECK(ui.nextRequest(now, request) == 0 && ui.screen == nbt::gui::RestartIdrive &&
+          ui.restartRename && !ui.renameDue);
+    UiView v = view(&ui);
+    CHECK(!strcmp(v.title, "Restart head unit?") && v.lineCount == 2 && v.focus == 0 &&
+          !strcmp(v.lines[0], "The App shortcut entries take their applications' names") &&
+          !strcmp(v.items[0], "Later") && !strcmp(v.items[1], "Restart head unit"));
+    press(&ui, nbt::gui::KeySelect, 1); /* Later: nothing written, not asked again */
+    CHECK(ui.screen == nbt::gui::Apps && !ui.queued && !ui.restartRename);
+    now += nbt::gui::kPollMs;
+    exchange(&ui, "RUNNING status", "RUNNING\t0");
+    CHECK(ui.screen == nbt::gui::Apps);
+    /* Restart: the names, then the restart and its dialog. */
+    ui.renameDue = 1;
+    now += nbt::gui::kPollMs;
+    CHECK(ui.nextRequest(now, request) == 0 && ui.screen == nbt::gui::RestartIdrive);
+    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeySelect, 1);
+    CHECK(ui.nextRequest(now, request) == 1 && !strcmp(request.command, "SETUP NAMES") &&
+          request.timeoutMs == 120000);
+    press(&ui, nbt::gui::KeyBack, 0); /* written meanwhile: no way back */
+    CHECK(ui.screen == nbt::gui::RestartIdrive);
+    CHECK(ui.reply("SETUP\tplugin", now) == 0 && ui.queued == nbt::gui::R_IDRIVE_RESTART);
+    exchange(&ui, "IDRIVE RESTART", "OK");
+    CHECK(ui.screen == nbt::gui::Restarting && view_contains(&ui, "Restarting the head unit"));
+    /* Nothing to write (the names were already in): back to the list, no restart. */
+    UiController same;
+    loaded(&same, "APPS\t1\tdemo", "RUNNING\t0");
+    same.setupDue = 0;
+    same.renameDue = 1;
+    now += nbt::gui::kPollMs;
+    CHECK(same.nextRequest(now, request) == 0);
+    press(&same, nbt::gui::KeyDown, 1);
+    press(&same, nbt::gui::KeySelect, 1);
+    exchange(&same, "SETUP NAMES", "SETUP\tcurrent");
+    CHECK(same.screen == nbt::gui::Apps && !same.queued);
+    /* An update on trial: asked again later, nothing restarts. */
+    UiController trial;
+    loaded(&trial, "APPS\t1\tdemo", "RUNNING\t0");
+    trial.setupDue = 0;
+    trial.renameDue = 1;
+    now += nbt::gui::kPollMs;
+    CHECK(trial.nextRequest(now, request) == 0);
+    press(&trial, nbt::gui::KeyDown, 1);
+    press(&trial, nbt::gui::KeySelect, 1);
+    exchange(&trial, "SETUP NAMES", "SETUP\ttrial");
+    CHECK(trial.screen == nbt::gui::Result && trial.renameDue && !trial.queued &&
+          view_contains(&trial, "Cannot restart"));
+}
+
 static void test_pairing_timeout(void) {
     UiController ui;
     loaded(&ui, "APPS\t1\ttest", "RUNNING\t0");
@@ -2113,8 +2171,8 @@ static void test_autostart_setting(void) {
     press(&ui, nbt::gui::KeySelect, 1);
     ui.setupDue = 0;
     exchange(&ui, "SET manager shortcut1 demo", "OK");
-    /* Back on the list, SETUP writes the entries' new names (setup_ui.hpp). */
-    CHECK(ui.setupDue && ui.setupAtMs == now);
+    /* Back on the list, the restart question applies the names (setup_ui.hpp). */
+    CHECK(ui.renameDue && !ui.setupDue);
     exchange(
         &ui, "SETTINGS demo live",
         "SETTINGS\t1\trestart+shortcut1\tbackground|Background color|blue|blue,red,green,black");
@@ -2291,6 +2349,7 @@ int main(void) {
     test_self_test();
     test_manager_update_review();
     test_manager_update_restarts();
+    test_shortcut_names_question();
     test_pairing_wifi();
     test_malformed_replies();
     test_errors_and_misuse();

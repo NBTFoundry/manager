@@ -224,6 +224,7 @@ updating_manager = Aggiornamento di NBT Manager
 checking_manager = Verifica della versione {1}, pochi secondi...
 manager_updated = NBT Manager {1} è pronto
 loads_on_restart = Si carica al riavvio dell'unità principale
+names_on_restart = Le voci Scorciatoia app prendono il nome della loro applicazione
 restart_like_off_on = L'intero sistema si riavvia, come spegnendo e riaccendendo l'auto
 later = Più tardi
 restart_head_unit = Riavvia l'unità principale

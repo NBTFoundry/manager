@@ -225,6 +225,7 @@ updating_manager = 正在更新 NBT Manager
 checking_manager = 正在检查版本 {1}，请稍候...
 manager_updated = NBT Manager {1} 已就绪
 loads_on_restart = 主机重启后加载
+names_on_restart = 应用快捷方式入口将显示对应的应用
 restart_like_off_on = 整个系统将重启，如同车辆熄火后重新启动
 later = 稍后
 restart_head_unit = 重启主机

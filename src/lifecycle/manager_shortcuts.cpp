@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: MPL-2.0
 /* manager/shortcuts, read: the applications iDrive's App shortcut entries
- * open (nbt/manager_settings.h; written by SET manager shortcut<n>). */
+ * open (nbt/manager_settings.h; written by SET manager shortcut<n>), and
+ * manager/shortcut-names, what the entries are named after. */
+#include "nbt/log.h"
 #include "nbt/manager_settings.h"
+#include "nbt/model/plugin_texts.hpp"
 #include "nbt/util.h"
 
 #include <errno.h>
 #include <string.h>
 #include <unistd.h>
 
-extern "C" {
+namespace {
 
-int nbt_manager_shortcuts_load(nbt_fs *fs, char apps[NBT_SHORTCUTS][NBT_ID_MAX + 1]) {
+int load(nbt_fs *fs, nbt_fs_path_kind kind, char apps[NBT_SHORTCUTS][NBT_ID_MAX + 1]) {
     for (unsigned i = 0; i < NBT_SHORTCUTS; ++i) {
         apps[i][0] = 0;
     }
-    const int fd = nbt_fs_open(fs, NBT_FS_MANAGER_SHORTCUTS, "manager", NULL, NBT_FS_READ);
+    const int fd = nbt_fs_open(fs, kind, "manager", NULL, NBT_FS_READ);
     if (fd < 0) {
         return errno == ENOENT ? 0 : -1;
     }
@@ -46,6 +49,73 @@ int nbt_manager_shortcuts_load(nbt_fs *fs, char apps[NBT_SHORTCUTS][NBT_ID_MAX +
         at += length + 1;
     }
     return 0;
+}
+
+} // namespace
+
+extern "C" {
+
+int nbt_manager_shortcuts_load(nbt_fs *fs, char apps[NBT_SHORTCUTS][NBT_ID_MAX + 1]) {
+    return load(fs, NBT_FS_MANAGER_SHORTCUTS, apps);
+}
+
+int nbt_manager_shortcut_names_load(nbt_fs *fs, char apps[NBT_SHORTCUTS][NBT_ID_MAX + 1]) {
+    return load(fs, NBT_FS_MANAGER_SHORTCUT_NAMES, apps);
+}
+
+int nbt_manager_shortcut_names_apply(nbt_fs *fs) {
+    char apps[NBT_SHORTCUTS][NBT_ID_MAX + 1], text[NBT_SHORTCUTS * (NBT_ID_MAX + 1) + 1];
+    if (load(fs, NBT_FS_MANAGER_SHORTCUTS, apps)) {
+        return -1;
+    }
+    size_t n = 0;
+    for (unsigned i = 0; i < NBT_SHORTCUTS; ++i) {
+        const size_t length = strlen(apps[i]);
+        memcpy(text + n, apps[i], length);
+        n += length;
+        text[n++] = '\n';
+    }
+    if (nbt_fs_unlink(fs, NBT_FS_MANAGER_SHORTCUT_NAMES_NEXT, "manager", NULL) && errno != ENOENT) {
+        return -1;
+    }
+    const int fd =
+        nbt_fs_open(fs, NBT_FS_MANAGER_SHORTCUT_NAMES_NEXT, "manager", NULL, NBT_FS_CREATE);
+    if (fd < 0) {
+        return -1;
+    }
+    ssize_t w;
+    do {
+        w = write(fd, text, n);
+    } while (w < 0 && errno == EINTR);
+    const bool written = w == static_cast<ssize_t>(n) && !fsync(fd);
+    if (close(fd) || !written) {
+        return -1;
+    }
+    if (nbt_fs_rename(fs, NBT_FS_MANAGER_SHORTCUT_NAMES_NEXT, NBT_FS_MANAGER_SHORTCUT_NAMES,
+                      "manager", NULL)) {
+        (void)nbt_fs_unlink(fs, NBT_FS_MANAGER_SHORTCUT_NAMES_NEXT, "manager", NULL);
+        return -1;
+    }
+    const int sync = nbt_fs_open(fs, NBT_FS_SYNC, "manager", NULL, NBT_FS_OPEN_LOCK);
+    const bool synced = sync >= 0 && !fsync(sync);
+    if (sync >= 0) {
+        close(sync);
+    }
+    return synced ? 0 : -1;
+}
+
+size_t nbt_manager_shortcut_texts(nbt_fs *fs, unsigned char *out, size_t size) {
+    char apps[NBT_SHORTCUTS][NBT_ID_MAX + 1];
+    if (load(fs, NBT_FS_MANAGER_SHORTCUT_NAMES, apps) ||
+        !(apps[0][0] || apps[1][0] || apps[2][0])) { // none applied: the release's
+        return 0;
+    }
+    const size_t used = nbt::model::pluginTexts(apps, out, size);
+    if (!used || !nbt::model::pluginTextsValid(out, used)) {
+        nbt_logf("App shortcut names: the text database failed its check; the release's kept");
+        return 0;
+    }
+    return used;
 }
 
 } // extern "C"

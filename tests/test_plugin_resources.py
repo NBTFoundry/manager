@@ -32,7 +32,6 @@ class PluginResourcesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)
             subprocess.run(["python3", str(ROOT / "plugin/make_resources.py"), directory], check=True)
-            subprocess.run([str(TEXTS), str(output / "NbtManager_ALL_Texts.zip")], check=True)
             manifest = ET.parse(ROOT / "plugin/NbtManager.manifest").getroot()
             self.assertEqual(manifest.findtext("name"), "NbtManager")
             params = manifest.find("config/parameters")
@@ -59,22 +58,58 @@ class PluginResourcesTest(unittest.TestCase):
                     self.assertEqual(struct.unpack(">II", image[16:24]), size)
 
     def test_shortcut_entries_bear_their_applications_names(self):
-        # The release's copy: no application assigned, the same bytes every time.
+        # With none named, the manager's text database is the release's file
+        # (make_resources.py, as every release since 0.1 has shipped it), byte
+        # for byte: what the car writes has the layout iDrive already reads.
+        with tempfile.TemporaryDirectory() as directory:
+            subprocess.run(["python3", str(ROOT / "plugin/make_resources.py"), directory], check=True)
+            release = (Path(directory) / "NbtManager_ALL_Texts.zip").read_bytes()
         plain, languages = texts()
-        self.assertEqual(plain, texts()[0])
+        self.assertEqual(plain, release)
         self.assertEqual(len(languages), 10)
         self.assertEqual(languages["en-US.txt"],
                          {"100000": "English (US)", "1": "App Manager", "2": "App shortcut 1",
                           "3": "App shortcut 2", "4": "App shortcut 3"})
         self.assertEqual(languages["fr-FR.txt"]["3"], "Raccourci appli 2")
-        # Assigned: the application's name, in every language; stored entries.
+        # Named: the application's name, in every language; the same layout as
+        # Python's zipfile writes for that text (deflated, fixed dates).
         data, languages = texts("android-auto", "-", "snes9x_plus")
         for lines in languages.values():
             self.assertEqual((lines["2"], lines["4"]), ("Android Auto", "Snes9x Plus"))
         self.assertEqual(languages["de.txt"]["3"], "App-Kurzbefehl 2")
-        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        same = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(data)) as archive, zipfile.ZipFile(same, "w") as copy:
             self.assertIsNone(archive.testzip())
-            self.assertEqual({i.compress_type for i in archive.infolist()}, {zipfile.ZIP_STORED})
+            for info in archive.infolist():
+                self.assertEqual(info.compress_type, zipfile.ZIP_DEFLATED)
+                entry = zipfile.ZipInfo(info.filename, (1980, 1, 1, 0, 0, 0))
+                entry.compress_type = zipfile.ZIP_DEFLATED
+                entry.external_attr = 0o100644 << 16
+                copy.writestr(entry, archive.read(info))
+        self.assertEqual(same.getvalue(), data)
+
+    def test_text_database_check_refuses_damage(self):
+        """The manager checks a database before it goes in iDrive's folder."""
+        with tempfile.TemporaryDirectory() as directory:
+            good = Path(directory) / "good.zip"
+            subprocess.run([str(TEXTS), str(good), "doom", "-", "-"], check=True)
+            data = good.read_bytes()
+            check = lambda blob: subprocess.run([str(TEXTS), "--check", str(write(blob))]).returncode
+            def write(blob, path=Path(directory) / "test.zip"):
+                path.write_bytes(blob)
+                return path
+            self.assertEqual(check(data), 0)
+            self.assertEqual(check(data[:-1]), 1)                      # cut
+            self.assertEqual(check(data + b"x"), 1)                    # trailing bytes
+            middle = len(data) // 3
+            self.assertEqual(check(data[:middle] + bytes([data[middle] ^ 0xFF]) + data[middle + 1:]), 1)
+            stored = io.BytesIO()
+            with zipfile.ZipFile(stored, "w") as archive:
+                with zipfile.ZipFile(io.BytesIO(data)) as source:
+                    for info in source.infolist():
+                        archive.writestr(info.filename, source.read(info))  # stored
+            self.assertEqual(check(stored.getvalue()), 1)
+            self.assertEqual(check(b""), 1)
 
     def test_focus_hold_states_and_events_match_the_plugin(self):
         menu = ET.parse(ROOT / "plugin/NbtManager.xml").getroot().find("pluginApp")

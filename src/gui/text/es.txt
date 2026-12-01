@@ -224,6 +224,7 @@ updating_manager = Actualizando NBT Manager
 checking_manager = Comprobando la versión {1}, unos segundos...
 manager_updated = NBT Manager {1} está listo
 loads_on_restart = Se carga al reiniciar la unidad principal
+names_on_restart = Las entradas Acceso directo toman el nombre de su aplicación
 restart_like_off_on = Se reinicia todo el sistema, como al apagar y encender el coche
 later = Más tarde
 restart_head_unit = Reiniciar la unidad principal

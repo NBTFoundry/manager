@@ -65,6 +65,17 @@ extern "C" {
 /* The application of each shortcut entry, "" for none (also when the file is
  * absent); -1 when it cannot be read. */
 int nbt_manager_shortcuts_load(nbt_fs *fs, char apps[NBT_SHORTCUTS][NBT_ID_MAX + 1]);
+/* The same for manager/shortcut-names: what iDrive's entries are named after
+ * (none until the driver first applies names). */
+int nbt_manager_shortcut_names_load(nbt_fs *fs, char apps[NBT_SHORTCUTS][NBT_ID_MAX + 1]);
+/* Copies manager/shortcuts to manager/shortcut-names: the next SETUP names
+ * iDrive's entries after them. 0, or -1. */
+int nbt_manager_shortcut_names_apply(nbt_fs *fs);
+/* The plugin's text database for manager/shortcut-names
+ * (nbt/model/plugin_texts.hpp) in `out`: its size, or 0 for the release's own
+ * (no name applied, or one that failed its check). `size` at least
+ * kPluginTextsMax. */
+size_t nbt_manager_shortcut_texts(nbt_fs *fs, unsigned char *out, size_t size);
 
 /* 1 when native_audio is media, else 0 (also when unreadable). */
 int nbt_manager_native_audio(nbt_fs *fs);

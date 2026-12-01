@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "shortcut.hpp"
 
+#include "entry_guard.hpp"
 #include "launcher_spawn.hpp"
 #include "nbt/gui/shortcut_record.hpp"
 #include "nbt/log.h"
@@ -109,14 +110,23 @@ void addShortcutHandlers(bmw::PluginApp *app) {
     }
 }
 
-void pollShortcutEntries(bmw::PluginApp *app) {
+void pollShortcutEntries(bmw::PluginApp *app, uint64_t now) {
+    entryGuardPoll(now);
     const unsigned assigned = assignedEntries();
-    if (entriesShown >= 0 && static_cast<unsigned>(entriesShown) == assigned) {
+    // Before the first change iDrive shows all three (NbtManager.xml).
+    const unsigned shown = entriesShown < 0 ? 7u : static_cast<unsigned>(entriesShown);
+    if (assigned == shown) {
+        entriesShown = static_cast<int>(assigned);
         return;
     }
+    if (!entryGuardAllows()) {
+        entriesShown = 7; // hiding off: they stay shown, nothing asked of iDrive
+        return;
+    }
+    entryGuardOpen(now);
     for (unsigned i = 0; i < 3; ++i) {
         const bool show = ((assigned >> i) & 1u) != 0;
-        if (entriesShown < 0 || show != (((static_cast<unsigned>(entriesShown) >> i) & 1u) != 0)) {
+        if (show != (((shown >> i) & 1u) != 0)) {
             const bmw::Parcel visible(show);
             app->setProperty(kEntryButtons[i], kVisibleProperty, visible);
         }

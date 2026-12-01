@@ -35,6 +35,7 @@
          U environ
          U fcntl
          U fstat
+         U fsync
          U ftruncate
          U geteuid
          U getpid
@@ -70,6 +71,7 @@
          U sigfillset
          U snprintf
          U spawn
+         U sscanf
          U strchr
          U strcmp
          U strlen
