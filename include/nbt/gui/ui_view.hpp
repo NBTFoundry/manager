@@ -44,19 +44,22 @@ enum Screen {
     Phones,
     PhoneForget,
     RestartIdrive,
-    Status,          // Settings > Status (status_page.hpp)
-    GamepadTest,     // its gamepad test
-    LanguagePick,    // Settings > Language (language_ui.hpp)
-    Files,           // an application's files (files_ui.hpp)
-    FileDelete,      // Delete <file>?
-    UsbFiles,        // its files on USB sticks
-    Tools,           // Settings > Tools (tools_ui.hpp): restart the head unit, enable SSH
-    SshConfirm,      // Enable SSH?
-    SelfTest,        // Settings > Self test (selftest_ui.hpp)
-    SelfTestRun,     // preparing, running an application, reporting
-    SelfTestAsk,     // the colour bars, the beeps
-    SelfTestResults, // what did not pass
-    Restarting,      // the manager or the head unit restarts: a dialog, no input (restart_ui.hpp)
+    Status,           // Settings > Status (status_page.hpp)
+    GamepadTest,      // its gamepad test
+    LanguagePick,     // Settings > Language (language_ui.hpp)
+    Files,            // an application's files (files_ui.hpp)
+    FileDelete,       // Delete <file>?
+    UsbFiles,         // its files on USB sticks
+    Tools,            // Settings > Tools (tools_ui.hpp): restart the head unit, enable SSH
+    SshConfirm,       // Enable SSH?
+    SelfTest,         // Settings > Self test (selftest_ui.hpp)
+    SelfTestRun,      // preparing, running an application, reporting
+    SelfTestAsk,      // the colour bars, the beeps
+    SelfTestResults,  // what did not pass
+    Restarting,       // the manager or the head unit restarts: a dialog, no input (restart_ui.hpp)
+    SettingsSections, // the manager's Settings: its sections (settings_sections.hpp)
+    Shortcuts,        // Settings > App shortcuts (shortcut_ui.hpp)
+    ShortcutPick,     // one entry: its application, Move up, Move down
 };
 enum Key { KeyUp, KeyDown, KeySelect, KeyBack, KeyOption };
 enum ItemStyle { ItemEntry, ItemAction };

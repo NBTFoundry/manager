@@ -101,6 +101,25 @@ static bool run() {
     TEST_CHECK(!phoneCarValue("{\"gear\":-1}", "gear", gear));
     TEST_CHECK(!phoneCarValue("{\"gear\":2,\"x\":1}", "gear", gear));
     TEST_CHECK(phoneParking(2, -1) && phoneParking(-1, 1) && phoneParking(3, 1));
+    /* The display probe: iDrive's 256 with hidden surfaces is alone; a shown
+     * one (asked after) keeps the panel busy (car 0.17.1: Android Auto waiting
+     * in the background kept 1281-1283 there, every wake heard busy). */
+    int others[8];
+    TEST_CHECK(phoneRenderOthers("layer 0x80000000\n    - surface render order: 256(0x100),\n",
+                                 others, 8) == 0);
+    TEST_CHECK(phoneRenderOthers("  - surface render order: 1283(0x503), 256(0x100), 1024(0x400),\n"
+                                 "  - opacity: 1\n",
+                                 others, 8) == 2 &&
+               others[0] == 1283 && others[1] == 1024);
+    TEST_CHECK(phoneRenderOthers("  - surface render order: 1290(0x50a),\n", others, 8) == -1);
+    TEST_CHECK(phoneRenderOthers("  - surface render order: 256(0x100), 1(0x1), 2(0x2)\n", others,
+                                 1) == -1);
+    TEST_CHECK(phoneRenderOthers("no such layer", others, 8) == -1);
+    TEST_CHECK(
+        phoneSurfaceHidden("surface 1283\n  - visibility:         0\n  - native surface: 5\n"));
+    TEST_CHECK(!phoneSurfaceHidden("  - visibility:         1\n"));
+    TEST_CHECK(!phoneSurfaceHidden("  - visibility:         10\n"));
+    TEST_CHECK(!phoneSurfaceHidden("failed to get surface"));
     TEST_CHECK(!phoneParking(3, 3) && !phoneParking(-1, -1) && !phoneParking(4, 0));
     // A menu title in the car's language: read with '?' in place of the rest.
     const unsigned short title[] = {'M', 0xe9, 'd', 'i', 'a', 10, 0};

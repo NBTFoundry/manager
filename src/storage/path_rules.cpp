@@ -47,7 +47,7 @@ bool PathPolicy::canUnlink(PathKind kind) {
            kind == NBT_FS_CAPTURE_STARTER_ORIG || kind == NBT_FS_CAPTURE_TX ||
            kind == NBT_FS_HMI_ENV || kind == NBT_FS_SHIM_STATE || kind == NBT_FS_CAPTURE_SHIM ||
            kind == NBT_FS_CRASH_REPORT || kind == NBT_FS_DATA_SELFTEST || kind == NBT_FS_BACKUP ||
-           (canCreate(kind) && kind != NBT_FS_MANAGER_LOG);
+           kind == NBT_FS_ENTRIES_GUARD || (canCreate(kind) && kind != NBT_FS_MANAGER_LOG);
 }
 
 bool PathPolicy::canReplace(PathKind from, PathKind to) {

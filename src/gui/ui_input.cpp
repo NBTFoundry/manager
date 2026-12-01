@@ -8,6 +8,7 @@
 #include "nbt/gui/menu_keys.hpp"
 #include "nbt/gui/phone_ui.hpp"
 #include "nbt/gui/reply_parser.hpp"
+#include "nbt/gui/settings_sections.hpp"
 #include "nbt/gui/setup_ui.hpp"
 #include "nbt/gui/tools_ui.hpp"
 
@@ -44,6 +45,11 @@ int UiController::press(Key key) {
     }
     if (key != KeyUp && key != KeyDown && key != KeySelect && key != KeyBack) {
         return -1;
+    }
+    if ((screen == SettingsSections || (screen == Settings && managerSettings())) &&
+        (key == KeyUp || key == KeyDown || !(inputBusy() || stopping)) &&
+        sectionsPress(*this, key)) {
+        return 1;
     }
     const size_t items = itemCount();
     if (key == KeyUp || key == KeyDown) {

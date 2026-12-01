@@ -420,7 +420,7 @@ Parked, ignition on. An application running is stopped first.
 
 0. Phone: car page › **Self test**, the panel left open: it answers each
    test page while the test runs, with nothing to tap.
-1. Settings › Self test › Start the self test, or on the phone: car page ›
+1. Settings › Maintenance › Self test › Start the self test, or on the phone: car page ›
    **Self test** › **Start the self test** (App Manager open): "Preparing the
    test applications..." for a few seconds.
 2. "Next: colour bars and a rising tone" › Continue. The three test screens
@@ -439,14 +439,14 @@ Parked, ignition on. An application running is stopped first.
    also when the engine computer is silent. `input capture` says `loaded`;
    `not in this start; armed for the next` after an update that replaced it,
    or after three starts in a row too short for a check: restart the head
-   unit (Settings › Tools) and run again. Without it, applications' sound
+   unit (Settings › Maintenance › Tools) and run again. Without it, applications' sound
    stops at volume 25.
-6. Settings › Self test again: "Last test: N passed, M failed" and Last
+6. Settings › Maintenance › Self test again: "Last test: N passed, M failed" and Last
    results.
 7. Phone: car page › **Self test**: the same results, every check, `phone
    page` saying "published, the phone answered" in all three forms; **Share**
    and send the file.
-8. Settings › Native audio: the other value, then the self test again: the
+8. Settings › Sound › Native audio: the other value, then the self test again: the
    tone is heard, and `audio output` names that input. No restart of App
    Manager in between.
 
@@ -464,7 +464,7 @@ closed, an action started from the phone opens it on the car.
    has `phone wake open: the manager is shown (speed 0, screen <n>, ...)`.
 4. With Android Auto on screen, a camera view or reverse gear: the app asks you
    to open App Manager (`phone wake busy` in the log); iDrive stays as it was.
-5. Settings › Open from phone: `off`, then an action from the phone: the app
+5. Settings › Phone › Open from phone: `off`, then an action from the phone: the app
    asks you to open App Manager (`phone wake off`). Set it back to `on`.
 6. Never while driving: a moving car answers `moving` (speed in the log).
 

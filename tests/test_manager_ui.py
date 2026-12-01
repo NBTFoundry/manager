@@ -22,6 +22,8 @@ DAEMON = BUILD / "managerd-test"
 PACK = ROOT / "tools/package.py"
 LOADING, APPS, SETTINGS, PAIRING, REVIEW, CONFIRM, PROGRESS, RESULT, ERROR, CHOICE, UNINSTALL, WAITING, PHONE_CONFIRM = range(13)
 RESTART, STATUS, GAMEPAD_TEST, TOOLS, SSH_CONFIRM, RESTARTING = 15, 16, 17, 22, 23, 28
+SECTIONS, SHORTCUTS, SHORTCUT_PICK = 29, 30, 31
+SECTION_NAMES = ["Display", "Controller", "Sound", "Phone", "App shortcuts", "Maintenance"]
 TEST_APP = BUILD / "test-app-host"
 
 
@@ -172,15 +174,14 @@ class ManagerUiTests(unittest.TestCase):
         self.fail(f"Expected screen {screen}: {view.text()}")
 
     def pair_phone(self):
-        # Settings is the main menu's last item; Pair a phone follows its six
-        # settings and Language.
+        # Settings is the main menu's last item; Settings > Phone holds Open from
+        # phone, Pair a phone and Paired phones.
         view = self.send("down", "down", "down", "select")
-        self.assertEqual(view.screen, SETTINGS, view.text())
-        self.assertEqual(view.items[3:], ["Native audio: Interrupting (at least 25)", "Theme: Automatic",
-                                          "Open from phone: on", "Language: Automatic (English)",
-                                          "Pair a phone",
-                                          "Paired phones", "Status", "Self test", "Tools"])
-        view = self.send(*(["down"] * 7), "select", "address", "link")
+        self.assertEqual((view.screen, view.items), (SECTIONS, SECTION_NAMES), view.text())
+        view = self.send("down", "down", "down", "select")
+        self.assertEqual((view.screen, view.title, view.items),
+                         (SETTINGS, "Phone", ["Open from phone: on", "Pair a phone", "Paired phones"]))
+        view = self.send("down", "select", "address", "link")
         self.assertEqual(view.screen, PAIRING, view.text())
         self.assertTrue(self.link.startswith("WIFI:T:WPA;"))
         self.assertNotIn("http", self.link)
@@ -335,12 +336,15 @@ class ManagerUiTests(unittest.TestCase):
         self.finish()
 
     def test_theme_chosen_in_settings(self):
-        view = self.send("down", "down", "down", "select", "down", "down", "down", "down", "select")
+        view = self.send("down", "down", "down", "select", "select")  # Settings > Display
+        self.assertEqual((view.title, view.items), ("Display", ["Theme: Automatic",
+                                                                 "Language: Automatic (English)"]))
+        view = self.send("select")
         self.assertEqual((view.screen, view.title), (CHOICE, "Theme"), view.text())
         self.assertEqual(view.items, ["Automatic  (current)", "BMW", "MINI", "Supra"])
         view = self.send("down", "down", "select")
         self.assertEqual(view.screen, SETTINGS, view.text())
-        self.assertEqual(view.items[4], "Theme: MINI")
+        self.assertEqual(view.items[0], "Theme: MINI")
         self.assertEqual((self.root / "manager/theme").read_text(), "mini\n")
         self.finish()
 
@@ -443,7 +447,9 @@ class ManagerUiTests(unittest.TestCase):
         # Settings > Status (its last item), then the gamepad test, each frame
         # drawn by the renderer; BACK returns to Status, then to Settings.
         view = self.send("down", "down", "down", "select")
-        view = self.send(*(["down"] * 9), "select")
+        view = self.send(*(["down"] * 5), "select")  # Settings > Maintenance
+        self.assertEqual(view.items, ["Debug log: off", "Status", "Self test", "Tools"])
+        view = self.send("down", "select")
         self.assertEqual((view.screen, view.title), (STATUS, "Status"), view.text())
         self.assertEqual(view.items, ["Test the gamepad"])
         self.assertIn("Last error: none since the manager opened", view.lines)
@@ -454,8 +460,8 @@ class ManagerUiTests(unittest.TestCase):
         view = self.send("back")
         self.assertEqual(view.screen, STATUS, view.text())
         view = self.send("back")
-        self.assertEqual((view.screen, view.focus), (SETTINGS, 9), view.text())
-        self.send("back")
+        self.assertEqual((view.screen, view.focus), (SETTINGS, 1), view.text())
+        self.send("back", "back")
         self.finish()
 
     def test_tools_enable_ssh_and_restart(self):
@@ -464,13 +470,14 @@ class ManagerUiTests(unittest.TestCase):
         # the head unit (asked first, the existing IDRIVE RESTART): last, as its dialog takes
         # no input.
         view = self.send("down", "select")
-        self.assertEqual(view.screen, SETTINGS, view.text())
-        self.assertEqual(view.items[-1], "Tools")
-        view = self.send(*(["down"] * 11), "select")
+        self.assertEqual((view.screen, view.items), (SECTIONS, SECTION_NAMES), view.text())
+        view = self.send(*(["down"] * 5), "select")
+        self.assertEqual((view.screen, view.title, view.items[-1]), (SETTINGS, "Maintenance", "Tools"))
+        view = self.send("down", "down", "down", "select")
         self.assertEqual((view.screen, view.title, view.items),
                          (TOOLS, "Tools", ["Restart head unit", "Enable SSH"]))
         view = self.send("back")
-        self.assertEqual((view.screen, view.focus), (SETTINGS, 11), view.text())
+        self.assertEqual((view.screen, view.focus), (SETTINGS, 3), view.text())
         view = self.send("select", "down", "select")
         self.assertEqual((view.screen, view.title, view.focus, view.items),
                          (SSH_CONFIRM, "Enable SSH?", 0, ["No", "Enable SSH"]))
@@ -491,7 +498,7 @@ class ManagerUiTests(unittest.TestCase):
         view = self.until(APPS)
         self.assertEqual(view.focus, 1)
         self.send("select")
-        view = self.send(*(["down"] * 11), "select")
+        view = self.send(*(["down"] * 5), "select", "down", "down", "down", "select")
         self.assertEqual(view.screen, TOOLS)
         # Restart head unit asks first, Later focused; the answer sends IDRIVE RESTART.
         view = self.send("select")
@@ -568,8 +575,7 @@ class ManagerUiTests(unittest.TestCase):
             view = self.send("option")
             self.assertEqual((view.screen, view.title, view.items),
                              (SETTINGS, "test settings",
-                              ["Start with the car: off", "App shortcut: off", "Stop test",
-                               "Uninstall test"]))
+                              ["Start with the car: off", "Stop test", "Uninstall test"]))
             self.assertFalse(view.modal_title)
             view = self.send("select")
             for _ in range(10):
@@ -579,14 +585,6 @@ class ManagerUiTests(unittest.TestCase):
             self.assertEqual(view.items[0], "Start with the car: on")
             self.assertEqual((self.root / "state/test/autostart").read_text(),
                              "NBTAUTO1\nenabled=1\n")
-            # The App shortcut row (the worker's own SET manager shortcut1): one press, entry 1.
-            view = self.send("down", "select")
-            for _ in range(10):
-                if view.items[1] == "App shortcut: 1":
-                    break
-                view = self.send("poll")
-            self.assertEqual(view.items[1], "App shortcut: 1")
-            self.assertEqual((self.root / "manager/shortcuts").read_text(), "test\n\n\n")
             view = self.send("down", "select")
             self.assertEqual(view.screen, SETTINGS)
             for _ in range(10):
@@ -594,7 +592,7 @@ class ManagerUiTests(unittest.TestCase):
                     break
                 view = self.send("poll")
             self.assertIn("test stopped", view.lines)
-            self.assertEqual(view.items, ["Start with the car: on", "App shortcut: 1", "Uninstall test"])
+            self.assertEqual(view.items, ["Start with the car: on", "Uninstall test"])
             self.assertFalse(self.lock_holder(host_lock))
             # Stopped, it can be uninstalled: asked first, then gone with its data.
             view = self.send("select")

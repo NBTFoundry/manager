@@ -151,6 +151,10 @@ typedef enum {
      * written only when the driver applies them; replaced through its .next. */
     NBT_FS_MANAGER_SHORTCUT_NAMES,
     NBT_FS_MANAGER_SHORTCUT_NAMES_NEXT,
+    /* state/manager/entries-guard: the plugin's window while it shows or hides
+     * App shortcut entries (plugin/entry_guard.hpp); removed by the worker
+     * before a restart it starts, so that restart is no failed start. */
+    NBT_FS_ENTRIES_GUARD,
     /* manager/slots/<n>/runner: nbt-runner from the slot's release (NBTRLS3),
      * which runs applications built without the QNX SDP. */
     NBT_FS_MANAGER_SLOT_RUNNER,

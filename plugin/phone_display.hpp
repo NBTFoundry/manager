@@ -6,16 +6,28 @@
 namespace nbt {
 namespace plugin {
 // Trivial storage: no startup constructor or allocation in the HMI process.
+/* Is iDrive's own surface (256) the only one shown on the panel's layer?
+ * LayerManagerControl `get layer 0x80000000` for the render order, then
+ * `get surface <id>` for each other surface: a hidden one (Android Auto
+ * waiting in the background keeps its surfaces there) does not count. */
 struct PhoneDisplayProbe {
+    static const int kOthersMax = 8;
     int fd;
     int pid;
     uint64_t started;
     size_t used;
     char output[1024];
+    int others[kOthersMax]; // the render order's surfaces other than 256
+    int otherCount, otherNext;
+    int blocking; // the shown surface that kept iDrive from being alone, else 0
     void reset();
     void stop();
     bool start(uint64_t now);
     int poll(uint64_t now); // -1 pending/unknown, 0 busy, 1 iDrive alone
+
+private:
+    bool spawnControl(uint64_t now, const char *what, const char *id);
+    int layerDone(uint64_t now);
 };
 } // namespace plugin
 } // namespace nbt

@@ -3,6 +3,7 @@
 #include "nbt/gui/files_ui.hpp"
 #include "nbt/gui/gamepad_input.hpp"
 #include "nbt/gui/reply_parser.hpp"
+#include "nbt/gui/settings_sections.hpp"
 #include "nbt/gui/setup_ui.hpp"
 #include "nbt/gui/theme.hpp"
 #include "nbt/gui/ui_controller.hpp"
@@ -273,16 +274,25 @@ static void manager_settings(UiController *ui) {
     }
     press(ui, nbt::gui::KeySelect, 1);
     exchange(ui, "SETTINGS manager live", MANAGER_SETTINGS);
-    CHECK(ui->screen == nbt::gui::Settings);
+    CHECK(ui->screen == nbt::gui::SettingsSections);
+}
+
+/* The manager's Settings open on their sections (settings_sections.hpp): the
+ * section holding `entry` is opened, then the entry focused. */
+static void open_entry(UiController *ui, nbt::gui::ManagerEntry entry) {
+    if (ui->screen == nbt::gui::SettingsSections) {
+        ui->focus = static_cast<size_t>(nbt::gui::settingsRowSection(*ui, ui->managerEntry(entry)));
+        press(ui, nbt::gui::KeySelect, 1);
+        CHECK(ui->screen == nbt::gui::Settings);
+    }
+    ui->focus = ui->managerEntry(entry);
 }
 
 /* Settings > Pair a phone: the session gives the Wi-Fi details, then the code. */
 static void pair_from_settings(UiController *ui, const char *session_reply) {
     manager_settings(ui);
-    while (ui->focus < ui->managerEntry(nbt::gui::EntryPair)) {
-        press(ui, nbt::gui::KeyDown, 1);
-    }
-    CHECK(!strcmp(view(ui).items[ui->focus], "Pair a phone"));
+    open_entry(ui, nbt::gui::EntryPair);
+    CHECK(!strcmp(view(ui).items[view(ui).focus], "Pair a phone"));
     press(ui, nbt::gui::KeySelect, 1);
     Request req;
     CHECK(ui->nextRequest(now, req) == 1 && !strcmp(req.command, "SESSION lo 0"));
@@ -338,14 +348,22 @@ static void test_main_menu_and_banner(void) {
     press(&ui, nbt::gui::KeySelect, 1);
     exchange(&ui, "SETTINGS manager live", MANAGER_SETTINGS);
     v = view(&ui);
-    CHECK(ui.screen == nbt::gui::Settings && !strcmp(v.title, "Settings") &&
-          !strcmp(v.items[0], "Debug log: off"));
-    CHECK(v.itemCount == 9 && !strcmp(v.items[3], "Language: Automatic (English)") &&
-          !strcmp(v.items[4], "Pair a phone") && !strcmp(v.items[5], "Paired phones") &&
-          !strcmp(v.items[6], "Status") && !strcmp(v.items[7], "Self test") &&
-          !strcmp(v.items[8], "Tools") && !view_contains(&ui, "Stop"));
-    CHECK(v.itemStyle[3] == nbt::gui::ItemEntry && v.itemStyle[6] == nbt::gui::ItemAction &&
-          v.itemStyle[7] == nbt::gui::ItemAction);
+    CHECK(ui.screen == nbt::gui::SettingsSections && !strcmp(v.title, "Settings") &&
+          v.itemCount == 6 && !strcmp(v.items[0], "Display") && !strcmp(v.items[1], "Controller") &&
+          !strcmp(v.items[2], "Sound") && !strcmp(v.items[3], "Phone") &&
+          !strcmp(v.items[4], "App shortcuts") && !strcmp(v.items[5], "Maintenance") &&
+          v.itemStyle[0] == nbt::gui::ItemAction && !view_contains(&ui, "Stop"));
+    press(&ui, nbt::gui::KeySelect, 1); /* Display: Language */
+    v = view(&ui);
+    CHECK(!strcmp(v.title, "Display") && !strcmp(v.items[0], "Language: Automatic (English)") &&
+          v.itemStyle[0] == nbt::gui::ItemEntry);
+    press(&ui, nbt::gui::KeyBack, 1);
+    ui.focus = nbt::gui::SectionPhone;
+    press(&ui, nbt::gui::KeySelect, 1);
+    v = view(&ui);
+    CHECK(!strcmp(v.items[0], "Pair a phone") && !strcmp(v.items[1], "Paired phones") &&
+          v.itemStyle[0] == nbt::gui::ItemAction);
+    press(&ui, nbt::gui::KeyBack, 1);
     press(&ui, nbt::gui::KeyBack, 1);
     CHECK(ui.screen == nbt::gui::Apps && ui.focus == 3);
     exchange(&ui, "RUNNING status", "RUNNING\t0"); /* the running state is asked again */
@@ -362,10 +380,8 @@ static void test_status_page(void) {
     press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeySelect, 1);
     exchange(&ui, "SETTINGS manager live", MANAGER_SETTINGS);
-    for (unsigned i = 0; i < 6; ++i) {
-        press(&ui, nbt::gui::KeyDown, 1);
-    }
-    /* Status is followed by Self test and Tools (selftest_ui.hpp, tools_ui.hpp). */
+    open_entry(&ui, nbt::gui::EntryStatus);
+    /* Maintenance: Status is followed by Self test and Tools (selftest_ui.hpp, tools_ui.hpp). */
     press(&ui, nbt::gui::KeyDown, 1);
     CHECK(ui.focus == ui.managerEntry(nbt::gui::EntrySelfTest));
     press(&ui, nbt::gui::KeyDown, 1);
@@ -634,17 +650,16 @@ static void test_hold_stops_and_option_opens_settings(void) {
     press(&ui, nbt::gui::KeyOption, 1);
     exchange(&ui, "SETTINGS test live", TEST_SETTINGS);
     v = view(&ui);
-    /* A running application's settings: its own, Start with the car, App shortcut, then
-     * stopping and uninstalling it. */
+    /* A running application's settings: its own, Start with the car, then
+     * stopping and uninstalling it (App shortcuts: Settings > App shortcuts). */
     CHECK(ui.screen == nbt::gui::Settings && !v.modal.shown && !strcmp(v.title, "test settings") &&
-          v.itemCount == 5);
+          v.itemCount == 4);
     CHECK(!strcmp(v.items[0], "Background color: blue") &&
-          !strcmp(v.items[1], "Start with the car: off") &&
-          !strcmp(v.items[2], "App shortcut: off") && !strcmp(v.items[3], "Stop test") &&
-          !strcmp(v.items[4], "Uninstall test"));
+          !strcmp(v.items[1], "Start with the car: off") && !strcmp(v.items[2], "Stop test") &&
+          !strcmp(v.items[3], "Uninstall test"));
     CHECK(v.itemStyle[0] == nbt::gui::ItemEntry && v.itemStyle[1] == nbt::gui::ItemEntry &&
-          v.itemStyle[2] == nbt::gui::ItemEntry && v.itemStyle[3] == nbt::gui::ItemAction &&
-          v.itemStyle[4] == nbt::gui::ItemAction && v.focus == 0);
+          v.itemStyle[2] == nbt::gui::ItemAction && v.itemStyle[3] == nbt::gui::ItemAction &&
+          v.focus == 0);
     CHECK(view_contains(&ui, "Changes apply when test next starts"));
     /* OPTION does nothing on the settings page. */
     press(&ui, nbt::gui::KeyOption, 0);
@@ -654,7 +669,6 @@ static void test_hold_stops_and_option_opens_settings(void) {
     exchange(&ui, "RUNNING status", "RUNNING\t1\ttest");
     /* Stopping is an entry like the settings. */
     options(&ui, "SETTINGS test live", TEST_SETTINGS);
-    press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeyDown, 1);
@@ -671,9 +685,9 @@ static void test_hold_stops_and_option_opens_settings(void) {
     CHECK(ui.screen == nbt::gui::Settings && view_contains(&ui, "test stopped"));
     exchange(&ui, "RUNNING status", "RUNNING\t0");
     v = view(&ui);
-    /* Focus stays on the fourth item, now Uninstall (which asks first). */
-    CHECK(v.itemCount == 4 && !strcmp(v.items[0], "Background color: blue") && v.focus == 3 &&
-          !strcmp(v.items[3], "Uninstall test") && !v.busy);
+    /* Focus stays on the third item, now Uninstall (which asks first). */
+    CHECK(v.itemCount == 3 && !strcmp(v.items[0], "Background color: blue") && v.focus == 2 &&
+          !strcmp(v.items[2], "Uninstall test") && !v.busy);
     idle(&ui);
     press(&ui, nbt::gui::KeyBack, 1);
     CHECK(ui.screen == nbt::gui::Apps && ui.focus == 1 && !view_contains(&ui, "test stopped"));
@@ -684,9 +698,8 @@ static void test_hold_stops_and_option_opens_settings(void) {
     options(&ui, "SETTINGS demo live", "SETTINGS\t0\trestart");
     v = view(&ui);
     CHECK(!strcmp(v.title, "demo settings") && view_contains(&ui, "demo has no settings"));
-    CHECK(v.itemCount == 3 && !strcmp(v.items[0], "Start with the car: off") &&
-          !strcmp(v.items[1], "App shortcut: off") && !strcmp(v.items[2], "Uninstall demo") &&
-          v.itemStyle[2] == nbt::gui::ItemAction);
+    CHECK(v.itemCount == 2 && !strcmp(v.items[0], "Start with the car: off") &&
+          !strcmp(v.items[1], "Uninstall demo") && v.itemStyle[1] == nbt::gui::ItemAction);
     press(&ui, nbt::gui::KeyBack, 1);
     CHECK(ui.screen == nbt::gui::Apps && ui.focus == 0);
 }
@@ -752,8 +765,7 @@ static void test_uninstall(void) {
     UiView v;
     loaded(&ui, "APPS\t2\tdemo\ttest", "RUNNING\t0");
     options(&ui, "SETTINGS demo live", "SETTINGS\t0\trestart");
-    /* Uninstall (after Start with the car and App shortcut) asks first, with No focused. */
-    press(&ui, nbt::gui::KeyDown, 1);
+    /* Uninstall (after Start with the car) asks first, with No focused. */
     press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeySelect, 1);
     v = view(&ui);
@@ -795,16 +807,15 @@ static void test_uninstall(void) {
     press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeySelect, 1);
     exchange(&ui, "SETTINGS manager live", MANAGER_SETTINGS);
-    CHECK(view(&ui).itemCount == 9 && !view_contains(&ui, "Uninstall"));
+    CHECK(view(&ui).itemCount == 6 && !view_contains(&ui, "Uninstall"));
 }
 
 static void test_stop_failures(void) {
     UiController ui;
     loaded(&ui, "APPS\t1\ttest", "RUNNING\t1\ttest");
     options(&ui, "SETTINGS test live", "SETTINGS\t0\trestart");
-    CHECK(view(&ui).itemCount == 4 && !strcmp(view(&ui).items[2], "Stop test"));
+    CHECK(view(&ui).itemCount == 3 && !strcmp(view(&ui).items[1], "Stop test"));
     CHECK(view_contains(&ui, "test has no settings"));
-    press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeySelect, 1);
     exchange(&ui, "STOP test", "ERR stop");
@@ -1065,6 +1076,9 @@ static void test_setup_and_idrive_restart(void) {
     ui.go(nbt::gui::RestartIdrive);
     press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeySelect, 1);
+    /* Every restart applies the App shortcut names first (SETUP NAMES). */
+    CHECK(ui.nextRequest(now, request) == 1 && !strcmp(request.command, "SETUP NAMES"));
+    CHECK(ui.reply("SETUP\tcurrent", now) == 0);
     CHECK(ui.nextRequest(now, request) == 1 && !strcmp(request.command, "IDRIVE RESTART"));
     /* A dialog with no answer while the head unit goes down. */
     CHECK(ui.reply("OK", now) == 0 && ui.screen == nbt::gui::Restarting);
@@ -1113,8 +1127,8 @@ static void test_self_test(void) {
     press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeySelect, 1);
     exchange(&ui, "SETTINGS manager live", MANAGER_SETTINGS);
+    open_entry(&ui, nbt::gui::EntrySelfTest);
     CHECK(ui.managerEntry(nbt::gui::EntrySelfTest) == 7 && view_contains(&ui, "Self test"));
-    ui.focus = ui.managerEntry(nbt::gui::EntrySelfTest);
     press(&ui, nbt::gui::KeySelect, 1);
     exchange(&ui, "SELFTEST LAST", "SELFTEST\tnone");
     UiView v = view(&ui);
@@ -1142,7 +1156,7 @@ static void test_self_test(void) {
     press(&busy, nbt::gui::KeyDown, 1);
     press(&busy, nbt::gui::KeySelect, 1);
     exchange(&busy, "SETTINGS manager live", MANAGER_SETTINGS);
-    busy.focus = busy.managerEntry(nbt::gui::EntrySelfTest);
+    open_entry(&busy, nbt::gui::EntrySelfTest);
     press(&busy, nbt::gui::KeySelect, 1);
     exchange(&busy, "SELFTEST LAST", "SELFTEST\t20\t1\t0\tmodule.controller|f|no turn in 15 s");
     CHECK(view(&busy).itemCount == 2 && view_contains(&busy, "Last test: 20 passed, 1 failed"));
@@ -1157,7 +1171,7 @@ static void test_self_test(void) {
     press(&held, nbt::gui::KeyDown, 1);
     press(&held, nbt::gui::KeySelect, 1);
     exchange(&held, "SETTINGS manager live", MANAGER_SETTINGS);
-    held.focus = held.managerEntry(nbt::gui::EntrySelfTest);
+    open_entry(&held, nbt::gui::EntrySelfTest);
     press(&held, nbt::gui::KeySelect, 1);
     exchange(&held, "SELFTEST LAST", "SELFTEST\tnone");
     CHECK(view_contains(&held, "Running applications are stopped first"));
@@ -1176,7 +1190,7 @@ static void test_self_test(void) {
     press(&run, nbt::gui::KeyDown, 1);
     press(&run, nbt::gui::KeySelect, 1);
     exchange(&run, "SETTINGS manager live", MANAGER_SETTINGS);
-    run.focus = run.managerEntry(nbt::gui::EntrySelfTest);
+    open_entry(&run, nbt::gui::EntrySelfTest);
     press(&run, nbt::gui::KeySelect, 1);
     exchange(&run, "SELFTEST LAST", "SELFTEST\tnone");
     press(&run, nbt::gui::KeySelect, 1);
@@ -1245,7 +1259,7 @@ static void test_self_test(void) {
     press(&slow, nbt::gui::KeyDown, 1);
     press(&slow, nbt::gui::KeySelect, 1);
     exchange(&slow, "SETTINGS manager live", MANAGER_SETTINGS);
-    slow.focus = slow.managerEntry(nbt::gui::EntrySelfTest);
+    open_entry(&slow, nbt::gui::EntrySelfTest);
     press(&slow, nbt::gui::KeySelect, 1);
     exchange(&slow, "SELFTEST LAST", "SELFTEST\tnone");
     press(&slow, nbt::gui::KeySelect, 1);
@@ -1284,7 +1298,7 @@ static void test_tools_menu(void) {
     press(&ui, nbt::gui::KeySelect, 1);
     exchange(&ui, "SETTINGS manager live", MANAGER_SETTINGS);
     CHECK(ui.managerEntry(nbt::gui::EntryTools) == 8); // after Status and Self test
-    ui.focus = ui.managerEntry(nbt::gui::EntryTools);
+    open_entry(&ui, nbt::gui::EntryTools);
     press(&ui, nbt::gui::KeySelect, 1);
     UiView v = view(&ui);
     CHECK(ui.screen == nbt::gui::Tools && !strcmp(v.title, "Tools") && v.itemCount == 2 &&
@@ -1308,6 +1322,7 @@ static void test_tools_menu(void) {
     press(&ui, nbt::gui::KeySelect, 1);
     press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeySelect, 1);
+    exchange(&ui, "SETUP NAMES", "SETUP\tplugin"); /* pending names applied first */
     CHECK(ui.nextRequest(now, request) == 1 && !strcmp(request.command, "IDRIVE RESTART"));
     /* While it runs, the question keeps the Tools wording. */
     CHECK(ui.screen == nbt::gui::RestartIdrive && view(&ui).lineCount == 1);
@@ -1324,7 +1339,7 @@ static void test_tools_menu(void) {
     CHECK(ui.screen == nbt::gui::Apps && ui.focus == 1); /* Settings, as after the result */
     press(&ui, nbt::gui::KeySelect, 1);
     exchange(&ui, "SETTINGS manager live", MANAGER_SETTINGS);
-    ui.focus = ui.managerEntry(nbt::gui::EntryTools);
+    open_entry(&ui, nbt::gui::EntryTools);
     press(&ui, nbt::gui::KeySelect, 1);
     press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeySelect, 1);
@@ -1447,7 +1462,7 @@ static void test_shortcut_names_question(void) {
     CHECK(ui.reply("SETUP\tplugin", now) == 0 && ui.queued == nbt::gui::R_IDRIVE_RESTART);
     exchange(&ui, "IDRIVE RESTART", "OK");
     CHECK(ui.screen == nbt::gui::Restarting && view_contains(&ui, "Restarting the head unit"));
-    /* Nothing to write (the names were already in): back to the list, no restart. */
+    /* Nothing to write (the names were already in): the restart chosen all the same. */
     UiController same;
     loaded(&same, "APPS\t1\tdemo", "RUNNING\t0");
     same.setupDue = 0;
@@ -1457,7 +1472,7 @@ static void test_shortcut_names_question(void) {
     press(&same, nbt::gui::KeyDown, 1);
     press(&same, nbt::gui::KeySelect, 1);
     exchange(&same, "SETUP NAMES", "SETUP\tcurrent");
-    CHECK(same.screen == nbt::gui::Apps && !same.queued);
+    CHECK(same.queued == nbt::gui::R_IDRIVE_RESTART);
     /* An update on trial: asked again later, nothing restarts. */
     UiController trial;
     loaded(&trial, "APPS\t1\tdemo", "RUNNING\t0");
@@ -1470,6 +1485,155 @@ static void test_shortcut_names_question(void) {
     exchange(&trial, "SETUP NAMES", "SETUP\ttrial");
     CHECK(trial.screen == nbt::gui::Result && trial.renameDue && !trial.queued &&
           view_contains(&trial, "Cannot restart"));
+}
+
+/* Settings > App shortcuts (shortcut_ui.hpp): the three entries, an entry's
+ * page (No application, the applications, Move up, Move down), written at once
+ * with SHORTCUTS SET; leaving after a change asks to restart, which names them. */
+static void test_shortcuts_section(void) {
+    UiController ui;
+    Request request;
+    loaded(&ui, "APPS\t2\tandroid-auto\tdoom", "RUNNING\t0");
+    manager_settings(&ui);
+    UiView v = view(&ui);
+    CHECK(!strcmp(v.title, "Settings") && v.itemCount == 6 && !strcmp(v.items[0], "Display") &&
+          !strcmp(v.items[4], "App shortcuts") && !strcmp(v.items[5], "Maintenance"));
+    for (int i = 0; i < nbt::gui::SectionShortcuts; ++i) {
+        press(&ui, nbt::gui::KeyDown, 1); /* the arrows step through the sections */
+    }
+    CHECK(ui.focus == nbt::gui::SectionShortcuts);
+    press(&ui, nbt::gui::KeySelect, 1);
+    exchange(&ui, "SHORTCUTS", "SHORTCUTS\tdoom\t\t");
+    v = view(&ui);
+    CHECK(ui.screen == nbt::gui::Shortcuts && !strcmp(v.title, "App shortcuts") &&
+          v.itemCount == 3 && !strcmp(v.items[0], "App shortcut 1: Doom") &&
+          !strcmp(v.items[1], "App shortcut 2: none") && view_contains(&ui, "favourite"));
+    /* Entry 2: Android Auto, from the list; Doom says where it is. */
+    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeySelect, 1);
+    v = view(&ui);
+    CHECK(ui.screen == nbt::gui::ShortcutPick && !strcmp(v.title, "App shortcut 2") &&
+          v.itemCount == 3 && v.focus == 0 && !strcmp(v.items[0], "No application") &&
+          !strcmp(v.items[1], "Android Auto") && !strcmp(v.items[2], "Doom (now App shortcut 1)"));
+    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeySelect, 1);
+    exchange(&ui, "SHORTCUTS SET doom android-auto -", "OK");
+    v = view(&ui);
+    CHECK(ui.screen == nbt::gui::Shortcuts && ui.focus == 1 &&
+          !strcmp(v.items[1], "App shortcut 2: Android Auto") && ui.shortcutsChanged);
+    /* Its page now offers Move up and Move down; Move up swaps it with 1. */
+    press(&ui, nbt::gui::KeySelect, 1);
+    v = view(&ui);
+    CHECK(v.itemCount == 5 && v.focus == 1 && !strcmp(v.items[1], "Android Auto  (current)") &&
+          !strcmp(v.items[3], "Move up") && !strcmp(v.items[4], "Move down"));
+    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeySelect, 1);
+    exchange(&ui, "SHORTCUTS SET android-auto doom -", "OK");
+    CHECK(ui.screen == nbt::gui::Shortcuts && ui.focus == 0 &&
+          !strcmp(view(&ui).items[0], "App shortcut 1: Android Auto"));
+    /* Choosing Doom on entry 3 swaps it with entry 2. */
+    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeySelect, 1);
+    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeySelect, 1);
+    exchange(&ui, "SHORTCUTS SET android-auto - doom", "OK");
+    /* A refusal says so and keeps the entries. */
+    press(&ui, nbt::gui::KeySelect, 1);
+    press(&ui, nbt::gui::KeyUp, 1);
+    press(&ui, nbt::gui::KeyUp, 1);
+    press(&ui, nbt::gui::KeySelect, 1);
+    exchange(&ui, "SHORTCUTS SET android-auto - -", "ERR settings");
+    CHECK(view_contains(&ui, "Cannot save") && !strcmp(view(&ui).items[2], "App shortcut 3: Doom"));
+    /* Leaving after a change: Restart head unit? at once; Later goes back. */
+    press(&ui, nbt::gui::KeyBack, 1);
+    v = view(&ui);
+    CHECK(ui.screen == nbt::gui::RestartIdrive && ui.restartRename &&
+          !strcmp(v.lines[0], "The App shortcut entries take their applications' names"));
+    press(&ui, nbt::gui::KeySelect, 1);
+    CHECK(ui.screen == nbt::gui::SettingsSections && ui.focus == nbt::gui::SectionShortcuts);
+    /* Unchanged this time: back to the sections without a question. */
+    press(&ui, nbt::gui::KeySelect, 1);
+    exchange(&ui, "SHORTCUTS", "SHORTCUTS\tandroid-auto\t\tdoom");
+    press(&ui, nbt::gui::KeyBack, 1);
+    CHECK(ui.screen == nbt::gui::SettingsSections);
+    /* Restart: the names first, then the restart. */
+    press(&ui, nbt::gui::KeySelect, 1);
+    exchange(&ui, "SHORTCUTS", "SHORTCUTS\tandroid-auto\t\tdoom");
+    press(&ui, nbt::gui::KeySelect, 1); /* entry 1's page opens on Android Auto */
+    press(&ui, nbt::gui::KeyUp, 1);
+    press(&ui, nbt::gui::KeySelect, 1); /* No application */
+    exchange(&ui, "SHORTCUTS SET - - doom", "OK");
+    press(&ui, nbt::gui::KeyBack, 1);
+    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeySelect, 1);
+    exchange(&ui, "SETUP NAMES", "SETUP\tplugin");
+    exchange(&ui, "IDRIVE RESTART", "OK");
+    CHECK(ui.screen == nbt::gui::Restarting);
+    /* Malformed lists are refused. */
+    UiController bad;
+    loaded(&bad, "APPS\t1\tdemo", "RUNNING\t0");
+    manager_settings(&bad);
+    bad.focus = nbt::gui::SectionShortcuts;
+    press(&bad, nbt::gui::KeySelect, 1);
+    CHECK(bad.nextRequest(now, request) == 1 && !strcmp(request.command, "SHORTCUTS"));
+    CHECK(bad.reply("SHORTCUTS\tdoom\tdemo", now) == -1);
+}
+
+/* Every manager Settings section shows its rows only; Up and Down stay in it,
+ * BACK goes to the sections, BACK again to the list. */
+static void test_settings_sections(void) {
+    UiController ui;
+    loaded(&ui, "APPS\t1\tdemo", "RUNNING\t0");
+    manager_settings(&ui);
+    const char *const kTitles[] = {"Display", "Controller", "Sound", "Phone"};
+    const size_t kRows[] = {1, 2, 0, 2}; // MANAGER_SETTINGS: no theme, audio or phone_open
+    for (size_t i = 0; i < 4; ++i) {
+        ui.focus = i;
+        press(&ui, nbt::gui::KeySelect, 1);
+        UiView v = view(&ui);
+        CHECK(ui.screen == nbt::gui::Settings && !strcmp(v.title, kTitles[i]));
+        CHECK(v.itemCount == kRows[i]);
+        press(&ui, nbt::gui::KeyBack, 1);
+        CHECK(ui.screen == nbt::gui::SettingsSections && ui.focus == i);
+    }
+    ui.focus = nbt::gui::SectionMaintenance;
+    press(&ui, nbt::gui::KeySelect, 1);
+    UiView v = view(&ui);
+    CHECK(!strcmp(v.title, "Maintenance") && !strcmp(v.items[0], "Debug log: off") &&
+          !strcmp(v.items[1], "Status") && !strcmp(v.items[2], "Self test") &&
+          !strcmp(v.items[3], "Tools") && v.focus == 0);
+    press(&ui, nbt::gui::KeyUp, 1); /* the first row stays */
+    CHECK(view(&ui).focus == 0);
+    press(&ui, nbt::gui::KeyDown, 1);
+    CHECK(view(&ui).focus == 1 && ui.focus == ui.managerEntry(nbt::gui::EntryStatus));
+    press(&ui, nbt::gui::KeyBack, 1);
+    press(&ui, nbt::gui::KeyBack, 1);
+    exchange(&ui, "RUNNING status", "RUNNING\t0");
+    CHECK(ui.screen == nbt::gui::Apps && ui.focus == 1);
+}
+
+/* Holding the push stops an application; a package sent meanwhile opens its
+ * Review over the stop still under way, and the question answers keys (car
+ * 0.17.1: the stop's "stopping" mark ignored them all). */
+static void test_review_after_a_hold_stop(void) {
+    UiController ui;
+    char reply[256];
+    loaded(&ui, "APPS\t1\tandroid-auto", "RUNNING\t1\tandroid-auto");
+    open_session(&ui, "SESSION lo 0", "SESSION\t127.0.0.1:4567");
+    exchange(&ui, "STATUS", "STATUS\t1\t-\t-\t-\t0\t-\tReady for upload");
+    ui.go(nbt::gui::Apps);
+    ui.stopping = 1; /* STOP android-auto answered OK: the stop is under way */
+    snprintf(reply, sizeof(reply),
+             "STATUS\t2\tdemo\t-\tv1\t1\t%s\tPackage verified; approve in iDrive", DIGEST_A);
+    poll_status(&ui, reply);
+    CHECK(ui.screen == nbt::gui::Review && !ui.stopping);
+    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeySelect, 1);
+    CHECK(ui.screen == nbt::gui::Progress || ui.queued == nbt::gui::R_APPROVE ||
+          ui.outstanding == nbt::gui::R_APPROVE);
 }
 
 static void test_pairing_timeout(void) {
@@ -1632,7 +1796,7 @@ static void test_errors_and_misuse(void) {
     press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeySelect, 1);
     exchange(&ui, "SETTINGS manager live", MANAGER_SETTINGS);
-    CHECK(ui.screen == nbt::gui::Settings && !view_contains(&ui, "Controller config"));
+    CHECK(ui.screen == nbt::gui::SettingsSections && !view_contains(&ui, "Controller config"));
     press(&ui, nbt::gui::KeyBack, 1);
     exchange(&ui, "RUNNING status", "RUNNING\t0");
     CHECK(ui.screen == nbt::gui::Apps && !view_contains(&ui, "Controller config"));
@@ -1697,11 +1861,10 @@ static void test_app_settings(void) {
             "SETTINGS\t2\trestart\tbackground|Background color|blue|blue,red,green,black"
             "\tsize|Text size|small|small,large");
     v = view(&ui);
-    CHECK(ui.screen == nbt::gui::Settings && !strcmp(v.title, "test settings") && v.itemCount == 5);
+    CHECK(ui.screen == nbt::gui::Settings && !strcmp(v.title, "test settings") && v.itemCount == 4);
     CHECK(!strcmp(v.items[0], "Background color: blue") &&
           !strcmp(v.items[1], "Text size: small") &&
-          !strcmp(v.items[2], "Start with the car: off") &&
-          !strcmp(v.items[3], "App shortcut: off") && !strcmp(v.items[4], "Uninstall test"));
+          !strcmp(v.items[2], "Start with the car: off") && !strcmp(v.items[3], "Uninstall test"));
     press(&ui, nbt::gui::KeySelect, 1);
     v = view(&ui);
     CHECK(ui.screen == nbt::gui::Choice && !strcmp(v.title, "Background color") &&
@@ -1743,10 +1906,17 @@ static void test_app_settings(void) {
     CHECK(!view_contains(&ui, "Cannot read"));
     exchange(&ui, "SETTINGS manager live", MANAGER_SETTINGS);
     v = view(&ui);
-    CHECK(ui.screen == nbt::gui::Settings && !strcmp(v.title, "Settings") && v.itemCount == 9);
-    CHECK(!strcmp(v.items[0], "Debug log: off") &&
-          !strcmp(v.items[2], "Hand back controller: off"));
-    CHECK(view_contains(&ui, "Changes apply when the manager next opens"));
+    CHECK(ui.screen == nbt::gui::SettingsSections && !strcmp(v.title, "Settings") &&
+          v.itemCount == 6);
+    ui.focus = nbt::gui::SectionController;
+    press(&ui, nbt::gui::KeySelect, 1);
+    v = view(&ui);
+    CHECK(!strcmp(v.title, "Controller") && !strcmp(v.items[1], "Hand back controller: off") &&
+          view_contains(&ui, "Changes apply when the manager next opens"));
+    press(&ui, nbt::gui::KeyBack, 1);
+    ui.focus = nbt::gui::SectionMaintenance;
+    press(&ui, nbt::gui::KeySelect, 1);
+    CHECK(!strcmp(view(&ui).items[0], "Debug log: off"));
     press(&ui, nbt::gui::KeySelect, 1);
     CHECK(ui.screen == nbt::gui::Choice && !strcmp(view(&ui).title, "Debug log") &&
           !strcmp(view(&ui).lines[0], "Settings"));
@@ -1757,9 +1927,13 @@ static void test_app_settings(void) {
              "SETTINGS\t4\trestart\tdebug_log|Debug log|on|off,on\tinvert|Invert knob|off|off,on"
              "\trelease|Hand back controller|off|off,on"
              "\tnative_audio|Native audio|media|interrupt,media");
-    CHECK(!strcmp(view(&ui).items[0], "Debug log: on") &&
-          !strcmp(view(&ui).items[3], "Native audio: Media source"));
-    /* BACK returns to the main menu, on Settings. */
+    CHECK(ui.screen == nbt::gui::Settings && !strcmp(view(&ui).items[0], "Debug log: on"));
+    press(&ui, nbt::gui::KeyBack, 1);
+    ui.focus = nbt::gui::SectionSound;
+    press(&ui, nbt::gui::KeySelect, 1);
+    CHECK(!strcmp(view(&ui).items[0], "Native audio: Media source"));
+    /* BACK returns to the sections, then to the main menu, on Settings. */
+    press(&ui, nbt::gui::KeyBack, 1);
     press(&ui, nbt::gui::KeyBack, 1);
     CHECK(ui.screen == nbt::gui::Apps && ui.focus == 2);
     exchange(&ui, "RUNNING status", "RUNNING\t0");
@@ -1767,7 +1941,7 @@ static void test_app_settings(void) {
     loaded(&ui, "APPS\t0", "RUNNING\t0");
     press(&ui, nbt::gui::KeySelect, 1); /* Settings comes first */
     exchange(&ui, "SETTINGS manager live", MANAGER_SETTINGS);
-    CHECK(ui.screen == nbt::gui::Settings && view(&ui).itemCount == 9);
+    CHECK(ui.screen == nbt::gui::SettingsSections && view(&ui).itemCount == 6);
     /* Full declarations exceed the old 1024-byte limit; all twelve settings
      * remain navigable, followed by Stop and Uninstall for a running app. */
     {
@@ -1785,7 +1959,7 @@ static void test_app_settings(void) {
         CHECK(used > 1024);
         loaded(&ui, "APPS\t1\ttest", "RUNNING\t1\ttest");
         options(&ui, "SETTINGS test live", reply);
-        CHECK(ui.settings.count == 12 && view(&ui).itemCount == 16);
+        CHECK(ui.settings.count == 12 && view(&ui).itemCount == 15);
         CHECK(view_contains(&ui, "Changes apply at once"));
         for (i = 0; i < 11; ++i) {
             press(&ui, nbt::gui::KeyDown, 1);
@@ -2100,14 +2274,13 @@ static void test_quarantine_unblock_and_abort_app(void) {
 
     /* OPTION opens Settings with Unblock test before Uninstall test (after Start with the car). */
     options(&ui, "SETTINGS test live", "SETTINGS\t0\tlive");
-    CHECK(ui.screen == nbt::gui::Settings && view(&ui).itemCount == 4);
-    CHECK(!strcmp(view(&ui).items[2], "Unblock test") &&
-          !strcmp(view(&ui).items[3], "Uninstall test"));
-    press(&ui, nbt::gui::KeyDown, 1);
+    CHECK(ui.screen == nbt::gui::Settings && view(&ui).itemCount == 3);
+    CHECK(!strcmp(view(&ui).items[1], "Unblock test") &&
+          !strcmp(view(&ui).items[2], "Uninstall test"));
     press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeySelect, 1);
     exchange(&ui, "UNBLOCK test", "OK");
-    CHECK(ui.screen == nbt::gui::Settings && view(&ui).itemCount == 3);
+    CHECK(ui.screen == nbt::gui::Settings && view(&ui).itemCount == 2);
     CHECK(view_contains(&ui, "test unblocked"));
 
     /* abortApp stops a hung/failed screen app with STOP <app> fault and clears stopping on Apps. */
@@ -2136,11 +2309,10 @@ static void test_autostart_setting(void) {
     loaded(&ui, "APPS\t1\tdemo", "RUNNING\t1\tdemo");
     options(&ui, "SETTINGS demo live", TEST_SETTINGS);
     v = view(&ui);
-    CHECK(v.itemCount == 5 && !strcmp(v.items[1], "Start with the car: off") &&
-          !strcmp(v.items[2], "App shortcut: off") && !strcmp(v.items[3], "Stop demo") &&
-          !strcmp(v.items[4], "Uninstall demo"));
-    CHECK(ui.autostartItem() == 1 && ui.shortcutItem() == 2 && ui.stopItem() == 3 &&
-          ui.uninstallItem() == 4);
+    CHECK(v.itemCount == 4 && !strcmp(v.items[1], "Start with the car: off") &&
+          !strcmp(v.items[2], "Stop demo") && !strcmp(v.items[3], "Uninstall demo"));
+    CHECK(ui.autostartItem() == 1 && ui.stopItem() == 2 && ui.uninstallItem() == 3 &&
+          !view_contains(&ui, "App shortcut"));
     press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeySelect, 1);
     exchange(&ui, "AUTOSTART demo on", "OK");
@@ -2164,30 +2336,6 @@ static void test_autostart_setting(void) {
     CHECK(view_contains(&ui, "Cannot save"));
     exchange(&ui, "SETTINGS demo live", TEST_SETTINGS);
     CHECK(!strcmp(view(&ui).items[1], "Start with the car: off"));
-    /* App shortcut: each press moves the application to the next iDrive entry,
-     * then to none (shortcut_ui.hpp); the page says where iDrive shows it. */
-    press(&ui, nbt::gui::KeyDown, 1);
-    CHECK(ui.focus == ui.shortcutItem());
-    press(&ui, nbt::gui::KeySelect, 1);
-    ui.setupDue = 0;
-    exchange(&ui, "SET manager shortcut1 demo", "OK");
-    /* Back on the list, the restart question applies the names (setup_ui.hpp). */
-    CHECK(ui.renameDue && !ui.setupDue);
-    exchange(
-        &ui, "SETTINGS demo live",
-        "SETTINGS\t1\trestart+shortcut1\tbackground|Background color|blue|blue,red,green,black");
-    CHECK(ui.focus == ui.shortcutItem() && !strcmp(view(&ui).items[2], "App shortcut: 1"));
-    CHECK(view_contains(&ui, "In iDrive: Media > Demo, storable on a favourite button"));
-    press(&ui, nbt::gui::KeySelect, 1);
-    exchange(&ui, "SET manager shortcut2 demo", "OK");
-    exchange(
-        &ui, "SETTINGS demo live",
-        "SETTINGS\t1\trestart+shortcut3\tbackground|Background color|blue|blue,red,green,black");
-    CHECK(!strcmp(view(&ui).items[2], "App shortcut: 3"));
-    press(&ui, nbt::gui::KeySelect, 1);
-    exchange(&ui, "SET manager shortcut3 off", "OK");
-    exchange(&ui, "SETTINGS demo live", TEST_SETTINGS);
-    CHECK(!strcmp(view(&ui).items[2], "App shortcut: off") && !view_contains(&ui, "In iDrive"));
     /* Stop keeps working below them. */
     press(&ui, nbt::gui::KeyDown, 1);
     CHECK(ui.focus == ui.stopItem());
@@ -2215,10 +2363,8 @@ static void test_files_screens(void) {
     loaded(&ui, "APPS\t1\tsnes", "RUNNING\t0");
     options(&ui, "SETTINGS snes live", "SETTINGS\t0\trestart+files");
     v = view(&ui);
-    CHECK(v.itemCount == 4 && !strcmp(v.items[0], "Start with the car: off") &&
-          !strcmp(v.items[1], "App shortcut: off") && !strcmp(v.items[2], "Files") &&
-          !strcmp(v.items[3], "Uninstall snes"));
-    press(&ui, nbt::gui::KeyDown, 1);
+    CHECK(v.itemCount == 3 && !strcmp(v.items[0], "Start with the car: off") &&
+          !strcmp(v.items[1], "Files") && !strcmp(v.items[2], "Uninstall snes"));
     press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeySelect, 1);
     exchange(&ui, "FILES snes first", FILES_PAGE_ONE);
@@ -2315,8 +2461,8 @@ static void test_files_screens(void) {
     /* An application without files has no entry; sizes are written in the car's language. */
     loaded(&ui, "APPS\t1\tdemo", "RUNNING\t0");
     options(&ui, "SETTINGS demo live", "SETTINGS\t0\trestart");
-    CHECK(view(&ui).itemCount == 3 &&
-          !view_contains(&ui, "Files")); /* Start with the car, App shortcut, Uninstall */
+    CHECK(view(&ui).itemCount == 2 &&
+          !view_contains(&ui, "Files")); /* Start with the car, Uninstall */
     char size[32];
     nbt::gui::setCurrentLanguage(nbt::model::LangFr);
     nbt::gui::formatSize(UINT64_C(3) << 20, size, sizeof(size));
@@ -2350,6 +2496,9 @@ int main(void) {
     test_manager_update_review();
     test_manager_update_restarts();
     test_shortcut_names_question();
+    test_shortcuts_section();
+    test_review_after_a_hold_stop();
+    test_settings_sections();
     test_pairing_wifi();
     test_malformed_replies();
     test_errors_and_misuse();

@@ -5,6 +5,7 @@
 #include "nbt/gui/car_language.hpp"
 #include "nbt/gui/frame.hpp"
 #include "nbt/gui/language_ui.hpp"
+#include "nbt/gui/settings_sections.hpp"
 #include "nbt/gui/text.hpp"
 #include "nbt/gui/theme.hpp"
 #include "nbt/gui/ui_controller.hpp"
@@ -246,15 +247,27 @@ static void test_language_screen(void) {
     PRESS(ui, KeySelect);
     CHECK(answer(ui, "SETTINGS manager live", MANAGER_SETTINGS) == 0);
     UiView v = view(ui);
-    CHECK(ui.screen == Settings && !strcmp(v.items[3], "Language: Automatic (English)"));
+    CHECK(ui.screen == SettingsSections && !strcmp(v.items[0], "Display"));
+    PRESS(ui, KeySelect); // Display: Language (no theme in MANAGER_SETTINGS)
+    v = view(ui);
+    CHECK(ui.screen == Settings && !strcmp(v.items[0], "Language: Automatic (English)"));
     /* iDrive in German: Automatic follows it at once, the manager's own
      * settings included; the values sent stay the declared ones. */
     ui.carLanguage = LangDe;
     ui.applyLanguage();
     v = view(ui);
-    CHECK(!strcmp(v.title, "Einstellungen") && !strcmp(v.items[0], "Debug-Protokoll: aus") &&
-          !strcmp(v.items[3], "Sprache: Automatisch (Deutsch)") &&
-          !strcmp(v.items[4], "Telefon koppeln"));
+    CHECK(!strcmp(v.title, "Anzeige") && !strcmp(v.items[0], "Sprache: Automatisch (Deutsch)"));
+    PRESS(ui, KeyBack);
+    v = view(ui);
+    CHECK(!strcmp(v.title, "Einstellungen") && !strcmp(v.items[3], "Telefon") &&
+          !strcmp(v.items[4], "App-Kurzbefehle") && !strcmp(v.items[5], "Wartung"));
+    ui.focus = SectionPhone;
+    PRESS(ui, KeySelect);
+    CHECK(!strcmp(view(ui).items[0], "Telefon koppeln"));
+    PRESS(ui, KeyBack);
+    ui.focus = SectionMaintenance;
+    PRESS(ui, KeySelect);
+    CHECK(!strcmp(view(ui).items[0], "Debug-Protokoll: aus"));
     PRESS(ui, KeySelect); // Debug log's choices, translated
     v = view(ui);
     CHECK(ui.screen == Choice && !strcmp(v.title, "Debug-Protokoll") &&
@@ -264,9 +277,10 @@ static void test_language_screen(void) {
     CHECK(answer(ui, "SET manager debug_log on", "OK") == 0);
     CHECK(answer(ui, "SETTINGS manager live", MANAGER_SETTINGS) == 0);
     /* The Language screen: Automatic with iDrive's language, then each language by its name. */
-    while (ui.focus < ui.managerEntry(EntryLanguage)) {
-        PRESS(ui, KeyDown);
-    }
+    PRESS(ui, KeyBack);
+    ui.focus = SectionDisplay;
+    PRESS(ui, KeySelect);
+    CHECK(ui.focus == ui.managerEntry(EntryLanguage));
     PRESS(ui, KeySelect);
     v = view(ui);
     CHECK(ui.screen == LanguagePick && ui.focus == 0 && v.itemCount == 8 &&
@@ -285,7 +299,7 @@ static void test_language_screen(void) {
     CHECK(answer(ui, "SET manager language fr", "OK") == 0);
     CHECK(ui.screen == Settings && ui.focus == ui.managerEntry(EntryLanguage) &&
           ui.languageChoice == LangFr && currentLanguage() == LangFr);
-    CHECK(!strcmp(view(ui).items[3], "Langue : Français"));
+    CHECK(!strcmp(view(ui).items[0], "Langue : Français"));
     ui.carLanguage = LangJa;
     ui.applyLanguage();
     CHECK(currentLanguage() == LangFr);
@@ -305,12 +319,12 @@ static void test_language_screen(void) {
     PRESS(ui, KeySelect);
     CHECK(answer(ui, "SET manager language auto", "OK") == 0);
     CHECK(ui.languageChoice == kLanguageAuto && currentLanguage() == LangJa &&
-          !strcmp(view(ui).title, "設定") && !strcmp(view(ui).items[3], "言語：自動（日本語）"));
+          !strcmp(view(ui).title, "表示") && !strcmp(view(ui).items[0], "言語：自動（日本語）"));
     /* Dutch in iDrive: Automatic shows English, and says so. */
     ui.carLanguage = -1;
     ui.applyLanguage();
     CHECK(currentLanguage() == LangEn &&
-          !strcmp(view(ui).items[3], "Language: Automatic (English)"));
+          !strcmp(view(ui).items[0], "Language: Automatic (English)"));
     /* Anything but OK or an error is the worker's protocol error. */
     PRESS(ui, KeySelect);
     PRESS(ui, KeySelect);

@@ -58,10 +58,10 @@ Reset between runs with `rm debug.log debug.log.1; touch debug.log; chmod 600 de
 | Boot, wait a minute (debug log on) | The plugin reads iDrive's language (car data `vehicle.language`); iDrive stays responsive | `plugin ... iDrive language <n>`: record `n` with iDrive's language setting |
 | Select the entry | The manager shows iDrive's language when it has it (English, French, German, Italian, Spanish, Chinese, Japanese), English otherwise | `gui ... language auto, iDrive <n>, shown <code>` |
 | Change iDrive's language, with the manager closed and then open | The manager follows (open: within two seconds) | `plugin ... iDrive language <m>`, `gui ... iDrive language <m>; shown <code>` |
-| Settings > Language, a language; reopen; then Automatic | Shown at once and kept; Automatic follows iDrive again | `gui ... language <code>` |
-| No `iDrive language` line after two minutes | Record it: car data did not answer. Automatic shows English; a language chosen in Settings > Language still applies | — |
+| Settings > Display > Language, a language; reopen; then Automatic | Shown at once and kept; Automatic follows iDrive again | `gui ... language <code>` |
+| No `iDrive language` line after two minutes | Record it: car data did not answer. Automatic shows English; a language chosen in Settings > Display > Language still applies | — |
 | Open the manager (debug log on) | BMW: the selected row filled red on a black page; MINI: a solid blue bar; Supra: an orange-red glow line. Compare with iDrive's own cursor and record a mismatch | `gui ... theme auto, car <bmw\|mini\|supra\|unknown>, shown <code>`: record the make and whether `carplay.ini` exists |
-| Settings > Theme, another make; then Automatic | Shown within a second and kept; Automatic gives the car's make back; the phone app follows after its next connection | `gui ... theme <code>, car ..., shown <code>` |
+| Settings > Display > Theme, another make; then Automatic | Shown within a second and kept; Automatic gives the car's make back; the phone app follows after its next connection | `gui ... theme <code>, car ..., shown <code>` |
 | `ls -l /dev/shmem/nbt-manager.language` | Owned by the HMI's user, mode `600` | — |
 
 ## 3. Controller input
@@ -189,7 +189,7 @@ With the debug log on and the test application installed
 | --- | --- |
 | OPTION on the application; select **Start with the car** | The row reads "on"; `state/<app>/autostart` holds `enabled=1` |
 | Switch the car off, wait for the head unit to sleep, start it again | About 25 s after iDrive's menu appears the application runs (its status label in the manager's menu) without the manager's screen opening; the debug log shows `launcher spawn begin (--autostart)` once |
-| Restart iDrive only (Settings > Status, or `OnOffDSICommander appreset`) | No second automatic start: `/dev/shmem/nbt-manager.autostart` is still there |
+| Restart iDrive only (Settings > Maintenance > Status, or `OnOffDSICommander appreset`) | No second automatic start: `/dev/shmem/nbt-manager.autostart` is still there |
 | Install a test package that fails its start, with the row on; reboot three times | The fourth boot starts nothing; the page says it is paused; starting it once by hand resumes it |
 | Stage a manager update and reboot while it is pending | The automatic start runs with the previous, known-good worker; the update stays pending |
 | Open the manager within 20 s of a boot, leave it open | The application still starts: `autostart: the manager is open; its worker starts the applications`, then the worker's `autostart: handed over` |
@@ -206,8 +206,9 @@ After "Restart iDrive" for the plugin with the three entries:
 | Choose **App shortcut 1** in the Media list | `App shortcut 1 pressed` in the debug log (up to 0.16 no press reached the plugin: actions 3 and 4 had the ids of two models); the `App shortcut 1: state focus` and `visible` lines say what iDrive sent for the entry |
 | Highlight **App shortcut 1**, hold a favourite button | iDrive stores it (no "unable to save") |
 | The button with nothing assigned | The manager opens (`App shortcut 1 pressed`, `shortcut 1: the manager opens`) |
-| An application's page: **App shortcut** pressed once | The row reads 1; the note names iDrive's entry; `manager/shortcuts` holds it on line 1 |
-| Back on the list | **Restart head unit?** with "The App shortcut entries take their applications' names", **Later** focused. Later: nothing in iDrive's folder changes (`manager/shortcut-names` unchanged). Restart: `SETUP NAMES`, the restart dialog, and after the restart the first shortcut entry bears the application's name ("Android Auto" for android-auto) |
+| Settings › App shortcuts | The three entries with their applications ("none" when empty); an entry's page lists No application, every application (one on another entry says which), Move up, Move down; choosing an application used elsewhere swaps the two; `manager/shortcuts` follows (`App shortcuts: a \| b \| c` in the debug log) |
+| BACK after a change | **Restart head unit?** at once, with "The App shortcut entries take their applications' names", **Later** focused. Later: back to the sections, nothing in iDrive's folder changes. Restart: `SETUP NAMES`, then the restart dialog; after the restart the entries bear their applications' names ("Android Auto" for android-auto). Leaving without a change asks nothing |
+| Next opening with names not applied | The list asks **Restart head unit?** at once (SETUP's `names`); Settings › Maintenance › Tools › Restart head unit also applies them |
 | Plugin log after a restart that changed visibility | `App shortcut entries shown: ...`; no `iDrive stopped while their visibility changed` line (two in a row turn hiding off: all entries shown) |
 | The button, the application stopped | The manager opens and starts it, as if chosen in its list (`App shortcut: starting <app>`) |
 | The button, Android Auto running behind iDrive (after a camera, a warning, the phone's exit) | Android Auto comes back; the manager does not open (`shortcut 1: android-auto asked to come back`, the host's `show forwarded`) |
@@ -279,7 +280,7 @@ can settle A1, A3 and B4; a host test or a QNX build cannot.
 
 ## 11b. Self test
 
-Settings › Self test ([self-test.md](self-test.md)); the debug log has one
+Settings › Maintenance › Self test ([self-test.md](self-test.md)); the debug log has one
 `self test: <group>.<check> pass|FAIL|skip <detail>` line per check.
 
 | Action | Expected |
@@ -367,7 +368,7 @@ Phone page, opened while the application runs (bridge 1.11, manager 0.8.0).
 
 ## 12. Tools
 
-Settings > Tools, after Status. Record `mount`, `pidin arg` and `ls -lR
+Settings > Maintenance > Tools, after Status. Record `mount`, `pidin arg` and `ls -lR
 /var/opt/nbt-manager` before and after.
 
 | Action | Expected |

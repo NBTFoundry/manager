@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # Self test
 
-Settings › **Self test** checks, in about a minute, that NBT Manager and
+Settings › Maintenance › **Self test** checks, in about a minute, that NBT Manager and
 what it gives applications work on this car: the manager's files, then a
 small test application in each form (native program, module and guest, both
 run by nbt-runner), started as any application is. Nearly everything is

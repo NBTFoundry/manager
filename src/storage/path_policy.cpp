@@ -61,6 +61,7 @@ const KindPath kManagerPaths[] = {
     {NBT_FS_MANAGER_SHORTCUTS_NEXT, "manager/shortcuts.next"},
     {NBT_FS_MANAGER_SHORTCUT_NAMES, "manager/shortcut-names"},
     {NBT_FS_MANAGER_SHORTCUT_NAMES_NEXT, "manager/shortcut-names.next"},
+    {NBT_FS_ENTRIES_GUARD, "state/manager/entries-guard"},
     {NBT_FS_MANAGER_NATIVE_AUDIO, "manager/native-audio"},
     {NBT_FS_MANAGER_NATIVE_AUDIO_NEXT, "manager/native-audio.next"},
     {NBT_FS_MANAGER_THEME, "manager/theme"},

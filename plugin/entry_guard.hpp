@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 /* The App shortcut entries' visibility guard (plugin/entry_guard.cpp): before
- * the plugin shows or hides an entry, it opens a 60 s window on flash
+ * the plugin shows or hides an entry, it opens a 15 s window on flash
  * (state/manager/entries-guard). When iDrive stops twice in a row with a window
  * open, for this plugin build, hiding is off for good: the entries stay shown,
  * as in NbtManager.xml, and iDrive is never asked again. A new plugin build
@@ -20,7 +20,7 @@ void entryGuardOpen(uint64_t now);
 /* Closes the window once it has lasted kEntryGuardMs: iDrive survived. */
 void entryGuardPoll(uint64_t now);
 
-static const uint64_t kEntryGuardMs = 60000;
+static const uint64_t kEntryGuardMs = 15000; // a failed setProperty ends iDrive at once
 
 } // namespace plugin
 } // namespace nbt

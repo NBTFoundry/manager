@@ -331,7 +331,7 @@ The display probe accepts only surface 256 alone; Android Auto surfaces or
 unavailable output are busy. Automatic opening refuses camera views (contexts
 692 and 1023, a `Camera` widget), reverse gear and park assist (`driving.gear`
 2, `sensors.PDCStatus` 1) and is on unless switched off
-(Settings › Open from phone). The hold starts with event 51 (back to the
+(Settings › Phone › Open from phone). The hold starts with event 51 (back to the
 entry's list), then 52, as its retries do: iDrive can be on any screen. The
 phone hears `open` only once the manager is shown; after 20 s it hears `busy`
 and a manager iDrive never held is sent aside (it exits). See

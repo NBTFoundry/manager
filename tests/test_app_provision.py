@@ -147,7 +147,7 @@ class AppProvisionTests(AppFixture):
             probe.stdout.readline()
             probe.stdin.write("select\n"); probe.stdin.flush()
             view = probe.stdout.readline().split("\t")
-            self.assertEqual(view[1], "2", view)  # the manager's Settings
+            self.assertEqual(view[1], "29", view)  # the manager's Settings, on their sections
             probe.stdin.close()
             self.assertEqual(probe.wait(timeout=10), 0)
         finally:

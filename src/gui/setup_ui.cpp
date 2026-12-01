@@ -16,6 +16,7 @@
 #include "nbt/gui/files_ui.hpp"
 #include "nbt/gui/language_ui.hpp"
 #include "nbt/gui/reply_parser.hpp"
+#include "nbt/gui/settings_sections.hpp"
 #include "nbt/gui/shortcut_ui.hpp"
 #include "nbt/gui/tools_ui.hpp"
 #include "nbt/log.h"
@@ -45,12 +46,16 @@ bool setupPress(UiController &ui, Key key) {
             ui.restartFromTools = 0;
             ui.go(Tools);
             ui.focus = kToolRestart;
+        } else if (ui.restartFromShortcuts) { // Settings > App shortcuts
+            ui.go(SettingsSections);
+            ui.focus = SectionShortcuts;
         } else {
             ui.go(Apps);
         }
     } else if (!ui.queued && !ui.outstanding) {
-        // The names first (the plugin's text database), then the restart.
-        ui.queued = ui.restartRename ? R_SETUP_NAMES : R_IDRIVE_RESTART;
+        // Every restart from the manager applies the App shortcut names first
+        // (the plugin's text database), then restarts.
+        ui.queued = R_SETUP_NAMES;
     }
     return true;
 }
@@ -100,29 +105,38 @@ int setupReply(UiController &ui, int kind, const char *reply, uint64_t now) {
     if (kind == R_AUTOSTART) {
         return autostartReply(ui, reply);
     }
-    if (kind == R_SHORTCUT) {
-        return shortcutReply(ui, reply);
+    if (kind == R_SHORTCUT || kind == R_SHORTCUTS) {
+        return shortcutReply(ui, kind, reply);
     }
-    if (kind == R_SETUP_NAMES) { // written: restart now; nothing to load: no restart
-        if (!strcmp(reply, "SETUP\tplugin") || !strcmp(reply, "SETUP\tboth")) {
-            nbt_logf("App shortcut names applied; restarting the head unit");
-            ui.queued = R_IDRIVE_RESTART;
-        } else if (!strcmp(reply, "SETUP\tcurrent") || !strcmp(reply, "SETUP\tlauncher")) {
-            ui.go(Apps);
-        } else if (!strcmp(reply, "SETUP\ttrial") || !strcmp(reply, "SETUP\tbusy")) {
-            ui.renameDue = 1; // asked again once the update's check is over
-            ui.showResult(text(T_CANNOT_RESTART), text(T_ST_BUSY));
-        } else if (ReplyParser::isError(reply)) {
-            ui.showResult(text(T_CANNOT_RESTART), text(T_CANNOT_SAVE_SETTING));
-        } else {
+    if (kind == R_SETUP_NAMES) { // then the restart the driver chose
+        const bool trial =
+            !strncmp(reply, "SETUP\ttrial", 10) || !strncmp(reply, "SETUP\tbusy", 10);
+        if (ui.restartRename && (trial || ReplyParser::isError(reply))) {
+            ui.renameDue = trial ? 1 : 0; // asked again once the update's check is over
+            ui.showResult(text(T_CANNOT_RESTART), text(trial ? T_ST_BUSY : T_CANNOT_SAVE_SETTING));
+            return 0;
+        }
+        if (strncmp(reply, "SETUP\t", 6) && !ReplyParser::isError(reply)) {
             return -1;
         }
+        nbt_logf("restarting the head unit (App shortcut names: %s)", reply + 6);
+        ui.queued = R_IDRIVE_RESTART;
         return 0;
     }
     if (kind != R_SETUP) {
         return -1;
     }
     ui.setupDue = 0;
+    // "\tnames": App shortcut assignments the entries are not named after yet.
+    char head[24];
+    const size_t length = strlen(reply);
+    const bool names =
+        length > 6 && length < sizeof(head) && !strcmp(reply + length - 6, "\tnames");
+    if (names) {
+        memcpy(head, reply, length - 6);
+        head[length - 6] = 0;
+        reply = head;
+    }
     const bool trial = !strcmp(reply, "SETUP\ttrial");
     if (ui.trialSinceMs && !trial && strcmp(reply, "SETUP\tbusy")) {
         ui.trialSinceMs = 0; // confirmed: the modal makes way for the result
@@ -144,6 +158,12 @@ int setupReply(UiController &ui, int kind, const char *reply, uint64_t now) {
         nbt_logf("the launcher or the iDrive entry could not be updated");
     } else if (strcmp(reply, "SETUP\tcurrent") && strcmp(reply, "SETUP\tlauncher")) {
         return -1;
+    }
+    if (names && ui.screen == Apps && !ui.trialSinceMs) { // asked at once (restart applies them)
+        ui.go(RestartIdrive);
+        ui.restartRename = 1;
+    } else if (names) {
+        ui.renameDue = 1;
     }
     return 0;
 }

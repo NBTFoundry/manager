@@ -53,6 +53,19 @@ class ShortcutTests(unittest.TestCase):
             self.assertEqual(command(line), "ERR settings", line)
         self.assertEqual(command("QUIT"), "OK")
 
+    def test_all_three_entries_are_read_and_written_at_once(self):
+        """Settings > App shortcuts (SHORTCUTS, SHORTCUTS SET; PROTOCOL.md)."""
+        _, command = self.worker()
+        self.assertEqual(command("SHORTCUTS"), "SHORTCUTS\t\t\t")
+        self.assertEqual(command("SHORTCUTS SET doom - test"), "OK")
+        self.assertEqual((self.root / "manager/shortcuts").read_text(), "doom\n\ntest\n")
+        self.assertEqual(command("SHORTCUTS"), "SHORTCUTS\tdoom\t\ttest")
+        for line in ("SHORTCUTS SET doom doom -", "SHORTCUTS SET manager - -", "SHORTCUTS SET - -",
+                     "SHORTCUTS SET a b c d", "SHORTCUTS SET ../x - -", "SHORTCUTS GET"):
+            self.assertIn(command(line), ("ERR settings", "ERR invalid-command"), line)
+        self.assertEqual((self.root / "manager/shortcuts").read_text(), "doom\n\ntest\n")
+        self.assertEqual(command("QUIT"), "OK")
+
     def test_a_press_opens_the_manager_or_brings_the_application_back(self):
         # No application on the entry: the manager opens (to choose one).
         self.assertEqual(self.press(1).returncode, 0)

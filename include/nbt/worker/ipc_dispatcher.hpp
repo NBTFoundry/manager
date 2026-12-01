@@ -47,6 +47,9 @@ private:
     core::Status handleApprove(char *cursor, uint64_t nowMs);
     core::Status handleSystem(bool setup, const char *cursor);
     core::Status handleSsh(const char *cursor);
+    /* SHORTCUTS: the three App shortcut entries; SHORTCUTS SET <a> <b> <c>
+     * ("-" for none) writes them all (ipc_system.cpp, PROTOCOL.md). */
+    core::Status handleShortcuts(const char *cursor);
     core::Status handleSelfTest(const char *cursor, uint64_t nowMs);
     core::Status finishSelfTest();
     core::Status finishSession(bool prepared, ReadyWifiCredentials &wifi, uint64_t nowMs);

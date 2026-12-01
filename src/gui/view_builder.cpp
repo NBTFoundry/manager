@@ -5,6 +5,7 @@
 #include "nbt/gui/language_ui.hpp"
 #include "nbt/gui/menu_keys.hpp"
 #include "nbt/gui/phone_ui.hpp"
+#include "nbt/gui/settings_sections.hpp"
 #include "nbt/gui/shortcut_ui.hpp"
 #include "nbt/gui/tools_ui.hpp"
 
@@ -79,7 +80,11 @@ void buildMainMenu(const UiController &ui, UiView *v) {
 
 void buildSettings(const UiController &ui, UiView *v) {
     const bool manager = ui.managerSettings();
-    textf(v->title, sizeof(v->title), manager ? T_SETTINGS : T_APP_SETTINGS, ui.settingsApp);
+    if (manager) {
+        sectionPageView(ui, *v); // settings_sections.hpp
+        return;
+    }
+    textf(v->title, sizeof(v->title), T_APP_SETTINGS, ui.settingsApp);
     char label[kTextMax + 1];
     if (ui.message[0]) {
         addLine(v, ui.message);
@@ -87,26 +92,18 @@ void buildSettings(const UiController &ui, UiView *v) {
     if (autostartNote(ui, label, sizeof(label))) {
         addLine(v, label);
     }
-    if (shortcutNote(ui, label, sizeof(label))) {
-        addLine(v, label);
-    }
     addText(v,
-            manager                                ? T_APPLY_MANAGER_NEXT
-            : ui.settings.count && ui.liveSettings ? T_APPLY_NOW
-            : ui.settings.count                    ? T_APPLY_APP_NEXT
-                                                   : T_NO_SETTINGS,
+            ui.settings.count && ui.liveSettings ? T_APPLY_NOW
+            : ui.settings.count                  ? T_APPLY_APP_NEXT
+                                                 : T_NO_SETTINGS,
             ui.settingsApp);
     for (size_t i = 0; i < ui.settings.count; ++i) {
         const nbt_setting &s = ui.settings.items[i];
         textf(label, sizeof(label), T_SETTING_ROW, settingLabel(ui, s), settingChoice(ui, s.value));
         addItem(v, label);
     }
-    if (!manager) { // autostartItem(), shortcutItem()
-        autostartEntry(ui, label, sizeof(label));
-        addItem(v, label);
-        shortcutEntry(ui, label, sizeof(label));
-        addItem(v, label);
-    }
+    autostartEntry(ui, label, sizeof(label)); // autostartItem()
+    addItem(v, label);
     if (ui.stopEntry()) {
         textf(label, sizeof(label), T_STOP_APP, ui.settingsApp);
         addAction(v, label);
@@ -115,21 +112,11 @@ void buildSettings(const UiController &ui, UiView *v) {
         textf(label, sizeof(label), T_UNBLOCK_APP, ui.settingsApp);
         addAction(v, label);
     }
-    if (manager) {
-        languageEntry(ui, label, sizeof(label)); // EntryLanguage, as a setting
-        addItem(v, label);
-        addAction(v, text(T_PAIR_PHONE));
-        addAction(v, text(T_PAIRED_PHONES));
-        addAction(v, text(T_STATUS));    // status_page.hpp
-        addAction(v, text(T_SELF_TEST)); // selftest_ui.hpp
-        addAction(v, text(T_TOOLS));     // tools_ui.hpp
-    } else {
-        if (ui.filesEntry()) { // its files, before Uninstall (filesItem)
-            addAction(v, text(T_FILES));
-        }
-        textf(label, sizeof(label), T_UNINSTALL_APP, ui.settingsApp);
-        addAction(v, label);
+    if (ui.filesEntry()) { // its files, before Uninstall (filesItem)
+        addAction(v, text(T_FILES));
     }
+    textf(label, sizeof(label), T_UNINSTALL_APP, ui.settingsApp);
+    addAction(v, label);
     if (!v->itemCount) {
         addAction(v, text(T_BACK));
     }
@@ -267,6 +254,13 @@ core::Status ViewBuilder::build(const UiController &ui, UiView &v) {
     case SshConfirm:
         toolsView(ui, v);
         break;
+    case SettingsSections:
+        sectionsView(ui, v);
+        break;
+    case Shortcuts:
+    case ShortcutPick:
+        shortcutView(ui, v);
+        break;
     case SelfTest:
     case SelfTestRun:
     case SelfTestAsk:
@@ -297,7 +291,9 @@ core::Status ViewBuilder::build(const UiController &ui, UiView &v) {
         addItem(&v, text(ui.screen == Result ? T_OK : (ui.fatal ? T_CLOSE : T_RETRY)));
         break;
     }
-    v.focus = (v.itemCount && ui.focus < v.itemCount) ? ui.focus : 0;
+    const size_t focus =
+        ui.screen == Settings && ui.managerSettings() ? sectionsVisibleFocus(ui) : ui.focus;
+    v.focus = (v.itemCount && focus < v.itemCount) ? focus : 0;
     return core::Status();
 }
 

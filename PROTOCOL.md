@@ -93,8 +93,9 @@ read-write (`mount -uw`), writing and checking the new set in
 setup folder to `NbtManager`, removing the old folder, and remounting read-only
 (`mount -ur`, also after a failure). No file iDrive has loaded is rewritten. A
 swap interrupted between the renames leaves no plugin until the next `SETUP`
-completes it. When the plugin was replaced the GUI asks "Restart iDrive?" with
-Later focused; only Restart iDrive sends `IDRIVE RESTART`.
+completes it. When the plugin was replaced the GUI asks "Restart head unit?" with
+Later focused; only Restart head unit sends `SETUP NAMES`, then `IDRIVE RESTART`
+("App shortcut").
 
 ## Manager updates from a phone
 
@@ -414,7 +415,20 @@ application. `SET manager shortcut<n> <app>` assigns entry `n` (an application
 takes one entry at most: assigning another frees the first), `SET manager
 shortcut<n> off` frees it; `manager/shortcuts` holds one line per entry (an
 empty line for none). `SETTINGS <app> live` adds `+shortcut<n>` to the mode
-field of the application on entry `n`. A press spawns
+field of the application on entry `n`. `SHORTCUTS` answers
+`SHORTCUTS\t<app1>\t<app2>\t<app3>` (empty for none) and `SHORTCUTS SET <a>
+<b> <c>` (`-` for none) writes all three at once: Settings > App shortcuts
+moves, swaps and clears entries with it (`ERR settings` for an application
+twice, `manager` or an invalid id). The entries bear their applications'
+names once applied: `manager/shortcut-names` holds what they were last named
+after, `SETUP NAMES` copies `manager/shortcuts` there and runs `SETUP` (the
+plugin's text database is rewritten, `nbt/model/plugin_texts.hpp`), and
+`SETUP`'s reply ends in `\tnames` while the two differ. The GUI sends
+`SETUP NAMES` before every `IDRIVE RESTART` it asks for, and asks to restart
+on leaving App shortcuts after a change and when the list shows with
+`\tnames`. `IDRIVE RESTART` first removes `state/manager/entries-guard`
+(`plugin/entry_guard.hpp`). The plugin shows only the entries with an
+application (RHMI property 3). A press spawns
 `nbt-manager-launcher --shortcut<n>`: under the manager operation lock (1 s
 at most) the known-good worker's `--shortcut<n>` asks a running application
 to come back (`START`'s show, for an application granted `show` or `hold`)
@@ -536,6 +550,12 @@ the push for 1.5 seconds stops it while it runs (the hold dialog appears after
 keep running after the manager closes. Settings expose declared choices,
 Stop while running, and Uninstall. Local and phone-requested uninstall both
 default to No. Phone requests name the requesting phone.
+
+The manager's Settings open on six sections (`src/gui/settings_sections.cpp`):
+Display (Theme, Language), Controller (Invert knob, Hand back controller),
+Sound (Native audio), Phone (Open from phone, Pair a phone, Paired phones),
+App shortcuts, and Maintenance (Debug log, Status, Self test, Tools); a
+setting the GUI does not know shows under Maintenance.
 
 The main menu lists the applications, then Settings; a paired phone's upload is
 reviewed from it (there is no separate Install or update entry). The manager's

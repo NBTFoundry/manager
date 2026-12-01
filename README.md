@@ -137,7 +137,7 @@ flowchart TB
 | GUI | `src/gui/` | The manager's screen, local approvals, pairing, the USB gamepad |
 | Application host | `src/process/` | Starts an application with its bridge channels, log and limits |
 | Capture shim | `src/capture/` | Keeps the controller from iDrive while the manager is shown |
-| Self test | `apps/selftest/`, `src/worker/self_test*.cpp`, `src/gui/selftest_*.cpp` | Settings › Self test: bundled test applications in three forms ([docs/self-test.md](docs/self-test.md)) |
+| Self test | `apps/selftest/`, `src/worker/self_test*.cpp`, `src/gui/selftest_*.cpp` | Settings › Maintenance › Self test: bundled test applications in three forms ([docs/self-test.md](docs/self-test.md)) |
 
 ## Build and test
 

@@ -71,6 +71,13 @@ int nbt_manager_shortcut_names_load(nbt_fs *fs, char apps[NBT_SHORTCUTS][NBT_ID_
 /* Copies manager/shortcuts to manager/shortcut-names: the next SETUP names
  * iDrive's entries after them. 0, or -1. */
 int nbt_manager_shortcut_names_apply(nbt_fs *fs);
+/* Writes all three entries at once ("" for none): an application on one entry
+ * only, never "manager". 0, or -1 (EINVAL when refused). */
+int nbt_manager_shortcuts_store(nbt_fs *fs, const char apps[NBT_SHORTCUTS][NBT_ID_MAX + 1]);
+/* 1 when manager/shortcuts differs from manager/shortcut-names: the entries'
+ * names are not the assignments' yet (a restart from the manager applies
+ * them); 0 otherwise or unreadable. */
+int nbt_manager_shortcut_names_pending(nbt_fs *fs);
 /* The plugin's text database for manager/shortcut-names
  * (nbt/model/plugin_texts.hpp) in `out`: its size, or 0 for the release's own
  * (no name applied, or one that failed its check). `size` at least

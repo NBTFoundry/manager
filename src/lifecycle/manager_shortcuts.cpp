@@ -51,6 +51,44 @@ int load(nbt_fs *fs, nbt_fs_path_kind kind, char apps[NBT_SHORTCUTS][NBT_ID_MAX 
     return 0;
 }
 
+/* Replaces `kind` through `next`, one line per entry, then syncs the folder. */
+int store(nbt_fs *fs, nbt_fs_path_kind next, nbt_fs_path_kind kind,
+          const char apps[NBT_SHORTCUTS][NBT_ID_MAX + 1]) {
+    char text[NBT_SHORTCUTS * (NBT_ID_MAX + 1) + 1];
+    size_t n = 0;
+    for (unsigned i = 0; i < NBT_SHORTCUTS; ++i) {
+        const size_t length = strlen(apps[i]);
+        memcpy(text + n, apps[i], length);
+        n += length;
+        text[n++] = '\n';
+    }
+    if (nbt_fs_unlink(fs, next, "manager", NULL) && errno != ENOENT) {
+        return -1;
+    }
+    const int fd = nbt_fs_open(fs, next, "manager", NULL, NBT_FS_CREATE);
+    if (fd < 0) {
+        return -1;
+    }
+    ssize_t w;
+    do {
+        w = write(fd, text, n);
+    } while (w < 0 && errno == EINTR);
+    const bool written = w == static_cast<ssize_t>(n) && !fsync(fd);
+    if (close(fd) || !written) {
+        return -1;
+    }
+    if (nbt_fs_rename(fs, next, kind, "manager", NULL)) {
+        (void)nbt_fs_unlink(fs, next, "manager", NULL);
+        return -1;
+    }
+    const int sync = nbt_fs_open(fs, NBT_FS_SYNC, "manager", NULL, NBT_FS_OPEN_LOCK);
+    const bool synced = sync >= 0 && !fsync(sync);
+    if (sync >= 0) {
+        close(sync);
+    }
+    return synced ? 0 : -1;
+}
+
 } // namespace
 
 extern "C" {
@@ -64,44 +102,40 @@ int nbt_manager_shortcut_names_load(nbt_fs *fs, char apps[NBT_SHORTCUTS][NBT_ID_
 }
 
 int nbt_manager_shortcut_names_apply(nbt_fs *fs) {
-    char apps[NBT_SHORTCUTS][NBT_ID_MAX + 1], text[NBT_SHORTCUTS * (NBT_ID_MAX + 1) + 1];
+    char apps[NBT_SHORTCUTS][NBT_ID_MAX + 1];
     if (load(fs, NBT_FS_MANAGER_SHORTCUTS, apps)) {
         return -1;
     }
-    size_t n = 0;
+    return store(fs, NBT_FS_MANAGER_SHORTCUT_NAMES_NEXT, NBT_FS_MANAGER_SHORTCUT_NAMES, apps);
+}
+
+int nbt_manager_shortcuts_store(nbt_fs *fs, const char apps[NBT_SHORTCUTS][NBT_ID_MAX + 1]) {
     for (unsigned i = 0; i < NBT_SHORTCUTS; ++i) {
-        const size_t length = strlen(apps[i]);
-        memcpy(text + n, apps[i], length);
-        n += length;
-        text[n++] = '\n';
+        bool valid =
+            !apps[i][0] || (nbt_token_valid(apps[i], NBT_ID_MAX, 0) && strcmp(apps[i], "manager"));
+        for (unsigned j = 0; valid && j < i; ++j) {
+            valid = !apps[i][0] || strcmp(apps[i], apps[j]);
+        }
+        if (!valid) {
+            errno = EINVAL;
+            return -1;
+        }
     }
-    if (nbt_fs_unlink(fs, NBT_FS_MANAGER_SHORTCUT_NAMES_NEXT, "manager", NULL) && errno != ENOENT) {
-        return -1;
+    return store(fs, NBT_FS_MANAGER_SHORTCUTS_NEXT, NBT_FS_MANAGER_SHORTCUTS, apps);
+}
+
+int nbt_manager_shortcut_names_pending(nbt_fs *fs) {
+    char apps[NBT_SHORTCUTS][NBT_ID_MAX + 1], names[NBT_SHORTCUTS][NBT_ID_MAX + 1];
+    if (load(fs, NBT_FS_MANAGER_SHORTCUTS, apps) ||
+        load(fs, NBT_FS_MANAGER_SHORTCUT_NAMES, names)) {
+        return 0;
     }
-    const int fd =
-        nbt_fs_open(fs, NBT_FS_MANAGER_SHORTCUT_NAMES_NEXT, "manager", NULL, NBT_FS_CREATE);
-    if (fd < 0) {
-        return -1;
+    for (unsigned i = 0; i < NBT_SHORTCUTS; ++i) {
+        if (strcmp(apps[i], names[i])) {
+            return 1;
+        }
     }
-    ssize_t w;
-    do {
-        w = write(fd, text, n);
-    } while (w < 0 && errno == EINTR);
-    const bool written = w == static_cast<ssize_t>(n) && !fsync(fd);
-    if (close(fd) || !written) {
-        return -1;
-    }
-    if (nbt_fs_rename(fs, NBT_FS_MANAGER_SHORTCUT_NAMES_NEXT, NBT_FS_MANAGER_SHORTCUT_NAMES,
-                      "manager", NULL)) {
-        (void)nbt_fs_unlink(fs, NBT_FS_MANAGER_SHORTCUT_NAMES_NEXT, "manager", NULL);
-        return -1;
-    }
-    const int sync = nbt_fs_open(fs, NBT_FS_SYNC, "manager", NULL, NBT_FS_OPEN_LOCK);
-    const bool synced = sync >= 0 && !fsync(sync);
-    if (sync >= 0) {
-        close(sync);
-    }
-    return synced ? 0 : -1;
+    return 0;
 }
 
 size_t nbt_manager_shortcut_texts(nbt_fs *fs, unsigned char *out, size_t size) {

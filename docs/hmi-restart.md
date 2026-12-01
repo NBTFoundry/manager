@@ -29,7 +29,7 @@ stateDiagram-v2
 - **`OnOffDSICommander appreset` restarts the whole head unit**, although the tool
   names it `ApplicationReset`; its other modes are system, ECU, BIOS and boot-loader
   resets. None restarts iDrive alone. The installers and the manager call it
-  **Restart the head unit** and ask first: in Settings > Tools
+  **Restart the head unit** and ask first: in Settings > Maintenance > Tools
   ([system-tools.md](system-tools.md)), and after a manager update replaced the
   iDrive plugin. SSH is off after it.
 - **The process manager also starts the head unit's own SSH**, telnet and qconn

@@ -79,6 +79,7 @@
          U strrchr
          U strspn
          U strstr
+         U strtol
          U unlink
          U vsnprintf
          U waitpid

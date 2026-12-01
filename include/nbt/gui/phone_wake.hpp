@@ -61,6 +61,12 @@ bool phoneCarValue(const char *json, const char *key, unsigned &value);
 /* iDrive's reverse or parking view: driving.gear 2 (reverse) or
  * sensors.PDCStatus 1 (park assist on), NBT-AAD's car-verified values; -1 is
  * unknown. */
+/* LayerManagerControl `get layer 0x80000000`: the surfaces of its render order
+ * other than iDrive's 256, at most `max`; -1 when 256 is not in it, the order
+ * is missing or there are more than `max` (the panel then counts as busy). */
+int phoneRenderOthers(const char *output, int *others, int max);
+/* `get surface <id>`: true only for "visibility: 0". */
+bool phoneSurfaceHidden(const char *output);
 bool phoneParking(int gear, int pdc);
 /* A car data value (UTF-16) as text for these parsers: what is not printable
  * ASCII becomes '?' (menu titles in the car's language: French "M?dia/Radio");

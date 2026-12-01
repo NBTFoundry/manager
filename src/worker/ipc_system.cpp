@@ -58,6 +58,11 @@ core::Status IpcDispatcher::handleSystem(bool setup, const char *cursor) {
         if (!cursor || strcmp(cursor, "RESTART")) {
             return control_.respond("ERR invalid-command\n");
         }
+        // A restart asked for is no failed start for the plugin's entry guard.
+        if (nbt_fs_unlink(root_.legacy(), NBT_FS_ENTRIES_GUARD, "manager", NULL) &&
+            errno != ENOENT) {
+            nbt_logf("restart: the entries' guard stays (errno %d)", errno);
+        }
         return control_.respond(nbt_system_restart_idrive() ? "ERR restart\n" : "OK\n");
     }
     // SETUP NAMES: the driver applies the App shortcut names, then restarts
@@ -86,6 +91,40 @@ core::Status IpcDispatcher::handleSystem(bool setup, const char *cursor) {
     }
     setupPending_ = true;
     return core::Status();
+}
+
+core::Status IpcDispatcher::handleShortcuts(const char *cursor) {
+    char apps[NBT_SHORTCUTS][NBT_ID_MAX + 1];
+    if (!cursor) {
+        char reply[16 + NBT_SHORTCUTS * (NBT_ID_MAX + 1)];
+        if (nbt_manager_shortcuts_load(root_.legacy(), apps)) {
+            return control_.respond("ERR settings\n");
+        }
+        snprintf(reply, sizeof(reply), "SHORTCUTS\t%s\t%s\t%s\n", apps[0], apps[1], apps[2]);
+        return control_.respond(reply);
+    }
+    char copy[8 + NBT_SHORTCUTS * (NBT_ID_MAX + 2)];
+    if (strncmp(cursor, "SET ", 4) || strlen(cursor + 4) >= sizeof(copy)) {
+        return control_.respond("ERR invalid-command\n");
+    }
+    strcpy(copy, cursor + 4);
+    char *save = NULL, *word = strtok_r(copy, " ", &save);
+    unsigned n = 0;
+    for (; word && n < NBT_SHORTCUTS; word = strtok_r(NULL, " ", &save), ++n) {
+        if (strlen(word) > NBT_ID_MAX) {
+            return control_.respond("ERR invalid-command\n");
+        }
+        strcpy(apps[n], strcmp(word, "-") ? word : "");
+    }
+    if (n != NBT_SHORTCUTS || word) {
+        return control_.respond("ERR invalid-command\n");
+    }
+    if (nbt_manager_shortcuts_store(root_.legacy(), apps)) {
+        return control_.respond("ERR settings\n");
+    }
+    nbt_logf("App shortcuts: %s | %s | %s", apps[0][0] ? apps[0] : "-", apps[1][0] ? apps[1] : "-",
+             apps[2][0] ? apps[2] : "-");
+    return control_.respond("OK\n");
 }
 
 core::Status IpcDispatcher::handleSsh(const char *cursor) {
@@ -134,6 +173,15 @@ core::Status IpcDispatcher::finishSetup() {
             (void)nbt_capture_operational_status(diagPath, capStatus, sizeof(capStatus));
             nbt_logf("setup: capture shim updated (%s; iDrive restart required)", capStatus);
         }
+    }
+    // "\tnames": App shortcut assignments the entries are not named after yet;
+    // the screen asks to restart, which applies them (setup_ui.hpp).
+    if (nbt_manager_shortcut_names_pending(root_.legacy())) {
+        char reply[32];
+        const size_t length = strlen(kReplies[replyBits & 3u]) - 1;
+        snprintf(reply, sizeof(reply), "%.*s\tnames\n", static_cast<int>(length),
+                 kReplies[replyBits & 3u]);
+        return control_.respond(reply);
     }
     return control_.respond(kReplies[replyBits & 3u]);
 }

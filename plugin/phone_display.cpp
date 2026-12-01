@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "phone_display.hpp"
+#include "nbt/gui/phone_wake.hpp"
 #include "nbt/process/hmi_environment.hpp"
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -43,6 +45,12 @@ bool PhoneDisplayProbe::start(uint64_t now) {
     if (pid > 0) {
         return false;
     }
+    otherCount = 0;
+    otherNext = -1; // the layer first
+    blocking = 0;
+    return spawnControl(now, "layer", "0x80000000");
+}
+bool PhoneDisplayProbe::spawnControl(uint64_t now, const char *what, const char *id) {
     int ends[2];
     if (pipe(ends)) {
         return false;
@@ -63,8 +71,8 @@ bool PhoneDisplayProbe::start(uint64_t now) {
     sigfillset(&inherit.sigdefault);
     sigemptyset(&inherit.sigmask);
     const char path[] = "/opt/sys/bin/LayerManagerControl";
-    char *argv[] = {const_cast<char *>(path), const_cast<char *>("get"),
-                    const_cast<char *>("layer"), const_cast<char *>("0x80000000"), NULL};
+    char *argv[] = {const_cast<char *>(path), const_cast<char *>("get"), const_cast<char *>(what),
+                    const_cast<char *>(id), NULL};
     char *env[process::kHmiEnvironmentMax];
     if (!process::hmiEnvironment(env, NULL, 0, false)) {
         close(nullfd);
@@ -87,6 +95,23 @@ bool PhoneDisplayProbe::start(uint64_t now) {
     output[0] = 0;
     return true;
 }
+/* The render order read: 256 must be in it; any other surface is asked for
+ * its visibility, one after the other. */
+int PhoneDisplayProbe::layerDone(uint64_t now) {
+    otherCount = gui::phoneRenderOthers(output, others, kOthersMax);
+    reset();
+    if (otherCount < 0) {
+        otherCount = 0;
+        return 0;
+    }
+    otherNext = 0;
+    if (!otherCount) {
+        return 1;
+    }
+    char id[16];
+    snprintf(id, sizeof(id), "%d", others[0]);
+    return spawnControl(now, "surface", id) ? -1 : 0;
+}
 int PhoneDisplayProbe::poll(uint64_t now) {
     if (fd < 0 || now < started || now - started > 2000 || used == sizeof(output) - 1) {
         reset();
@@ -105,20 +130,23 @@ int PhoneDisplayProbe::poll(uint64_t now) {
         reset();
         return 0;
     }
-    const char *p = strstr(output, "surface render order:");
-    if (p) {
-        p += 21;
-        p += strspn(p, " \t");
-        if (!strncmp(p, "256(0x100)", 10)) {
-            p += 10;
-            p += strspn(p, " ,\t\r");
-            const bool alone = *p == '\n' || !*p;
-            reset();
-            return alone ? 1 : 0;
-        }
+    if (otherNext < 0) {
+        return layerDone(now);
     }
+    // `get surface <id>`: "- visibility: 0" lets iDrive stay alone; anything
+    // else (shown, or no answer) keeps the panel busy.
+    const bool hidden = gui::phoneSurfaceHidden(output);
     reset();
-    return 0;
+    if (!hidden) {
+        blocking = others[otherNext];
+        return 0;
+    }
+    if (++otherNext == otherCount) {
+        return 1;
+    }
+    char id[16];
+    snprintf(id, sizeof(id), "%d", others[otherNext]);
+    return spawnControl(now, "surface", id) ? -1 : 0;
 }
 } // namespace plugin
 } // namespace nbt

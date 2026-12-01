@@ -3,6 +3,8 @@
 
 #include "nbt/core/secure.hpp"
 #include "nbt/gui/files_ui.hpp"
+#include "nbt/gui/settings_sections.hpp"
+#include "nbt/gui/shortcut_ui.hpp"
 #include "nbt/gui/view_builder.hpp"
 #include "nbt/gui/wifi_code.hpp"
 #include "nbt/log.h"
@@ -45,6 +47,13 @@ void UiController::go(Screen nextScreen) {
     if (nextScreen != RestartIdrive) {
         restartFromTools = 0; // the restart asks from Tools otherwise (tools_ui.hpp)
         restartRename = 0;
+        restartFromShortcuts = 0;
+    }
+    if (nextScreen == Review || nextScreen == Confirm) {
+        // A stop asked from the menu ends behind the install question: its
+        // outcome is read on the menu only, and would keep every key ignored.
+        stopping = 0;
+        stopNote[0] = 0;
     }
     screen = nextScreen;
     focus = 0;
@@ -143,6 +152,11 @@ size_t UiController::itemCount() const {
         return 2;
     case Phones:
         return phoneCount + 1;
+    case SettingsSections:
+        return kSettingsSections;
+    case Shortcuts:
+    case ShortcutPick:
+        return shortcutItemCount(*this);
     case Review: // "Install, even if older" only for an application update
         return review.installed[0] && strcmp(review.app, "manager") ? 3 : 2;
     default: // the self test's and the files screens, else none

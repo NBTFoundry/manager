@@ -202,8 +202,8 @@ int UiController::reply(const char *replyText, uint64_t nowMs) {
         if (ReplyParser::parseSettings(*this, replyText)) {
             break;
         }
-        if (screen == Apps) {
-            go(Settings);
+        if (screen == Apps) { // the manager's opens on its sections (settings_sections.hpp)
+            go(managerSettings() ? SettingsSections : Settings);
         }
         if (settingsUpdate && !message[0]) { // its page opens, to uninstall it
             textf(message, sizeof(message), T_APP_NEEDS_UPDATE, settingsApp);

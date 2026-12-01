@@ -23,12 +23,13 @@ namespace nbt {
 namespace gui {
 
 static const size_t kReplyMax = 2048;
-static const size_t kCommandMax = 160;
+static const size_t kCommandMax = 192; // SHORTCUTS SET with three 48-character ids
 static const unsigned kPollMs = 1000;
 static const unsigned kPairingMs = 60000;
 static const unsigned kHoldMs = 1500;
 static const unsigned kHoldShowMs = 500;
 static const size_t kVersionMax = 23;
+static const size_t kShortcutEntries = 3; // iDrive's App shortcut entries (NBT_SHORTCUTS)
 /* An installed candidate counts as healthy after NBT_HEALTHY_MS ready. */
 static const unsigned kAppHealthMs = NBT_HEALTHY_MS;
 
@@ -70,7 +71,8 @@ enum RequestKind {
     R_SSH_ENABLE, // SSH ENABLE: toolsReply starts sshd, telnetd and qconn until a restart
     R_LANGUAGE,   // SET manager language: languageReply, after setupReply
     R_AUTOSTART,  // AUTOSTART <app> on|off: autostartReply (autostart_ui.hpp), after setupReply
-    R_SHORTCUT,   // SET manager shortcut<n>: shortcutReply (shortcut_ui.hpp), after setupReply
+    R_SHORTCUT,   // SHORTCUTS SET: shortcutReply (shortcut_ui.hpp), after setupReply
+    R_SHORTCUTS,  // SHORTCUTS: the three entries' applications
     R_SELFTEST_PREPARE, // SELFTEST ...: selfTestReply (selftest_ui.hpp), after setupReply
     R_SELFTEST_REPORT,
     R_SELFTEST_LAST,
@@ -191,16 +193,13 @@ public:
     void applyLanguage();
     size_t appIndex(const char *name) const;
     /* An application's page: its declared settings, Start with the car
-     * (autostart_ui.hpp), App shortcut (shortcut_ui.hpp), then Stop while it
-     * runs, Unblock, Files, Uninstall. */
+     * (autostart_ui.hpp), then Stop while it runs, Unblock, Files, Uninstall.
+     * Its App shortcut is set in Settings > App shortcuts (shortcut_ui.hpp). */
     size_t autostartItem() const {
         return settings.count;
     }
-    size_t shortcutItem() const {
-        return settings.count + 1;
-    }
     size_t stopItem() const {
-        return settings.count + (managerSettings() ? 0u : 2u);
+        return settings.count + (managerSettings() ? 0u : 1u);
     }
     bool stopEntry() const;
     bool unblockEntry() const {
@@ -302,7 +301,13 @@ public:
     int restartFromTools = 0;  // the restart confirmation came from Tools (tools_ui.hpp)
     int renameDue = 0;     // an App shortcut changed: on the list, asked to restart (setup_ui.hpp)
     int restartRename = 0; // the restart question applies the App shortcut names first
-    int resultKind = 0;    // the Tools request whose result the Result screen shows, else 0
+    int restartFromShortcuts = 0; // ...asked on leaving App shortcuts: Later goes back there
+    int settingsSection = 0;      // the manager's Settings section shown (settings_sections.hpp)
+    char shortcutApps[kShortcutEntries][kIdMax + 1] = {}; // App shortcuts, as SHORTCUTS read
+    char shortcutNext[kShortcutEntries][kIdMax + 1] = {}; // ...as SHORTCUTS SET writes them
+    size_t shortcutSlot = 0;                              // the entry whose page shows (0-based)
+    int shortcutsChanged = 0; // written during this visit: leaving asks to restart
+    int resultKind = 0;       // the Tools request whose result the Result screen shows, else 0
     int faultStop = 0;
     char quarantinedApp[kIdMax + 1] = {};
     char stopNote[kTextMax + 1] = {};          // "Stopping <app>" while that is the message shown
