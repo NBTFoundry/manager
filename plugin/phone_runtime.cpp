@@ -21,6 +21,9 @@ namespace {
  * a manager that never got the screen is sent away: */
 const uint64_t kOpeningMs = 20000;
 const unsigned kPopupState = 18; // NbtManager.xml, raised by kPopupEvent
+// iDrive's welcome screen in hmi.graphicalContext (NBTevo_Y21432J: state 0x493
+// of CHmiWelcomeActivity; the car's logs after every start).
+const int kWelcomeContext = 1171;
 uint64_t clockMs() {
     struct timespec ts;
     return clock_gettime(CLOCK_MONOTONIC, &ts) ? 0
@@ -62,6 +65,7 @@ void PhoneRuntime::start(bmw::PluginApp *instance, uint64_t now) {
     nextDoor = now + 15000;
     speedKnown = contextSafe = opening = false;
     popup.reset();
+    bare.reset();
     speedMs = contextMs = doorHealthyMs = 0;
     guardReset = shimChecked = autostartAsked = false;
     display.fd = -1;
@@ -215,8 +219,26 @@ PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool runnin
     if (!app) {
         return PhoneNothing;
     }
-    const bool shown = running && hold.phase == gui::HoldOpen && hold.shown;
-    popupSend(popup.poll(clockMs(), opening, hold.parent || hold.blank));
+    const bool ready = running && hold.phase == gui::HoldOpen;
+    const bool shown = ready && hold.shown;
+    const bool reached = hold.parent || hold.blank;
+    popupSend(popup.poll(clockMs(), opening || bare.on, reached));
+    const gui::PhoneBare::Action over = bare.poll(
+        now, opening, opening && now >= openingMs ? now - openingMs : 0, ready, reached,
+        context == kWelcomeContext, contextSafe && !gui::phoneParking(gear, pdc), popup.shown);
+    if (over == gui::PhoneBare::Show) {
+        nbt_logf("phone wake: iDrive keeps its welcome screen; the manager is shown over it");
+        return PhoneShowBare;
+    }
+    if (over != gui::PhoneBare::None) {
+        nbt_logf("phone wake: %s (screen %d, gear %d, PDC %d)",
+                 over == gui::PhoneBare::Held ? "iDrive holds the manager now"
+                                              : "iDrive needs its screen; the manager aside",
+                 context, gear, pdc);
+        if (over == gui::PhoneBare::Aside) {
+            return PhoneAside;
+        }
+    }
     if (now >= nextSample) {
         (void)nbt_log_open_path(NBT_LOG_PATH, "plugin");
         for (unsigned i = 0; i < kWatched; ++i) {

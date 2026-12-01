@@ -382,7 +382,9 @@ Static findings in `HmiMain3D` (NBTevo_Y21432J, SHA-256 `f397906974addd57…`, t
   entry's list and from the plugin's own states.
 - What refuses in the car is the first check. iDrive's welcome screen (context
   1171, `CHmiWelcomeActivity`, shown after a start until a key is pressed)
-  counts as a popup on top: events 51, 52 and 54 fired there returned after
+  is a popup on top (its `init` at `0x34aea0` registers state `0x493`; its
+  power mode handler at `0x34a2cc` closes that state through the popup
+  service, `closePopup(state, 0)`, for every mode but `0x5a` and `0xff`): events 51, 52 and 54 fired there returned after
   0-4 ms with no effect (0.18.2, 0.18.3). A taken event is followed by the
   target state's focus callback; the time `triggerEvent` takes says little
   (4-150 ms when taken).
@@ -396,6 +398,10 @@ Static findings in `HmiMain3D` (NBTevo_Y21432J, SHA-256 `f397906974addd57…`, t
   12, 15, 15, 15 (`CAbstractPopupHmiState::openPopup`, `0x1184b5c`); others
   are refused. An application has a budget of open popups, given back when
   one closes (`CPopupEvent`, `0x10e2a50`).
+- A popup request goes to `CHmiPopupService` (`0x184fba4`), which asks the
+  state manager whether the state may open; refused while another activity
+  objects, the request is kept ("popup state %d blocked by application") and
+  made again when that one closes ("requesting previously blocked popup").
 - Car, 0.18.3: the plugin's popup (priority 3) raised on the welcome screen
   was held back until the driver pressed MENU, then had focus within 0.1 s
   (state focus handler, type 1). Event 54 fired from it 0.45 s later was

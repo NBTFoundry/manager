@@ -265,6 +265,56 @@ static void test_phone_popup(void) {
     CHECK(p.poll(5250, true, false) == P::PhoneEvent);
 }
 
+/* The manager over iDrive's welcome screen (nbt/gui/phone_popup.hpp). */
+static void test_phone_over_welcome(void) {
+    typedef nbt::gui::PhoneBare B;
+    typedef nbt::gui::PhonePopup P;
+    B b;
+    P p;
+    b.reset();
+    p.reset();
+    /* poll(now, opening, openingForMs, ready, reached, welcome, safe, popupShown).
+     * Any other screen: never; the popup and event 54 open the manager. */
+    CHECK(b.poll(1000, true, 5000, true, false, false, true, false) == B::None && !b.on);
+    /* The welcome screen: the popup gets its chance first, the GUI must run,
+     * no camera view, and the popup must not be up. */
+    CHECK(p.raise() == P::Raise);
+    CHECK(b.poll(1000, true, 1000, true, false, true, true, false) == B::None);
+    CHECK(b.poll(1600, true, 1600, false, false, true, true, false) == B::None);
+    CHECK(b.poll(1600, true, 1600, true, false, true, false, false) == B::None);
+    CHECK(b.poll(1600, true, 1600, true, false, true, true, true) == B::None);
+    CHECK(b.poll(1600, false, 1600, true, false, true, true, false) == B::None && !b.on);
+    CHECK(b.poll(1600, true, 1600, true, false, true, true, false) == B::Show && b.on);
+    /* Shown: the phone hears open, the popup stays asked for, nothing sent. */
+    CHECK(b.poll(2000, false, 0, true, false, true, true, false) == B::None);
+    CHECK(p.poll(2000, false || b.on, false) == P::None && p.asked);
+    CHECK(b.poll(60000, false, 0, true, false, true, true, false) == B::None && b.on);
+    /* The driver starts the car: iDrive closes its welcome screen and brings
+     * the popup up under the manager; event 54 from it, then iDrive's hold. */
+    CHECK(b.poll(61000, false, 0, true, false, false, true, false) == B::None && b.left);
+    p.focus(true, 61100);
+    CHECK(p.poll(61400, b.on, false) == P::PhoneEvent);
+    p.focus(false, 61500);
+    CHECK(b.poll(61600, false, 0, true, true, false, true, false) == B::Held && !b.on);
+    CHECK(p.poll(61600, b.on, true) == P::None && !p.asked);
+    CHECK(b.poll(70000, false, 0, true, true, false, true, false) == B::None);
+    /* iDrive leaves the welcome screen and does not take the hold: aside
+     * after 5 s; back on the welcome screen meanwhile starts over. */
+    CHECK(b.poll(1600, true, 1600, true, false, true, true, false) == B::Show);
+    CHECK(b.poll(3000, false, 0, true, false, false, true, false) == B::None);
+    CHECK(b.poll(7900, false, 0, true, false, false, true, false) == B::None);
+    CHECK(b.poll(7950, false, 0, true, false, true, true, false) == B::None && !b.left);
+    CHECK(b.poll(8000, false, 0, true, false, false, true, false) == B::None);
+    CHECK(b.poll(12999, false, 0, true, false, false, true, false) == B::None);
+    CHECK(b.poll(13000, false, 0, true, false, false, true, false) == B::Aside && !b.on);
+    /* A camera view, reverse gear or park assist: aside at once. */
+    CHECK(b.poll(1600, true, 1600, true, false, true, true, false) == B::Show);
+    CHECK(b.poll(2000, false, 0, true, false, true, false, false) == B::Aside && !b.on);
+    /* The driver closes the manager: over, nothing sent. */
+    CHECK(b.poll(1600, true, 1600, true, false, true, true, false) == B::Show);
+    CHECK(b.poll(2000, false, 0, false, false, true, true, false) == B::None && !b.on);
+}
+
 static void test_signal_file(void) {
     static const char *bad[] = {"",
                                 "aside\n",
@@ -582,6 +632,7 @@ int main(void) {
     test_refused_focus_and_failed_start();
     test_phone_open();
     test_phone_popup();
+    test_phone_over_welcome();
     test_signal_file();
     test_liveness();
     test_shmem_hardening();

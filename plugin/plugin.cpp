@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Minimal PluginApp ABI bridge for the NBT EVO framework. The ABI declarations
 // are reconstructed from the target libraries and require firmware validation.
-//
 // Selecting the entry starts the manager launcher and holds iDrive's focus on
 // an inert state while the manager window is shown; see include/nbt/gui/hmi_hold.hpp.
 // All callbacks, actions and posted runnables run on the app's own thread; focus
@@ -28,7 +27,6 @@
 #include "phone_runtime.hpp"
 #include "shortcut.hpp"
 
-using nbt::plugin::focusEvent;
 using nbt::plugin::guiRunning;
 using nbt::plugin::logError;
 using nbt::plugin::nowMs;
@@ -136,7 +134,6 @@ void pollAppHold(bmw::PluginApp *app) {
 
 void runnableNoop(void *) {
 }
-
 // iDrive has not answered a focus event for 3 s: stop holding and send the
 // manager window aside, so nothing waits hidden on a hold that never comes.
 bool stuckHandled = false;
@@ -173,8 +170,11 @@ void runnablePoll(void *) {
         const nbt::plugin::PhoneStep step = phoneRuntime.poll(now, *hold, running);
         if (step == nbt::plugin::PhoneOpen && !requestOpen(instance, true)) {
             phoneRuntime.openFailed();
-        } else if (step == nbt::plugin::PhoneGiveUp && !hold->shown) {
-            // Never held: the hidden manager goes, iDrive back to the entry's list.
+        } else if (step == nbt::plugin::PhoneShowBare) { // nbt/gui/phone_popup.hpp
+            hold->shown = true;
+            signalGui(nbt::gui::SignalShow);
+        } else if (step == nbt::plugin::PhoneAside ||
+                   (step == nbt::plugin::PhoneGiveUp && !hold->shown)) {
             const bool ours = hold->blank || hold->parent;
             hold->reset();
             signalGui(nbt::gui::SignalAside);

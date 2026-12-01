@@ -8,9 +8,11 @@
 #include "phone_display.hpp"
 namespace nbt {
 namespace plugin {
-/* What a poll asks of the plugin: open the manager for the phone, or send away
- * a manager it opened that iDrive never let on the panel. */
-enum PhoneStep { PhoneNothing, PhoneOpen, PhoneGiveUp };
+/* What a poll asks of the plugin: open the manager for the phone; send away a
+ * manager it opened that iDrive never let on the panel; show the manager over
+ * iDrive's welcome screen without iDrive's hold (nbt/gui/phone_popup.hpp), or
+ * send that one aside. */
+enum PhoneStep { PhoneNothing, PhoneOpen, PhoneGiveUp, PhoneShowBare, PhoneAside };
 struct PhoneRuntime {
     bmw::PluginApp *app;
     uint64_t boot, nextSample, nextDoor, speedMs, contextMs, openingMs, doorHealthyMs;
@@ -20,6 +22,7 @@ struct PhoneRuntime {
     int gear, pdc; // driving.gear, sensors.PDCStatus; -1 unknown
     bool speedKnown, contextSafe, opening;
     gui::PhonePopup popup; // the "App Manager" popup and the phone's event sent from it
+    gui::PhoneBare bare;   // the manager over iDrive's welcome screen, not yet held
     gui::PhoneWake request;
     PhoneDisplayProbe display;
     void start(bmw::PluginApp *instance, uint64_t now);

@@ -346,9 +346,18 @@ selection.
 - The popup is never closed once iDrive is on the manager's states: in the
   car (0.18.3) that close sent iDrive away from them and the manager stepped
   aside a second after it showed.
-- iDrive's welcome screen (context 1171, after a start until a key is pressed)
-  holds the popup back and refuses event 54: the driver presses a key (MENU),
-  the popup comes up and the manager opens (car, 0.18.3).
+- iDrive's welcome screen (context 1171, after a start until a key is pressed
+  or the car's power mode changes) is one of iDrive's popups: it holds the
+  plugin's popup back and refuses event 54 (car, 0.18.3). Nothing else of
+  iDrive's can show over it, so 1.5 s into a phone's open the manager is shown
+  over the welcome screen without iDrive's hold (`PhoneBare` in
+  `nbt/gui/phone_popup.hpp`): the GUI takes the panel and keeps the keys from
+  iDrive by itself. The popup stays asked for; once iDrive closes its welcome
+  screen the popup comes up under the manager, event 54 goes out and the hold
+  is iDrive's as usual. If iDrive leaves the welcome screen and has not taken
+  the hold 5 s later, or shows a camera view, the manager steps aside. Log:
+  `phone wake: iDrive keeps its welcome screen; the manager is shown over it`,
+  then `iDrive holds the manager now`.
 - The phone hears `open` only once the manager is shown; after 20 s it hears
   `busy` and a manager iDrive never held is sent aside (it exits). A popup on
   the screen then is closed; one iDrive still holds back is closed when it
