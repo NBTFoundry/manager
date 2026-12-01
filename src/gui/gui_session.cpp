@@ -113,8 +113,9 @@ int GuiSession::start(bool &workerStarted) {
         nbt_logf("liveness file %s: errno %d", config_.livenessPath, errno);
         return -1;
     }
-    // At least 640x240: the panel's size over the largest whole scale.
-    core::Status status = screen_.open(640, 240, display::kManagerSurface);
+    // At least 640x240: the panel's size over the largest whole scale, drawn at
+    // density 2 (1440x540 on a 1440x540 panel).
+    core::Status status = screen_.open(640, 240, display::kManagerSurface, false, 0, 0, 2);
     if (!status.ok()) {
         nbt_logf("screen window: %s (errno %d)", status.message(), status.code());
         // dev79, 33 s after a boot: LayerManager answered nothing for 28 s, and

@@ -383,7 +383,7 @@ then these rows. NBT-AAD's notes are the reference for what differs.
 | Check | Expected, or what to record |
 | --- | --- |
 | Installer, Connect and Enable SSH | The gateway answers discovery; SSH opens, or activation enables it |
-| Panel size | The debug log's panel size (NBT-AAD's Toyota default is 1280x480, the SDK's desktop size): the menu fills it (1280x480 and 1440x540 at scale 2: a 640x240 and a 720x270 frame), apps report the same size |
+| Panel size | The debug log's panel size (NBT-AAD's Toyota default is 1280x480, the SDK's desktop size): the menu fills it, drawn at the panel's own size (`the menu drawn at 1440x540` or `1280x480`, density 2), apps report the same size |
 | iDrive entry | App Manager in the Toyota menu. NBT-AAD reports one firmware (NBTevo_T22181I, Middle East) whose HmiMain3D never loads a plugin: record the firmware |
 | Controller and buttons | Which hard keys reach the manager; MENU closes it, BACK goes back |
 | Phone opens the manager | App Manager closed, car stopped, an install from the phone with iDrive on home, navigation and media in turn: the manager shows each time; record the `phone wake` lines (screen numbers); Top View: `phone wake busy`, iDrive untouched |

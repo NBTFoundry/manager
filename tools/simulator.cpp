@@ -40,10 +40,10 @@
 #include <string.h>
 #include <sys/select.h>
 
-/* The frame: the GUI's own size on a 1440x540 panel at scale 2 (the car draws
- * it at the panel's size over its whole scale). NBT_SIM_FRAME=640x240 gives a
- * 1280x480 panel's. */
-static int W = 720, H = 270;
+/* The frame: a 1440x540 panel's own size, as the car draws the menu (density
+ * 2, ui_draw.hpp). NBT_SIM_FRAME=1280x480 gives that panel's; 720x270 the
+ * menu at density 1, shown at scale 2. */
+static int W = 1440, H = 540;
 
 static volatile sig_atomic_t interrupted;
 static void on_signal(int number) {
@@ -477,7 +477,7 @@ int main(int argc, char **argv) {
     }
     nbt::gui::Frame frame = {pixels, pixelBytes, static_cast<size_t>(W), static_cast<size_t>(H),
                              static_cast<size_t>(W) * 4u};
-    int scale = argc > 1 ? atoi(argv[1]) : 2, screen, dirty = 1, running = 1, select_down = 0;
+    int scale = argc > 1 ? atoi(argv[1]) : 1, screen, dirty = 1, running = 1, select_down = 0;
     int showing = -1; /* the application on screen instead of the manager */
     Display *display;
     Window window;
@@ -488,7 +488,7 @@ int main(int argc, char **argv) {
     nbt::gui::UiView view = nbt::gui::UiView(), shown = nbt::gui::UiView();
     struct sigaction action;
     if (scale < 1 || scale > 4) {
-        scale = 2;
+        scale = 1;
     }
     /* Ctrl+C in the terminal: leave the loop and close the window cleanly. */
     memset(&action, 0, sizeof(action));

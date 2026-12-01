@@ -25,11 +25,13 @@ public:
      * the panel as NBT-AAD's do, and so does the frame, at the largest whole
      * scale that keeps it at least width x height (the panel's size over that
      * scale: 720x270 on 1440x540 for 640x240; what does not divide is black
-     * around it). LayerManager alone decides what such a window
+     * around it). With `density` 2 the frame is twice that where the
+     * scale allows, the panel's own size on a car (the manager's menu, drawn
+     * for it: ui_draw.hpp). LayerManager alone decides what such a window
      * shows, and only the manager GUI puts a surface on the panel
      * (display::Placement): setVisible() leaves its Screen visibility alone. */
     core::Status open(int width, int height, int surface = 0, bool alpha = false,
-                      int panelWidth = 0, int panelHeight = 0);
+                      int panelWidth = 0, int panelHeight = 0, int density = 1);
     core::Status post();
     core::Status setVisible(bool visible);
     void close();

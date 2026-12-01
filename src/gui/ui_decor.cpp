@@ -9,7 +9,9 @@ namespace draw {
 namespace {
 
 const int32_t kKnob = 10, kDot = 6, kSquare = 5, kRail = 6;
+// lv_line keeps the points: one array per density.
 const lv_point_precise_t kChevron[] = {{0, 0}, {5, 6}, {0, 12}};
+const lv_point_precise_t kChevron2[] = {{0, 0}, {10, 12}, {0, 24}};
 
 /* A circle's outline, centred on (cx, cy). */
 lv_obj_t *ring(lv_obj_t *parent, int32_t cx, int32_t cy, int32_t r, uint32_t color, lv_opa_t opa,
@@ -27,15 +29,15 @@ lv_obj_t *ring(lv_obj_t *parent, int32_t cx, int32_t cy, int32_t r, uint32_t col
 /* Tiles: the header strip, and four squares before the title, one lit. */
 int tilesPage(const Palette &c, lv_obj_t *screen, int32_t w, int32_t header) {
     lv_obj_t *strip = box(screen, 0, 0, w, header, c.track, LV_OPA_COVER, 0);
-    if (!strip || !box(screen, 0, header, w, 1, c.rule, LV_OPA_COVER, 0)) {
+    if (!strip || !box(screen, 0, header, w, px(1), c.rule, LV_OPA_COVER, 0)) {
         return -1;
     }
     lv_obj_set_style_bg_grad_color(strip, lv_color_hex(c.panel), 0);
     lv_obj_set_style_bg_grad_dir(strip, LV_GRAD_DIR_VER, 0);
-    const int32_t y = (header - 2 * kSquare - 2) / 2;
+    const int32_t square = px(kSquare), step = square + px(2), y = (header - square - step) / 2;
     for (int i = 0; i < 4; ++i) {
-        if (!box(screen, kMargin + (i % 2) * (kSquare + 2), y + (i / 2) * (kSquare + 2), kSquare,
-                 kSquare, i == 1 ? c.accent : c.foreground, LV_OPA_COVER, 1)) {
+        if (!box(screen, px(kMargin) + (i % 2) * step, y + (i / 2) * step, square, square,
+                 i == 1 ? c.accent : c.foreground, LV_OPA_COVER, px(1))) {
             return -1;
         }
     }
@@ -44,20 +46,22 @@ int tilesPage(const Palette &c, lv_obj_t *screen, int32_t w, int32_t header) {
 
 /* Bars: the round display's rings off the right edge, under a status strip. */
 int barsPage(const Palette &c, lv_obj_t *screen, int32_t w, int32_t h, int32_t header) {
-    const int32_t cx = w - 70, cy = h / 2 + 46;
-    return ring(screen, cx, cy, 168, c.highlight, LV_OPA_50, 2) &&
-                   ring(screen, cx, cy, 128, c.accent, LV_OPA_20, 1) &&
-                   ring(screen, cx, cy, 84, c.highlight, LV_OPA_30, 1) &&
+    const int32_t cx = w - px(70), cy = h / 2 + px(46);
+    return ring(screen, cx, cy, px(168), c.highlight, LV_OPA_50, px(2)) &&
+                   ring(screen, cx, cy, px(128), c.accent, LV_OPA_20, px(1)) &&
+                   ring(screen, cx, cy, px(84), c.highlight, LV_OPA_30, px(1)) &&
                    box(screen, 0, 0, w, header, c.panel, LV_OPA_COVER, 0) &&
-                   box(screen, 0, header, w, 1, c.highlight, LV_OPA_COVER, 0)
+                   box(screen, 0, header, w, px(1), c.highlight, LV_OPA_COVER, 0)
                ? 0
                : -1;
 }
 
 /* Glow: the rail, from the line under the title down the left of the page. */
 int glowPage(const Palette &c, lv_obj_t *screen, int32_t h, int32_t header) {
-    lv_obj_t *rail = box(screen, kRail, header, 1, h - header - 6, c.accent, LV_OPA_COVER, 0);
-    if (!rail || !box(screen, kRail, header, kMargin - kRail, 1, c.accent, LV_OPA_COVER, 0)) {
+    lv_obj_t *rail =
+        box(screen, px(kRail), header, px(1), h - header - px(6), c.accent, LV_OPA_COVER, 0);
+    if (!rail ||
+        !box(screen, px(kRail), header, px(kMargin - kRail), px(1), c.accent, LV_OPA_COVER, 0)) {
         return -1;
     }
     lv_obj_set_style_bg_grad_color(rail, lv_color_hex(c.background), 0); // fades downwards
@@ -85,22 +89,24 @@ int backdrop(const Palette &c, lv_obj_t *screen, int32_t w, int32_t h, int32_t h
 }
 
 int32_t titleInset(const Palette &c) {
-    return c.look == LookTiles ? 2 * kSquare + 10 : 0;
+    return c.look == LookTiles ? px(2 * kSquare + 10) : 0;
 }
 
 int32_t gutter(const Palette &c) {
-    return kMargin / 2 + (c.look == LookGlow ? kRail : 0);
+    return px(kMargin / 2 + (c.look == LookGlow ? kRail : 0));
 }
 
 int mark(const Palette &c, lv_obj_t *line, lv_obj_t *body, int32_t w, int32_t h) {
     if (c.look == LookBars) {
-        lv_obj_t *dot = box(line, 1, (h - kDot) / 2, kDot, kDot, c.accent, LV_OPA_COVER, kDot / 2);
+        const int32_t dotSide = px(kDot);
+        lv_obj_t *dot = box(line, px(1), (h - dotSide) / 2, dotSide, dotSide, c.accent,
+                            LV_OPA_COVER, dotSide / 2);
         return dot ? 0 : -1;
     }
     if (c.look == LookGlow) { // the knob, on the rail, and the glow over the underline
-        lv_obj_t *knob = ring(line, kRail, h / 2, kKnob / 2, c.accent, LV_OPA_COVER, 1);
+        lv_obj_t *knob = ring(line, px(kRail), h / 2, px(kKnob / 2), c.accent, LV_OPA_COVER, px(1));
         lv_obj_t *glow =
-            box(body, c.edge, h - c.underline - 5, w - c.edge, 5, c.accent, LV_OPA_30, 0);
+            box(body, c.edge, h - c.underline - px(5), w - c.edge, px(5), c.accent, LV_OPA_30, 0);
         if (!knob || !glow) {
             return -1;
         }
@@ -114,9 +120,10 @@ int mark(const Palette &c, lv_obj_t *line, lv_obj_t *body, int32_t w, int32_t h)
     if (!chevron) {
         return -1;
     }
-    lv_line_set_points(chevron, kChevron, sizeof(kChevron) / sizeof(kChevron[0]));
-    lv_obj_set_pos(chevron, w - kMargin, (h - 12) / 2);
-    lv_obj_set_style_line_width(chevron, 2, 0);
+    lv_line_set_points(chevron, density() >= 2 ? kChevron2 : kChevron,
+                       sizeof(kChevron) / sizeof(kChevron[0]));
+    lv_obj_set_pos(chevron, w - px(kMargin), (h - px(12)) / 2);
+    lv_obj_set_style_line_width(chevron, px(2), 0);
     lv_obj_set_style_line_color(chevron, lv_color_hex(c.foreground), 0);
     lv_obj_set_style_line_rounded(chevron, true, 0);
     return 0;

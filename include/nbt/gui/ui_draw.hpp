@@ -14,6 +14,18 @@ namespace nbt {
 namespace gui {
 namespace draw {
 
+/* The pixel density: 2 on a car's panel, where the menu is drawn at the
+ * panel's full size (1440x540, 1280x480), else 1. The renderer sets it for
+ * each frame (densityFor); the sizes here and in the drawing code are at
+ * density 1, and px() turns them into pixels. Theme sizes (Palette::radius,
+ * edge, underline) reach these functions in pixels already. */
+int32_t densityFor(size_t width, size_t height);
+void setDensity(int32_t density);
+int32_t density();
+inline int32_t px(int32_t units) {
+    return units * density();
+}
+
 static const int32_t kMargin = 16, kBarHeight = 8;
 
 lv_obj_t *box(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color,

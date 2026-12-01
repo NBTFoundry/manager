@@ -14,7 +14,9 @@ https://github.com/notofonts/noto-cjk (Sans/OTC), or a distribution's
 fonts-noto-cjk. Both are under the SIL Open Font License (src/gui/fonts/).
 
 Three sizes, as the renderer uses them (src/gui/ui_renderer.cpp): 14 for lines,
-18 for items and 24 for titles; 4 bits per pixel, uncompressed.
+18 for items and 24 for titles, and twice that (28, 36, 48) for a car's panel,
+where the menu is drawn at the panel's full size; 4 bits per pixel,
+uncompressed.
 - nbt_font_latin_<size>: Montserrat Medium for Latin-1, Latin Extended-A and
   common punctuation (English, French, German, Italian, Spanish, and accented
   phone and application names), with its kerning, plus the Chinese and
@@ -24,6 +26,8 @@ Three sizes, as the renderer uses them (src/gui/ui_renderer.cpp): 14 for lines,
   SC and JP, which draw some shared characters differently. Their fallback is
   the Latin font of the same size, for Latin letters and digits, and they take
   its line height and baseline, so every language lays out alike.
+- nbt_font_code_96: the pairing code's digits on a car's panel (Montserrat
+  Medium; LVGL's built-in 48 px Montserrat draws it on a smaller frame).
 Regenerate after changing a Chinese or Japanese text: tests/test_gui_text.py
 fails until the fonts have every character the catalogs use.
 """
@@ -43,7 +47,9 @@ import gui_text  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "src" / "gui" / "fonts"
-SIZES = (14, 18, 24)
+SIZES = (14, 18, 24, 28, 36, 48)
+# The pairing code, large on its panel: digits only.
+CODE_SIZE, CODE_CHARS = 96, " 0123456789"
 LATIN_RANGES = [(0x20, 0x7E), (0xA0, 0x17F), (0x2013, 0x2014), (0x2018, 0x201E),
                 (0x2022, 0x2022), (0x2026, 0x2026), (0x20AC, 0x20AC)]
 # The language names the Language list shows in every language (nbt/model/language.hpp).
@@ -311,9 +317,14 @@ def main():
         for face in faces:
             write_font(f"nbt_font_{face}_{size}", size, cjk[face], metrics, {}, f"nbt_font_latin_{size}",
                        f"{FACES[face][0]}, the characters of src/gui/text/{FACES[face][1]}.txt")
+    drawn = latin.at(CODE_SIZE)
+    code = [(ord(c),) + render(latin, drawn, c, CODE_SIZE) for c in CODE_CHARS]
+    write_font(f"nbt_font_code_{CODE_SIZE}", CODE_SIZE, code, line_metrics(latin, code, CODE_SIZE), {},
+               None, "Montserrat Medium, the pairing code's digits")
     manifest = {
         "generator": "tools/make_fonts.py",
         "sizes": list(SIZES),
+        "code": {"size": CODE_SIZE, "characters": CODE_CHARS},
         "latin": {"ranges": [[a, b] for a, b in LATIN_RANGES], "symbols": NAMES},
         "sc": "".join(sorted(needs["sc"])),
         "jp": "".join(sorted(needs["jp"])),
@@ -325,7 +336,7 @@ def main():
     }
     (OUT / "glyphs.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"make_fonts: {len(needs['sc'])} Chinese and {len(needs['jp'])} Japanese characters; "
-          f"{len(SIZES) * 3} fonts in {OUT.relative_to(ROOT)}")
+          f"{len(SIZES) * 3 + 1} fonts in {OUT.relative_to(ROOT)}")
     return 0
 
 

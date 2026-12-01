@@ -13,12 +13,14 @@ namespace nbt {
 namespace gui {
 
 struct UiFonts {
-    const lv_font_t *title; // 24 px
-    const lv_font_t *line;  // 14 px
-    const lv_font_t *item;  // 18 px
+    const lv_font_t *title; // 24 px, at density 2: 48 px
+    const lv_font_t *line;  // 14 px, 28 px
+    const lv_font_t *item;  // 18 px, 36 px
+    const lv_font_t *code;  // the pairing code: 48 px, 96 px
 };
 
-UiFonts uiFonts(model::Language language);
+/* `density`: 2 on a car's panel (draw::density()), else 1. */
+UiFonts uiFonts(model::Language language, int density);
 
 } // namespace gui
 } // namespace nbt

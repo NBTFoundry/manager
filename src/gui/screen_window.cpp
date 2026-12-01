@@ -21,7 +21,7 @@ ScreenWindow::~ScreenWindow() {
 }
 
 core::Status ScreenWindow::open(int width, int height, int surface, bool alpha, int panelWidth,
-                                int panelHeight) {
+                                int panelHeight, int density) {
     close();
     if (width <= 0 || height <= 0 || width > 4096 || height > 4096 || surface < 0) {
         return core::Status::error(EINVAL, "invalid window size");
@@ -47,9 +47,12 @@ core::Status ScreenWindow::open(int width, int height, int surface, bool alpha, 
                           ? (windowWidth / width < windowHeight / height ? windowWidth / width
                                                                          : windowHeight / height)
                           : 1;
+    // Density 2: half that scale, so the frame is the panel's own size on a car
+    // (user, 1 Dec: the applications draw sharper than the manager's menu).
+    const int upscale = density >= 2 && scale % 2 == 0 ? scale / 2 : scale;
     if (surface) {
-        width = windowWidth / scale;
-        height = windowHeight / scale;
+        width = windowWidth / upscale;
+        height = windowHeight / upscale;
     }
     frame_.width = static_cast<size_t>(width);
     frame_.height = static_cast<size_t>(height);

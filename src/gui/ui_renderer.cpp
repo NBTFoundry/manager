@@ -16,12 +16,14 @@ namespace nbt {
 namespace gui {
 namespace {
 
-const Palette *colors; // the view's theme, set by render()
+const Palette *colors; // the view's theme in pixels, set by render()
+Palette scaled;
 const int32_t kScrollbarWidth = 6, kScrollbarGap = 6;
 using draw::box;
 using draw::kBarHeight;
 using draw::kMargin;
 using draw::label;
+using draw::px;
 const size_t kDrawLines = 40, kMaxSide = 4096u;
 
 lv_display_t *display;
@@ -91,22 +93,23 @@ int ensureDisplay(size_t width, size_t height) {
 
 int renderList(lv_obj_t *screen, const UiView *v, const lv_font_t *itemFont, int32_t textRight,
                int32_t y, size_t frameHeight) {
-    const int32_t rowHeight = lv_font_get_line_height(itemFont) + 8;
+    const int32_t rowHeight = lv_font_get_line_height(itemFont) + px(8);
+    const int32_t margin = px(kMargin), bar = px(kScrollbarWidth), barGap = px(kScrollbarGap);
     size_t rows = y < static_cast<int32_t>(frameHeight)
                       ? (frameHeight - static_cast<size_t>(y)) / static_cast<size_t>(rowHeight)
                       : 0;
     rows = rows > v->itemCount ? v->itemCount : rows;
-    if (!rows || textRight <= kMargin / 2 + 2 * kMargin + kScrollbarWidth + kScrollbarGap) {
+    if (!rows || textRight <= margin / 2 + 2 * margin + bar + barGap) {
         return 0;
     }
     const bool overflow = rows < v->itemCount;
     const int32_t gutter = draw::gutter(*colors); // left of the rows: the focused one's mark
     const int32_t listWidth = textRight;
-    const int32_t rowWidth = listWidth - gutter - (overflow ? kScrollbarWidth + kScrollbarGap : 0);
+    const int32_t rowWidth = listWidth - gutter - (overflow ? bar + barGap : 0);
     const int32_t listHeight = static_cast<int32_t>(rows) * rowHeight;
     lv_obj_t *focused = NULL;
-    if (overflow && !box(screen, textRight - kScrollbarWidth, y, kScrollbarWidth, listHeight,
-                         colors->track, LV_OPA_COVER, draw::corner(*colors, kScrollbarWidth))) {
+    if (overflow && !box(screen, textRight - bar, y, bar, listHeight, colors->track, LV_OPA_COVER,
+                         draw::corner(*colors, bar))) {
         return -1;
     }
     lv_obj_t *list = box(screen, 0, y, listWidth, listHeight, 0, LV_OPA_TRANSP, 0);
@@ -115,24 +118,24 @@ int renderList(lv_obj_t *screen, const UiView *v, const lv_font_t *itemFont, int
     }
     lv_obj_set_scroll_dir(list, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(list, overflow ? LV_SCROLLBAR_MODE_ON : LV_SCROLLBAR_MODE_OFF);
-    lv_obj_set_style_width(list, kScrollbarWidth, LV_PART_SCROLLBAR);
+    lv_obj_set_style_width(list, bar, LV_PART_SCROLLBAR);
     lv_obj_set_style_pad_right(list, 0, LV_PART_SCROLLBAR);
     lv_obj_set_style_pad_ver(list, 0, LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_color(list, lv_color_hex(colors->muted), LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_opa(list, LV_OPA_COVER, LV_PART_SCROLLBAR);
-    lv_obj_set_style_radius(list, draw::corner(*colors, kScrollbarWidth), LV_PART_SCROLLBAR);
+    lv_obj_set_style_radius(list, draw::corner(*colors, bar), LV_PART_SCROLLBAR);
     for (size_t i = 0; i < v->itemCount; ++i) {
         const bool isAction = v->itemStyle[i] == ItemAction;
         const bool isFocus = i == v->focus;
         lv_obj_t *row = box(list, 0, static_cast<int32_t>(i) * rowHeight, gutter + rowWidth,
                             rowHeight, 0, LV_OPA_TRANSP, 0);
         lv_obj_t *body =
-            row ? draw::row(*colors, row, gutter, 0, rowWidth, rowHeight - 2, isFocus, isAction)
+            row ? draw::row(*colors, row, gutter, 0, rowWidth, rowHeight - px(2), isFocus, isAction)
                 : NULL;
-        if (!body || (isFocus ? draw::mark(*colors, row, body, rowWidth, rowHeight - 2)
+        if (!body || (isFocus ? draw::mark(*colors, row, body, rowWidth, rowHeight - px(2))
                               : (i + 1 != v->focus &&
-                                 draw::rule(*colors, row, gutter + kMargin / 2, rowHeight - 1,
-                                            rowWidth - kMargin, true)))) {
+                                 draw::rule(*colors, row, gutter + margin / 2, rowHeight - px(1),
+                                            rowWidth - margin, true)))) {
             return -1;
         }
         lv_obj_set_scrollable(row, false);
@@ -140,8 +143,8 @@ int renderList(lv_obj_t *screen, const UiView *v, const lv_font_t *itemFont, int
             focused = row;
         }
         label(body, v->items[i], itemFont,
-              (!isFocus && isAction) ? colors->action : colors->foreground, draw::inset(*colors), 3,
-              rowWidth - kMargin / 2 - 2 * draw::inset(*colors));
+              (!isFocus && isAction) ? colors->action : colors->foreground, draw::inset(*colors),
+              px(3), rowWidth - margin / 2 - 2 * draw::inset(*colors));
     }
     lv_obj_update_layout(list);
     if (overflow && !strcmp(listTitle, v->title) && listCount == v->itemCount && listRows == rows) {
@@ -172,31 +175,38 @@ int UiRenderer::itemAt(int x, int y) {
 }
 
 int UiRenderer::rowHeight() {
-    return hitRow > 0 ? static_cast<int>(hitRow) : 30;
+    return hitRow > 0 ? static_cast<int>(hitRow) : static_cast<int>(px(30));
 }
 
 core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &frameRef) {
     const UiView *v = &viewRef;
     hitRow = 0; // no list in this frame until one is drawn
     Frame *frame = &frameRef;
-    const UiFonts fonts = uiFonts(currentLanguage());
-    colors = &palette(v->theme);
-    const lv_font_t *titleFont = fonts.title, *lineFont = fonts.line, *itemFont = fonts.item;
     size_t qrScale = 0, qx = 0, qy = 0;
     if (!v || !frame->valid() || frame->width > kMaxSide || frame->height > kMaxSide ||
         !v->valid() || (qr && (!qr->size() || qr->size() > kQrMaxSize)) ||
         ensureDisplay(frame->width, frame->height)) {
         return core::Status::error(EINVAL, "cannot render UI");
     }
-    int32_t textRight = static_cast<int32_t>(frame->width) - kMargin;
+    // A car's panel at its full size: every size twice, fonts drawn for it.
+    draw::setDensity(draw::densityFor(frame->width, frame->height));
+    const UiFonts fonts = uiFonts(currentLanguage(), draw::density());
+    scaled = palette(v->theme);
+    scaled.radius = scaled.radius < 0 ? scaled.radius : px(scaled.radius);
+    scaled.edge = px(scaled.edge);
+    scaled.underline = px(scaled.underline);
+    colors = &scaled;
+    const lv_font_t *titleFont = fonts.title, *lineFont = fonts.line, *itemFont = fonts.item;
+    const int32_t margin = px(kMargin);
+    int32_t textRight = static_cast<int32_t>(frame->width) - margin;
     if (qr) {
         const size_t side = qr->size() + 2 * kQrQuiet;
         const size_t maxScale = frame->width / 2 / side;
         qrScale = frame->height / side < maxScale ? frame->height / side : maxScale;
         if (qrScale >= 2) {
-            qx = frame->width - side * qrScale - kMargin / 2;
+            qx = frame->width - side * qrScale - static_cast<size_t>(margin / 2);
             qy = (frame->height - side * qrScale) / 2;
-            textRight = static_cast<int32_t>(qx) - kMargin / 2;
+            textRight = static_cast<int32_t>(qx) - margin / 2;
         } else {
             qrScale = 0;
         }
@@ -204,43 +214,44 @@ core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &
     lv_obj_t *screen = lv_display_get_screen_active(display);
     lv_obj_clean(screen);
     lv_obj_set_scrollable(screen, false);
-    int32_t y = 10 + lv_font_get_line_height(titleFont) + 6;
-    const int32_t titleX = kMargin + draw::titleInset(*colors);
+    const int32_t top = px(10);
+    int32_t y = top + lv_font_get_line_height(titleFont) + px(6);
+    const int32_t titleX = margin + draw::titleInset(*colors);
     if (draw::backdrop(*colors, screen, static_cast<int32_t>(frame->width),
-                       static_cast<int32_t>(frame->height), y - 4) ||
-        draw::rule(*colors, screen, kMargin, y - 4, textRight - kMargin, false)) {
+                       static_cast<int32_t>(frame->height), y - px(4)) ||
+        draw::rule(*colors, screen, margin, y - px(4), textRight - margin, false)) {
         return core::Status::error(EINVAL, "cannot render UI");
     }
-    label(screen, v->title, titleFont, colors->foreground, titleX, 10,
-          textRight - titleX - (v->busy ? 40 : 0));
+    label(screen, v->title, titleFont, colors->foreground, titleX, top,
+          textRight - titleX - (v->busy ? px(40) : 0));
     if (v->busy) {
-        label(screen, "...", titleFont, colors->muted, textRight - 32, 10, 32);
+        label(screen, "...", titleFont, colors->muted, textRight - px(32), top, px(32));
     }
-    const int32_t lineHeight = lv_font_get_line_height(lineFont) + 2;
+    const int32_t lineHeight = lv_font_get_line_height(lineFont) + px(2);
     for (size_t i = 0; i < v->lineCount; ++i, y += lineHeight) {
-        label(screen, v->lines[i], lineFont, colors->muted, kMargin, y, textRight - kMargin);
+        label(screen, v->lines[i], lineFont, colors->muted, margin, y, textRight - margin);
     }
     if (v->code[0]) { // the pairing code, large on a highlighted panel, as on the phone
-        const lv_font_t *codeFont = &lv_font_montserrat_48;
-        const int32_t panelHeight = lv_font_get_line_height(codeFont) + 16;
-        lv_obj_t *panel = draw::row(*colors, screen, kMargin, y + 6, textRight - kMargin,
+        const lv_font_t *codeFont = fonts.code;
+        const int32_t panelHeight = lv_font_get_line_height(codeFont) + px(16);
+        lv_obj_t *panel = draw::row(*colors, screen, margin, y + px(6), textRight - margin,
                                     panelHeight, true, false);
-        lv_obj_t *digits = panel ? label(panel, v->code, codeFont, colors->foreground, 0, 8,
-                                         textRight - 2 * kMargin)
+        lv_obj_t *digits = panel ? label(panel, v->code, codeFont, colors->foreground, 0, px(8),
+                                         textRight - 2 * margin)
                                  : NULL;
         if (!digits) {
             return core::Status::error(EINVAL, "cannot render UI");
         }
         lv_obj_set_style_text_align(digits, LV_TEXT_ALIGN_CENTER, 0);
-        y += panelHeight + 12;
+        y += panelHeight + px(12);
     }
-    if (v->progress >= 0 && textRight > kMargin) {
-        if (draw::bar(*colors, screen, kMargin, y + 2, textRight - kMargin, v->progress)) {
+    if (v->progress >= 0 && textRight > margin) {
+        if (draw::bar(*colors, screen, margin, y + px(2), textRight - margin, v->progress)) {
             return core::Status::error(EINVAL, "cannot render UI");
         }
-        y += kBarHeight + 6;
+        y += px(kBarHeight) + px(6);
     }
-    if (v->itemCount && renderList(screen, v, itemFont, textRight, y + 6, frame->height)) {
+    if (v->itemCount && renderList(screen, v, itemFont, textRight, y + px(6), frame->height)) {
         return core::Status::error(EINVAL, "cannot render UI");
     }
     if (v->modal.shown &&

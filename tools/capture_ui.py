@@ -27,7 +27,7 @@ from Xlib.ext import xtest
 
 ROOT = Path(__file__).resolve().parents[1]
 SIM = ROOT / "build" / "nbt-simulator"
-WIDTH, HEIGHT = 1440, 540          # the GUI's 720x270 frame at scale 2, as on the car
+WIDTH, HEIGHT = 1440, 540          # the GUI's frame, the panel's own size as on the car
 PANEL_W, PANEL_H = 1440, 540       # the head unit's panel, which the GUI fills
 DIGEST = "3f9a6c1e8b2d47f0a5c3e9d1b7f2a4c6e8d0b3f5a7c9e1d3b5f7a9c1e3d5b7f9"
 
@@ -51,7 +51,7 @@ class Session:
         self.name = ":" + number.decode().strip()
         env = dict(os.environ, DISPLAY=self.name, NBT_SIM_VERSION="v1", NBT_SIM_DIGEST=DIGEST,
                    **environment)
-        self.sim = subprocess.Popen([str(SIM), "2"], env=env, stdout=subprocess.DEVNULL,
+        self.sim = subprocess.Popen([str(SIM), "1"], env=env, stdout=subprocess.DEVNULL,
                                     stderr=subprocess.DEVNULL)
         self.d = xdisplay.Display(self.name)
         time.sleep(1.5)

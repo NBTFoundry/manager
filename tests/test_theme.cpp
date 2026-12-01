@@ -3,6 +3,7 @@
  * configuration, the palettes and what the renderer draws with them. */
 #include "nbt/gui/frame.hpp"
 #include "nbt/gui/theme.hpp"
+#include "nbt/gui/ui_draw.hpp"
 #include "nbt/gui/ui_renderer.hpp"
 #include "nbt/model/theme.hpp"
 
@@ -159,12 +160,56 @@ static void test_rendering(void) {
     }
 }
 
+/* Pixels drawn in the foreground colour (the title, the items) in rows [top, bottom). */
+static size_t ink(const nbt::gui::Frame &frame, size_t top, size_t bottom) {
+    size_t lit = 0;
+    for (size_t y = top; y < bottom && y < frame.height; ++y) {
+        for (size_t x = 0; x < frame.width; ++x) {
+            lit += pixel(frame, x, y) == nbt::gui::palette(0).foreground;
+        }
+    }
+    return lit;
+}
+
+/* A car's panel: the menu at its full size, every size twice (user, 1 Dec). */
+static void test_density(void) {
+    using namespace nbt::gui;
+    static unsigned char small[720 * 270 * 4], large[1440 * 540 * 4];
+    Frame half = {small, sizeof(small), 720, 270, 720 * 4};
+    Frame full = {large, sizeof(large), 1440, 540, 1440 * 4};
+    CHECK(draw::densityFor(720, 270) == 1 && draw::densityFor(640, 240) == 1);
+    CHECK(draw::densityFor(1440, 540) == 2 && draw::densityFor(1280, 480) == 2);
+    CHECK(draw::densityFor(1440, 479) == 1);
+    UiView v = UiView();
+    v.screen = Apps;
+    v.progress = -1;
+    v.modal.progress = -1;
+    snprintf(v.title, sizeof(v.title), "Menu");
+    snprintf(v.items[0], sizeof(v.items[0]), "first");
+    snprintf(v.items[1], sizeof(v.items[1]), "second");
+    v.itemCount = 2;
+    UiRenderer renderer;
+    CHECK(renderer.render(v, NULL, half).ok() && draw::density() == 1);
+    const int row = UiRenderer::rowHeight();
+    const size_t inkHalf = ink(half, 0, half.height);
+    CHECK(renderer.render(v, NULL, full).ok() && draw::density() == 2);
+    const int rowFull = UiRenderer::rowHeight();
+    const size_t inkFull = ink(full, 0, full.height);
+    CHECK(row > 20 && rowFull >= 2 * row - 4 && rowFull <= 2 * row);
+    // Fonts drawn for the size: four times the area, more of it solid (5.6
+    // times the pixels in the text's own colour), not a blown-up copy.
+    CHECK(inkFull > 4 * inkHalf && inkFull < 8 * inkHalf);
+    CHECK(ink(full, 0, 10) == 0 && ink(full, 20, 80) > 200); // the title, 48 px, below 20
+    CHECK(renderer.render(v, NULL, half).ok() && draw::density() == 1); // back again
+}
+
 int main(void) {
     umask(077); // the managed root takes private files only
     test_model();
     test_car_config();
     test_files();
     test_rendering();
+    test_density();
     puts("theme-test: OK");
     return 0;
 }
