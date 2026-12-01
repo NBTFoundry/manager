@@ -6,7 +6,8 @@
  * (0.16.2: the menu's text and shades showed what is under it). Each blender
  * but the plain fill, which writes 0xFF itself, is followed by setting that
  * byte over the area it drew. LVGL includes this before its own NEON macros,
- * which give way to these. */
+ * which give way to these. Only the blenders LVGL itself enables on 32-bit ARM
+ * are wrapped: not L8 (arm64 only) nor ARGB8888 (LVGL leaves those off). */
 #ifndef NBT_LVGL_NEON_H
 #define NBT_LVGL_NEON_H
 
@@ -44,8 +45,6 @@ static inline lv_result_t nbt_lvgl_opaque(lv_result_t result, void *buf, int32_t
     NBT_LVGL_OPAQUE(dsc, px, lv_draw_sw_blend_neon_color_to_rgb888_with_mask(dsc, px))
 #define LV_DRAW_SW_COLOR_BLEND_TO_RGB888_MIX_MASK_OPA(dsc, px)                                     \
     NBT_LVGL_OPAQUE(dsc, px, lv_draw_sw_blend_neon_color_to_rgb888_with_opa_mask(dsc, px))
-#define LV_DRAW_SW_L8_BLEND_NORMAL_TO_RGB888(dsc, px)                                              \
-    NBT_LVGL_OPAQUE(dsc, px, lv_draw_sw_blend_neon_l8_to_rgb888(dsc, px))
 #define LV_DRAW_SW_RGB565_BLEND_NORMAL_TO_RGB888(dsc, px)                                          \
     NBT_LVGL_OPAQUE(dsc, px, lv_draw_sw_blend_neon_rgb565_to_rgb888(dsc, px))
 #define LV_DRAW_SW_RGB565_BLEND_NORMAL_TO_RGB888_WITH_OPA(dsc, px)                                 \
@@ -62,15 +61,5 @@ static inline lv_result_t nbt_lvgl_opaque(lv_result_t result, void *buf, int32_t
     NBT_LVGL_OPAQUE(dsc, px, lv_draw_sw_blend_neon_rgb888_to_rgb888_with_mask(dsc, px, src_px))
 #define LV_DRAW_SW_RGB888_BLEND_NORMAL_TO_RGB888_MIX_MASK_OPA(dsc, px, src_px)                     \
     NBT_LVGL_OPAQUE(dsc, px, lv_draw_sw_blend_neon_rgb888_to_rgb888_with_opa_mask(dsc, px, src_px))
-#define LV_DRAW_SW_ARGB8888_BLEND_NORMAL_TO_RGB888(dsc, px)                                        \
-    NBT_LVGL_OPAQUE(dsc, px, lv_draw_sw_blend_neon_argb888_to_rgb888(dsc, px))
-#define LV_DRAW_SW_ARGB8888_BLEND_NORMAL_TO_RGB888_WITH_OPA(dsc, px)                               \
-    NBT_LVGL_OPAQUE(dsc, px, lv_draw_sw_blend_neon_argb888_to_rgb888_with_opa(dsc, px))
-#define LV_DRAW_SW_ARGB8888_BLEND_NORMAL_TO_RGB888_WITH_MASK(dsc, px)                              \
-    NBT_LVGL_OPAQUE(dsc, px, lv_draw_sw_blend_neon_argb888_to_rgb888_with_mask(dsc, px))
-#define LV_DRAW_SW_ARGB8888_BLEND_NORMAL_TO_RGB888_MIX_MASK_OPA(dsc, px)                           \
-    NBT_LVGL_OPAQUE(dsc, px, lv_draw_sw_blend_neon_argb888_to_rgb888_with_opa_mask(dsc, px))
-#define LV_DRAW_SW_ARGB8888_PREMULTIPLIED_BLEND_NORMAL_TO_RGB888(dsc, px)                          \
-    NBT_LVGL_OPAQUE(dsc, px, lv_draw_sw_blend_neon_argb888_premultiplied_to_rgb888(dsc, px))
 
 #endif
