@@ -243,18 +243,37 @@ PhoneWakeState phoneWakeRule(bool enabled, bool known, unsigned speed, uint64_t 
     }
     return WakeOpening;
 }
-bool phoneSpeed(const char *json, unsigned &speed) {
-    if (!json || strlen(json) > 64) {
+bool phoneCarValue(const char *json, const char *key, unsigned &value) {
+    if (!json || !key || strlen(json) > 64) {
         return false;
     }
     const char *p = json;
-    uint64_t value;
-    if (!consume(p, "{\"speedActual\":") || !number(p, value) || value > 65535 ||
-        !consume(p, "}") || *p) {
+    uint64_t number64;
+    if (!consume(p, "{\"") || !consume(p, key) || !consume(p, "\":") || !number(p, number64) ||
+        number64 > 65535 || !consume(p, "}") || *p) {
         return false;
     }
-    speed = static_cast<unsigned>(value);
+    value = static_cast<unsigned>(number64);
     return true;
+}
+bool phoneSpeed(const char *json, unsigned &speed) {
+    return phoneCarValue(json, "speedActual", speed);
+}
+bool phoneParking(int gear, int pdc) {
+    return gear == 2 || pdc == 1;
+}
+bool phoneCarText(const unsigned short *value, char *out, size_t size) {
+    if (!value || !out) {
+        return false;
+    }
+    for (size_t i = 0; i < size; ++i) {
+        if (!value[i]) {
+            out[i] = 0;
+            return true;
+        }
+        out[i] = value[i] < 32 || value[i] > 126 ? '?' : static_cast<char>(value[i]);
+    }
+    return false;
 }
 bool phoneContextRead(const char *json, int &context) {
     const char prefix[] = "{\"graphicalContext\":{\"visibleContext\":";
@@ -273,13 +292,15 @@ bool phoneContextRead(const char *json, int &context) {
 }
 bool phoneContextSafe(const char *json) {
     // Any screen of iDrive's but a camera view: 1023 (F-series NBTevo_Y24073J)
-    // and 692 (Supra Top View) are cameras, and a camera opened by its button
-    // can report GFXIDENTIFIER_INVALID (docs/bridge-design.md). The opening
-    // itself is iDrive's own (back to the entry's list, then the entry), and
-    // the manager covers iDrive only once iDrive holds on its blank state.
+    // and 692 (Supra Top View) are cameras (docs/bridge-design.md), reverse
+    // and park assist are phoneParking's. Not GFXIDENTIFIER_INVALID: every
+    // screen without a focused widget reports it (car 0.15.0: screen 1171,
+    // Media/Radio). The opening itself is iDrive's own (back to the entry's
+    // list, then the entry), and the manager covers iDrive only once iDrive
+    // holds on its blank state.
     int context = 0;
     return phoneContextRead(json, context) && context >= 0 && context != 692 && context != 1023 &&
-           !strstr(json, "Camera") && !strstr(json, "camera") && !strstr(json, "INVALID");
+           !strstr(json, "Camera") && !strstr(json, "camera");
 }
 
 } // namespace gui

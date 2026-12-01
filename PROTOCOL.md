@@ -938,9 +938,12 @@ second to follow it. The plugin polls the fixed private shared-memory marker
 every second, reads Open from phone (absent is on), and opens the manager only
 if speed is known, zero, and no older than three seconds (else `moving`);
 iDrive surface 256 is alone on the HMI layer and the graphical context is
-fresh and no camera view: contexts 692 and 1023, or a widget naming `Camera`
-or `INVALID` (else `busy`). It opens through the menu entry's path, starting
-with event 51 (back to the entry's list) and then 52, since iDrive can be on
+fresh and no camera view: contexts 692 and 1023, or a widget naming `Camera`;
+nor reverse gear or park assist (`driving.gear` 2, `sensors.PDCStatus` 1)
+(else `busy`). A `GFXIDENTIFIER_INVALID` widget is any screen without a
+focused one (context 1171, Media/Radio) and opens; text outside printable
+ASCII (a menu title in the car's language) reads as `?`. It opens through the
+menu entry's path, starting with event 51 (back to the entry's list) and then 52, since iDrive can be on
 any screen. The marker says `opening` until the manager is on the panel,
 then `open`; after 20 s it says `busy` and a manager iDrive never held is sent
 aside. A manager already shown answers `open` at once.
@@ -948,7 +951,7 @@ aside. A manager already shown answers `open` at once.
 CDS subscriptions are change-driven, so the plugin also calls
 `cdsGetPropertyAsync` once a second with the same delegates. Each outcome is
 in the optional debug log (`phone wake <state>: <why> (speed <n>, screen
-<context>)`); no on-road wake test is required.
+<context>, gear <n>, PDC <n>)`, -1 unknown); no on-road wake test is required.
 
 Shared signing examples are `tests/phone-signing-vectors.tsv`, checked by the
 C++ `phone-test` and intended for the mobile Jest suite. `tests/phone_client.py`

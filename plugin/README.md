@@ -111,8 +111,8 @@ source freshness and runtime behavior remain car checks.
 A signed wake creates a fixed private marker. Before calling the existing
 entry/open path (event 51, then 52), the plugin checks Open from phone (on
 unless switched off), zero speed received within three seconds, a graphical
-context that is no camera view (692, 1023, a `Camera` or `INVALID` widget) and
-iDrive surface 256 alone on the panel. The display query is asynchronous and
+context that is no camera view (692, 1023, a `Camera` widget), neither reverse
+gear nor park assist, and iDrive surface 256 alone on the panel. The display query is asynchronous and
 bounded, so it does not block the HMI thread. Cameras and Android Auto return
 busy; unknown/stale speed returns moving. The phone hears `open` once the
 manager is shown, `busy` after 20 s without that. The car still owns every

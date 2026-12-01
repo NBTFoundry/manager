@@ -14,7 +14,8 @@ struct PhoneRuntime {
     uint64_t boot, nextSample, nextDoor, speedMs, contextMs, openingMs, doorHealthyMs;
     bool guardReset, shimChecked, autostartAsked;
     unsigned speed;
-    int context; // iDrive's visible context, -1 unknown (for the log)
+    int context;   // iDrive's visible context, -1 unknown (for the log)
+    int gear, pdc; // driving.gear, sensors.PDCStatus; -1 unknown
     bool speedKnown, contextSafe, opening;
     gui::PhoneWake request;
     PhoneDisplayProbe display;
@@ -32,6 +33,15 @@ struct PhoneRuntime {
     void answer(gui::PhoneWake &wake, gui::PhoneWakeState state, const char *why);
     static bool onSpeed(void *, const bmw::BasicString<unsigned short> &);
     static bool onContext(void *, const bmw::BasicString<unsigned short> &);
+    static bool onGear(void *, const bmw::BasicString<unsigned short> &);
+    static bool onPdc(void *, const bmw::BasicString<unsigned short> &);
+    void carValue(const bmw::BasicString<unsigned short> &value, const char *key, int &into);
+    struct Watch {
+        const char *name;
+        bool (*handler)(void *, const bmw::BasicString<unsigned short> &);
+    };
+    enum { kWatched = 4 };
+    static const Watch kWatch[kWatched];
 };
 } // namespace plugin
 } // namespace nbt

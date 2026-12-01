@@ -25,22 +25,6 @@ uint64_t clockMs() {
                                                : static_cast<uint64_t>(ts.tv_sec) * 1000 +
                                                      static_cast<uint64_t>(ts.tv_nsec) / 1000000;
 }
-bool ascii(const bmw::BasicString<unsigned short> &value, char *out, size_t size) {
-    const unsigned short *p = value.data();
-    if (!p) {
-        return false;
-    }
-    for (size_t i = 0; i < size; ++i) {
-        if (p[i] > 126 || (p[i] && p[i] < 32)) {
-            return false;
-        }
-        out[i] = static_cast<char>(p[i]);
-        if (!p[i]) {
-            return true;
-        }
-    }
-    return false;
-}
 /* On unless the driver switched it off (Settings, Open from phone): no file is
  * on, "off" is off, and a file the manager would not have written is off. */
 bool enabled() {
@@ -62,6 +46,13 @@ bool enabled() {
     return n == 3 && !memcmp(text, "on\n", 3);
 }
 } // namespace
+/* Car data the phone's rule reads: subscribed, and asked for once a second. */
+const PhoneRuntime::Watch PhoneRuntime::kWatch[PhoneRuntime::kWatched] = {
+    {"driving.speedActual", &PhoneRuntime::onSpeed},
+    {"hmi.graphicalContext", &PhoneRuntime::onContext},
+    {"driving.gear", &PhoneRuntime::onGear},
+    {"sensors.PDCStatus", &PhoneRuntime::onPdc},
+};
 void PhoneRuntime::start(bmw::PluginApp *instance, uint64_t now) {
     app = instance;
     boot = now;
@@ -73,21 +64,22 @@ void PhoneRuntime::start(bmw::PluginApp *instance, uint64_t now) {
     display.fd = -1;
     display.pid = 0;
     display.used = 0;
-    context = -1;
-    bmw::BasicString<char> speedName("driving.speedActual"), contextName("hmi.graphicalContext");
-    bmw::CdsDelegate speedHandler = {this, &PhoneRuntime::onSpeed};
-    bmw::CdsDelegate contextHandler = {this, &PhoneRuntime::onContext};
-    app->cdsAddPropertyChangedEventHandler(speedName, 0, speedHandler);
-    app->cdsAddPropertyChangedEventHandler(contextName, 0, contextHandler);
+    context = gear = pdc = -1;
+    for (unsigned i = 0; i < kWatched; ++i) {
+        bmw::BasicString<char> name(kWatch[i].name);
+        bmw::CdsDelegate handler = {this, kWatch[i].handler};
+        app->cdsAddPropertyChangedEventHandler(name, 0, handler);
+    }
 }
 void PhoneRuntime::stop() {
     if (!app) {
         return;
     }
     display.stop();
-    bmw::BasicString<char> speedName("driving.speedActual"), contextName("hmi.graphicalContext");
-    app->cdsRemovePropertyChangedEventHandler(speedName);
-    app->cdsRemovePropertyChangedEventHandler(contextName);
+    for (unsigned i = 0; i < kWatched; ++i) {
+        bmw::BasicString<char> name(kWatch[i].name);
+        app->cdsRemovePropertyChangedEventHandler(name);
+    }
     app = NULL;
 }
 bool PhoneRuntime::onSpeed(void *self, const bmw::BasicString<unsigned short> &value) {
@@ -95,7 +87,7 @@ bool PhoneRuntime::onSpeed(void *self, const bmw::BasicString<unsigned short> &v
     CarData::offer("driving.speedActual", value);
     char text[65];
     unsigned speed = 0;
-    if (!ascii(value, text, sizeof(text)) || !gui::phoneSpeed(text, speed)) {
+    if (!gui::phoneCarText(value.data(), text, sizeof(text)) || !gui::phoneSpeed(text, speed)) {
         runtime.speedKnown = false;
         return true;
     }
@@ -111,13 +103,38 @@ bool PhoneRuntime::onContext(void *self, const bmw::BasicString<unsigned short> 
     PhoneRuntime &runtime = *static_cast<PhoneRuntime *>(self);
     CarData::offer("hmi.graphicalContext", value);
     char text[2049];
-    const bool read = ascii(value, text, sizeof(text));
+    const bool read = gui::phoneCarText(value.data(), text, sizeof(text));
     runtime.contextSafe = read && gui::phoneContextSafe(text);
     if (!read || !gui::phoneContextRead(text, runtime.context)) {
         runtime.context = -1;
     }
     runtime.contextMs = clockMs();
     return true;
+}
+bool PhoneRuntime::onGear(void *self, const bmw::BasicString<unsigned short> &value) {
+    CarData::offer("driving.gear", value);
+    static_cast<PhoneRuntime *>(self)->carValue(value, "gear",
+                                                static_cast<PhoneRuntime *>(self)->gear);
+    return true;
+}
+bool PhoneRuntime::onPdc(void *self, const bmw::BasicString<unsigned short> &value) {
+    CarData::offer("sensors.PDCStatus", value);
+    static_cast<PhoneRuntime *>(self)->carValue(value, "PDCStatus",
+                                                static_cast<PhoneRuntime *>(self)->pdc);
+    return true;
+}
+void PhoneRuntime::carValue(const bmw::BasicString<unsigned short> &value, const char *key,
+                            int &into) {
+    char text[65];
+    unsigned number = 0;
+    const int was = into;
+    into =
+        gui::phoneCarText(value.data(), text, sizeof(text)) && gui::phoneCarValue(text, key, number)
+            ? static_cast<int>(number)
+            : -1;
+    if (into != was) {
+        nbt_logf("phone wake %s %d", key, into);
+    }
 }
 bool PhoneRuntime::shimCheckDue(uint64_t now) {
     if (!app || shimChecked || now < boot || now - boot < 60000) {
@@ -156,8 +173,9 @@ bool PhoneRuntime::doorDue(uint64_t now) {
 void PhoneRuntime::answer(gui::PhoneWake &wake, gui::PhoneWakeState state, const char *why) {
     wake.state = state;
     (void)gui::phoneWakeWrite(gui::kPhoneWakePath, wake);
-    nbt_logf("phone wake %s: %s (speed %u%s, screen %d)", gui::phoneWakeName(state), why,
-             speedKnown ? speed : 0u, speedKnown ? "" : " unknown", context);
+    nbt_logf("phone wake %s: %s (speed %u%s, screen %d, gear %d, PDC %d)",
+             gui::phoneWakeName(state), why, speedKnown ? speed : 0u, speedKnown ? "" : " unknown",
+             context, gear, pdc);
 }
 PhoneStep PhoneRuntime::poll(uint64_t now, bool shown) {
     if (!app) {
@@ -165,12 +183,11 @@ PhoneStep PhoneRuntime::poll(uint64_t now, bool shown) {
     }
     if (now >= nextSample) {
         (void)nbt_log_open_path(NBT_LOG_PATH, "plugin");
-        bmw::BasicString<char> speedName("driving.speedActual"),
-            contextName("hmi.graphicalContext");
-        bmw::CdsDelegate speedHandler = {this, &PhoneRuntime::onSpeed},
-                         contextHandler = {this, &PhoneRuntime::onContext};
-        app->cdsGetPropertyAsync(speedName, speedHandler);
-        app->cdsGetPropertyAsync(contextName, contextHandler);
+        for (unsigned i = 0; i < kWatched; ++i) {
+            bmw::BasicString<char> name(kWatch[i].name);
+            bmw::CdsDelegate handler = {this, kWatch[i].handler};
+            app->cdsGetPropertyAsync(name, handler);
+        }
         nextSample = now + 1000;
     }
     if (opening) {
@@ -196,13 +213,16 @@ PhoneStep PhoneRuntime::poll(uint64_t now, bool shown) {
         display.reset();
         return PhoneNothing;
     }
-    const gui::PhoneWakeState gate = gui::phoneWakeRule(enabled(), speedKnown, speed, speedMs, true,
-                                                        contextSafe, contextMs, shown, now);
+    const bool parking = gui::phoneParking(gear, pdc);
+    const gui::PhoneWakeState gate =
+        gui::phoneWakeRule(enabled(), speedKnown, speed, speedMs, true, contextSafe && !parking,
+                           contextMs, shown, now);
     if (gate != gui::WakeOpening) {
         answer(wake, gate,
                gate == gui::WakeOff      ? "Open from phone is off"
                : gate == gui::WakeOpen   ? "already shown"
                : gate == gui::WakeMoving ? "not stopped"
+               : parking                 ? "reverse gear or park assist"
                                          : "iDrive's screen");
         return PhoneNothing;
     }

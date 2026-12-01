@@ -11,6 +11,7 @@
 #include "nbt/fs.h"
 #include "nbt/gui/phone_wake.hpp"
 #include "nbt/log.h"
+#include "nbt/manager_store.h"
 #include "nbt/process/runner_path.hpp"
 #include "nbt/process/sandbox_limits.hpp"
 #include "nbt/transaction.h"
@@ -33,6 +34,11 @@ const char *stateName(State state) {
                                         "installing", "installed", "failed"};
     const unsigned index = static_cast<unsigned>(state);
     return index < sizeof(names) / sizeof(names[0]) ? names[index] : "unknown";
+}
+
+bool managerOnTrial(nbt_fs *fs) {
+    nbt_manager_state state;
+    return !nbt_manager_store_inspect(fs, &state) && state.pending;
 }
 
 } // namespace
@@ -126,10 +132,11 @@ int Daemon::run() {
                 nbt_logf("autostart: handed over by the boot's automatic start");
                 autostartWaits = true;
             }
-            // Not during an update: its application's host refuses to start
-            // ("update in progress") and nothing tried again (car, 0.13.0).
+            // Not during an update (its host refuses: car, 0.13.0) nor while a
+            // new manager is on trial (its health check: car, 0.15.0).
             const WorkerState &work = worker_.state();
-            if (autostartWaits && !work.updateLock.valid() && work.state != State::Installing) {
+            if (autostartWaits && !work.updateLock.valid() && work.state != State::Installing &&
+                !managerOnTrial(root_.legacy())) {
                 autostartWaits = false;
                 (void)autostartDispatch(root_.legacy());
             }

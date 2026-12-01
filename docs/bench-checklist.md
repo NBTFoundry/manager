@@ -193,6 +193,7 @@ With the debug log on and the test application installed
 | Install a test package that fails its start, with the row on; reboot three times | The fourth boot starts nothing; the page says it is paused; starting it once by hand resumes it |
 | Stage a manager update and reboot while it is pending | The automatic start runs with the previous, known-good worker; the update stays pending |
 | Open the manager within 20 s of a boot, leave it open | The application still starts: `autostart: the manager is open; its worker starts the applications`, then the worker's `autostart: handed over` |
+| Update NBT Manager within 20 s of a boot | The application starts only after the new manager's health check (`setup manager: ... ms` without `(on trial)`) |
 
 ### App shortcut
 

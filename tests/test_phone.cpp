@@ -94,6 +94,21 @@ static bool run() {
     TEST_CHECK(!phoneSpeed("{\"speedActual\":65536}", speed));
     TEST_CHECK(!phoneSpeed("{\"speedActual\":18446744073709551616}", speed));
     TEST_CHECK(phoneSpeed("{\"speedActual\":65535}", speed) && speed == 65535);
+    unsigned gear = 9;
+    TEST_CHECK(phoneCarValue("{\"gear\":2}", "gear", gear) && gear == 2);
+    TEST_CHECK(phoneCarValue("{\"PDCStatus\":3}", "PDCStatus", gear) && gear == 3);
+    TEST_CHECK(!phoneCarValue("{\"gear\":2}", "PDCStatus", gear));
+    TEST_CHECK(!phoneCarValue("{\"gear\":-1}", "gear", gear));
+    TEST_CHECK(!phoneCarValue("{\"gear\":2,\"x\":1}", "gear", gear));
+    TEST_CHECK(phoneParking(2, -1) && phoneParking(-1, 1) && phoneParking(3, 1));
+    TEST_CHECK(!phoneParking(3, 3) && !phoneParking(-1, -1) && !phoneParking(4, 0));
+    // A menu title in the car's language: read with '?' in place of the rest.
+    const unsigned short title[] = {'M', 0xe9, 'd', 'i', 'a', 10, 0};
+    char text[8];
+    TEST_CHECK(phoneCarText(title, text, sizeof(text)) && !strcmp(text, "M?dia?"));
+    TEST_CHECK(!phoneCarText(title, text, 6));
+    TEST_CHECK(phoneCarText(title, text, 7) && !strcmp(text, "M?dia?"));
+    TEST_CHECK(!phoneCarText(NULL, text, sizeof(text)));
     PhoneWake parsed;
     const char maxWake[] = "NBTWAKE1\nid=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
                            "when=18446744073709551615\nstate=4\n";
@@ -110,8 +125,12 @@ static bool run() {
     TEST_CHECK(
         !phoneContextSafe("{\"graphicalContext\":{\"visibleContext\":1023,\"focusIndex\":0}}"));
     TEST_CHECK(!phoneContextSafe("{\"graphicalContext\":{\"visibleContext\":692}}"));
+    // Every screen without a focused widget reports GFXIDENTIFIER_INVALID (car
+    // 0.15.0: 1171 and Media/Radio refused the phone).
+    TEST_CHECK(phoneContextSafe("{\"graphicalContext\":{\"visibleContext\":1171,"
+                                "\"widgetType\":\"GFXIDENTIFIER_INVALID\",\"menuTitle\":\"\"}}"));
     TEST_CHECK(!phoneContextSafe("{\"graphicalContext\":{\"visibleContext\":40,"
-                                 "\"widgetType\":\"GFXIDENTIFIER_INVALID\"}}"));
+                                 "\"widgetType\":\"TopViewCamera\"}}"));
     TEST_CHECK(!phoneContextSafe("{\"graphicalContext\":{\"visibleContext\":-1}}"));
     TEST_CHECK(!phoneContextSafe("{\"graphicalContext\":{\"visibleContext\":}}"));
     TEST_CHECK(!phoneContextSafe("{\"graphicalContext\":{\"visibleContext\":12x}}"));

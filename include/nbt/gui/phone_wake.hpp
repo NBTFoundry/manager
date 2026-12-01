@@ -56,6 +56,16 @@ PhoneWakeState phoneWakeRule(bool enabled, bool speedKnown, unsigned speed, uint
                              bool idriveAlone, bool contextSafe, uint64_t contextMs,
                              bool alreadyOpen, uint64_t now);
 bool phoneSpeed(const char *json, unsigned &speed);
+/* `{"<key>":<0 to 65535>}`, a car data value such as driving.gear. */
+bool phoneCarValue(const char *json, const char *key, unsigned &value);
+/* iDrive's reverse or parking view: driving.gear 2 (reverse) or
+ * sensors.PDCStatus 1 (park assist on), NBT-AAD's car-verified values; -1 is
+ * unknown. */
+bool phoneParking(int gear, int pdc);
+/* A car data value (UTF-16) as text for these parsers: what is not printable
+ * ASCII becomes '?' (menu titles in the car's language: French "M?dia/Radio");
+ * false without a value or when it does not fit in `size`. */
+bool phoneCarText(const unsigned short *value, char *out, size_t size);
 /* The visible context number of an `hmi.graphicalContext` value. */
 bool phoneContextRead(const char *json, int &context);
 /* A screen the phone may open the manager over: any but a camera view. */
