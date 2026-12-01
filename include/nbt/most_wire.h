@@ -5,8 +5,9 @@
 /* Bridge capability `most`: datagrams between an application and its host on
  * the AF_UNIX SOCK_DGRAM socket NBT_MOST_FD. One datagram is one record;
  * every record starts with {u8 version = 1, u8 type, u8, u8}. Little-endian.
- * docs/most-bridge.md is the contract; this C99 module has no dependencies
- * beyond the C library, so applications can compile it in unchanged. */
+ * docs/most-bridge.md is the contract. Its codec, src/sdk/most_wire.cpp, has
+ * no dependency beyond the C library: the SDK carries a copy (READERS), so
+ * applications compile it in unchanged. */
 
 #include <stddef.h>
 #include <stdint.h>

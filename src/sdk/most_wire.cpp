@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
-#include "nbt/sdk/most_wire.hpp"
+// The `most` bridge records (include/nbt/most_wire.h): the C functions alone,
+// with no dependency beyond the C library, so that the SDK (and an
+// application) compiles this file unchanged (the SDK's READERS).
+#include "nbt/most_wire.h"
 
-#include <errno.h>
 #include <string.h>
 
-namespace nbt {
-namespace sdk {
-namespace wire {
 namespace {
 
 uint16_t get16(const uint8_t *p) {
@@ -37,260 +36,161 @@ void writePrefix(uint8_t *out, uint8_t recordType) {
     out[3] = 0;
 }
 
-template <typename T> core::Result<T> decodeFailure() {
-    return core::Result<T>::failure(
-        core::Status::error(core::kInvalidArgument, "invalid MOST wire record"));
-}
-
-core::Result<size_t> encodeFailure() {
-    return core::Result<size_t>::failure(
-        core::Status::error(core::kInvalidArgument, "invalid MOST wire value or output size"));
-}
-
-core::Result<RecordType> requireSize(bool validSize, RecordType kind) {
-    return validSize ? core::Result<RecordType>::success(kind) : decodeFailure<RecordType>();
-}
-
-template <typename T> int unpack(const core::Result<T> &res, T *out) {
-    if (!out || !res.get()) {
-        return -1;
-    }
-    *out = res.value();
-    return 0;
+int sized(bool validSize, int kind) {
+    return validSize ? kind : -1;
 }
 
 } // namespace
 
-core::Result<RecordType> type(core::Span<const uint8_t> record) {
-    if (!record.data() || record.size() < 4 || record[0] != NBT_MOST_WIRE_VERSION) {
-        return decodeFailure<RecordType>();
+int nbt_most_wire_type(const uint8_t *record, size_t length) {
+    if (!record || length < 4 || record[0] != NBT_MOST_WIRE_VERSION) {
+        return -1;
     }
     switch (record[1]) {
     case NBT_MOST_WIRE_STATE:
-        return requireSize(record.size() == 12, RecordState);
+        return sized(length == 12, NBT_MOST_WIRE_STATE);
     case NBT_MOST_WIRE_RESULT:
-        return requireSize(record.size() == 12, RecordResult);
+        return sized(length == 12, NBT_MOST_WIRE_RESULT);
     case NBT_MOST_WIRE_REGISTRY:
-        return requireSize(record.size() >= 8, RecordRegistry);
+        return sized(length >= 8, NBT_MOST_WIRE_REGISTRY);
     case NBT_MOST_WIRE_MESSAGE:
-        return requireSize(record.size() >= NBT_MOST_WIRE_HEADER, RecordMessage);
+        return sized(length >= NBT_MOST_WIRE_HEADER, NBT_MOST_WIRE_MESSAGE);
     case NBT_MOST_WIRE_SEND:
-        return requireSize(record.size() >= NBT_MOST_WIRE_HEADER, RecordSend);
+        return sized(length >= NBT_MOST_WIRE_HEADER, NBT_MOST_WIRE_SEND);
     default:
-        return decodeFailure<RecordType>();
+        return -1;
     }
-}
-
-core::Result<State> decodeState(core::Span<const uint8_t> record) {
-    core::Result<RecordType> kind = type(record);
-    if (!kind.get() || kind.value() != RecordState || record[4] > NBT_MOST_LINK_UP) {
-        return decodeFailure<State>();
-    }
-    State out = {record[4], get16(record.data() + 6), get32(record.data() + 8)};
-    return core::Result<State>::success(out);
-}
-
-core::Result<size_t> decodeRegistry(core::Span<const uint8_t> record, core::Span<Entry> entries) {
-    core::Result<RecordType> kind = type(record);
-    if ((entries.size() && !entries.data()) || !kind.get() || kind.value() != RecordRegistry) {
-        return decodeFailure<size_t>();
-    }
-    const uint32_t count = get32(record.data() + 4);
-    if (count > NBT_MOST_WIRE_REGISTRY_MAX || record.size() != 8 + 4 * static_cast<size_t>(count)) {
-        return decodeFailure<size_t>();
-    }
-    for (size_t i = 0; i < count && i < entries.size(); ++i) {
-        entries[i].address = get16(record.data() + 8 + 4 * i);
-        entries[i].key = get16(record.data() + 10 + 4 * i);
-    }
-    return core::Result<size_t>::success(static_cast<size_t>(count));
-}
-
-core::Result<Message> decodeMessage(core::Span<const uint8_t> record) {
-    core::Result<RecordType> kind = type(record);
-    if (!kind.get() || (kind.value() != RecordMessage && kind.value() != RecordSend)) {
-        return decodeFailure<Message>();
-    }
-    const uint8_t *r = record.data();
-    const size_t n = get16(r + 20);
-    if (n > NBT_MOST_WIRE_DATA_MAX || record.size() != NBT_MOST_WIRE_HEADER + n || r[3] > 15 ||
-        get16(r + 10) > 0xfff || get16(r + 22) != 0) {
-        return decodeFailure<Message>();
-    }
-    Message out;
-    memset(&out, 0, sizeof(out));
-    out.op = r[3];
-    out.fblock = r[8];
-    out.inst = r[9];
-    out.fkt = get16(r + 10);
-    out.tag = get32(r + 12);
-    out.length = n;
-    out.data = r + NBT_MOST_WIRE_HEADER;
-    if (kind.value() == RecordMessage) {
-        out.flags = r[2];
-        out.src = get16(r + 4);
-        out.dst = get16(r + 6);
-        out.dropped = get32(r + 16);
-    } else {
-        if (r[2] != 0 || get16(r + 4) != 0) {
-            return decodeFailure<Message>();
-        }
-        out.dst = get16(r + 6);
-        out.request = get32(r + 16);
-    }
-    return core::Result<Message>::success(out);
-}
-
-core::Result<SendResult> decodeResult(core::Span<const uint8_t> record) {
-    core::Result<RecordType> kind = type(record);
-    if (!kind.get() || kind.value() != RecordResult || record[8] > NBT_MOST_BUSY) {
-        return decodeFailure<SendResult>();
-    }
-    SendResult out = {get32(record.data() + 4), record[8]};
-    return core::Result<SendResult>::success(out);
-}
-
-core::Result<size_t> encodeState(const State &state, core::Span<uint8_t> output) {
-    if (!output.data() || output.size() < 12 || state.link > NBT_MOST_LINK_UP) {
-        return encodeFailure();
-    }
-    uint8_t *out = output.data();
-    memset(out, 0, 12);
-    writePrefix(out, NBT_MOST_WIRE_STATE);
-    out[4] = state.link;
-    put16(out + 6, state.address);
-    put32(out + 8, state.dropped);
-    return core::Result<size_t>::success(12);
-}
-
-core::Result<size_t> encodeRegistry(core::Span<const Entry> entries, core::Span<uint8_t> output) {
-    if ((entries.size() && !entries.data()) || !output.data() ||
-        entries.size() > NBT_MOST_WIRE_REGISTRY_MAX || output.size() < 8 + 4 * entries.size()) {
-        return encodeFailure();
-    }
-    uint8_t *out = output.data();
-    writePrefix(out, NBT_MOST_WIRE_REGISTRY);
-    put32(out + 4, static_cast<uint32_t>(entries.size()));
-    for (size_t i = 0; i < entries.size(); ++i) {
-        put16(out + 8 + 4 * i, entries[i].address);
-        put16(out + 10 + 4 * i, entries[i].key);
-    }
-    return core::Result<size_t>::success(8 + 4 * entries.size());
-}
-
-core::Result<size_t> encodeMessage(int recordType, const Message &m, core::Span<uint8_t> output) {
-    if (!output.data() ||
-        (recordType != NBT_MOST_WIRE_MESSAGE && recordType != NBT_MOST_WIRE_SEND) ||
-        m.length > NBT_MOST_WIRE_DATA_MAX || (m.length && !m.data) || m.op > 15 || m.fkt > 0xfff ||
-        output.size() < NBT_MOST_WIRE_HEADER + m.length) {
-        return encodeFailure();
-    }
-    uint8_t *out = output.data();
-    memset(out, 0, NBT_MOST_WIRE_HEADER);
-    writePrefix(out, static_cast<uint8_t>(recordType));
-    out[3] = m.op;
-    out[8] = m.fblock;
-    out[9] = m.inst;
-    put16(out + 10, m.fkt);
-    put32(out + 12, m.tag);
-    put16(out + 20, static_cast<uint16_t>(m.length));
-    put16(out + 6, m.dst);
-    if (recordType == NBT_MOST_WIRE_MESSAGE) {
-        out[2] = m.flags;
-        put16(out + 4, m.src);
-        put32(out + 16, m.dropped);
-    } else {
-        put32(out + 16, m.request);
-    }
-    if (m.length) {
-        memcpy(out + NBT_MOST_WIRE_HEADER, m.data, m.length);
-    }
-    return core::Result<size_t>::success(NBT_MOST_WIRE_HEADER + m.length);
-}
-
-core::Result<size_t> encodeResult(const SendResult &result, core::Span<uint8_t> output) {
-    if (!output.data() || output.size() < 12 || result.code > NBT_MOST_BUSY) {
-        return encodeFailure();
-    }
-    uint8_t *out = output.data();
-    memset(out, 0, 12);
-    writePrefix(out, NBT_MOST_WIRE_RESULT);
-    put32(out + 4, result.request);
-    out[8] = result.code;
-    return core::Result<size_t>::success(12);
-}
-
-} // namespace wire
-} // namespace sdk
-} // namespace nbt
-
-int nbt_most_wire_type(const uint8_t *record, size_t length) {
-    nbt::core::Result<nbt::sdk::wire::RecordType> res =
-        nbt::sdk::wire::type(nbt::core::Span<const uint8_t>(record, record ? length : 0));
-    return res.get() ? static_cast<int>(res.value()) : -1;
 }
 
 int nbt_most_wire_decode_state(const uint8_t *r, size_t length, nbt_most_wire_state *out) {
-    return nbt::sdk::wire::unpack(
-        nbt::sdk::wire::decodeState(nbt::core::Span<const uint8_t>(r, r ? length : 0)), out);
+    if (!out || nbt_most_wire_type(r, length) != NBT_MOST_WIRE_STATE || r[4] > NBT_MOST_LINK_UP) {
+        return -1;
+    }
+    out->link = r[4];
+    out->address = get16(r + 6);
+    out->dropped = get32(r + 8);
+    return 0;
 }
 
 long nbt_most_wire_decode_registry(const uint8_t *r, size_t length, nbt_most_wire_entry *entries,
                                    size_t max) {
-    if (max && !entries) {
+    if ((max && !entries) || nbt_most_wire_type(r, length) != NBT_MOST_WIRE_REGISTRY) {
         return -1;
     }
-    nbt::core::Result<size_t> res =
-        nbt::sdk::wire::decodeRegistry(nbt::core::Span<const uint8_t>(r, r ? length : 0),
-                                       nbt::core::Span<nbt_most_wire_entry>(entries, max));
-    return res.get() ? static_cast<long>(res.value()) : -1;
+    const uint32_t count = get32(r + 4);
+    if (count > NBT_MOST_WIRE_REGISTRY_MAX || length != 8 + 4 * static_cast<size_t>(count)) {
+        return -1;
+    }
+    for (size_t i = 0; i < count && i < max; ++i) {
+        entries[i].address = get16(r + 8 + 4 * i);
+        entries[i].key = get16(r + 10 + 4 * i);
+    }
+    return static_cast<long>(count);
 }
 
 int nbt_most_wire_decode_message(const uint8_t *r, size_t length, nbt_most_wire_message *out) {
-    return nbt::sdk::wire::unpack(
-        nbt::sdk::wire::decodeMessage(nbt::core::Span<const uint8_t>(r, r ? length : 0)), out);
+    const int kind = nbt_most_wire_type(r, length);
+    if (!out || (kind != NBT_MOST_WIRE_MESSAGE && kind != NBT_MOST_WIRE_SEND)) {
+        return -1;
+    }
+    const size_t n = get16(r + 20);
+    if (n > NBT_MOST_WIRE_DATA_MAX || length != NBT_MOST_WIRE_HEADER + n || r[3] > 15 ||
+        get16(r + 10) > 0xfff || get16(r + 22) != 0) {
+        return -1;
+    }
+    if (kind == NBT_MOST_WIRE_SEND && (r[2] != 0 || get16(r + 4) != 0)) {
+        return -1;
+    }
+    memset(out, 0, sizeof(*out));
+    out->op = r[3];
+    out->fblock = r[8];
+    out->inst = r[9];
+    out->fkt = get16(r + 10);
+    out->tag = get32(r + 12);
+    out->length = n;
+    out->data = r + NBT_MOST_WIRE_HEADER;
+    out->dst = get16(r + 6);
+    if (kind == NBT_MOST_WIRE_MESSAGE) {
+        out->flags = r[2];
+        out->src = get16(r + 4);
+        out->dropped = get32(r + 16);
+    } else {
+        out->request = get32(r + 16);
+    }
+    return 0;
 }
 
 int nbt_most_wire_decode_result(const uint8_t *r, size_t length, nbt_most_wire_result *out) {
-    return nbt::sdk::wire::unpack(
-        nbt::sdk::wire::decodeResult(nbt::core::Span<const uint8_t>(r, r ? length : 0)), out);
+    if (!out || nbt_most_wire_type(r, length) != NBT_MOST_WIRE_RESULT || r[8] > NBT_MOST_BUSY) {
+        return -1;
+    }
+    out->request = get32(r + 4);
+    out->code = r[8];
+    return 0;
 }
 
 long nbt_most_wire_encode_state(const nbt_most_wire_state *s, uint8_t *out, size_t size) {
-    if (!s) {
+    if (!s || !out || size < 12 || s->link > NBT_MOST_LINK_UP) {
         return -1;
     }
-    nbt::core::Result<size_t> res =
-        nbt::sdk::wire::encodeState(*s, nbt::core::Span<uint8_t>(out, out ? size : 0));
-    return res.get() ? static_cast<long>(res.value()) : -1;
+    memset(out, 0, 12);
+    writePrefix(out, NBT_MOST_WIRE_STATE);
+    out[4] = s->link;
+    put16(out + 6, s->address);
+    put32(out + 8, s->dropped);
+    return 12;
 }
 
 long nbt_most_wire_encode_registry(const nbt_most_wire_entry *e, size_t count, uint8_t *out,
                                    size_t size) {
-    if (count && !e) {
+    if ((count && !e) || !out || count > NBT_MOST_WIRE_REGISTRY_MAX || size < 8 + 4 * count) {
         return -1;
     }
-    nbt::core::Result<size_t> res =
-        nbt::sdk::wire::encodeRegistry(nbt::core::Span<const nbt_most_wire_entry>(e, count),
-                                       nbt::core::Span<uint8_t>(out, out ? size : 0));
-    return res.get() ? static_cast<long>(res.value()) : -1;
+    writePrefix(out, NBT_MOST_WIRE_REGISTRY);
+    put32(out + 4, static_cast<uint32_t>(count));
+    for (size_t i = 0; i < count; ++i) {
+        put16(out + 8 + 4 * i, e[i].address);
+        put16(out + 10 + 4 * i, e[i].key);
+    }
+    return static_cast<long>(8 + 4 * count);
 }
 
 long nbt_most_wire_encode_message(int type, const nbt_most_wire_message *m, uint8_t *out,
                                   size_t size) {
-    if (!m) {
+    if (!m || !out || (type != NBT_MOST_WIRE_MESSAGE && type != NBT_MOST_WIRE_SEND) ||
+        m->length > NBT_MOST_WIRE_DATA_MAX || (m->length && !m->data) || m->op > 15 ||
+        m->fkt > 0xfff || size < NBT_MOST_WIRE_HEADER + m->length) {
         return -1;
     }
-    nbt::core::Result<size_t> res =
-        nbt::sdk::wire::encodeMessage(type, *m, nbt::core::Span<uint8_t>(out, out ? size : 0));
-    return res.get() ? static_cast<long>(res.value()) : -1;
+    memset(out, 0, NBT_MOST_WIRE_HEADER);
+    writePrefix(out, static_cast<uint8_t>(type));
+    out[3] = m->op;
+    out[8] = m->fblock;
+    out[9] = m->inst;
+    put16(out + 10, m->fkt);
+    put32(out + 12, m->tag);
+    put16(out + 20, static_cast<uint16_t>(m->length));
+    put16(out + 6, m->dst);
+    if (type == NBT_MOST_WIRE_MESSAGE) {
+        out[2] = m->flags;
+        put16(out + 4, m->src);
+        put32(out + 16, m->dropped);
+    } else {
+        put32(out + 16, m->request);
+    }
+    if (m->length) {
+        memcpy(out + NBT_MOST_WIRE_HEADER, m->data, m->length);
+    }
+    return static_cast<long>(NBT_MOST_WIRE_HEADER + m->length);
 }
 
 long nbt_most_wire_encode_result(const nbt_most_wire_result *r, uint8_t *out, size_t size) {
-    if (!r) {
+    if (!r || !out || size < 12 || r->code > NBT_MOST_BUSY) {
         return -1;
     }
-    nbt::core::Result<size_t> res =
-        nbt::sdk::wire::encodeResult(*r, nbt::core::Span<uint8_t>(out, out ? size : 0));
-    return res.get() ? static_cast<long>(res.value()) : -1;
+    memset(out, 0, 12);
+    writePrefix(out, NBT_MOST_WIRE_RESULT);
+    put32(out + 4, r->request);
+    out[8] = r->code;
+    return 12;
 }
