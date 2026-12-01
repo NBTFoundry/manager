@@ -93,27 +93,48 @@ int companionPageRead(const char *dir, const char *app, char *out, size_t size) 
 }
 
 int companionEventAdd(const char *dir, const char *app, const char *id, const char *value) {
-    char path[160], temporary[192], line[NBT_COMPANION_EVENT_LINE_MAX + 1];
+    char path[160], line[NBT_COMPANION_EVENT_LINE_MAX + 1];
     char old[NBT_COMPANION_EVENTS_MAX * (NBT_COMPANION_EVENT_LINE_MAX + 1)];
     char kept[sizeof(old) + sizeof(line)];
-    if (companionPath(dir, app, "events", path, sizeof(path)) ||
-        snprintf(temporary, sizeof(temporary), "%s.%ld", path, static_cast<long>(getpid())) >=
-            static_cast<int>(sizeof(temporary))) {
+    if (companionPath(dir, app, "events", path, sizeof(path))) {
         return -1;
     }
-    ssize_t n = 0;
-    const int fd = openOwn(path);
-    if (fd >= 0) {
-        n = readAll(fd, old, sizeof(old));
+    // Rewritten in place: the car's /dev/shmem takes no rename (EXDEV on
+    // QNX 6.5, so no tap ever reached an application). Our own file only.
+    struct stat named, st;
+    if (lstat(path, &named)) {
+        if (errno != ENOENT) {
+            return -1;
+        }
+    } else if (!S_ISREG(named.st_mode) || named.st_uid != geteuid()) {
+        errno = EPERM;
+        return -1;
+    }
+    int flags = O_RDWR | O_CREAT;
+#ifdef O_NOFOLLOW
+    flags |= O_NOFOLLOW;
+#endif
+    const int fd = open(path, flags, 0600);
+    if (fd < 0) {
+        return -1;
+    }
+    if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_uid != geteuid()) {
         close(fd);
-    } else if (errno != ENOENT) {
+        errno = EPERM;
+        return -1;
+    }
+    const ssize_t n = readAll(fd, old, sizeof(old));
+    if (n < 0) {
+        const int saved = errno;
+        close(fd);
+        errno = saved;
         return -1;
     }
     // The valid lines, the last sequence among them.
     const char *lines[NBT_COMPANION_EVENTS_MAX];
     size_t lengths[NBT_COMPANION_EVENTS_MAX], count = 0;
     uint64_t last = 0;
-    const size_t total = n > 0 ? static_cast<size_t>(n) : 0;
+    const size_t total = static_cast<size_t>(n);
     for (size_t at = 0; at < total;) {
         const char *end = static_cast<const char *>(memchr(old + at, '\n', total - at));
         const size_t length = end ? static_cast<size_t>(end - (old + at)) + 1 : total - at;
@@ -134,6 +155,7 @@ int companionEventAdd(const char *dir, const char *app, const char *id, const ch
     }
     const int added = nbt_companion_event_format(last + 1, id, value, line, sizeof(line));
     if (added < 0) {
+        close(fd);
         errno = EINVAL;
         return -1;
     }
@@ -144,24 +166,17 @@ int companionEventAdd(const char *dir, const char *app, const char *id, const ch
     }
     memcpy(kept + used, line, static_cast<size_t>(added));
     used += static_cast<size_t>(added);
-    // Replaced whole: a reader sees the old list or the new one.
-    (void)unlink(temporary);
-    int flags = O_WRONLY | O_CREAT | O_EXCL;
-#ifdef O_NOFOLLOW
-    flags |= O_NOFOLLOW;
-#endif
-    const int out = open(temporary, flags, 0600);
-    if (out < 0) {
-        return -1;
+    // Emptied, then written whole: a reader sees nothing, or a last line not
+    // ended yet, which it takes once it is (nbt_companion_event_parse).
+    ssize_t written = -1;
+    if (!ftruncate(fd, 0)) {
+        do {
+            written = pwrite(fd, kept, used, 0);
+        } while (written < 0 && errno == EINTR);
     }
-    ssize_t written;
-    do {
-        written = write(out, kept, used);
-    } while (written < 0 && errno == EINTR);
-    const bool closed = !close(out);
-    if (written != static_cast<ssize_t>(used) || !closed || rename(temporary, path)) {
-        const int saved = errno;
-        (void)unlink(temporary);
+    const int saved = errno;
+    const bool closed = !close(fd);
+    if (written != static_cast<ssize_t>(used) || !closed) {
         errno = saved ? saved : EIO;
         return -1;
     }

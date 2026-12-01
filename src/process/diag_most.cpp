@@ -4,6 +4,9 @@
 #include "nbt/log.h"
 #include "nbt/most_service.h"
 #include "nbt/process/diag_service.hpp"
+#include "nbt/util.h"
+
+#include <poll.h>
 
 namespace nbt {
 namespace process {
@@ -12,6 +15,13 @@ namespace {
 const uint64_t kGatewayRetryMs = 60000;
 // Through the MOST tunnel, the gateway's retry waits less for its answer.
 const int kConnectMs = 1500, kRetryConnectMs = 400;
+// The tunnel refuses with 31 21 (busy, repeat the request) while it still
+// waits for a unit's answer we gave up on (car, 1 Dec: five units refused
+// within 0.2 s after a gearbox's silent OBD request). Asked again every
+// 200 ms within the request's own time, 2 s at least.
+const uint8_t kTunnelBusy = 0x21;
+const int kBusyRetryMs = 200;
+const uint64_t kBusyWaitMinMs = 2000;
 
 } // namespace
 
@@ -51,10 +61,32 @@ void DiagService::answerViaMost(const nbt_diag_request &request, unsigned kind) 
     uint8_t answer[NBT_DIAG_WIRE_REPLY_MAX];
     size_t size = 0;
     uint8_t code = 0;
-    const int result =
-        viaMost_ ? nbt_most_tunnel_request(request.ecu, request.uds, request.size, answer,
-                                           sizeof(answer), &size, request.timeout_ms, &code)
-                 : NBT_MOST_TUNNEL_UNAVAILABLE;
+    int result = NBT_MOST_TUNNEL_UNAVAILABLE;
+    uint64_t start = 0, now = 0;
+    const uint64_t budget =
+        request.timeout_ms > kBusyWaitMinMs ? request.timeout_ms : kBusyWaitMinMs;
+    unsigned busy = 0;
+    while (viaMost_) {
+        result = nbt_most_tunnel_request(request.ecu, request.uds, request.size, answer,
+                                         sizeof(answer), &size, request.timeout_ms, &code);
+        if (result != NBT_MOST_TUNNEL_REFUSED || code != kTunnelBusy || nbt_monotonic_ms(&now)) {
+            break;
+        }
+        start = busy++ ? start : now;
+        if (now - start + kBusyRetryMs > budget) {
+            break;
+        }
+        (void)poll(NULL, 0, kBusyRetryMs);
+    }
+    const bool stillBusy = result == NBT_MOST_TUNNEL_REFUSED && code == kTunnelBusy;
+    if (busy) {
+        nbt_logf("host %s: diag: the MOST tunnel was busy; %02x to %02x asked %u times, then %s",
+                 app_, request.uds[0], request.ecu, busy + (stillBusy ? 0 : 1),
+                 stillBusy                           ? "still busy"
+                 : result == NBT_MOST_TUNNEL_ANSWER  ? "answered"
+                 : result == NBT_MOST_TUNNEL_TIMEOUT ? "no answer"
+                                                     : "refused");
+    }
     logChange(kind, request, result == NBT_MOST_TUNNEL_ANSWER && size && answer[0] != 0x7F);
     const uint8_t via = viaMost_ ? NBT_DIAG_VIA_MOST : NBT_DIAG_VIA_NONE;
     if (result == NBT_MOST_TUNNEL_ANSWER && size) {

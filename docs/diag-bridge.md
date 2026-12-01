@@ -66,6 +66,8 @@ the SDK): one request, one reply, in order.
   ([engine-diagnostics.md](engine-diagnostics.md)), when the car has one.
   Replies say `via` 2. Requests of at most 16 bytes; a longer one, or a unit
   the tunnel refuses, gets status 3 via 2 (each unit's refusal logged once).
+  "Busy" (31 21: still waiting for a unit's answer the application gave up
+  on) is asked again every 200 ms within the request's time, 2 s at least.
   Which units it reaches depends on the car. The gateway is tried again once a
   minute (400 ms) and used as soon as it answers. The host's MOST client
   registers for the tunnel (key `06F0`) for every application granted `diag`,

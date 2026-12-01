@@ -1547,6 +1547,7 @@ event("exit")
                           + struct.pack(">H", len(uds)) + uds)
 
         read, codes, obd = bytes.fromhex("22f40c"), bytes.fromhex("1902ff"), bytes.fromhex("010c")
+        speed = bytes.fromhex("22f40d")
         self.most_environment([
             "ID c0000001 " + struct.pack("<IHH", 1, 0x0102, 0x06F0).hex(),
             f"ON {frame(0x12, read)} {answer(0x12, bytes.fromhex('62f40c1af8'))}",
@@ -1554,6 +1555,9 @@ event("exit")
             f"ON1 {frame(0x12, codes)} {answer(0x12, bytes.fromhex('5902ff'))}",
             f"ON {frame(0x19, read)} {report(bytes.fromhex('f0637f3131'))}",  # no route there
             f"ON {frame(0x12, obd)} {answer(0x12, bytes.fromhex('410c1af8'))}",
+            # Busy (31 21), still waiting for an earlier unit: asked again.
+            f"ON1 {frame(0x12, speed)} {report(bytes.fromhex('f0637f3121'))}",
+            f"ON {frame(0x12, speed)} {answer(0x12, bytes.fromhex('62f40d32'))}",
         ])
         self.script_app(
             "import socket, struct\n"
@@ -1571,6 +1575,7 @@ event("exit")
             "ask(0x12, bytes.fromhex('22' + 'f40c' * 8), 4)\n"  # 17 bytes
             "ask(0x18, bytes.fromhex('22f40c'), 5)\n"  # nobody answers
             "ask(0x12, bytes.fromhex('010c'), 6)\n"
+            "ask(0x12, bytes.fromhex('22f40d'), 7)\n"
             "while True:\n    time.sleep(0.5)\n    os.write(3, b'R')\n")
         record = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE6\n")
         (self.root / "state/test/installed").write_text(
@@ -1581,7 +1586,7 @@ event("exit")
         debug.chmod(0o600)
         _, command = self.worker()
         self.assertEqual(command("START test"), "OK")
-        self.wait_for(lambda: "reply 6 status" in self.app_log())
+        self.wait_for(lambda: "reply 7 status" in self.app_log())
         log = self.app_log()
         self.assertIn("reply 1 status 0 via 2 62f40c1af8", log)
         self.assertIn("reply 2 status 0 via 2 5902ff", log)
@@ -1589,18 +1594,20 @@ event("exit")
         self.assertIn("reply 4 status 3 via 2 \n", log)
         self.assertIn("reply 5 status 1 via 2 \n", log)
         self.assertIn("reply 6 status 0 via 2 410c1af8", log)
+        self.assertIn("reply 7 status 0 via 2 62f40d32", log)
         dsi = self.dsi_log()
         # Registered for the tunnel (key 06F0), then each request to its node 0102.
         self.assertIn("REQUEST 1 0700000001000000f0060000", dsi)  # padded to 4 bytes
         sent = [line.split()[2] for line in dsi if line.startswith("REQUEST 2 ")]
         self.assertEqual([s[72:] for s in sent],
                          [frame(0x12, read), frame(0x12, codes), frame(0x19, read), frame(0x18, read),
-                          frame(0x12, obd)])
+                          frame(0x12, obd), frame(0x12, speed), frame(0x12, speed)])
         self.assertTrue(all(s[32:48] == "0201" "3412" "06f0" "5000" for s in sent))
         text = debug.read_text()
         self.assertIn("diag: no gateway; through the head unit's MOST tunnel", text)
         self.assertIn("diag: the MOST tunnel refuses 22 to 19 (31 31)", text)
         self.assertIn("diag: 22 to 12 not sent through the MOST tunnel (17 bytes", text)
+        self.assertIn("diag: the MOST tunnel was busy; 22 to 12 asked 2 times, then answered", text)
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: command("STATUS").split("\t")[7] == "Application stopped")
         self.assertEqual(command("QUIT"), "OK")
