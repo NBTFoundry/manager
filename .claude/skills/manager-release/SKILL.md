@@ -39,7 +39,7 @@ Only when the user asks.
    `app-release.yml@<manager commit>`. When `app-release.yml` or the build
    image changed since that commit, move the pin in every application
    repository (one commit each).
-8. **Installer:** check `NBTFoundry/installer` (`release/manager.env` and its
-   latest `v*` release) so downloadable installers track the new manager
-   release (`tools/track_manager.py` / `.github/workflows/track-manager.yml`).
+8. **Installer:** nothing. Desktop installers (0.5.0 and later) carry no
+   manager release: they download the newest from the catalog at start, betas
+   included unless the user unticks Beta releases.
 9. **Report:** the release URL, its sequence, what changed for cars.

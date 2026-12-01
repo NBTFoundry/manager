@@ -138,7 +138,7 @@ image; only a build that needs the QNX SDP passes `qnx: true` (none does today).
 One whose build embeds Git LFS files (Doom's shareware data) passes `lfs: true`.
 
 Both workflows end by starting the rebuild of the application catalog
-(<https://nbtfoundry.github.io/catalog.json>, which the phone app and the site read):
+(<https://nbtfoundry.github.io/catalog.json>, which the phone app, the desktop installer and the site read):
 the `update-catalog` action (`.github/actions/update-catalog`) runs the `pages`
 workflow of `NBTFoundry/NBTFoundry.github.io`, so a release is listed a minute or
 two after it is published. It signs in as a GitHub App of the organization,
