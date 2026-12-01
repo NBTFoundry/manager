@@ -224,6 +224,22 @@ class PhoneAccessTests(unittest.TestCase):
             original = marker.read_bytes()
             self.assertEqual(self.phone.request(host, 'POST', '/v1/wake'), (200, b'WAKE\topening\n'))
             self.assertEqual(marker.read_bytes(), original)
+            # The plugin refuses (or gives up): the phone hears it, and again
+            # for 3 s; a request after that is a new try, not the old answer
+            # (car, 0.18.3: a second try heard the first one's busy for 30 s).
+            self.assertTrue(original.endswith(b'state=0\n'))
+            marker.write_bytes(original[:-2] + b'2\n')
+            self.assertEqual(self.phone.request(host, 'POST', '/v1/wake'), (200, b'WAKE\tbusy\n'))
+            self.assertEqual(self.phone.request(host, 'POST', '/v1/wake'), (200, b'WAKE\tbusy\n'))
+            time.sleep(3.1)
+            self.assertEqual(self.phone.request(host, 'POST', '/v1/wake'), (202, b'WAKE\topening\n'))
+            again = marker.read_bytes()
+            self.assertTrue(again.endswith(b'state=0\n'))
+            self.assertNotEqual(again, original)
+            # Shown for the phone: `open` is repeated, never a new try.
+            marker.write_bytes(again[:-2] + b'1\n')
+            self.assertEqual(self.phone.request(host, 'POST', '/v1/wake'), (200, b'WAKE\topen\n'))
+            self.assertEqual(self.phone.request(host, 'POST', '/v1/wake'), (200, b'WAKE\topen\n'))
             # The door does not take the manager operation lock.
             import fcntl
             with (self.root / 'state/manager/operation.lock').open('a') as lock:

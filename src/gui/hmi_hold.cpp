@@ -23,12 +23,15 @@ static const size_t kLivenessMax = 64;
 // iDrive ignores event 52 from its restored menu (car, 0.5.3: 53 s, until MENU
 // and the entry again): from the second try on, back to the entry's list first.
 unsigned focusAgain(HmiHold &hold, uint64_t now) {
+    if (hold.phone && !hold.parent && !hold.blank) {
+        return 0; // the popup's turn (phone_popup.hpp)
+    }
     ++hold.tries;
     hold.focusMs = now;
     if (hold.parent || hold.blank) {
         return HoldFocus;
     }
-    return hold.phone ? HoldPhoneOpen : hold.tries >= 2 ? HoldReopen : HoldToParent;
+    return hold.tries >= 2 ? HoldReopen : HoldToParent;
 }
 
 unsigned finish(HmiHold &hold) {
@@ -117,10 +120,6 @@ HmiHold::HmiHold()
       parent(false), seen(false), shown(false), phone(false) {
 }
 
-void HmiHold::reset() {
-    *this = HmiHold();
-}
-
 unsigned HmiHold::entry(uint64_t now, bool running, bool fromPhone) {
     unsigned actions = HoldPoll;
     if (phase == HoldStarting) {
@@ -133,8 +132,9 @@ unsigned HmiHold::entry(uint64_t now, bool running, bool fromPhone) {
     }
     seen = blank;
     shown = false;     // the GUI shows once iDrive is held on the blank state (poll)
-    phone = fromPhone; // iDrive may show any screen: the phone's own event (focusAgain)
+    phone = fromPhone; // iDrive may show any screen: see focusAgain
     tries = 0;
+    focusMs = now;
     return actions | focusAgain(*this, now);
 }
 

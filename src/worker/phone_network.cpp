@@ -58,8 +58,8 @@ void phoneBssid(const char *iface, char output[18]) {
     }
 #endif
 }
-int phoneWake(storage::PhoneStore &phones, const char *path, uint64_t &lastWake, uint64_t now,
-              core::Span<char> out) {
+int phoneWake(storage::PhoneStore &phones, const char *path, uint64_t &lastWake, uint64_t &toldMs,
+              uint64_t now, core::Span<char> out) {
     if (!phones.openEnabled()) {
         snprintf(out.data(), out.size(), "WAKE\toff\n");
         return 200;
@@ -69,8 +69,16 @@ int phoneWake(storage::PhoneStore &phones, const char *path, uint64_t &lastWake,
         if (!gui::phoneWakeRead(path, wake) || now < wake.when || now - wake.when > 30000) {
             return 429;
         }
-        snprintf(out.data(), out.size(), "WAKE\t%s\n", gui::phoneWakeName(wake.state));
-        return 200;
+        // The phone asks each second until it hears an outcome, then stops. A
+        // refusal it has heard is repeated for 3 s more; a request after that
+        // is a new try (car, 0.18.3: a second try 25 s after a failed one
+        // heard the first one's busy, and the car did nothing).
+        const bool refused = wake.state != gui::WakeOpening && wake.state != gui::WakeOpen;
+        if (!refused || !toldMs || now < toldMs || now - toldMs < 3000) {
+            toldMs = refused && !toldMs ? now : toldMs;
+            snprintf(out.data(), out.size(), "WAKE\t%s\n", gui::phoneWakeName(wake.state));
+            return 200;
+        }
     }
     if (nbt_fs_random_tx(wake.id)) {
         return 503;
@@ -81,6 +89,7 @@ int phoneWake(storage::PhoneStore &phones, const char *path, uint64_t &lastWake,
         return 503;
     }
     lastWake = now;
+    toldMs = 0;
     snprintf(out.data(), out.size(), "WAKE\topening\n");
     return 202;
 }

@@ -16,7 +16,7 @@ namespace worker {
 PhoneApi::PhoneApi(Worker &worker)
     : worker_(worker), root_(worker.root()), phones_(root_), developers_(root_),
       actions_(worker, phones_, developers_), files_(worker), door_(false), receiving_(false),
-      systemLog_(false), wakeMs_(0), bssid_(), host_(), wakePath_() {
+      systemLog_(false), wakeMs_(0), wakeToldMs_(0), bssid_(), host_(), wakePath_() {
 }
 void PhoneApi::address(const char *host, const char *bssid) {
     snprintf(host_, sizeof(host_), "%s", host);
@@ -194,7 +194,7 @@ int PhoneApi::execute(const http::Request &request, const char *body, uint64_t n
     case http::Status:
         return actions_.status(request.keyId, now, bssid_, host_, out);
     case http::Wake:
-        return door_ ? phoneWake(phones_, wakePath_, wakeMs_, now, out) : 404;
+        return door_ ? phoneWake(phones_, wakePath_, wakeMs_, wakeToldMs_, now, out) : 404;
     case http::LogsClear: {
         const int status = phoneClearAppLog(root_, body);
         if (status == 200) {

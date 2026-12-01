@@ -23,11 +23,11 @@
     </models>
     <!-- 52 opens the top-level state 15 (iDrive takes it from the list, as NBT-AAD's event 53 opens its menu);
          from there 50 holds iDrive on its child, the blank state 14, while the manager window is shown (iDrive
-         ignored 50 fired from the list); 51 returns to the list. Opening for the phone: popup 53 (state 18) comes up on
-         any screen, as BMW's SecurityMenu popups do, and 54 opens 15 from there. HmiMain3D refuses a plugin's focus
-         event while one of iDrive's own popups is open, and each event after its tenth use since iDrive started unless
-         the plugin is the application in use; 54 is the phone's alone, and the popup's button (hmiAction 20, the
-         driver's own press) opens 15 without any focus event. -->
+         ignored 50 fired from the list); 51 returns to the list. Opening for the phone: popup 53 (state 18) comes up
+         over iDrive's screens, as BMW's SecurityMenu popups do, and 54, sent once the popup has focus, opens 15 from
+         it (car, 0.18.3); iDrive removes the popup itself then. HmiMain3D refuses a plugin's focus event while one of
+         its own popups or its welcome screen is on top, and holds the plugin's popup back as long. The popup's button
+         (hmiAction 20, the driver's own press) opens 15 without any focus event. -->
     <events>
       <focusEvent id="50" target="14"/>
       <focusEvent id="51" targetModel="40"/>

@@ -332,16 +332,31 @@ a shown one (Android Auto on screen) or no answer within 3 s is busy, and the
 log says which. Automatic opening refuses camera views (contexts
 692 and 1023, a `Camera` widget), reverse gear and park assist (`driving.gear`
 2, `sensors.PDCStatus` 1) and is on unless switched off
-(Settings › Phone › Open from phone). iDrive can be on any screen, where it
-ignores the plugin's focus events (see "Focus and popup events" in
-[head-unit-interfaces.md](head-unit-interfaces.md)), so the plugin first raises
-its popup (event 53, state 18: "App Manager" with one button), then sends the
-phone's own event 54 to the parent state 15, retried each second up to four
-times. Taken, the hold goes on as from the entry and the popup is closed. Not
-taken, the driver selects the popup's button: its `hmiAction` opens 15 like a
-menu selection, which no focus-event limit applies to. The phone hears `open`
-only once the manager is shown; after 20 s it hears `busy`, the popup closes and
-a manager iDrive never held is sent aside (it exits). Log: `focus event 53
-(popup)`, `phone popup focus 1`, `hold phase ...: open (phone)`. See
+(Settings › Phone › Open from phone). iDrive can be on any screen (see "Focus
+and popup events" in [head-unit-interfaces.md](head-unit-interfaces.md)), so
+the plugin raises its popup (event 53, state 18: "App Manager" with one
+button). Once the popup has iDrive's focus, the plugin sends the phone's event
+54 to the parent state 15, a quarter second later and up to four times a
+second apart; the hold itself sends nothing before iDrive is on 15
+(`nbt/gui/phone_popup.hpp`, `tests/test_hmi_hold.cpp`). iDrive removes the
+popup on its way to 15, and the hold goes on as from the entry. Not taken, the
+driver selects the popup's button: its `hmiAction` opens 15 like a menu
+selection.
+
+- The popup is never closed once iDrive is on the manager's states: in the
+  car (0.18.3) that close sent iDrive away from them and the manager stepped
+  aside a second after it showed.
+- iDrive's welcome screen (context 1171, after a start until a key is pressed)
+  holds the popup back and refuses event 54: the driver presses a key (MENU),
+  the popup comes up and the manager opens (car, 0.18.3).
+- The phone hears `open` only once the manager is shown; after 20 s it hears
+  `busy` and a manager iDrive never held is sent aside (it exits). A popup on
+  the screen then is closed; one iDrive still holds back is closed when it
+  comes up.
+- The door repeats a wake's outcome to the phone, a refusal for 3 s after it
+  was first told: a request after that is a new try.
+
+Log: `focus event 53 (popup)`, `phone popup focus 1 (screen <n>)`, `phone popup
+has iDrive's focus: opening the manager from it`, `focus event 54`. See
 [phone-access.md](phone-access.md) and the signed commands in
 [PROTOCOL.md](../PROTOCOL.md).

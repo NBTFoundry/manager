@@ -377,22 +377,40 @@ Static findings in `HmiMain3D` (NBTevo_Y21432J, SHA-256 `f397906974addd57…`, t
   application passes, which the entry's own presses meet (car: openings from
   the entry have never been refused). Each event that gets past `isCurrentlyAllowed` adds
   one to its counter, refused or not.
-- An event that iDrive takes returns from `triggerEvent` after 10-60 ms; a
-  refused one after 0-1 ms (car logs, 0.5.x to 0.18.2). In the car the
-  plugin's events 51 and 52 were refused from the Media screen 39 s after a
-  start, and every event 52 an Android Auto hold sent late in a long session.
+- In the car the counter refuses nothing: events 50 and 52 are taken well
+  past their tenth use in one start (to the 29th in the logs), from the
+  entry's list and from the plugin's own states.
+- What refuses in the car is the first check. iDrive's welcome screen (context
+  1171, `CHmiWelcomeActivity`, shown after a start until a key is pressed)
+  counts as a popup on top: events 51, 52 and 54 fired there returned after
+  0-4 ms with no effect (0.18.2, 0.18.3). A taken event is followed by the
+  target state's focus callback; the time `triggerEvent` takes says little
+  (4-150 ms when taken).
 - `<popupEvent id priority target>` opens a `<popupHmiState>` over any screen
   (`CPopupEvent`, refused only under speed lock "LeaveApp"); BMW's SecurityMenu
   raises its popups with `triggerEvent(id)` from car data
   (`SecurityMenu_Base::cdsReceive`) and closes them with
   `triggerEvent(id, Parcel(false))` (`onAction_Abbrechen`, `onHide`), with
   priority 3. Popups cannot be opened by an `hmiAction` or a focus event.
+  Priorities 1 to 12 give popup activity type 10, 13 to 18 the types 10, 11,
+  12, 15, 15, 15 (`CAbstractPopupHmiState::openPopup`, `0x1184b5c`); others
+  are refused. An application has a budget of open popups, given back when
+  one closes (`CPopupEvent`, `0x10e2a50`).
+- Car, 0.18.3: the plugin's popup (priority 3) raised on the welcome screen
+  was held back until the driver pressed MENU, then had focus within 0.1 s
+  (state focus handler, type 1). Event 54 fired from it 0.45 s later was
+  taken: iDrive removed the popup (focus 0) and opened the target state.
+- Closing (`CAbstractPopupHmiState::closePopup`, `0x1184a30`) asks iDrive's
+  popup service without checking that the popup is open. Car, 0.18.3: sent
+  0.1 s after iDrive had removed the popup that way, it took 0.6 s and iDrive
+  left the plugin's state it was on. Close a popup only while it has focus.
 - A popup button's `hmiAction` (`<hmiAction id target>`, as NBT-AAD's menu
   rows) is the driver's own transition, not a focus event.
 
 NBT Manager opens for the phone with its popup and its own event 54
 ([controller-input.md](controller-input.md)). Not yet confirmed in the car:
-the popup on screen, event 54 from it, and the button's `hmiAction`.
+the popup raised on a screen other than the welcome screen, and the button's
+`hmiAction`.
 
 ### Other firmware versions
 

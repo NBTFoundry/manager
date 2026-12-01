@@ -36,16 +36,15 @@ enum HoldAction {
     HoldToParent = 64u, // put iDrive on the parent state 15 first
     // Back to the list holding the entry (event 51), then the parent (52): a
     // fresh start of the move, when iDrive ignored the parent event.
-    HoldReopen = 128u,
-    // Opening for the phone: the parent by the phone's own event (54), never
-    // by way of the list, as the plugin's popup may be on screen.
-    HoldPhoneOpen = 256u
+    HoldReopen = 128u
 };
 
 class HmiHold {
 public:
     HmiHold();
-    void reset();
+    void reset() {
+        *this = HmiHold();
+    }
     /* The entry selected, or `fromPhone`: opened for a paired phone (its wake
      * request), from whatever screen iDrive shows. */
     unsigned entry(uint64_t nowMs, bool running, bool fromPhone = false);
@@ -62,7 +61,10 @@ public:
     bool parent;
     bool seen;
     bool shown; // HoldShow sent since the entry: the GUI may cover iDrive
-    bool phone; // opened for the phone: its tries are HoldPhoneOpen
+    // Opened for the phone: no event of the hold's own until iDrive is on the
+    // parent or the blank state; the plugin's popup sends the phone's event
+    // (phone_popup.hpp), or the driver selects the popup's button.
+    bool phone;
 };
 
 /* An application's focus hold (capability `hold`, bridge 1.6): its host relays

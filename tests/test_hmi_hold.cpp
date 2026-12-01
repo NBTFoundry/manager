@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/car_data_relay.hpp"
 #include "nbt/gui/hmi_hold.hpp"
+#include "nbt/gui/phone_popup.hpp"
 #include "nbt/gui/shortcut_record.hpp"
 
 #include <stdio.h>
@@ -166,31 +167,31 @@ static void test_refused_focus_and_failed_start(void) {
 
 static void test_phone_open(void) {
     nbt::gui::HmiHold h;
-    const unsigned PHONE = nbt::gui::HoldPhoneOpen;
-    /* Opened for a paired phone: iDrive is on any screen, with the plugin's
-     * popup up. The phone's own event (54) opens the parent, never by way of
-     * the entry's list (51 would take iDrive away from the popup). */
+    /* Opened for a paired phone: iDrive is on any screen. The hold sends no
+     * event of its own (the plugin's popup sends the phone's, phone_popup.hpp)
+     * until iDrive is on the parent state; from there as from the entry. */
     h.reset();
-    CHECK(h.entry(now, false, true) == (nbt::gui::HoldSpawn | PHONE | POLL));
-    CHECK(h.phase == nbt::gui::HoldStarting && h.tries == 1 && h.phone);
+    CHECK(h.entry(now, false, true) == (nbt::gui::HoldSpawn | POLL));
+    CHECK(h.phase == nbt::gui::HoldStarting && h.tries == 0 && h.phone);
+    CHECK(poll_after(&h, 1000, 1) == POLL && poll_after(&h, 9000, 1) == POLL && h.tries == 0);
     h.focus(nbt::gui::HoldParent, 1, now + 30);
-    CHECK(poll_after(&h, nbt::gui::kHoldPollMs, 0) == (FOCUS | POLL));
+    CHECK(poll_after(&h, nbt::gui::kHoldPollMs, 1) == (FOCUS | POLL));
     h.focus(nbt::gui::HoldParent, 0, now);
     h.focus(nbt::gui::HoldBlank, 1, now);
-    CHECK(poll_after(&h, nbt::gui::kHoldPollMs, 0) == POLL && !h.shown);
     CHECK(poll_after(&h, nbt::gui::kHoldPollMs, 1) == (SHOW | POLL) && h.shown);
-    /* The plugin's poll read its clock just before opening for the phone
-     * (car, 0.18.2): that older clock is no time yet, the retries follow. */
+    /* The blank state refused: 50 is retried as for the entry. */
     h.reset();
-    CHECK(h.entry(now + 1, false, true) == (nbt::gui::HoldSpawn | PHONE | POLL));
+    CHECK(h.entry(now, true, true) == POLL);
+    CHECK(poll_after(&h, 5000, 1) == POLL);
+    h.focus(nbt::gui::HoldParent, 1, now);
+    CHECK(poll_after(&h, nbt::gui::kHoldPollMs, 1) == (FOCUS | POLL));
+    CHECK(poll_after(&h, 1000, 1) == (FOCUS | POLL) && poll_after(&h, 1000, 1) == (FOCUS | POLL));
+    /* The plugin's poll read its clock just before opening for the phone
+     * (car, 0.18.2): that older clock is no time yet, the hold goes on. */
+    h.reset();
+    CHECK(h.entry(now + 1, false, true) == (nbt::gui::HoldSpawn | POLL));
     CHECK(h.poll(now, 0) == POLL && h.phase == nbt::gui::HoldStarting);
     CHECK(poll_after(&h, nbt::gui::kHoldPollMs, 1) == POLL && h.phase == nbt::gui::HoldOpen);
-    CHECK(poll_after(&h, 1000, 1) == (PHONE | POLL));
-    /* iDrive still refuses; the driver selects the popup's button (its
-     * hmiAction opens the parent): held and shown as from the entry. */
-    CHECK(poll_after(&h, 1000, 1) == (PHONE | POLL));
-    CHECK(poll_after(&h, 1000, 1) == (PHONE | POLL) && h.tries == nbt::gui::kHoldTries);
-    CHECK(poll_after(&h, 1000, 1) == POLL && poll_after(&h, 9000, 1) == POLL && !h.shown);
     h.focus(nbt::gui::HoldParent, 1, now + 10);
     CHECK(poll_after(&h, nbt::gui::kHoldPollMs, 1) == (FOCUS | POLL));
     h.focus(nbt::gui::HoldParent, 0, now + 10);
@@ -202,11 +203,66 @@ static void test_phone_open(void) {
     /* BACK to the parent in a phone's session holds again with 50. */
     h.focus(nbt::gui::HoldParent, 1, now + 700);
     CHECK(poll_after(&h, 800, 1) == (FOCUS | POLL));
-    /* The entry selected afterwards is the driver's: 52 again, then 51 and 52. */
+    /* The entry selected afterwards is the driver's: 52, then 51 and 52. */
     h.reset();
-    CHECK(h.entry(now, true, true) == (PHONE | POLL));
+    CHECK(h.entry(now, true, true) == POLL);
     CHECK(h.entry(now, true) == (PARENT | POLL) && !h.phone);
     CHECK(poll_after(&h, 1000, 1) == (nbt::gui::HoldReopen | POLL));
+}
+
+/* The plugin's popup for the phone (nbt/gui/phone_popup.hpp). */
+static void test_phone_popup(void) {
+    typedef nbt::gui::PhonePopup P;
+    P p;
+    p.reset();
+    CHECK(p.poll(1000, true, false) == P::None);
+    p.focus(true, 1000); /* not ours to follow: never raised */
+    CHECK(!p.shown && p.poll(2000, true, false) == P::None);
+    /* The car's run (0.18.3), iDrive on its welcome screen: raised at 71.4 s,
+     * held back until MENU; focus at 74.017, event 54 a quarter second later
+     * and no sooner; iDrive removes the popup and opens the parent state. */
+    CHECK(p.raise() == P::Raise);
+    CHECK(p.poll(71454, true, false) == P::None && p.poll(73464, true, false) == P::None);
+    p.focus(true, 74017);
+    CHECK(p.poll(74100, true, false) == P::None);
+    CHECK(p.poll(74270, true, false) == P::PhoneEvent && p.tries == 1);
+    CHECK(p.poll(74520, true, false) == P::None);
+    p.focus(false, 74629);
+    /* On the manager's states: settled, and never closed (that close sent
+     * iDrive away from the manager in the car). */
+    CHECK(p.poll(74721, true, true) == P::None && !p.asked);
+    CHECK(p.poll(74977, false, true) == P::None && p.poll(80000, false, false) == P::None);
+    /* iDrive refuses event 54 from the popup: three more tries a second
+     * apart, then the popup waits for the driver's press on its button. */
+    CHECK(p.raise() == P::Raise);
+    p.focus(true, 1000);
+    CHECK(p.poll(1250, true, false) == P::PhoneEvent && p.poll(1500, true, false) == P::None);
+    CHECK(p.poll(2250, true, false) == P::PhoneEvent && p.poll(3250, true, false) == P::PhoneEvent);
+    CHECK(p.poll(4250, true, false) == P::PhoneEvent && p.poll(9000, true, false) == P::None);
+    /* The button: iDrive opens the parent state itself. */
+    p.focus(false, 9500);
+    CHECK(p.poll(9600, true, true) == P::None && !p.asked);
+    /* Given up with the popup on the screen: closed, once. */
+    CHECK(p.raise() == P::Raise);
+    p.focus(true, 1000);
+    CHECK(p.poll(21000, false, false) == P::Close && p.poll(21250, false, false) == P::None);
+    /* Given up while iDrive holds the popup back: left alone (a close then
+     * acts on another screen), and closed when it comes up later. */
+    CHECK(p.raise() == P::Raise);
+    CHECK(p.poll(21000, false, false) == P::None && p.asked);
+    CHECK(p.poll(60000, false, false) == P::None);
+    p.focus(true, 90000);
+    CHECK(p.poll(90100, false, false) == P::Close && !p.asked);
+    /* Dismissed by the driver (BACK) before the open ended: nothing to close. */
+    CHECK(p.raise() == P::Raise);
+    p.focus(true, 1000);
+    p.focus(false, 1200);
+    CHECK(p.poll(1250, true, false) == P::None && p.poll(21000, false, false) == P::None);
+    CHECK(!p.asked);
+    /* A new open while one is held back raises again; focus restarts the tries. */
+    CHECK(p.raise() == P::Raise && p.raise() == P::Raise);
+    p.focus(true, 5000);
+    CHECK(p.poll(5250, true, false) == P::PhoneEvent);
 }
 
 static void test_signal_file(void) {
@@ -525,6 +581,7 @@ int main(void) {
     test_hard_key_steps_aside();
     test_refused_focus_and_failed_start();
     test_phone_open();
+    test_phone_popup();
     test_signal_file();
     test_liveness();
     test_shmem_hardening();

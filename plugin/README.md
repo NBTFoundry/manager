@@ -126,8 +126,8 @@ Static inspection confirms the shared callback map and UTF-16 JSON value;
 source freshness and runtime behavior remain car checks.
 
 A signed wake creates a fixed private marker. Before opening (the App Manager
-popup 53 on any screen, then the phone's own event 54 to the parent state; the
-popup's button opens it on the driver's press), the plugin checks Open from phone (on
+popup 53, then the phone's own event 54 to the parent state once the popup has
+focus; the popup's button opens it on the driver's press), the plugin checks Open from phone (on
 unless switched off), zero speed received within three seconds, a graphical
 context that is no camera view (692, 1023, a `Camera` widget), neither reverse
 gear nor park assist, and iDrive surface 256 the only one shown on the panel's layer (other

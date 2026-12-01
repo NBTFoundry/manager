@@ -461,7 +461,9 @@ closed, an action started from the phone opens it on the car.
    **Self test**. The app says "App Manager is opening on the car"; within a
    few seconds the manager shows, then the review (or the self test). If a
    popup "App Manager" stays on the screen instead, press the controller on its
-   button: the manager shows. Note which of the two happened.
+   button: the manager shows. Note which of the two happened. On iDrive's
+   welcome screen (after a start, before any key) nothing shows until a key is
+   pressed (MENU): do that within 20 s, the manager then opens.
 3. Repeat from navigation and from the media screen. Each time, the debug log
    has `phone wake open: the manager is shown (speed 0, screen <n>, ...)`, and
    `phone popup focus 1` if the popup came up.

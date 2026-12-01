@@ -106,9 +106,6 @@ void holdFocusEvents(bmw::PluginApp *app, unsigned actions) {
     if (actions & nbt::gui::HoldToParent) {
         focusEvent(app, kOpenEvent);
     }
-    if (actions & nbt::gui::HoldPhoneOpen) {
-        focusEvent(app, kPhoneEvent);
-    }
     if (actions & nbt::gui::HoldFocus) {
         focusEvent(app, kHoldEvent);
     }
@@ -122,10 +119,10 @@ void holdActionsText(unsigned actions, char *out, size_t size) {
         unsigned bit;
         const char *text;
     } kNames[] = {
-        {nbt::gui::HoldSpawn, " spawn"},   {nbt::gui::HoldReopen, " reopen (list, then open)"},
-        {nbt::gui::HoldToParent, " open"}, {nbt::gui::HoldPhoneOpen, " open (phone)"},
-        {nbt::gui::HoldFocus, " hold"},    {nbt::gui::HoldRelease, " release"},
-        {nbt::gui::HoldAside, " aside"},   {nbt::gui::HoldShow, " show"}};
+        {nbt::gui::HoldSpawn, " spawn"},     {nbt::gui::HoldReopen, " reopen (list, then open)"},
+        {nbt::gui::HoldToParent, " open"},   {nbt::gui::HoldFocus, " hold"},
+        {nbt::gui::HoldRelease, " release"}, {nbt::gui::HoldAside, " aside"},
+        {nbt::gui::HoldShow, " show"}};
     if (!out || !size) {
         return;
     }

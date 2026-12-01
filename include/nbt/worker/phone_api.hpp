@@ -64,6 +64,7 @@ private:
     bool receiving_;
     bool systemLog_;
     uint64_t wakeMs_;
+    uint64_t wakeToldMs_; // a refusal of that wake first told to the phone
     char bssid_[18];
     char host_[128];
     char wakePath_[1024];

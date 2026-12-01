@@ -3,7 +3,6 @@
 #include "car_data.hpp"
 #include "focus_events.hpp"
 #include "nbt/log.h"
-#include "shortcut.hpp"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -61,7 +60,8 @@ void PhoneRuntime::start(bmw::PluginApp *instance, uint64_t now) {
     boot = now;
     nextSample = now;
     nextDoor = now + 15000;
-    speedKnown = contextSafe = opening = popup = false;
+    speedKnown = contextSafe = opening = false;
+    popup.reset();
     speedMs = contextMs = doorHealthyMs = 0;
     guardReset = shimChecked = autostartAsked = false;
     display.fd = -1;
@@ -79,19 +79,31 @@ void PhoneRuntime::start(bmw::PluginApp *instance, uint64_t now) {
     }
 }
 void PhoneRuntime::addHandlers(bmw::PluginApp *instance) {
-    addHandler(instance, kPopupState, 1, &PhoneRuntime::onPopupFocus); // 1: focus, for the log
+    popup.reset();
+    bmw::ActionDelegate focus = {this, &PhoneRuntime::onPopupFocus};
+    instance->addHandler(kPopupState, 1, focus); // 1: a state's focus
 }
-bool PhoneRuntime::onPopupFocus(void *, const bmw::Parcel &parcel) {
+bool PhoneRuntime::onPopupFocus(void *self, const bmw::Parcel &parcel) {
     bool focused = false;
     parcel.readBool(focused);
-    nbt_logf("phone popup focus %d", focused ? 1 : 0);
+    PhoneRuntime &runtime = *static_cast<PhoneRuntime *>(self);
+    nbt_logf("phone popup focus %d (screen %d)", focused ? 1 : 0, runtime.context);
+    runtime.popup.focus(focused, clockMs());
     return true;
 }
-void PhoneRuntime::popupOpen(bool open) {
-    if (open || popup) {
-        focusEvent(app, open ? kPopupEvent : kPopupEvent + kPopupClose);
+void PhoneRuntime::popupSend(unsigned actions) {
+    if (actions & gui::PhonePopup::Raise) {
+        focusEvent(app, kPopupEvent);
     }
-    popup = open;
+    if (actions & gui::PhonePopup::PhoneEvent) {
+        nbt_logf("phone popup has iDrive's focus: opening the manager from it (try %u)",
+                 popup.tries);
+        focusEvent(app, kPhoneEvent);
+    }
+    if (actions & gui::PhonePopup::Close) {
+        nbt_logf("phone popup closed: the open ended without the manager");
+        focusEvent(app, kPopupEvent + kPopupClose);
+    }
 }
 void PhoneRuntime::stop() {
     if (!app) {
@@ -204,9 +216,7 @@ PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool runnin
         return PhoneNothing;
     }
     const bool shown = running && hold.phase == gui::HoldOpen && hold.shown;
-    if (popup && (hold.parent || hold.blank || !opening)) {
-        popupOpen(false); // iDrive is on the manager's states (or the open ended)
-    }
+    popupSend(popup.poll(clockMs(), opening, hold.parent || hold.blank));
     if (now >= nextSample) {
         (void)nbt_log_open_path(NBT_LOG_PATH, "plugin");
         for (unsigned i = 0; i < kWatched; ++i) {
@@ -225,7 +235,7 @@ PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool runnin
         } else if (now < openingMs || now - openingMs > kOpeningMs) {
             answer(request, gui::WakeBusy, "iDrive did not take the manager's screen");
             opening = false;
-            popupOpen(false);
+            popupSend(popup.poll(clockMs(), false, hold.parent || hold.blank));
             return PhoneGiveUp;
         }
         return PhoneNothing;
@@ -278,7 +288,7 @@ PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool runnin
     opening = true;
     openingMs = now;
     nbt_logf("phone wake: opening the manager (screen %d)", context);
-    popupOpen(true); // before the hold's first event: it may go out from the popup
+    popupSend(popup.raise());
     return PhoneOpen;
 }
 void PhoneRuntime::openFailed() {
@@ -286,7 +296,6 @@ void PhoneRuntime::openFailed() {
         answer(request, gui::WakeBusy, "the launcher did not start");
         opening = false;
     }
-    popupOpen(false);
 }
 } // namespace plugin
 } // namespace nbt

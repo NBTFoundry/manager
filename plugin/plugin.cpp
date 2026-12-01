@@ -257,7 +257,7 @@ bool onInit(bmw::PluginApp *app) {
     nbt::plugin::addHandler(app, kBlankState, kFocusHandler, &onBlankFocus);
     nbt::plugin::addHandler(app, kParentState, kFocusHandler, &onParentFocus);
     nbt::plugin::addShortcutHandlers(app);
-    nbt::plugin::PhoneRuntime::addHandlers(app);
+    phoneRuntime.addHandlers(app);
     const bool initialized = app->onInit();
     if (initialized) {
         nbt::plugin::startFocusEvents(app);

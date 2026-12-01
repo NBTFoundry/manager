@@ -6,8 +6,10 @@ namespace nbt {
 namespace worker {
 void phoneBssid(const char *interfaceName, char output[18]);
 bool interfaceReady(const char *interfaceName, char ipOut[40]);
-int phoneWake(storage::PhoneStore &phones, const char *path, uint64_t &lastWake, uint64_t now,
-              core::Span<char> out);
+/* `lastWake`, `toldMs`: the caller's, 0 at first; the last request and when
+ * its refusal was first told. */
+int phoneWake(storage::PhoneStore &phones, const char *path, uint64_t &lastWake, uint64_t &toldMs,
+              uint64_t now, core::Span<char> out);
 } // namespace worker
 } // namespace nbt
 #endif
