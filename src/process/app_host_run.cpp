@@ -72,6 +72,7 @@ int AppHostSupervisor::superviseLoop() {
         bridge_.poll(now, child_.ready != 0);
         mixerHold_.poll(now);
         heldTouch_.setOwned(bridge_.onScreen());
+        channels_.setHeld(bridge_.onScreen());
         pause_.hold(child_, now);
         const int status = nbt_process_poll(&child_, now);
         if (status != 1) {

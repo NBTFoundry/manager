@@ -96,6 +96,7 @@ With an application declaring `hold`, `car-data` and `net` (Android Auto,
 | Action | Expected | Log |
 | --- | --- | --- |
 | The application asks for the hold (Android Auto on screen) | iDrive goes to the blank state; the knob does nothing in iDrive underneath | `host <app>: hold request hold`, `plugin ... application hold <app>: open hold`, then `held` |
+| With `controller` too (bridge 1.15): turn, push, tilt, BACK, MENU while it holds | The application follows each one; after `aside` it gets nothing, and a key held across `aside` does nothing when it holds again | `host <app>: on screen, iDrive held`, `host <app>: off screen` |
 | Touch a favourite key (`peek`) | iDrive's favourites bar shows over the application; nothing is re-asserted | `host <app>: hold request peek` |
 | MENU, NAV, reverse, a Check Control warning | The application is told `aside` (it decides what to do) | `plugin ... application hold <app>: aside` |
 | Select the manager's entry while an application holds | The manager takes the hold; the application is told `aside` | `application hold <app>: aside`, then the manager's `hold` |

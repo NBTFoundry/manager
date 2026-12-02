@@ -577,7 +577,7 @@ while not stopping:
         self.wait_for(lambda: show_holder(self.host_lock))
         host, application = lock_holder(self.host_lock), lock_holder(self.lease)
         self.assertEqual(show_holder(self.host_lock), host)
-        self.assertIn("bridge=1.14", self.events())
+        self.assertIn("bridge=1.15", self.events())
         self.assertIn("caps=show", self.events())
         # The one application surface, held by this host for its life.
         self.assertIn("surface=1291", self.events())
@@ -1086,8 +1086,9 @@ event("exit")
                     self.assertEqual(self.events(), [])
                 self.assertEqual(command("QUIT"), "OK")
 
-    def controller_app(self, uses):
-        """A traced app that logs every controller state on fd 8."""
+    def controller_app(self, uses, optional="", bridge="1.5"):
+        """A traced app that logs every controller state on fd 8 (and asks
+        for the focus hold when granted)."""
         self.trace = self.root / "app-events"
         self.trace.write_text("")
         program = r"""#!/usr/bin/python3
@@ -1107,6 +1108,8 @@ event("caps=" + os.environ.get("NBT_BRIDGE_CAPS", "absent"))
 event("most=" + os.environ.get("NBT_MOST_FD", "absent"))
 event("controller=" + os.environ.get("NBT_CONTROLLER_FD", "absent"))
 sock = socket.socket(fileno=8) if os.environ.get("NBT_CONTROLLER_FD") == "8" else None
+if os.environ.get("NBT_HOLD_FD") == "9":
+    os.pwrite(9, b"1 hold\n", 0)
 if sock:
     sock.setblocking(False)
 last = 0
@@ -1131,7 +1134,7 @@ event("exit")
         (self.root / "state/test/installed").write_text(
             "NBTSTATE2\nsequence=00000000000000000001\nhighwater=00000000000000000001\n"
             f"version=v1\nsha256={hashlib.sha256(active.read_bytes()).hexdigest()}\n"
-            f"bridge=1.5\nbridge-uses={uses}\nbridge-optional=\n")
+            f"bridge={bridge}\nbridge-uses={uses}\nbridge-optional={optional}\n")
 
     def test_controller_states_reach_a_shown_application(self):
         knob = lambda pos, push=0: self.most_message(
@@ -1810,6 +1813,35 @@ event("exit")
                 self.wait_for(lambda: self.app_log().count("a0051c02\n") >= 2)
             self.assertEqual(command("STOP test"), "OK")
             self.assertEqual(command("QUIT"), "OK")
+
+    def test_bridge_115_controller_reaches_a_held_app_while_idrive_is_held(self):
+        """Bridge 1.15: an application with `hold` and `controller` (its own
+        surface) gets the controller's states while iDrive is held for it, and
+        a released, disconnected state when iDrive takes the screen back."""
+        knob = lambda pos: self.most_message(
+            0xC46, bytes([0x4c, pos >> 8, pos & 0xff, 0, 0, 0, 0, 0xff]), fblock=0xE5, inst=3)
+        self.most_environment([
+            "WAIT 400", knob(0x8001), knob(0x8003),
+            self.most_message(0xC47, bytes([0, 0, 1, 0, 0, 0, 0]), fblock=0xE5, inst=3),
+        ])
+        self.controller_app("", optional="hold,controller", bridge="1.15")
+        answer = self.root / "nbt-bridge1-test.hmi"
+        # A `held` left from before this hold began counts for nothing.
+        answer.write_text("%d held\n" % int(time.monotonic() * 1000 - 60000))
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        self.wait_for(lambda: "controller=8" in self.events())
+        time.sleep(1.0)
+        self.assertEqual([e for e in self.events() if e.startswith("state")], [])  # iDrive's
+        # The plugin numbers its answers by its monotonic clock (ms).
+        answer.write_text("%d held\n" % int(time.monotonic() * 1000 + 1000))
+        # OPTION (slot 2) held, two detents clockwise, link up.
+        self.wait_for(lambda: "state 16 1 00000008 2" in self.events())
+        answer.write_text("%d aside\n" % int(time.monotonic() * 1000 + 2000))
+        self.wait_for(lambda: self.events()[-1] == "state 16 0 00000000 2")
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: "exit" in self.events())
+        self.assertEqual(command("QUIT"), "OK")
 
     def test_bridge_19_companion_page_and_events_reach_the_phone(self):
         """Bridge 1.9 `companion` (docs/companion-bridge.md): the application

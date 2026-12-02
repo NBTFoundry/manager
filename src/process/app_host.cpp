@@ -161,11 +161,14 @@ int AppHostSupervisor::spawnChild() {
     if (failed) {
         return failStart(txLock, failed, errno);
     }
-    // An application that holds iDrive for its own surface: touch while held.
-    const bool heldTouch = !service_ && surfaceFd_ < 0 &&
-                           nbt_bridge_cap_has(start.grantCaps, "hold") &&
-                           nbt_bridge_cap_has(start.grantCaps, "touch");
-    channels_.spawned(surfaceFd_ >= 0, heldTouch);
+    // An application that holds iDrive for its own surface: touch (1.14) and
+    // the controller (1.15) while held.
+    const nbt_bridge_requirement &need = start.record.bridge;
+    const bool held = !service_ && surfaceFd_ < 0 && nbt_bridge_cap_has(start.grantCaps, "hold");
+    const bool heldTouch = held && nbt_bridge_cap_has(start.grantCaps, "touch");
+    const bool heldController = held && nbt_bridge_cap_has(start.grantCaps, "controller") &&
+                                (need.major > 1 || (need.major == 1 && need.minor >= 15));
+    channels_.spawned(surfaceFd_ >= 0, heldTouch, heldController);
     if (heldTouch) {
         (void)heldTouch_.start(fs_->root, app_);
     }

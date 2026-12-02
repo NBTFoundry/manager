@@ -13,7 +13,7 @@ the push on a running one stops it. Capabilities give an application more: comin
 a status label in the menu, live settings, MOST messages under a signed policy,
 a wired USB gamepad, the decoded iDrive controller and a folder of files.
 
-The current provider is **bridge 1.14 with
+The current provider is **bridge 1.15 with
 `show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch`**. Applications on the SDK
 (`NBTFoundry/sdk`) get the application side of every capability.
 
@@ -24,7 +24,7 @@ The current provider is **bridge 1.14 with
 | `live-settings` | 1.0 | [3](#3-settings-for-larger-applications-live-settings) |
 | `most` (MOST messages under a signed policy) | 1.1, `sub` rules 1.2 | [most-bridge.md](most-bridge.md) |
 | `gamepad` (wired USB gamepad) | 1.3 | [gamepad-bridge.md](gamepad-bridge.md) |
-| `controller` (decoded iDrive controller) | 1.4 | [4](#4-controller-input-capability-controller-bridge-14) |
+| `controller` (decoded iDrive controller) | 1.4; with `hold` 1.15 | [4](#4-controller-input-capability-controller-bridge-14) |
 | `files` (a folder of the user's files) | 1.5 | [files-bridge.md](files-bridge.md) |
 | `hold` (iDrive held behind the application) | 1.6 | [5](#5-focus-hold-capability-hold-bridge-16) |
 | `car-data` (iDrive car data) | 1.6 | [6](#6-car-data-capability-car-data-bridge-16) |
@@ -107,7 +107,7 @@ how the manager provides each part.
 | Status line | app -> manager | `NBT_STATUS_FD=5`, the file `/dev/shmem/nbt-bridge1-<app>.status` (2) |
 | MOST | car <-> app | `most`: datagram socket `NBT_MOST_FD=6`, functions limited by the signed `bridge-most` policy ([most-bridge.md](most-bridge.md)) |
 | Gamepad | car -> app | `gamepad`: states on `NBT_GAMEPAD_FD=7` ([gamepad-bridge.md](gamepad-bridge.md)) |
-| Controller input | car -> app | `controller`: decoded states on `NBT_CONTROLLER_FD=8` (4); raw messages remain possible through `most` |
+| Controller input | car -> app | `controller`: decoded states on `NBT_CONTROLLER_FD=8` while the app is shown, or (1.15) while iDrive is held for it (4); raw messages remain possible through `most` |
 | Files | user -> app | `files`: the folder `NBT_FILES_DIR`, filled from the phone or a USB stick under the signed `bridge-files` policy ([files-bridge.md](files-bridge.md)) |
 | Focus hold | app <-> manager | `hold` (1.6): requests on `NBT_HOLD_FD=9`, answers in the file `NBT_HOLD_STATE` (5) |
 | Touch screen | manager -> app | `touch` (1.10), a frame per datagram on fd 12 while the app is shown, or (1.14) while iDrive is held for it |
@@ -442,9 +442,13 @@ MOST, needs no signed policy and sees nothing else of the bus.
   the keys pressed and released and the detents turned. Keys count only once
   every key was seen up, so the push that started or resumed the application
   is never a press.
-- **Who gets it.** Only an application that has a surface and is not paused
-  (`HostChannels::spawned`, `pause`). Going quiet (paused, hidden) first sends
-  a released, disconnected state, so nothing stays held. The host's one MOST
+- **Who gets it.** An application that has a surface and is not paused
+  (`HostChannels::spawned`, `pause`), or (bridge 1.15) one that places its
+  own surface and declares `hold`, while iDrive is held for it: its request
+  `hold` or `peek` answered `held` (`HostChannels::setHeld`). Declare
+  `--bridge 1.15 --bridge-optional hold,controller`; an older declaration
+  with `hold` gets no states. Going quiet (paused, hidden, `aside`) first
+  sends a released, disconnected state, so nothing stays held. The host's one MOST
   client registers the controller instances and 0x15.0C as device
   controllers; an application that also has `most` keeps its own policy for
   the raw channel.

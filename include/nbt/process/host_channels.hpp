@@ -25,7 +25,11 @@ public:
         return touch_.fd();
     }
     int wakeFd() const;
-    void spawned(bool surface, bool heldTouch = false);
+    /* `heldTouch`, `heldController`: an application that holds iDrive for its
+     * own surface gets its touch (bridge 1.14) or its controller (1.15) while
+     * iDrive is held for it (setHeld). */
+    void spawned(bool surface, bool heldTouch = false, bool heldController = false);
+    void setHeld(bool held);
     /* Paused: no MOST messages, controller states or gamepad input reach the
      * application. */
     void pause(bool paused);
@@ -39,6 +43,7 @@ private:
     gamepad::Relay relay_; // the GUI owns the pads; this relays them
     bool mostPolled_;
     bool surface_;
+    bool heldController_, controllerHeld_;
 };
 } // namespace process
 } // namespace nbt

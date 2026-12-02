@@ -311,7 +311,8 @@ favourite keys 1-8, decoded by the manager. User launches granted it receive
 NBT_CONTROLLER_FD=8, a Unix datagram socket carrying one 16-byte state per
 change (`include/nbt/controller_wire.h`; reader `nbt::controller::Input`,
 `src/sdk/controller_input.cpp`). States reach only an application with a
-surface that is not paused; going quiet sends a released, disconnected state
+surface that is not paused or, from bridge 1.15, one declaring `hold` while
+iDrive is held for it; going quiet sends a released, disconnected state
 first. No signed policy is needed and no raw MOST is exposed. See
 [the bridge contract](docs/app-bridge.md), section 4.
 

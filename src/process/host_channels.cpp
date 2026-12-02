@@ -10,7 +10,8 @@
 namespace nbt {
 namespace process {
 HostChannels::HostChannels()
-    : most_(), gamepad_(), controller_(), relay_(), mostPolled_(false), surface_(false) {
+    : most_(), gamepad_(), controller_(), relay_(), mostPolled_(false), surface_(false),
+      heldController_(false), controllerHeld_(false) {
 }
 HostChannels::~HostChannels() {
     stop();
@@ -57,13 +58,21 @@ void HostChannels::prepare(const char *root, const char *app, const nbt_bridge_r
 int HostChannels::wakeFd() const {
     return mostPolled_ ? nbt_most_service_fd() : -1;
 }
-void HostChannels::spawned(bool surface, bool heldTouch) {
+void HostChannels::spawned(bool surface, bool heldTouch, bool heldController) {
     mostPolled_ = most_.valid();
     surface_ = surface;
+    heldController_ = !surface && heldController;
+    controllerHeld_ = false;
     touch_.spawned(surface || heldTouch); // the channel stays for whoever forwards
     relay_.setActive(surface);
     nbt_most_service_controller_shown(surface ? 1 : 0);
     releaseChildren();
+}
+void HostChannels::setHeld(bool held) {
+    if (heldController_ && held != controllerHeld_) {
+        controllerHeld_ = held;
+        nbt_most_service_controller_shown(held ? 1 : 0);
+    }
 }
 void HostChannels::pause(bool paused) {
     nbt_most_service_pause(paused ? 1 : 0);
