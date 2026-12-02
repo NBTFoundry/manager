@@ -35,7 +35,7 @@ void removeRecord(const char *dir, const char *app, const char *suffix) {
 HostBridge::HostBridge()
     : fs_(NULL), app_(), dir_(NULL), holdFd_(-1), diagChild_(-1), companionFd_(-1), carData_(false),
       netOpen_(false), haveRequest_(false), relayed_(false), wantSpeed_(false), onScreen_(false),
-      cds_(), diag_(), net_(), requestSequence_(0), relayMs_(0), recordMs_(0),
+      cds_(), diag_(), net_(), requestSequence_(0), relayMs_(0), recordMs_(0), holdSinceMs_(0),
       requestWord_(NBT_HOLD_RELEASE) {
 }
 
@@ -155,7 +155,10 @@ void HostBridge::prepareDiag(const nbt_bridge_requirement &need, const char *gra
     }
 }
 
-// The plugin's answer to the application's current request: `held`.
+// The plugin's answer since the application's hold began: `held`. The
+// plugin numbers its answers by its own monotonic milliseconds (not by the
+// request: plugin/plugin.cpp answerApp), so a `held` from before a release
+// is older than holdSinceMs_; a `peek` keeps the hold and its answer.
 bool HostBridge::heldNow() const {
     char path[NBT_PATH_MAX], line[64];
     if (!dir_ || gui::appHoldAnswerPath(dir_, app_, path, sizeof(path))) {
@@ -170,7 +173,7 @@ bool HostBridge::heldNow() const {
     uint64_t sequence = 0;
     nbt_hold_state state = NBT_HOLD_ASIDE;
     return n > 0 && !nbt_hold_state_parse(line, static_cast<size_t>(n), &sequence, &state) &&
-           state == NBT_HOLD_HELD && sequence == requestSequence_;
+           state == NBT_HOLD_HELD && sequence >= holdSinceMs_;
 }
 
 void HostBridge::relay(uint64_t now, nbt_hold_word word) {
@@ -192,6 +195,9 @@ void HostBridge::poll(uint64_t now, bool ready) {
         bool changed = false;
         if (n > 0 && !nbt_hold_request_parse(line, static_cast<size_t>(n), &sequence, &word) &&
             (!haveRequest_ || sequence != requestSequence_ || word != requestWord_)) {
+            if (word != NBT_HOLD_RELEASE && (!haveRequest_ || requestWord_ == NBT_HOLD_RELEASE)) {
+                holdSinceMs_ = now; /* a hold begins */
+            }
             haveRequest_ = changed = true;
             requestSequence_ = sequence;
             requestWord_ = word;
@@ -206,7 +212,11 @@ void HostBridge::poll(uint64_t now, bool ready) {
             relayed_ = false;
         }
     }
-    onScreen_ = relayed_ && requestWord_ != NBT_HOLD_RELEASE && heldNow();
+    const bool onScreen = relayed_ && requestWord_ != NBT_HOLD_RELEASE && heldNow();
+    if (onScreen != onScreen_) {
+        nbt_logf("host %s: %s", app_, onScreen ? "on screen, iDrive held" : "off screen");
+    }
+    onScreen_ = onScreen;
     if ((carData_ || netOpen_ || wantSpeed_) &&
         (!recordMs_ || now - recordMs_ >= gui::kCarDataRefreshMs)) {
         recordMs_ = now;

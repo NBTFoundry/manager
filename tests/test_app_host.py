@@ -1792,18 +1792,21 @@ event("exit")
         answer = self.root / "nbt-bridge1-test.hmi"
         with mock.patch.dict(os.environ, {"NBT_TEST_TOUCH_PORT": str(port),
                                           "NBT_TEST_PANEL": "1440x540"}):
+            # A `held` left from before this hold began counts for nothing.
+            answer.write_text("%d held\n" % int(time.monotonic() * 1000 - 60000))
             _, command = self.worker()
             self.assertEqual(command("START test"), "OK")
             self.wait_for(lambda: (self.root / "state/test/touch.sock").exists())
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as car:
                 car.sendto(car_touch(100, 200, 1), ("127.0.0.1", port))
                 time.sleep(0.5)
-                self.assertNotIn("touch=", self.app_log())  # not held: iDrive's
-                answer.write_text("1 held\n")
+                self.assertNotIn("touch=", self.app_log())  # not held (an old answer): iDrive's
+                # The plugin numbers its answers by its monotonic clock (ms).
+                answer.write_text("%d held\n" % int(time.monotonic() * 1000 + 1000))
                 self.wait_for(lambda: "touch=5401000001000000a0051c02" in self.app_log())
                 self.wait_for(lambda: car.sendto(car_touch(100, 200, 1), ("127.0.0.1", port)) and
                               "touch=5401010002000000a0051c0200016400c800" in self.app_log())
-                answer.write_text("1 aside\n")
+                answer.write_text("%d aside\n" % int(time.monotonic() * 1000 + 2000))
                 self.wait_for(lambda: self.app_log().count("a0051c02\n") >= 2)
             self.assertEqual(command("STOP test"), "OK")
             self.assertEqual(command("QUIT"), "OK")

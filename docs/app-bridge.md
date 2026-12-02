@@ -475,7 +475,7 @@ underneath ([bridge-design.md](bridge-design.md)).
   child's end relays `release`.
 - **Answer.** The plugin (`AppHold`, `src/gui/hmi_hold.cpp`) holds as the
   entry does (event 52 to the parent, 50 to the blank state), holds again
-  after BACK, and writes `<sequence> held|aside` to the file named by
+  after BACK, and writes `<its monotonic ms> held|aside` to the file named by
   `NBT_HOLD_STATE` (`/dev/shmem/nbt-bridge1-<app>.hmi`). `aside` when iDrive
   leaves the blank state for 0.5 s (MENU, NAV, MEDIA, a warning, a camera),
   when the manager's window opens (it keeps priority) or another application

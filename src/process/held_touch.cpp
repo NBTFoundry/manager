@@ -108,6 +108,9 @@ void HeldTouch::run() {
         const bool want = owned_ != 0;
         if (want && !width && !panel(width, height)) {
             width = height = 0;
+            if (turns % 100 == 1) { /* each 5 s, not each turn */
+                nbt_logf("host %s: panel size unknown: touch left to iDrive", app_);
+            }
         }
         if (socket.own(want && width > 0)) {
             nbt_logf(socket.owned() ? "host %s: touch taken for its held screen"

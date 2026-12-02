@@ -72,7 +72,7 @@ private:
     char cds_[NBT_CDS_POLICY_MAX + 1];
     DiagService diag_;
     char net_[NBT_NET_POLICY_MAX + 1];
-    uint64_t requestSequence_, relayMs_, recordMs_;
+    uint64_t requestSequence_, relayMs_, recordMs_, holdSinceMs_;
     nbt_hold_word requestWord_;
 };
 
