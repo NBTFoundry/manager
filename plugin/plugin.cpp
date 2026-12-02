@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
-// Minimal PluginApp ABI bridge for the NBT EVO framework. The ABI declarations
-// are reconstructed from the target libraries and require firmware validation.
-// Selecting the entry starts the manager launcher and holds iDrive's focus on
-// an inert state while the manager window is shown; see include/nbt/gui/hmi_hold.hpp.
-// All callbacks, actions and posted runnables run on the app's own thread; focus
-// events go out from the plugin's sender thread (focus_events.hpp).
+// PluginApp ABI bridge (reconstructed from the target libraries). The entry starts the launcher
+// and holds iDrive on an inert state while the manager is shown (nbt/gui/hmi_hold.hpp). Callbacks
+// and runnables run on the app's thread; focus events on the sender thread (focus_events.hpp).
 #include "nbt/gui/hmi_hold.hpp"
 #include "nbt/log.h"
 
@@ -167,12 +164,16 @@ void runnablePoll(void *) {
         if (phoneRuntime.autostartDue(now)) { // with iDrive's preloads: applications draw
             (void)spawnLauncher("--autostart");
         }
-        const nbt::plugin::PhoneStep step = phoneRuntime.poll(now, *hold, running);
+        const nbt::plugin::PhoneStep step =
+            phoneRuntime.poll(now, *hold, running, appHold->active() ? appHold->app() : NULL);
         if (step == nbt::plugin::PhoneOpen && !requestOpen(instance, true)) {
             phoneRuntime.openFailed();
-        } else if (step == nbt::plugin::PhoneShowBare) { // nbt/gui/phone_popup.hpp
-            hold->shown = true;
-            signalGui(nbt::gui::SignalShow);
+        } else if (step == nbt::plugin::PhoneShowBare || step == nbt::plugin::PhoneFront) {
+            hold->shown = true; // nbt/gui/phone_show.hpp
+            signalGui(step == nbt::plugin::PhoneFront ? nbt::gui::SignalFront
+                                                      : nbt::gui::SignalShow);
+        } else if (step == nbt::plugin::PhoneReturnApp) {
+            nbt::plugin::returnApp(phoneRuntime.overApp);
         } else if (step == nbt::plugin::PhoneAside ||
                    (step == nbt::plugin::PhoneGiveUp && !hold->shown)) {
             const bool ours = hold->blank || hold->parent;
@@ -257,7 +258,6 @@ bool onInit(bmw::PluginApp *app) {
     nbt::plugin::addHandler(app, kBlankState, kFocusHandler, &onBlankFocus);
     nbt::plugin::addHandler(app, kParentState, kFocusHandler, &onParentFocus);
     nbt::plugin::addShortcutHandlers(app);
-    phoneRuntime.addHandlers(app);
     const bool initialized = app->onInit();
     if (initialized) {
         nbt::plugin::startFocusEvents(app);

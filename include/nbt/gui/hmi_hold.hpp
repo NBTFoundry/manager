@@ -22,7 +22,10 @@ enum HoldPhase { HoldIdle, HoldStarting, HoldOpen, HoldSteppedAside };
 
 enum HoldState { HoldBlank, HoldParent };
 
-enum HoldSignal { SignalAside = 1, SignalShow = 2 };
+/* SignalFront: the phone asks for the manager while its GUI runs; one that
+ * handed the panel to an application takes it back (the application paused)
+ * and returns it when the driver closes the manager. */
+enum HoldSignal { SignalAside = 1, SignalShow = 2, SignalFront = 3 };
 
 enum HoldReadResult { HoldReadError = -1, HoldReadOk = 0, HoldReadAbsent = 1 };
 
@@ -61,9 +64,9 @@ public:
     bool parent;
     bool seen;
     bool shown; // HoldShow sent since the entry: the GUI may cover iDrive
-    // Opened for the phone: no event of the hold's own until iDrive is on the
-    // parent or the blank state; the plugin's popup sends the phone's event
-    // (phone_popup.hpp), or the driver selects the popup's button.
+    // Opened for the phone: no event of the hold's own unless iDrive is on the
+    // parent or the blank state already (an application of ours held it); the
+    // window covers iDrive without a hold (phone_show.hpp).
     bool phone;
 };
 

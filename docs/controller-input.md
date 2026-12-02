@@ -328,44 +328,42 @@ The plugin subscribes to driving.speedActual and hmi.graphicalContext and also
 requests them each second; only callbacks update their receipt timestamps.
 Speed changes enter the optional debug log for ordinary-drive observation.
 The display probe accepts surface 256 with only hidden surfaces beside it;
-a shown one (Android Auto on screen) or no answer within 3 s is busy, and the
-log says which. Automatic opening refuses camera views (contexts
-692 and 1023, a `Camera` widget), reverse gear and park assist (`driving.gear`
-2, `sensors.PDCStatus` 1) and is on unless switched off
-(Settings › Phone › Open from phone). iDrive can be on any screen (see "Focus
-and popup events" in [head-unit-interfaces.md](head-unit-interfaces.md)), so
-the plugin raises its popup (event 53, state 18: "App Manager" with one
-button). Once the popup has iDrive's focus, the plugin sends the phone's event
-54 to the parent state 15, a quarter second later and up to four times a
-second apart; the hold itself sends nothing before iDrive is on 15
-(`nbt/gui/phone_popup.hpp`, `tests/test_hmi_hold.cpp`). iDrive removes the
-popup on its way to 15, and the hold goes on as from the entry. Not taken, the
-driver selects the popup's button: its `hmiAction` opens 15 like a menu
-selection.
+a shown one (Android Auto from elsewhere on screen) or no answer within 3 s is
+busy, and the log says which; an application of ours holding iDrive is no
+obstacle. Automatic opening refuses camera views (contexts 692 and 1023, a
+`Camera` widget), reverse gear and park assist (`driving.gear` 2,
+`sensors.PDCStatus` 1) and is on unless switched off (Settings › Phone › Open
+from phone).
 
-- The popup is never closed once iDrive is on the manager's states: in the
-  car (0.18.3) that close sent iDrive away from them and the manager stepped
-  aside a second after it showed.
-- iDrive's welcome screen (context 1171, after a start until a key is pressed
-  or the car's power mode changes) is one of iDrive's popups: it holds the
-  plugin's popup back and refuses event 54 (car, 0.18.3). Nothing else of
-  iDrive's can show over it, so 1.5 s into a phone's open the manager is shown
-  over the welcome screen without iDrive's hold (`PhoneBare` in
-  `nbt/gui/phone_popup.hpp`): the GUI takes the panel and keeps the keys from
-  iDrive by itself. The popup stays asked for; once iDrive closes its welcome
-  screen the popup comes up under the manager, event 54 goes out and the hold
-  is iDrive's as usual. If iDrive leaves the welcome screen and has not taken
-  the hold 5 s later, or shows a camera view, the manager steps aside. Log:
-  `phone wake: iDrive keeps its welcome screen; the manager is shown over it`,
-  then `iDrive holds the manager now`.
+A phone's opening asks iDrive for nothing (`nbt/gui/phone_show.hpp`,
+`tests/test_hmi_hold.cpp`): as soon as the GUI runs, its window goes on the
+panel in place of iDrive's screen, the capture shim keeps the keys from iDrive
+and the GUI takes touch, as for any opening. iDrive stays on the screen it
+showed, so closing the manager (BACK or MENU on its list) shows that screen
+again. Up to 0.18.7 the plugin asked iDrive to move to the manager's states (a
+popup, then event 54 from it): iDrive refuses that while its welcome screen
+(context 1171) or one of its popups is on top ("Focus and popup events" in
+[head-unit-interfaces.md](head-unit-interfaces.md)).
+
+- Without the hold, the plugin watches for iDrive needing its screen: a camera
+  view, reverse gear or park assist sends the manager aside at once, iDrive's
+  visible screen changing for a second (a call, NAV, a warning, its popups)
+  too. From the welcome screen, iDrive's first screen after the car switches
+  on is no such change: it becomes the one watched.
+- An application of ours on the panel (its hold): the manager opens over it,
+  which tells it `aside`; once the manager has closed, the launcher's
+  `--return-app` asks its host to show it again, as an App shortcut does.
+- A manager already open with an application in front (started from its
+  list): the plugin signals `front`; the GUI pauses the application, shows its
+  list, and hands the panel back to it when the driver closes the manager.
 - The phone hears `open` only once the manager is shown; after 20 s it hears
-  `busy` and a manager iDrive never held is sent aside (it exits). A popup on
-  the screen then is closed; one iDrive still holds back is closed when it
-  comes up.
+  `busy` and a manager that never got the screen is sent aside (it exits).
 - The door repeats a wake's outcome to the phone, a refusal for 3 s after it
   was first told: a request after that is a new try.
 
-Log: `focus event 53 (popup)`, `phone popup focus 1 (screen <n>)`, `phone popup
-has iDrive's focus: opening the manager from it`, `focus event 54`. See
-[phone-access.md](phone-access.md) and the signed commands in
+Log: `phone wake: opening the manager (screen <n>[, over <app>])`, `phone wake:
+the manager shown over iDrive's screen <n>, iDrive left there`, `phone wake open`,
+then on the way out `phone wake: iDrive needs its screen; the manager aside`,
+`phone: the manager closed; <app> asked to come back`, `iDrive signal front
+(the phone)`. See [phone-access.md](phone-access.md) and the signed commands in
 [PROTOCOL.md](../PROTOCOL.md).

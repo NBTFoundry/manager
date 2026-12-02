@@ -261,7 +261,7 @@ int GuiSession::run(int inputFd, const volatile sig_atomic_t &stopping) {
     if (showHandedOver()) {
         return 1;
     }
-    while (!stopping && !ui_.wantsExit()) {
+    while (!stopping && !wantsExit()) {
         // Each way out on an error says which (car, 0.10.0: a bare "exit (error)").
         const core::Result<uint64_t> now = core::monotonicMs();
         errno = 0;

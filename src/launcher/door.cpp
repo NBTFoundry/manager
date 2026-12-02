@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/launcher/door.hpp"
+#include "nbt/app_host.h"
+#include "nbt/bridge_hold.h"
 #include "nbt/core/system.hpp"
 #include "nbt/gui/phone_wake.hpp"
 #include "nbt/launcher/slot_store.hpp"
@@ -122,6 +124,25 @@ int startDoor(nbt_fs *fs) {
     // The verified worker has executed and initialized. It now owns its own
     // lifetime lock; releasing the operation lock permits manager slot updates.
     return 0;
+}
+
+int returnApp(nbt_fs *fs) {
+    char app[NBT_HOLD_APP_MAX + 2] = {}, probe[NBT_HOLD_LINE_MAX + 1];
+    const int fd = gui::privateRecordOpen(gui::returnAppPath(), false);
+    const ssize_t n = fd >= 0 ? read(fd, app, sizeof(app) - 1) : -1;
+    if (fd >= 0) {
+        close(fd);
+    }
+    // The id as the hold relay checks it.
+    if (n <= 0 || n > NBT_HOLD_APP_MAX ||
+        nbt_hold_relay_format(0, 0, app, NBT_HOLD_HOLD, probe, sizeof(probe)) < 0) {
+        return 1;
+    }
+    (void)nbt_log_open(fs, "launcher");
+    const int shown = nbt_app_host_show(fs, app);
+    nbt_logf("return: %s %s", app,
+             !shown ? "asked to come back" : (shown > 0 ? "no longer runs" : "not asked"));
+    return shown ? 1 : 0;
 }
 
 int runAutostart(nbt_fs *fs) {

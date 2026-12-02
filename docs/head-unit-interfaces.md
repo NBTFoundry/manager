@@ -413,10 +413,11 @@ Static findings in `HmiMain3D` (NBTevo_Y21432J, SHA-256 `f397906974addd57…`, t
 - A popup button's `hmiAction` (`<hmiAction id target>`, as NBT-AAD's menu
   rows) is the driver's own transition, not a focus event.
 
-NBT Manager opens for the phone with its popup and its own event 54
-([controller-input.md](controller-input.md)). Not yet confirmed in the car:
-the popup raised on a screen other than the welcome screen, and the button's
-`hmiAction`.
+NBT Manager opened for the phone with its popup and its own event 54 from
+0.18.3 to 0.18.7; it now asks iDrive for nothing and shows its window over
+iDrive's screen ([controller-input.md](controller-input.md)). Event 54, popup
+53 and its state stay declared, unused, so the plugin's states keep their
+numbers.
 
 ### Other firmware versions
 

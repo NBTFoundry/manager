@@ -16,6 +16,10 @@ int runAutostart(nbt_fs *fs);
  * known-good worker's --shortcut<slot>, under the manager operation lock;
  * while a manager session holds it, that session's worker gets the press. */
 int runShortcut(nbt_fs *fs, unsigned slot);
+/* --return-app: the manager the phone opened over an application of ours has
+ * closed (gui::kReturnAppPath names it): that application's host is asked to
+ * show it again, as an App shortcut does. No worker, no lock. */
+int returnApp(nbt_fs *fs);
 } // namespace launcher
 } // namespace nbt
 #endif

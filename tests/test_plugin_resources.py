@@ -142,16 +142,17 @@ class PluginResourcesTest(unittest.TestCase):
         # The preview state stays first: plugin states are numbered in XML order.
         self.assertEqual(menu.find("hmiStates/hmiState").get("id"),
                          menu.find("models/raPreviewModel").get("previewState"))
-        # Opening for the phone: the phone's own event to the parent, and a
-        # popup (any screen) whose one button opens the parent by an hmiAction,
-        # the driver's press, which no focus-event limit applies to.
+        # 0.18.3 to 0.18.7 opened for the phone with event 54 and popup 53. A
+        # phone's opening now asks iDrive for nothing (nbt/gui/phone_show.hpp);
+        # both stay declared, unused, so the plugin's states keep their numbers.
         self.assertEqual(events[constant("kPhoneEvent")].get("target"), parent)
         self.assertNotIn(constant("kPhoneEvent"), {constant(n) for n in ("kHoldEvent", "kReleaseEvent", "kOpenEvent")})
         popup_event = menu.find("events/popupEvent[@id='%s']" % constant("kPopupEvent"))
         self.assertIsNotNone(popup_event)
+        popup_state = popup_event.get("target")
         runtime = (ROOT / "plugin/phone_runtime.cpp").read_text()
-        popup_state = re.search(r"const unsigned kPopupState = (\d+);", runtime).group(1)
-        self.assertEqual(popup_event.get("target"), popup_state)
+        self.assertNotIn("kPopupEvent", runtime)
+        self.assertNotIn("kPhoneEvent", runtime)
         popup = menu.find("hmiStates/popupHmiState[@id='%s']" % popup_state)
         buttons = popup.findall("components/button")
         self.assertEqual(len(buttons), 1)

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "phone_runtime.hpp"
 #include "car_data.hpp"
-#include "focus_events.hpp"
+#include "launcher_spawn.hpp"
 #include "nbt/log.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -20,10 +20,6 @@ namespace {
  * (focus_events.cpp). How long a wake may take before the phone hears busy and
  * a manager that never got the screen is sent away: */
 const uint64_t kOpeningMs = 20000;
-const unsigned kPopupState = 18; // NbtManager.xml, raised by kPopupEvent
-// iDrive's welcome screen in hmi.graphicalContext (NBTevo_Y21432J: state 0x493
-// of CHmiWelcomeActivity; the car's logs after every start).
-const int kWelcomeContext = 1171;
 uint64_t clockMs() {
     struct timespec ts;
     return clock_gettime(CLOCK_MONOTONIC, &ts) ? 0
@@ -64,8 +60,9 @@ void PhoneRuntime::start(bmw::PluginApp *instance, uint64_t now) {
     nextSample = now;
     nextDoor = now + 15000;
     speedKnown = contextSafe = opening = false;
-    popup.reset();
     bare.reset();
+    overApp[0] = 0;
+    overSeen = false;
     speedMs = contextMs = doorHealthyMs = 0;
     guardReset = shimChecked = autostartAsked = false;
     display.fd = -1;
@@ -80,33 +77,6 @@ void PhoneRuntime::start(bmw::PluginApp *instance, uint64_t now) {
         bmw::BasicString<char> name(kWatch[i].name);
         bmw::CdsDelegate handler = {this, kWatch[i].handler};
         app->cdsAddPropertyChangedEventHandler(name, 0, handler);
-    }
-}
-void PhoneRuntime::addHandlers(bmw::PluginApp *instance) {
-    popup.reset();
-    bmw::ActionDelegate focus = {this, &PhoneRuntime::onPopupFocus};
-    instance->addHandler(kPopupState, 1, focus); // 1: a state's focus
-}
-bool PhoneRuntime::onPopupFocus(void *self, const bmw::Parcel &parcel) {
-    bool focused = false;
-    parcel.readBool(focused);
-    PhoneRuntime &runtime = *static_cast<PhoneRuntime *>(self);
-    nbt_logf("phone popup focus %d (screen %d)", focused ? 1 : 0, runtime.context);
-    runtime.popup.focus(focused, clockMs());
-    return true;
-}
-void PhoneRuntime::popupSend(unsigned actions) {
-    if (actions & gui::PhonePopup::Raise) {
-        focusEvent(app, kPopupEvent);
-    }
-    if (actions & gui::PhonePopup::PhoneEvent) {
-        nbt_logf("phone popup has iDrive's focus: opening the manager from it (try %u)",
-                 popup.tries);
-        focusEvent(app, kPhoneEvent);
-    }
-    if (actions & gui::PhonePopup::Close) {
-        nbt_logf("phone popup closed: the open ended without the manager");
-        focusEvent(app, kPopupEvent + kPopupClose);
     }
 }
 void PhoneRuntime::stop() {
@@ -216,28 +186,43 @@ void PhoneRuntime::answer(gui::PhoneWake &wake, gui::PhoneWakeState state, const
              gui::phoneWakeName(state), why, speedKnown ? speed : 0u, speedKnown ? "" : " unknown",
              context, gear, pdc);
 }
-PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool running) {
+PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool running,
+                             const char *heldApp) {
     if (!app) {
         return PhoneNothing;
     }
     const bool ready = running && hold.phase == gui::HoldOpen;
     const bool shown = ready && hold.shown;
-    const bool reached = hold.parent || hold.blank;
-    popupSend(popup.poll(clockMs(), opening || bare.on, reached));
-    const gui::PhoneBare::Action over = bare.poll(
-        now, opening, opening && now >= openingMs ? now - openingMs : 0, ready, reached,
-        context == kWelcomeContext, contextSafe && !gui::phoneParking(gear, pdc), popup.shown);
-    if (over == gui::PhoneBare::Show) {
-        nbt_logf("phone wake: iDrive keeps its welcome screen; the manager is shown over it");
+    const bool parking = gui::phoneParking(gear, pdc);
+    // A camera view known, reverse or park assist; an unreadable value is no
+    // camera (the wake's gate wanted a safe one before opening).
+    const bool safe = !parking && (contextSafe || context < 0);
+    const gui::PhoneShow::Action over =
+        bare.poll(now, opening, ready, hold.parent || hold.blank, safe, context);
+    if (over == gui::PhoneShow::Show) {
+        nbt_logf("phone wake: the manager shown over iDrive's screen %d, iDrive left there",
+                 context);
         return PhoneShowBare;
     }
-    if (over != gui::PhoneBare::None) {
+    if (over != gui::PhoneShow::None) {
         nbt_logf("phone wake: %s (screen %d, gear %d, PDC %d)",
-                 over == gui::PhoneBare::Held ? "iDrive holds the manager now"
+                 over == gui::PhoneShow::Held ? "iDrive holds the manager now"
                                               : "iDrive needs its screen; the manager aside",
                  context, gear, pdc);
-        if (over == gui::PhoneBare::Aside) {
+        if (over == gui::PhoneShow::Aside) {
+            overApp[0] = 0; // iDrive's screen first (a camera): no application asked back
             return PhoneAside;
+        }
+    }
+    if (overApp[0]) {
+        // The manager opened over an application of ours: once it has closed
+        // (or never came), that application is asked to come back.
+        overSeen = overSeen || hold.phase != gui::HoldIdle;
+        if (overSeen && !opening && hold.phase == gui::HoldIdle && !running) {
+            if (safe) {
+                return PhoneReturnApp; // the plugin takes overApp
+            }
+            overApp[0] = 0; // a camera view or reverse took the screen: not asked back
         }
     }
     if (now >= nextSample) {
@@ -256,9 +241,8 @@ PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool runnin
             answer(request, gui::WakeOpen, "the manager is shown");
             opening = false;
         } else if (now < openingMs || now - openingMs > kOpeningMs) {
-            answer(request, gui::WakeBusy, "iDrive did not take the manager's screen");
+            answer(request, gui::WakeBusy, "the manager did not get the screen");
             opening = false;
-            popupSend(popup.poll(clockMs(), false, hold.parent || hold.blank));
             return PhoneGiveUp;
         }
         return PhoneNothing;
@@ -273,27 +257,29 @@ PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool runnin
         display.reset();
         return PhoneNothing;
     }
-    const bool parking = gui::phoneParking(gear, pdc);
     const gui::PhoneWakeState gate =
         gui::phoneWakeRule(enabled(), speedKnown, speed, speedMs, true, contextSafe && !parking,
                            contextMs, shown, now);
     if (gate != gui::WakeOpening) {
         answer(wake, gate,
                gate == gui::WakeOff      ? "Open from phone is off"
-               : gate == gui::WakeOpen   ? "already shown"
+               : gate == gui::WakeOpen   ? "already shown; in front of any application"
                : gate == gui::WakeMoving ? "not stopped"
                : parking                 ? "reverse gear or park assist"
                                          : "iDrive's screen");
-        return PhoneNothing;
+        return gate == gui::WakeOpen ? PhoneFront : PhoneNothing;
     }
-    if (display.fd < 0) {
+    // Another surface on the panel: Android Auto from elsewhere, a camera. One
+    // of our applications holding iDrive is no obstacle: the manager opens
+    // over it and gives it the panel back when it closes.
+    if (!heldApp && display.fd < 0) {
         if (display.start(now)) {
             return PhoneNothing;
         }
         answer(wake, gui::WakeBusy, "no display probe");
         return PhoneNothing;
     }
-    const int alone = display.poll(now);
+    const int alone = heldApp ? 1 : display.poll(now);
     if (alone < 0) {
         return PhoneNothing;
     }
@@ -307,12 +293,30 @@ PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool runnin
         answer(wake, gui::WakeBusy, why);
         return PhoneNothing;
     }
+    display.reset();
     request = wake;
     opening = true;
     openingMs = now;
-    nbt_logf("phone wake: opening the manager (screen %d)", context);
-    popupSend(popup.raise());
+    snprintf(overApp, sizeof(overApp), "%s", heldApp ? heldApp : "");
+    overSeen = false;
+    nbt_logf("phone wake: opening the manager (screen %d%s%s)", context, heldApp ? ", over " : "",
+             heldApp ? heldApp : "");
     return PhoneOpen;
+}
+void returnApp(char *app) {
+    const int fd = gui::privateRecordOpen(gui::kReturnAppPath, true);
+    const size_t length = strlen(app);
+    const bool written = fd >= 0 && pwrite(fd, app, length, 0) == static_cast<ssize_t>(length) &&
+                         !ftruncate(fd, static_cast<off_t>(length));
+    if (fd >= 0) {
+        close(fd);
+    }
+    nbt_logf("phone: the manager closed; %s asked to come back%s", app,
+             written ? "" : " (record not written)");
+    if (written) {
+        (void)spawnLauncher("--return-app", false);
+    }
+    app[0] = 0;
 }
 void PhoneRuntime::openFailed() {
     if (opening) {

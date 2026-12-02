@@ -2,17 +2,28 @@
 #ifndef NBT_PLUGIN_PHONE_RUNTIME_HPP
 #define NBT_PLUGIN_PHONE_RUNTIME_HPP
 #include "framework.hpp"
+#include "nbt/bridge_hold.h"
 #include "nbt/gui/hmi_hold.hpp"
-#include "nbt/gui/phone_popup.hpp"
+#include "nbt/gui/phone_show.hpp"
 #include "nbt/gui/phone_wake.hpp"
 #include "phone_display.hpp"
 namespace nbt {
 namespace plugin {
 /* What a poll asks of the plugin: open the manager for the phone; send away a
- * manager it opened that iDrive never let on the panel; show the manager over
- * iDrive's welcome screen without iDrive's hold (nbt/gui/phone_popup.hpp), or
- * send that one aside. */
-enum PhoneStep { PhoneNothing, PhoneOpen, PhoneGiveUp, PhoneShowBare, PhoneAside };
+ * manager it opened that never got on the panel; show the manager's window over
+ * iDrive's screen without a hold (nbt/gui/phone_show.hpp), or send it aside;
+ * bring a running manager in front of the application it handed the panel to
+ * (gui::SignalFront); ask the application the manager opened over to come
+ * back (launcher --return-app) once the manager closed. */
+enum PhoneStep {
+    PhoneNothing,
+    PhoneOpen,
+    PhoneGiveUp,
+    PhoneShowBare,
+    PhoneAside,
+    PhoneFront,
+    PhoneReturnApp
+};
 struct PhoneRuntime {
     bmw::PluginApp *app;
     uint64_t boot, nextSample, nextDoor, speedMs, contextMs, openingMs, doorHealthyMs;
@@ -21,8 +32,11 @@ struct PhoneRuntime {
     int context;   // iDrive's visible context, -1 unknown (for the log)
     int gear, pdc; // driving.gear, sensors.PDCStatus; -1 unknown
     bool speedKnown, contextSafe, opening;
-    gui::PhonePopup popup; // the "App Manager" popup and the phone's event sent from it
-    gui::PhoneBare bare;   // the manager over iDrive's welcome screen, not yet held
+    gui::PhoneShow bare; // the manager's window over iDrive's screen, without a hold
+    // The application of ours on the panel when the phone opened the manager
+    // over it (its hold), "" if none; `overSeen`: the manager's hold since.
+    char overApp[NBT_HOLD_APP_MAX + 1];
+    bool overSeen;
     gui::PhoneWake request;
     PhoneDisplayProbe display;
     void start(bmw::PluginApp *instance, uint64_t now);
@@ -37,18 +51,13 @@ struct PhoneRuntime {
     bool autostartDue(uint64_t now);
     /* Once a second, every 100 ms while probing, every 250 ms while a hold
      * runs. `hold`, `running`: the manager's hold and whether its GUI runs.
-     * Opening raises the popup before PhoneOpen; the phone's event goes out
-     * once the popup has iDrive's focus (nbt/gui/phone_popup.hpp). */
-    PhoneStep poll(uint64_t now, const gui::HmiHold &hold, bool running);
+     * `heldApp`: the application of ours holding iDrive (its window on the
+     * panel), else NULL. */
+    PhoneStep poll(uint64_t now, const gui::HmiHold &hold, bool running, const char *heldApp);
     bool probing() const {
         return display.fd >= 0;
     }
     void openFailed();
-    /* Sends what the popup asks for (gui::PhonePopup::Action bits). */
-    void popupSend(unsigned actions);
-    /* Before the app's onInit, with the plugin's other handlers. */
-    void addHandlers(bmw::PluginApp *instance);
-    static bool onPopupFocus(void *, const bmw::Parcel &);
     void answer(gui::PhoneWake &wake, gui::PhoneWakeState state, const char *why);
     static bool onSpeed(void *, const bmw::BasicString<unsigned short> &);
     static bool onContext(void *, const bmw::BasicString<unsigned short> &);
@@ -62,6 +71,9 @@ struct PhoneRuntime {
     enum { kWatched = 4 };
     static const Watch kWatch[kWatched];
 };
+/* The manager opened over `app` has closed: the launcher's --return-app asks
+ * it to come back (its host's show). Clears `app`. */
+void returnApp(char *app);
 } // namespace plugin
 } // namespace nbt
 #endif

@@ -3,6 +3,7 @@
 #define NBT_GUI_PHONE_WAKE_HPP
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 namespace nbt {
 namespace gui {
 static const char kPhoneWakePath[] = "/dev/shmem/nbt-manager.wake";
@@ -34,6 +35,20 @@ bool phoneDoorClaim(const char *path);
 bool phoneDoorGiveBack(const char *path);
 /* kDoorStartsPath (tests: NBT_TEST_DOOR_STARTS). */
 const char *doorStartsPath();
+/* The application of ours the phone's manager opened over (its id, no
+ * newline): written by the plugin once the manager closed, read by the
+ * launcher's `--return-app`, which asks it to come back (tests:
+ * NBT_TEST_RETURN_APP). */
+static const char kReturnAppPath[] = "/dev/shmem/nbt-manager.return-app";
+inline const char *returnAppPath() {
+#ifdef NBT_TESTING
+    const char *path = getenv("NBT_TEST_RETURN_APP");
+    if (path) {
+        return path;
+    }
+#endif
+    return kReturnAppPath;
+}
 /* True once per boot: /dev/shmem starts empty after a reboot, but keeps the
  * record across iDrive restarts. */
 bool bootOnceClaim(const char *path);

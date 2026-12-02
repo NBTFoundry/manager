@@ -22,6 +22,9 @@ int GuiSession::pollHoldSignal(bool &shouldExit) {
     if (!plugin_.next(signal)) {
         return 0;
     }
+    if (signal == SignalFront) {
+        return front();
+    }
     const bool show = signal == SignalShow;
     nbt_logf("iDrive signal %s%s", show ? "show" : "aside",
              !show && !ui_.installing() ? "; closing" : "");
@@ -42,6 +45,32 @@ int GuiSession::pollHoldSignal(bool &shouldExit) {
         return screen_.setVisible(false).ok() ? 0 : -1;
     }
     return hidden_ && !panel_.active(display::kAppSurface) ? showManager() : 0;
+}
+// The phone asked for the manager while it runs: one that handed the panel to
+// an application takes it back, the application paused as when iDrive takes
+// the screen, and hands it back when the driver closes the manager (wantsExit).
+int GuiSession::front() {
+    const bool app = panel_.active(display::kAppSurface) && ui_.target[0];
+    nbt_logf("iDrive signal front (the phone)%s%s", app ? "; in front of " : "",
+             app ? ui_.target : "");
+    if (!app) {
+        return hidden_ ? showManager() : 0;
+    }
+    snprintf(frontApp_, sizeof(frontApp_), "%s", ui_.target);
+    pauseShownApp();
+    return showManager();
+}
+bool GuiSession::wantsExit() {
+    if (!ui_.wantsExit() || !frontApp_[0]) {
+        return ui_.wantsExit();
+    }
+    nbt_logf("closed in front of %s: the panel goes back to it", frontApp_);
+    snprintf(ui_.target, sizeof(ui_.target), "%s", frontApp_);
+    frontApp_[0] = 0;
+    ui_.exitRequested = 0;
+    ui_.message[0] = 0;
+    ui_.queued = R_START; // running: shown again (the worker's show), as chosen in the list
+    return false;
 }
 int GuiSession::showManager() {
     endTouch();

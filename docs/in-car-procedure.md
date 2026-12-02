@@ -456,23 +456,26 @@ Parked, ignition on. An application running is stopped first.
 closed, an action started from the phone opens it on the car.
 
 1. Ignition on, car stopped, App Manager closed, iDrive on any screen but a
-   camera view (home, navigation, media). Debug log on.
+   camera view (home, navigation, media, the welcome screen). Debug log on.
 2. In the app, start an action that needs the car: an install or update, or
    **Self test**. The app says "App Manager is opening on the car"; within a
-   few seconds the manager shows, then the review (or the self test). If a
-   popup "App Manager" stays on the screen instead, press the controller on its
-   button: the manager shows. Note which of the two happened. On iDrive's
-   welcome screen (after a start, before any key) the manager shows over it
-   within 3 s, with no key press; then start the engine or switch the ignition
-   on: the manager stays (log: `iDrive holds the manager now`).
-3. Repeat from navigation and from the media screen. Each time, the debug log
-   has `phone wake open: the manager is shown (speed 0, screen <n>, ...)`, and
-   `phone popup focus 1` if the popup came up.
-4. With Android Auto on screen, a camera view or reverse gear: the app asks you
-   to open App Manager (`phone wake busy` in the log); iDrive stays as it was.
-5. Settings › Phone › Open from phone: `off`, then an action from the phone: the app
+   few seconds the manager shows, then the review (or the self test), with no
+   key press. Press BACK until the manager closes: iDrive shows the screen it
+   showed before.
+3. Repeat from navigation, the media screen and the welcome screen (after a
+   start, before any key; then switch the ignition on: the manager stays).
+   Each time, the debug log has `phone wake: the manager shown over iDrive's
+   screen <n>` and `phone wake open`.
+4. With Android Auto (ours) on screen: the manager shows over it; closing it
+   brings Android Auto back (`<app> asked to come back`). With an application
+   started from the manager's list on screen: the manager comes in front
+   (`iDrive signal front`); closing it returns to the application.
+5. A camera view or reverse gear: the app asks you to open App Manager (`phone
+   wake busy`); iDrive stays as it was. Shift into reverse with the manager
+   open from the phone: it steps aside at once.
+6. Settings › Phone › Open from phone: `off`, then an action from the phone: the app
    asks you to open App Manager (`phone wake off`). Set it back to `on`.
-6. Never while driving: a moving car answers `moving` (speed in the log).
+7. Never while driving: a moving car answers `moving` (speed in the log).
 
 Record the results with the kit version and the phone and Android versions.
 Stop at a failed step; open by hand.

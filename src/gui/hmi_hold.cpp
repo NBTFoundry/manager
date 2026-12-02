@@ -17,14 +17,12 @@ namespace {
 static const size_t kSignalMax = 48;
 static const size_t kLivenessMax = 64;
 
-// iDrive takes a focus event for our child state 14 only while its parent 15
-// is on top (dev28: ours from the Media list was ignored), so the parent comes
-// first, as NBT-AAD's entry opens its own top-level menu. After the car starts,
-// iDrive ignores event 52 from its restored menu (car, 0.5.3: 53 s, until MENU
-// and the entry again): from the second try on, back to the entry's list first.
+// iDrive takes event 50 (state 14) only while its parent 15 is on top (dev28), so the
+// parent comes first. After the car starts iDrive ignores 52 from its restored menu
+// (car, 0.5.3: 53 s): from the second try on, back to the entry's list first.
 unsigned focusAgain(HmiHold &hold, uint64_t now) {
     if (hold.phone && !hold.parent && !hold.blank) {
-        return 0; // the popup's turn (phone_popup.hpp)
+        return 0; // shown without a hold (phone_show.hpp)
     }
     ++hold.tries;
     hold.focusMs = now;
@@ -241,6 +239,8 @@ int holdSignalParse(const char *text, size_t size, uint64_t &sequence, HoldSigna
         signal = SignalAside;
     } else if (size - offset == 5 && !memcmp(text + offset, "show\n", 5)) {
         signal = SignalShow;
+    } else if (size - offset == 6 && !memcmp(text + offset, "front\n", 6)) {
+        signal = SignalFront;
     } else {
         return -1;
     }
@@ -271,12 +271,12 @@ HoldReadResult holdSignalRead(const char *path, uint64_t &sequence, HoldSignal &
 
 int holdSignalWrite(const char *path, uint64_t sequence, HoldSignal signal) {
     char text[kSignalMax];
-    if (!path || (signal != SignalAside && signal != SignalShow)) {
+    if (!path || (signal != SignalAside && signal != SignalShow && signal != SignalFront)) {
         return -1;
     }
     const int length =
         snprintf(text, sizeof(text), "%llu %s\n", static_cast<unsigned long long>(sequence),
-                 signal == SignalAside ? "aside" : "show");
+                 signal == SignalAside ? "aside" : (signal == SignalShow ? "show" : "front"));
     if (length < 0 || length >= static_cast<int>(sizeof(text))) {
         return -1;
     }

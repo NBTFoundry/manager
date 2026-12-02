@@ -166,6 +166,12 @@ open(root + "/stopped", "w").close()
         # iDrive is held: the window is shown.
         signal_file.write_text("6 show\n")
         self.wait_for(lambda: "iDrive signal show" in debug.read_text())
+        # The phone asks for the manager while it is shown with no application
+        # in front: nothing changes, and it is no "aside".
+        signal_file.write_text("7 front\n")
+        self.wait_for(lambda: "iDrive signal front (the phone)" in debug.read_text())
+        time.sleep(0.3)
+        self.assertIsNone(process.poll())
         # Malformed or older signals change nothing.
         signal_file.write_text("x aside\n")
         time.sleep(0.3)

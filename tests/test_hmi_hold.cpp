@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/car_data_relay.hpp"
 #include "nbt/gui/hmi_hold.hpp"
-#include "nbt/gui/phone_popup.hpp"
+#include "nbt/gui/phone_show.hpp"
 #include "nbt/gui/shortcut_record.hpp"
 
 #include <stdio.h>
@@ -168,8 +168,8 @@ static void test_refused_focus_and_failed_start(void) {
 static void test_phone_open(void) {
     nbt::gui::HmiHold h;
     /* Opened for a paired phone: iDrive is on any screen. The hold sends no
-     * event of its own (the plugin's popup sends the phone's, phone_popup.hpp)
-     * until iDrive is on the parent state; from there as from the entry. */
+     * event of its own (the window covers iDrive without it, phone_show.hpp)
+     * unless iDrive is on the parent state; from there as from the entry. */
     h.reset();
     CHECK(h.entry(now, false, true) == (nbt::gui::HoldSpawn | POLL));
     CHECK(h.phase == nbt::gui::HoldStarting && h.tries == 0 && h.phone);
@@ -203,6 +203,18 @@ static void test_phone_open(void) {
     /* BACK to the parent in a phone's session holds again with 50. */
     h.focus(nbt::gui::HoldParent, 1, now + 700);
     CHECK(poll_after(&h, 800, 1) == (FOCUS | POLL));
+    /* Never held: the manager closing sends nothing, iDrive stays where it was. */
+    h.reset();
+    CHECK(h.entry(now, false, true) == (nbt::gui::HoldSpawn | POLL));
+    CHECK(poll_after(&h, 1000, 1) == POLL && poll_after(&h, 600000, 1) == POLL);
+    CHECK(poll_after(&h, 250, 0) == 0 && h.phase == nbt::gui::HoldIdle);
+    /* An application of ours holds iDrive on the blank state: the manager's
+     * hold takes it over there (50), shows, and releases when it closes. */
+    h.reset();
+    h.focus(nbt::gui::HoldBlank, 1, now);
+    CHECK(h.entry(now, false, true) == (nbt::gui::HoldSpawn | FOCUS | POLL));
+    CHECK(poll_after(&h, 1000, 1) == (SHOW | POLL) && h.shown);
+    CHECK(poll_after(&h, 250, 0) == nbt::gui::HoldRelease);
     /* The entry selected afterwards is the driver's: 52, then 51 and 52. */
     h.reset();
     CHECK(h.entry(now, true, true) == POLL);
@@ -210,109 +222,51 @@ static void test_phone_open(void) {
     CHECK(poll_after(&h, 1000, 1) == (nbt::gui::HoldReopen | POLL));
 }
 
-/* The plugin's popup for the phone (nbt/gui/phone_popup.hpp). */
-static void test_phone_popup(void) {
-    typedef nbt::gui::PhonePopup P;
-    P p;
-    p.reset();
-    CHECK(p.poll(1000, true, false) == P::None);
-    p.focus(true, 1000); /* not ours to follow: never raised */
-    CHECK(!p.shown && p.poll(2000, true, false) == P::None);
-    /* The car's run (0.18.3), iDrive on its welcome screen: raised at 71.4 s,
-     * held back until MENU; focus at 74.017, event 54 a quarter second later
-     * and no sooner; iDrive removes the popup and opens the parent state. */
-    CHECK(p.raise() == P::Raise);
-    CHECK(p.poll(71454, true, false) == P::None && p.poll(73464, true, false) == P::None);
-    p.focus(true, 74017);
-    CHECK(p.poll(74100, true, false) == P::None);
-    CHECK(p.poll(74270, true, false) == P::PhoneEvent && p.tries == 1);
-    CHECK(p.poll(74520, true, false) == P::None);
-    p.focus(false, 74629);
-    /* On the manager's states: settled, and never closed (that close sent
-     * iDrive away from the manager in the car). */
-    CHECK(p.poll(74721, true, true) == P::None && !p.asked);
-    CHECK(p.poll(74977, false, true) == P::None && p.poll(80000, false, false) == P::None);
-    /* iDrive refuses event 54 from the popup: three more tries a second
-     * apart, then the popup waits for the driver's press on its button. */
-    CHECK(p.raise() == P::Raise);
-    p.focus(true, 1000);
-    CHECK(p.poll(1250, true, false) == P::PhoneEvent && p.poll(1500, true, false) == P::None);
-    CHECK(p.poll(2250, true, false) == P::PhoneEvent && p.poll(3250, true, false) == P::PhoneEvent);
-    CHECK(p.poll(4250, true, false) == P::PhoneEvent && p.poll(9000, true, false) == P::None);
-    /* The button: iDrive opens the parent state itself. */
-    p.focus(false, 9500);
-    CHECK(p.poll(9600, true, true) == P::None && !p.asked);
-    /* Given up with the popup on the screen: closed, once. */
-    CHECK(p.raise() == P::Raise);
-    p.focus(true, 1000);
-    CHECK(p.poll(21000, false, false) == P::Close && p.poll(21250, false, false) == P::None);
-    /* Given up while iDrive holds the popup back: left alone (a close then
-     * acts on another screen), and closed when it comes up later. */
-    CHECK(p.raise() == P::Raise);
-    CHECK(p.poll(21000, false, false) == P::None && p.asked);
-    CHECK(p.poll(60000, false, false) == P::None);
-    p.focus(true, 90000);
-    CHECK(p.poll(90100, false, false) == P::Close && !p.asked);
-    /* Dismissed by the driver (BACK) before the open ended: nothing to close. */
-    CHECK(p.raise() == P::Raise);
-    p.focus(true, 1000);
-    p.focus(false, 1200);
-    CHECK(p.poll(1250, true, false) == P::None && p.poll(21000, false, false) == P::None);
-    CHECK(!p.asked);
-    /* A new open while one is held back raises again; focus restarts the tries. */
-    CHECK(p.raise() == P::Raise && p.raise() == P::Raise);
-    p.focus(true, 5000);
-    CHECK(p.poll(5250, true, false) == P::PhoneEvent);
-}
-
-/* The manager over iDrive's welcome screen (nbt/gui/phone_popup.hpp). */
-static void test_phone_over_welcome(void) {
-    typedef nbt::gui::PhoneBare B;
-    typedef nbt::gui::PhonePopup P;
-    B b;
-    P p;
-    b.reset();
-    p.reset();
-    /* poll(now, opening, openingForMs, ready, reached, welcome, safe, popupShown).
-     * Any other screen: never; the popup and event 54 open the manager. */
-    CHECK(b.poll(1000, true, 5000, true, false, false, true, false) == B::None && !b.on);
-    /* The welcome screen: the popup gets its chance first, the GUI must run,
-     * no camera view, and the popup must not be up. */
-    CHECK(p.raise() == P::Raise);
-    CHECK(b.poll(1000, true, 1000, true, false, true, true, false) == B::None);
-    CHECK(b.poll(1600, true, 1600, false, false, true, true, false) == B::None);
-    CHECK(b.poll(1600, true, 1600, true, false, true, false, false) == B::None);
-    CHECK(b.poll(1600, true, 1600, true, false, true, true, true) == B::None);
-    CHECK(b.poll(1600, false, 1600, true, false, true, true, false) == B::None && !b.on);
-    CHECK(b.poll(1600, true, 1600, true, false, true, true, false) == B::Show && b.on);
-    /* Shown: the phone hears open, the popup stays asked for, nothing sent. */
-    CHECK(b.poll(2000, false, 0, true, false, true, true, false) == B::None);
-    CHECK(p.poll(2000, false || b.on, false) == P::None && p.asked);
-    CHECK(b.poll(60000, false, 0, true, false, true, true, false) == B::None && b.on);
-    /* The driver starts the car: iDrive closes its welcome screen and brings
-     * the popup up under the manager; event 54 from it, then iDrive's hold. */
-    CHECK(b.poll(61000, false, 0, true, false, false, true, false) == B::None && b.left);
-    p.focus(true, 61100);
-    CHECK(p.poll(61400, b.on, false) == P::PhoneEvent);
-    p.focus(false, 61500);
-    CHECK(b.poll(61600, false, 0, true, true, false, true, false) == B::Held && !b.on);
-    CHECK(p.poll(61600, b.on, true) == P::None && !p.asked);
-    CHECK(b.poll(70000, false, 0, true, true, false, true, false) == B::None);
-    /* iDrive leaves the welcome screen and does not take the hold: aside
-     * after 5 s; back on the welcome screen meanwhile starts over. */
-    CHECK(b.poll(1600, true, 1600, true, false, true, true, false) == B::Show);
-    CHECK(b.poll(3000, false, 0, true, false, false, true, false) == B::None);
-    CHECK(b.poll(7900, false, 0, true, false, false, true, false) == B::None);
-    CHECK(b.poll(7950, false, 0, true, false, true, true, false) == B::None && !b.left);
-    CHECK(b.poll(8000, false, 0, true, false, false, true, false) == B::None);
-    CHECK(b.poll(12999, false, 0, true, false, false, true, false) == B::None);
-    CHECK(b.poll(13000, false, 0, true, false, false, true, false) == B::Aside && !b.on);
+/* The phone's opening shows the window over iDrive's screen without a hold
+ * (nbt/gui/phone_show.hpp). poll(now, opening, ready, reached, safe, context). */
+static void test_phone_show(void) {
+    typedef nbt::gui::PhoneShow S;
+    S s;
+    s.reset();
+    /* Shown as soon as the GUI runs, on any screen: media (car, 0.18.3: 3),
+     * the welcome screen (1171), a screen not known yet. */
+    CHECK(s.poll(1000, false, true, false, true, 3) == S::None && !s.on);
+    CHECK(s.poll(1000, true, false, false, true, 3) == S::None && !s.on);
+    CHECK(s.poll(1000, true, true, false, false, 3) == S::None && !s.on); /* a camera view */
+    CHECK(s.poll(1000, true, true, false, true, 3) == S::Show && s.on && s.screen == 3);
+    CHECK(s.poll(1250, false, true, false, true, 3) == S::None && s.on);
+    CHECK(s.poll(600000, false, true, false, true, 3) == S::None && s.on);
+    /* The driver closes the manager: over, nothing sent (iDrive never left). */
+    CHECK(s.poll(600250, false, false, false, true, 3) == S::None && !s.on);
+    /* iDrive needs its screen: a call, NAV, a warning, one of its popups. A
+     * change of a second sends the manager aside; a shorter one does not. */
+    CHECK(s.poll(1000, true, true, false, true, 3) == S::Show);
+    CHECK(s.poll(1250, false, true, false, true, 40) == S::None);
+    CHECK(s.poll(2000, false, true, false, true, 3) == S::None && s.changed == -1);
+    CHECK(s.poll(2250, false, true, false, true, -1) == S::None); /* unknown: no change */
+    CHECK(s.poll(3000, false, true, false, true, 40) == S::None);
+    CHECK(s.poll(3500, false, true, false, true, 41) == S::None && s.changed == 41);
+    CHECK(s.poll(4499, false, true, false, true, 41) == S::None);
+    CHECK(s.poll(4500, false, true, false, true, 41) == S::Aside && !s.on);
     /* A camera view, reverse gear or park assist: aside at once. */
-    CHECK(b.poll(1600, true, 1600, true, false, true, true, false) == B::Show);
-    CHECK(b.poll(2000, false, 0, true, false, true, false, false) == B::Aside && !b.on);
-    /* The driver closes the manager: over, nothing sent. */
-    CHECK(b.poll(1600, true, 1600, true, false, true, true, false) == B::Show);
-    CHECK(b.poll(2000, false, 0, false, false, true, true, false) == B::None && !b.on);
+    CHECK(s.poll(1000, true, true, false, true, 3) == S::Show);
+    CHECK(s.poll(1250, false, true, false, false, 3) == S::Aside && !s.on);
+    /* The car switches on under the manager: from the welcome screen iDrive
+     * shows its first screen, which is then the one watched. */
+    CHECK(s.poll(1000, true, true, false, true, nbt::gui::kWelcomeScreen) == S::Show);
+    CHECK(s.poll(2000, false, true, false, true, 3) == S::None);
+    CHECK(s.poll(3000, false, true, false, true, 3) == S::None && s.on && s.screen == 3);
+    CHECK(s.poll(3250, false, true, false, true, 40) == S::None);
+    CHECK(s.poll(4250, false, true, false, true, 40) == S::Aside);
+    /* Unknown when shown: the first screen known is the one watched. */
+    CHECK(s.poll(1000, true, true, false, true, -1) == S::Show);
+    CHECK(s.poll(1250, false, true, false, true, 3) == S::None && s.screen == 3);
+    /* iDrive on the manager's states already (an application of ours held
+     * it): the hold shows the window, not this. */
+    s.reset();
+    CHECK(s.poll(1000, true, true, true, true, 50002) == S::None && !s.on);
+    CHECK(s.poll(1000, true, true, false, true, 3) == S::Show);
+    CHECK(s.poll(1250, false, true, true, true, 50002) == S::Held && !s.on);
 }
 
 static void test_signal_file(void) {
@@ -339,6 +293,8 @@ static void test_signal_file(void) {
           signal == nbt::gui::SignalAside);
     CHECK(nbt::gui::holdSignalParse("18446744073709551615 show\n", 26, sequence, signal) == 0 &&
           sequence == UINT64_MAX && signal == nbt::gui::SignalShow);
+    CHECK(nbt::gui::holdSignalParse("7 front\n", 8, sequence, signal) == 0 && sequence == 7 &&
+          signal == nbt::gui::SignalFront);
     for (i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
         CHECK(nbt::gui::holdSignalParse(bad[i], strlen(bad[i]), sequence, signal) == -1);
     }
@@ -353,6 +309,9 @@ static void test_signal_file(void) {
     CHECK(nbt::gui::holdSignalWrite(path, 43, nbt::gui::SignalShow) == 0);
     CHECK(nbt::gui::holdSignalRead(path, sequence, signal) == 0 && sequence == 43 &&
           signal == nbt::gui::SignalShow);
+    CHECK(nbt::gui::holdSignalWrite(path, 44, nbt::gui::SignalFront) == 0);
+    CHECK(nbt::gui::holdSignalRead(path, sequence, signal) == 0 && sequence == 44 &&
+          signal == nbt::gui::SignalFront);
     {
         FILE *file = fopen(path, "w");
         CHECK(file && fputs("", file) >= 0 && fclose(file) == 0);
@@ -627,8 +586,7 @@ int main(void) {
     test_hard_key_steps_aside();
     test_refused_focus_and_failed_start();
     test_phone_open();
-    test_phone_popup();
-    test_phone_over_welcome();
+    test_phone_show();
     test_signal_file();
     test_liveness();
     test_shmem_hardening();

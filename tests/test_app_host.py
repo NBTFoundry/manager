@@ -662,6 +662,19 @@ while not stopping:
         self.assertFalse(lock_holder(self.surface_lock))
         self.assertEqual(command("START test"), "OK")
         self.wait_for(lambda: "show" in self.events())
+        # The phone opened the manager over it and the manager closed: the
+        # plugin names it and the launcher's --return-app asks it back.
+        record = Path(self.tmp.name) / "return-app"
+        launcher = [str(BUILD / "launcher-host"), "--return-app"]
+        env = dict(os.environ, NBT_TEST_MANAGER_ROOT=str(self.root), NBT_TEST_RETURN_APP=str(record))
+        record.write_text("../test")
+        record.chmod(0o600)
+        self.assertEqual(subprocess.run(launcher, env=env).returncode, 1)
+        record.write_text("test")
+        self.assertEqual(subprocess.run(launcher, env=env).returncode, 0)
+        self.wait_for(lambda: self.events().count("show") == 2)
+        record.write_text("other")
+        self.assertEqual(subprocess.run(launcher, env=env).returncode, 1)  # not running
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: command("RUNNING") == "RUNNING\t0")
         self.assertEqual(command("QUIT"), "OK")

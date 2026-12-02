@@ -82,6 +82,10 @@ private:
     int drawFrame(const UiView &view);
     core::Status startWorker();
     int pollHoldSignal(bool &shouldExit);
+    int front();
+    /* The driver closed the manager; false when it goes back to the
+     * application the phone brought it in front of (front()). */
+    bool wantsExit();
     int showManager();
     int showHandedOver();
     bool endForUpdate();
@@ -135,6 +139,7 @@ private:
     FramePacer pacer_; // 30 fps
     int inputFd_;
     bool hidden_; // the manager's own screen is not wanted on the panel
+    char frontApp_[sizeof(UiController::target)] = {}; // the app the phone put the manager over
     bool updating_;
     const char *exitReason_;
 };
