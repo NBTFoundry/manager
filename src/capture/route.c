@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
-/* The hidden audio connection: its note and the connection-table filter. */
+/* The hidden audio connection: its note, the connection-table filter, and
+ * the table published as it is. */
 #include "nbt/capture/route.h"
 
 #include "nbt/capture/control.h"
 
 #include <errno.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -16,6 +18,7 @@
 #define DSI_INFO_PROCESS_MSG 0x80000001u
 #define MOST_OP_STATUS 0x0Cu
 #define ROW_BYTES 3u
+#define TABLE_MAGIC "NBTTABLE1"
 
 static uint32_t le32(const unsigned char *p) {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
@@ -98,14 +101,16 @@ int nbt_capture_route_read(const char *path, int32_t *pid, uint16_t *conn) {
     return used <= ROUTE_MAX ? nbt_capture_route_parse(text, used, pid, conn) : -1;
 }
 
-nbt_capture_table_result nbt_capture_table_hide(unsigned char *bytes, size_t length, uint16_t conn,
-                                                int rewrite) {
-    unsigned char *p, *data;
-    uint32_t tx_type, variant_value, data_len, rows, kept = 0, r;
+/* The connection table's data (its two position bytes, then the rows) in a
+ * DSI data response, or NULL for any other message; `p` the MOST header. */
+static unsigned char *table_data(unsigned char *bytes, size_t length, unsigned char **p_out,
+                                 uint32_t *rows_out) {
+    unsigned char *p;
+    uint32_t tx_type, variant_value, data_len, rows;
     size_t plen;
-    if (!bytes || !conn || length < DSI_HEADER_BYTES + MOST_HEADER_BYTES ||
+    if (!bytes || length < DSI_HEADER_BYTES + MOST_HEADER_BYTES ||
         le32(bytes + 8u) != DSI_INFO_PROCESS_MSG) {
-        return NBT_CAPTURE_TABLE_NONE;
+        return NULL;
     }
     p = bytes + DSI_HEADER_BYTES;
     plen = length - DSI_HEADER_BYTES;
@@ -116,16 +121,27 @@ nbt_capture_table_result nbt_capture_table_hide(unsigned char *bytes, size_t len
     if (le32(p + 4u) != 2u || data_len > plen - MOST_HEADER_BYTES ||
         (tx_type == 1u && variant_value >= 19u && variant_value <= 21u) ||
         (variant_value >= 4u && variant_value <= 9u)) {
-        return NBT_CAPTURE_TABLE_NONE;
+        return NULL;
     }
     if (p[16] != NBT_CAPTURE_FBLOCK_CONNECTION_MASTER ||
         (uint16_t)((uint16_t)p[18] | ((uint16_t)p[19] << 8)) != NBT_CAPTURE_FKT_CONNECTION_TABLE ||
         p[20] != MOST_OP_STATUS || data_len < 2u + ROW_BYTES || (data_len - 2u) % ROW_BYTES != 0u) {
-        return NBT_CAPTURE_TABLE_NONE;
+        return NULL;
     }
-    data = p + MOST_HEADER_BYTES;
     rows = (data_len - 2u) / ROW_BYTES;
     if (rows > NBT_CAPTURE_TABLE_ROWS_MAX) {
+        return NULL;
+    }
+    *p_out = p;
+    *rows_out = rows;
+    return p + MOST_HEADER_BYTES;
+}
+
+nbt_capture_table_result nbt_capture_table_hide(unsigned char *bytes, size_t length, uint16_t conn,
+                                                int rewrite) {
+    unsigned char *p = NULL, *data;
+    uint32_t rows = 0, kept = 0, r;
+    if (!conn || !(data = table_data(bytes, length, &p, &rows))) {
         return NBT_CAPTURE_TABLE_NONE;
     }
     if (data[0] != 0u) { /* one row, at position data[0]: all of it or nothing */
@@ -159,4 +175,78 @@ nbt_capture_table_result nbt_capture_table_hide(unsigned char *bytes, size_t len
         put_le32(p + 28u, 2u + kept * ROW_BYTES);
     }
     return NBT_CAPTURE_TABLE_REWRITTEN;
+}
+
+int nbt_capture_table_rows(const unsigned char *bytes, size_t length, nbt_capture_table *out) {
+    unsigned char *p = NULL;
+    const unsigned char *data;
+    uint32_t rows = 0, r;
+    /* Read only: table_data takes the buffer as nbt_capture_table_hide does. */
+    if (!out || !(data = table_data((unsigned char *)(uintptr_t)bytes, length, &p, &rows)) ||
+        data[0] != 0u || data[1] != 0u) {
+        return -1;
+    }
+    for (r = 0; r < rows; ++r) {
+        const unsigned char *row = data + 2u + r * ROW_BYTES;
+        out->rows[r] = (uint16_t)(((uint16_t)row[0] << 8) | row[1]);
+    }
+    out->count = rows;
+    out->known = 1;
+    return 0;
+}
+
+int nbt_capture_table_format(const nbt_capture_table *table, char *out, size_t size) {
+    size_t used;
+    uint32_t r;
+    if (!table || !out || table->count > NBT_CAPTURE_TABLE_ROWS_MAX ||
+        size < sizeof(TABLE_MAGIC) + 1u) {
+        return -1;
+    }
+    memcpy(out, TABLE_MAGIC, sizeof(TABLE_MAGIC) - 1u);
+    used = sizeof(TABLE_MAGIC) - 1u;
+    for (r = 0; r < table->count; ++r) {
+        const int n = snprintf(out + used, size - used, " %x", (unsigned)table->rows[r]);
+        if (n <= 0 || (size_t)n >= size - used) {
+            return -1;
+        }
+        used += (size_t)n;
+    }
+    if (used + 2u > size) {
+        return -1;
+    }
+    out[used++] = '\n';
+    out[used] = '\0';
+    return (int)used;
+}
+
+int nbt_capture_table_publish(const char *path, const nbt_capture_table *table,
+                              nbt_capture_table *last) {
+    char text[NBT_CAPTURE_TABLE_TEXT_MAX];
+    const int length = nbt_capture_table_format(table, text, sizeof(text));
+    int fd, res;
+    ssize_t count;
+    if (length <= 0 || !last) {
+        return -1;
+    }
+    if (last->known && last->count == table->count &&
+        !memcmp(last->rows, table->rows, table->count * sizeof(table->rows[0]))) {
+        return 0;
+    }
+    /* One write, then the rest cut: a reader between the two finds the new
+     * line first, and reads up to its end only. */
+    fd = nbt_capture_open_shmem_checked(path, 1);
+    if (fd < 0) {
+        return -1;
+    }
+    do {
+        count = write(fd, text, (size_t)length);
+    } while (count < 0 && errno == EINTR);
+    res = count == (ssize_t)length && !ftruncate(fd, (off_t)length) ? 1 : -1;
+    if (close(fd)) {
+        res = -1;
+    }
+    if (res == 1) {
+        *last = *table;
+    }
+    return res;
 }

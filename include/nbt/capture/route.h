@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 /* The audio connection iDrive is not to see (docs/input-capture.md, "The
- * media connection"): its holder's note, and the filter the capture shim runs
- * over ConnectionMaster's connection table on its way to iDrive. C99, no
- * heap. */
+ * media connection"): its holder's note, the filter the capture shim runs
+ * over ConnectionMaster's connection table on its way to iDrive, and the
+ * table as it is, published for that holder. C99, no heap. */
 #ifndef NBT_CAPTURE_ROUTE_H
 #define NBT_CAPTURE_ROUTE_H
 
@@ -36,6 +36,27 @@ typedef enum {
  * changing a byte. */
 nbt_capture_table_result nbt_capture_table_hide(unsigned char *bytes, size_t length, uint16_t conn,
                                                 int rewrite);
+
+/* ConnectionMaster's table as it is, before any row is hidden: what the SDK's
+ * audio route reads to learn which connection its own took the place of, and
+ * builds that one again when it releases its own (docs/input-capture.md). */
+typedef struct {
+    uint16_t rows[NBT_CAPTURE_TABLE_ROWS_MAX];
+    uint32_t count;
+    int known; /* 0: nothing read yet */
+} nbt_capture_table;
+
+/* The connection ids of a whole table (position 0) in `bytes`, as
+ * nbt_capture_table_hide takes them, in their order: 0, or -1 for any other
+ * message (`out` unchanged). */
+int nbt_capture_table_rows(const unsigned char *bytes, size_t length, nbt_capture_table *out);
+/* "NBTTABLE1[ <connection, hex>]...\n": its length, or -1. */
+int nbt_capture_table_format(const nbt_capture_table *table, char *out, size_t size);
+/* Writes `table` to `path` (with the checks of the shim's other /dev/shmem
+ * files) unless `*last` holds the same rows; `*last` follows what was
+ * written. 1 written, 0 unchanged, -1 not written. */
+int nbt_capture_table_publish(const char *path, const nbt_capture_table *table,
+                              nbt_capture_table *last);
 
 #ifdef __cplusplus
 }

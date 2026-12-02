@@ -2010,11 +2010,13 @@ event("exit")
         """The manager's native_audio setting: `media` gives a user launch
         NBT_AUDIO_CONN=0x1d0 (the media player's online stream source) and
         NBT_AUDIO_A2I=input_stereo_0 (the io-amp input it plays) and the note the
-        capture shim hides that connection from iDrive by; `interrupt`,
-        the default, leaves the application's own default."""
+        capture shim hides that connection from iDrive by, with the table the
+        shim publishes; `interrupt`, the default, leaves the application's own
+        default."""
         self.script_app("print('conn=' + os.environ.get('NBT_AUDIO_CONN', 'absent') + ' input=' + "
                         "os.environ.get('NBT_AUDIO_A2I', 'absent') + ' note=' + "
-                        "os.environ.get('NBT_AUDIO_ROUTE_NOTE', 'absent'), flush=True)\n"
+                        "os.environ.get('NBT_AUDIO_ROUTE_NOTE', 'absent') + ' table=' + "
+                        "os.environ.get('NBT_AUDIO_TABLE', 'absent'), flush=True)\n"
                         "os.write(3, b'R')\n"
                         "while True:\n    time.sleep(0.5)\n    os.write(3, b'R')\n")
         no_shim = self.root / "no-shim"
@@ -2027,8 +2029,8 @@ event("exit")
         self.assertEqual((self.root / "manager/native-audio").read_text(), "media\n")
         self.assertIn(row % "media", command("SETTINGS manager"))
         self.assertEqual(command("START test"), "OK")
-        self.wait_for(lambda: "conn=0x1d0 input=input_stereo_0 note=/dev/shmem/nbt-audio-route"
-                      in self.app_log())
+        self.wait_for(lambda: "conn=0x1d0 input=input_stereo_0 note=/dev/shmem/nbt-audio-route "
+                      "table=/dev/shmem/nbt-audio-table" in self.app_log())
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: command("STATUS").split("\t")[7] == "Application stopped")
         # A start of iDrive without the capture shim: nothing would hide the
@@ -2036,14 +2038,15 @@ event("exit")
         no_shim.touch()
         before = len(self.app_log())
         self.assertEqual(command("START test"), "OK")
-        self.wait_for(lambda: "conn=absent input=absent note=absent" in self.app_log()[before:])
+        self.wait_for(lambda: "conn=absent input=absent note=absent table=absent"
+                      in self.app_log()[before:])
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: command("STATUS").split("\t")[7] == "Application stopped")
         no_shim.unlink()
         self.assertNotEqual(command("SET manager native_audio browser"), "OK")
         self.assertEqual(command("SET manager native_audio interrupt"), "OK")
         self.assertEqual(command("START test"), "OK")
-        self.wait_for(lambda: "conn=absent input=absent note=absent" in self.app_log())
+        self.wait_for(lambda: "conn=absent input=absent note=absent table=absent" in self.app_log())
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: command("STATUS").split("\t")[7] == "Application stopped")
         self.assertEqual(command("QUIT"), "OK")

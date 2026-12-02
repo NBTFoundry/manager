@@ -97,6 +97,7 @@ public:
         snprintf(live_, sizeof(live_), "%s/capture-selftest.live", dir);
         snprintf(diag_, sizeof(diag_), "%s/capture-selftest.diag", dir);
         snprintf(route_, sizeof(route_), "%s/capture-selftest.route", dir);
+        snprintf(table_, sizeof(table_), "%s/capture-selftest.table", dir);
         memset(most_, 0, sizeof(most_));
         memcpy(most_ + 0x20, "MOSTSubSystem.DSYSMOSTServer", 29);
         memset(other_, 0, sizeof(other_));
@@ -147,6 +148,22 @@ public:
         }
         return true;
     }
+    /* The table as it came, the hidden row too, published for that row's holder. */
+    bool published(const char *what) {
+        static const char kWhole[] = "NBTTABLE1 1c1 1d0\n";
+        char text[NBT_CAPTURE_TABLE_TEXT_MAX];
+        const int fd = open(table_, O_RDONLY);
+        const ssize_t n = fd >= 0 ? read(fd, text, sizeof(text)) : -1;
+        if (fd >= 0) {
+            close(fd);
+        }
+        if (n == static_cast<ssize_t>(sizeof(kWhole) - 1) &&
+            !memcmp(text, kWhole, sizeof(kWhole) - 1)) {
+            return true;
+        }
+        snprintf(detail_, size_, "step %u (%s): the table not published", step_, what);
+        return false;
+    }
     /* Sends one message; checks forwarding and the newest diagnostic kind (0: none). */
     bool expect(const char *what, Key key, uint8_t held, bool fromMost, bool forwarded,
                 uint8_t kind) {
@@ -195,6 +212,7 @@ public:
         (void)unlink(live_);
         (void)unlink(diag_);
         (void)unlink(route_);
+        (void)unlink(table_);
     }
 
 private:
@@ -215,17 +233,19 @@ private:
     uint32_t cursor_;
     uint32_t seen_;
     unsigned step_;
-    char control_[300], live_[300], diag_[300], route_[300];
+    char control_[300], live_[300], diag_[300], route_[300], table_[300];
     unsigned char most_[0xE0], other_[0xE0];
 };
 
 /* The hidden audio connection, whatever capture says: out of the table iDrive
- * reads while its holder lives (the observer build only records it). */
+ * reads while its holder lives (the observer build only records it), in the
+ * table published as it is. */
 bool routes(Run &r, bool observer) {
     const int32_t gone = 0x7ffffff0;
     const uint8_t hidden = NBT_CAPTURE_DIAG_ROUTE_HIDDEN;
-    return r.table("no note", false, 2, 0) && r.route(getpid()) &&
+    return r.table("no note", false, 2, 0) && r.published("no note") && r.route(getpid()) &&
            r.table("noted, the table", false, observer ? 2 : 1, hidden) &&
+           r.published("noted, the table") &&
            r.table("noted, its row alone", true, observer ? 1 : 0, hidden) && r.route(gone) &&
            r.table("holder gone", false, 2, 0) && r.route(0) &&
            r.table("note removed", false, 2, 0);

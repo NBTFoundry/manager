@@ -159,6 +159,14 @@ holds iDrive itself (`hold`; `src/process/bridge_environment.cpp`):
   shortened; iDrive then reads the table as it was before. That row sent
   alone (position > 0): held. Anything else is forwarded untouched. This is
   the one message the shim changes.
+- **The table as it is.** Each whole table that differs from the last is
+  written, hidden rows included, to `/dev/shmem/nbt-audio-table`:
+  `NBTTABLE1[ <connection, hex>]...` and the line's end (one write, then the
+  rest cut). Whoever builds the connection (the SDK's audio route, told by
+  `NBT_AUDIO_TABLE`) reads which connection its own took the place of, the
+  driver's music, and builds that one again when it releases its own: iDrive
+  never builds again a source another build removed (car, 2 Dec: Bluetooth
+  audio stayed off after an application's sound).
 - **iDrive's own use** of that connection (BMW's online radio) is untouched
   while no note names it.
 - The diagnostic ring records each one (`audio connection hidden`, detail 1

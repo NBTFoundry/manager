@@ -81,6 +81,18 @@ without a free buffer and it starts the input again (`a2i: the input
 stopped (another player?); starting it again`), then opens it anew after 2,
 4, 8 and 16 failed writes and every 16 after, until it plays.
 
+**The driver's music back.** The media connection takes the place of the
+entertainment source playing (Bluetooth audio, USB, the radio), and iDrive
+never builds that one again by itself (car, 2 Dec: Bluetooth audio stayed off
+after an application's video). The mixer's route reads the connection table
+the capture shim publishes (`NBT_AUDIO_TABLE`, [input-capture.md](input-capture.md))
+before and after its build (`audio route 0x1d0 took the place of 0xc7`) and,
+when it releases its connection for good (the output closed 3 s after the
+last client), builds that one again, as iDrive builds a source the driver
+picks (`0xc7, which played before it, built again`). Not when another source
+has taken the connection's place since (the driver picked one in iDrive): that
+choice stays.
+
 **Standby.** With the engine off the car puts the head unit to standby after a
 while: its sound system takes nothing and the audio connection is dropped,
 while applications stay as they are. The mixer keeps opening its output as

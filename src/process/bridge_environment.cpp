@@ -136,6 +136,11 @@ size_t bridgeEnvironment(nbt_app_environment *out, size_t count, const nbt_bridg
         strcpy(out->text[count], "NBT_AUDIO_ROUTE_NOTE=" NBT_CAPTURE_ROUTE_PATH);
         out->list[count] = out->text[count];
         ++count;
+        // The table as it is, for its route to build again, when it lets its
+        // connection go, the one it took the place of (the driver's music).
+        strcpy(out->text[count], "NBT_AUDIO_TABLE=" NBT_CAPTURE_TABLE_PATH);
+        out->list[count] = out->text[count];
+        ++count;
     }
     // The look of the manager's own screen (its Theme setting, else the car's
     // make): an application on the panel may match it.

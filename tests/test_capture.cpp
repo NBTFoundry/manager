@@ -384,6 +384,65 @@ static int test_route_note_and_table(void) {
     return 0;
 }
 
+/* The table as it is, published for the hidden connection's holder: the rows
+ * of a whole table only, written when they change. */
+static int test_table_published(void) {
+    unsigned char buf[160];
+    nbt_capture_table table, last;
+    memset(&last, 0, sizeof(last));
+    memset(&table, 0, sizeof(table));
+    /* Bluetooth audio (0xc7) playing, then the media connection in its place. */
+    const unsigned char bt[] = {0, 0, 0x01, 0xC1, 0x00, 0x00, 0xC7, 0x00};
+    size_t len = build_dsi_most(buf, 0x80000001u, 0, 2, 1, 0x03, 0x00, 0x0C03, 0x0C, bt, 8);
+    CHECK(nbt_capture_table_rows(buf, len, &table) == 0 && table.known && table.count == 2 &&
+          table.rows[0] == 0x1c1 && table.rows[1] == 0xc7);
+    char text[NBT_CAPTURE_TABLE_TEXT_MAX];
+    CHECK(nbt_capture_table_format(&table, text, sizeof(text)) == 17 &&
+          !strcmp(text, "NBTTABLE1 1c1 c7\n"));
+    char path[] = "/tmp/nbt-table-XXXXXX";
+    const int fd = mkstemp(path);
+    CHECK(fd >= 0 && close(fd) == 0);
+    CHECK(nbt_capture_table_publish(path, &table, &last) == 1 && last.count == 2);
+    CHECK(nbt_capture_table_publish(path, &table, &last) == 0);
+    const unsigned char media[] = {0, 0, 0x01, 0xC1, 0x00, 0x01, 0xD0, 0x00};
+    len = build_dsi_most(buf, 0x80000001u, 0, 2, 1, 0x03, 0x00, 0x0C03, 0x0C, media, 8);
+    CHECK(nbt_capture_table_rows(buf, len, &table) == 0 &&
+          nbt_capture_table_publish(path, &table, &last) == 1);
+    /* Shorter than the last: the old line's end cut. */
+    const unsigned char none[] = {0, 0, 0x01, 0xC1, 0x00};
+    len = build_dsi_most(buf, 0x80000001u, 0, 2, 1, 0x03, 0x00, 0x0C03, 0x0C, none, 5);
+    CHECK(nbt_capture_table_rows(buf, len, &table) == 0 &&
+          nbt_capture_table_publish(path, &table, &last) == 1);
+    char got[64] = "";
+    FILE *fp = fopen(path, "r");
+    const size_t n = fp ? fread(got, 1, sizeof(got) - 1, fp) : 0;
+    if (fp) {
+        fclose(fp);
+    }
+    CHECK(n == 14 && !strcmp(got, "NBTTABLE1 1c1\n"));
+    /* Empty, 20 rows, and what is no whole table: a row alone, another message. */
+    table.count = 0;
+    CHECK(nbt_capture_table_format(&table, text, sizeof(text)) == 10 &&
+          !strcmp(text, "NBTTABLE1\n"));
+    table.count = NBT_CAPTURE_TABLE_ROWS_MAX;
+    for (uint32_t r = 0; r < table.count; ++r) {
+        table.rows[r] = 0xffff;
+    }
+    CHECK(nbt_capture_table_format(&table, text, sizeof(text)) == 110 &&
+          nbt_capture_table_format(&table, text, 110) < 0);
+    nbt_capture_table untouched = table;
+    const unsigned char row[] = {2, 0, 0x01, 0xD0, 0x00};
+    len = build_dsi_most(buf, 0x80000001u, 0, 2, 1, 0x03, 0x00, 0x0C03, 0x0C, row, 5);
+    CHECK(nbt_capture_table_rows(buf, len, &table) < 0);
+    len = build_dsi_most(buf, 0x80000001u, 0, 2, 1, 0x03, 0x00, 0x0C02, 0x0C, media, 8);
+    CHECK(nbt_capture_table_rows(buf, len, &table) < 0 &&
+          !memcmp(&table, &untouched, sizeof(table)));
+    /* A file another may write is refused. */
+    CHECK(chmod(path, 0666) == 0 && nbt_capture_table_publish(path, &table, &last) < 0);
+    CHECK(unlink(path) == 0);
+    return 0;
+}
+
 /* The MENU press for iDrive's welcome screen (nbt/capture/key.h, plugin/hmi_key.cpp). */
 static int test_key_for_idrive(void) {
     unsigned char buf[96], out[NBT_CAPTURE_KEY_MESSAGE_MAX];
@@ -446,7 +505,7 @@ static int test_key_for_idrive(void) {
 int main(void) {
     if (test_control_format_parse_and_shmem() || test_classifier_and_escape() ||
         test_diag_ring_overrun() || test_capture_watch() || test_route_note_and_table() ||
-        test_key_for_idrive()) {
+        test_table_published() || test_key_for_idrive()) {
         return 1;
     }
     puts("capture-test: OK");

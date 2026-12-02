@@ -1092,6 +1092,15 @@ void runOne(Target target, const std::vector<uint8_t> &input, FILE *scratch,
         std::vector<uint8_t> table(input);
         const uint16_t conn = input.size() > 53 ? static_cast<uint16_t>(input[50] << 8 | input[51])
                                                 : static_cast<uint16_t>(0x1d0);
+        // The table as it came, published: rows of a whole table, always a line.
+        nbt_capture_table rows;
+        memset(&rows, 0, sizeof(rows));
+        char line[NBT_CAPTURE_TABLE_TEXT_MAX];
+        if (!input.empty() && nbt_capture_table_rows(&input[0], input.size(), &rows) == 0 &&
+            (!rows.known || rows.count > NBT_CAPTURE_TABLE_ROWS_MAX ||
+             nbt_capture_table_format(&rows, line, sizeof(line)) <= 0)) {
+            abort();
+        }
         const nbt_capture_table_result found =
             nbt_capture_table_hide(table.empty() ? NULL : &table[0], table.size(), conn, 1);
         if (found == NBT_CAPTURE_TABLE_REWRITTEN &&

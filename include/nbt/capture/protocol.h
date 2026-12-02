@@ -27,6 +27,11 @@ extern "C" {
  * hex>\n", written before the connection is built by whoever builds it (the
  * SDK's audio route, told by NBT_AUDIO_ROUTE_NOTE) and removed after. */
 #define NBT_CAPTURE_ROUTE_PATH "/dev/shmem/nbt-audio-route"
+/* ConnectionMaster's connection table as it is, hidden rows included, written
+ * by the shim at each change: "NBTTABLE1[ <connection, hex>]...\n" (the SDK's
+ * audio route, told by NBT_AUDIO_TABLE, builds again what its connection took
+ * the place of). */
+#define NBT_CAPTURE_TABLE_PATH "/dev/shmem/nbt-audio-table"
 /* iDrive's environment file (starter.cfg <EnvFile>): while it exists, the
  * process manager starts iDrive with the shim. The shim deletes it as soon as
  * it is loaded into iDrive, so each arming covers one start
@@ -56,6 +61,8 @@ extern "C" {
 #define NBT_CAPTURE_FBLOCK_CONNECTION_MASTER 0x03u
 #define NBT_CAPTURE_FKT_CONNECTION_TABLE 0x0C03u
 #define NBT_CAPTURE_TABLE_ROWS_MAX 20u
+/* "NBTTABLE1" and 20 rows of " ffff", the line's end and a NUL. */
+#define NBT_CAPTURE_TABLE_TEXT_MAX 111u
 
 #define NBT_CAPTURE_OFF 0u
 #define NBT_CAPTURE_ON 1u

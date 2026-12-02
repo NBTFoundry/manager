@@ -229,22 +229,32 @@ static int evaluate_call(const nbt_dsi_c_stream *stream, uint64_t now_ms, nbt_ca
     return authorized;
 }
 
-/* ConnectionMaster's connection table on its way to iDrive: while the process
- * that noted an audio connection lives, iDrive does not learn of it (it would
- * switch to that source's own screen). 1: hold the message. */
+/* ConnectionMaster's connection table on its way to iDrive: published as it
+ * is (for the connection's holder), then, while the process that noted an
+ * audio connection lives, without it (iDrive would switch to that source's
+ * own screen). 1: hold the message. */
 static int hide_route(nbt_dsi_c_stream *stream, const nbt_capture_packet *pre) {
+    static nbt_capture_table published;
+    nbt_capture_table table;
     int32_t pid = 0;
     uint16_t conn = 0;
     nbt_capture_table_result found;
+    /* nbt_capture_inspect_stream found a message: the stream's fields are sane. */
+    unsigned char *bytes = (unsigned char *)(uintptr_t)stream->buffer + stream->read_pos;
+    const size_t length = stream->populated - stream->read_pos;
     if (!pre->has_most || pre->fblock != NBT_CAPTURE_FBLOCK_CONNECTION_MASTER ||
-        pre->fkt != NBT_CAPTURE_FKT_CONNECTION_TABLE || pre->op != 0x0Cu ||
-        nbt_capture_route_read(nbt_shim_route_path(), &pid, &conn) != 0 || !gui_alive(pid)) {
+        pre->fkt != NBT_CAPTURE_FKT_CONNECTION_TABLE || pre->op != 0x0Cu) {
         return 0;
     }
-    /* nbt_capture_inspect_stream found a message: the stream's fields are sane. */
-    found = nbt_capture_table_hide((unsigned char *)(uintptr_t)stream->buffer + stream->read_pos,
-                                   stream->populated - stream->read_pos, conn,
-                                   NBT_CAPTURE_OBSERVER ? 0 : 1);
+    if (nbt_capture_table_rows(bytes, length, &table) == 0) {
+        pthread_mutex_lock(&g_state_lock);
+        (void)nbt_capture_table_publish(nbt_shim_table_path(), &table, &published);
+        pthread_mutex_unlock(&g_state_lock);
+    }
+    if (nbt_capture_route_read(nbt_shim_route_path(), &pid, &conn) != 0 || !gui_alive(pid)) {
+        return 0;
+    }
+    found = nbt_capture_table_hide(bytes, length, conn, NBT_CAPTURE_OBSERVER ? 0 : 1);
     if (found == NBT_CAPTURE_TABLE_NONE) {
         return 0;
     }
