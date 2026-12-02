@@ -773,7 +773,7 @@ open(root + "/worker-stopped", "w").close()
             time.sleep(0.1)
         self.fail("timed out waiting for supervisor")
 
-    def door(self, ready=True):
+    def door(self, ready=True, **extra):
         worker = Path(self.tmp.name) / "door-worker"
         worker.write_text('''#!/usr/bin/python3
 import os, sys, time
@@ -790,7 +790,7 @@ time.sleep(30)
 ''')
         worker.chmod(0o700)
         env = dict(os.environ, NBT_TEST_MANAGER_ROOT=str(self.root),
-                   NBT_TEST_MANAGER_WORKER=str(worker))
+                   NBT_TEST_MANAGER_WORKER=str(worker), **extra)
         result = run(LAUNCHER, "--door", env=env)
         pid_file = self.root / "door-pid"
         if pid_file.exists():
@@ -815,6 +815,24 @@ time.sleep(30)
         self.assertNotEqual(self.door().returncode, 0)
         self.assertFalse((self.root / "door-pid").exists())
         self.assertEqual(self.state()["phase"], "pending")
+
+    def test_door_gives_its_start_back_while_the_manager_is_open(self):
+        # Manager 0.18.6 in the car: opened right after boot, its session held
+        # the operation lock; the plugin's three door starts all failed on it
+        # and phones had no door until the next boot.
+        self.baseline()
+        starts = Path(self.tmp.name) / "door-starts"
+        starts.write_text("3")
+        starts.chmod(0o600)
+        with (self.root / "state/manager/operation.lock").open("r+") as lock:
+            fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.assertNotEqual(self.door(NBT_TEST_DOOR_STARTS=str(starts)).returncode, 0)
+            self.assertFalse((self.root / "door-pid").exists())
+            self.assertEqual(starts.read_text(), "2")
+        # A real failure (no ready worker) keeps its claim.
+        self.assertNotEqual(self.door(ready=False, NBT_TEST_DOOR_STARTS=str(starts)).returncode, 0)
+        self.assertEqual(starts.read_text(), "2")
+        self.assertEqual(self.door(NBT_TEST_DOOR_STARTS=str(starts)).returncode, 0)
 
     def test_door_requires_worker_readiness_before_releasing_operation_lock(self):
         self.baseline()

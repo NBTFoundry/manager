@@ -188,7 +188,7 @@ bool PhoneRuntime::autostartDue(uint64_t now) {
     autostartAsked = true;
     return gui::bootOnceClaim(gui::kAutostartBootPath);
 }
-bool PhoneRuntime::doorDue(uint64_t now) {
+bool PhoneRuntime::doorDue(uint64_t now, bool running) {
     if (!app || now < boot || now < nextDoor) {
         return false;
     }
@@ -200,13 +200,14 @@ bool PhoneRuntime::doorDue(uint64_t now) {
             doorHealthyMs = now;
         }
         if (!guardReset && now >= doorHealthyMs && now - doorHealthyMs >= 60000) {
-            guardReset = gui::phoneDoorReset("/dev/shmem/nbt-manager.door-starts");
+            guardReset = gui::phoneDoorReset(gui::kDoorStartsPath);
         }
         return false;
     }
     doorHealthyMs = 0;
     guardReset = false;
-    return gui::phoneDoorClaim("/dev/shmem/nbt-manager.door-starts");
+    // An open manager's worker answers phones, and its lock would refuse the door.
+    return !running && gui::phoneDoorClaim(gui::kDoorStartsPath);
 }
 void PhoneRuntime::answer(gui::PhoneWake &wake, gui::PhoneWakeState state, const char *why) {
     wake.state = state;

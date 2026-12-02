@@ -64,6 +64,10 @@ int spawnWorker(nbt_fs *fs, char *path, const char *mode, int readyFd, pid_t *pi
     return process::spawnChild(executable, argv, environ, fds, readyFd >= 0 ? 4u : 3u, pid) ? 1 : 0;
 }
 
+bool lockBusy(int code) {
+    return code == EAGAIN || code == EACCES || code == EBUSY || code == EWOULDBLOCK;
+}
+
 void killAndReap(pid_t pid) {
     (void)kill(pid, SIGKILL);
     int status = 0;
@@ -76,6 +80,14 @@ void killAndReap(pid_t pid) {
 int startDoor(nbt_fs *fs) {
     storage::ManagedRoot root(*fs);
     core::Result<core::UniqueFd> operation = root.managerOperationLock();
+    if (!operation.ok() && lockBusy(operation.status().code())) {
+        // Held by an open manager or the automatic starts: no failure of the
+        // door, so the plugin's claim is given back and it asks again later.
+        const bool given = gui::phoneDoorGiveBack(gui::doorStartsPath());
+        (void)nbt_log_open(fs, "launcher");
+        nbt_logf("door: the manager is in use; %s", given ? "tried again later" : "budget kept");
+        return 1;
+    }
     char path[NBT_PATH_MAX];
     if (!operation.ok() || knownGoodWorker(fs, root, path, sizeof(path))) {
         return 1;

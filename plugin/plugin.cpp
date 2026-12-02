@@ -158,7 +158,7 @@ void runnablePoll(void *) {
         checkStuck();
         const uint64_t now = nowMs();
         const bool running = guiRunning();
-        if (phoneRuntime.doorDue(now)) {
+        if (phoneRuntime.doorDue(now, running)) {
             (void)spawnLauncher("--door", false);
         }
         if (phoneRuntime.shimCheckDue(now)) {

@@ -75,6 +75,17 @@ bool phoneDoorClaim(const char *path) {
         valid && lseek(fd, 0, SEEK_SET) == 0 && write(fd, value, 1) == 1 && !ftruncate(fd, 1);
     return close(fd) == 0 && result;
 }
+bool phoneDoorGiveBack(const char *path) {
+    const int fd = openPrivate(path, true);
+    if (fd < 0) {
+        return false;
+    }
+    char value = 0;
+    const bool taken = pread(fd, &value, 1, 0) == 1 && value > '0' && value <= '3';
+    --value;
+    const bool ok = taken && pwrite(fd, &value, 1, 0) == 1 && !ftruncate(fd, 1);
+    return close(fd) == 0 && ok;
+}
 bool bootOnceClaim(const char *path) {
     const int fd = openPrivate(path, true);
     if (fd < 0) {
@@ -132,6 +143,15 @@ const char *shortcutHandoverPath() {
     }
 #endif
     return kShortcutHandoverPath;
+}
+const char *doorStartsPath() {
+#ifdef NBT_TESTING
+    const char *path = getenv("NBT_TEST_DOOR_STARTS");
+    if (path) {
+        return path;
+    }
+#endif
+    return kDoorStartsPath;
 }
 const char *autostartHandoverPath() {
 #ifdef NBT_TESTING

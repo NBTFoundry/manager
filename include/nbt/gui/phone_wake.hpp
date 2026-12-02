@@ -24,7 +24,16 @@ struct PhoneWake {
  * this user with one name, opened without following links (created when
  * `writing`); -1 for anything else. */
 int privateRecordOpen(const char *path, bool writing);
+/* The door's start budget (kDoorStartsPath): the plugin claims one of three
+ * before each `--door`; the launcher gives it back when the manager operation
+ * lock is only busy (an open manager, the automatic starts), which is no
+ * failure of the door (manager 0.18.6: three claims spent while the manager
+ * was open right after boot left phones without a door until the next boot). */
+static const char kDoorStartsPath[] = "/dev/shmem/nbt-manager.door-starts";
 bool phoneDoorClaim(const char *path);
+bool phoneDoorGiveBack(const char *path);
+/* kDoorStartsPath (tests: NBT_TEST_DOOR_STARTS). */
+const char *doorStartsPath();
 /* True once per boot: /dev/shmem starts empty after a reboot, but keeps the
  * record across iDrive restarts. */
 bool bootOnceClaim(const char *path);

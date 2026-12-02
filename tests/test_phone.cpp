@@ -197,6 +197,9 @@ static bool run() {
     unlink(path);
     TEST_CHECK(phoneDoorClaim(path) && phoneDoorClaim(path) && phoneDoorClaim(path) &&
                !phoneDoorClaim(path));
+    // A start refused only because the manager was busy is given back.
+    TEST_CHECK(phoneDoorGiveBack(path) && phoneDoorClaim(path) && !phoneDoorClaim(path));
+    TEST_CHECK(phoneDoorReset(path) && !phoneDoorGiveBack(path) && phoneDoorClaim(path));
     unlink(path);
     // Automatic starts: asked for once per boot (the record outlives an iDrive restart).
     TEST_CHECK(bootOnceClaim(path) && !bootOnceClaim(path) && !bootOnceClaim(path));

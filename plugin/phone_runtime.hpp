@@ -27,7 +27,9 @@ struct PhoneRuntime {
     PhoneDisplayProbe display;
     void start(bmw::PluginApp *instance, uint64_t now);
     void stop();
-    bool doorDue(uint64_t now);
+    /* Every 10 s while no door is live and the manager is closed; a claim of
+     * the door's start budget (gui::kDoorStartsPath) for each. */
+    bool doorDue(uint64_t now, bool running);
     /* Once, 60 s after iDrive started: the capture shim's check (--shim-check). */
     bool shimCheckDue(uint64_t now);
     /* Once per boot, 25 s after iDrive started (after the door's job): the

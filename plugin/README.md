@@ -111,9 +111,12 @@ entry's own text, "App Manager", comes from the resource ZIPs
 
 ## Phone wake and door
 
-The plugin keeps a one-second idle poll as well as the active hold poll. After 15 seconds it asks the launcher for `--door`; a shared-memory guard
-allows three failed starts and re-arms after 60 seconds of healthy door
-liveness. The launcher verifies and starts only the known-good slot's worker,
+The plugin keeps a one-second idle poll as well as the active hold poll. After 15 seconds, and every
+10 seconds while no door is live and the manager is closed, it asks the launcher for `--door`; a
+shared-memory guard allows three failed starts and re-arms after 60 seconds of healthy door
+liveness. A start refused only because the manager operation lock is busy (an open manager, the
+automatic starts) gives its claim back: in 0.18.6 three such refusals right after boot left phones
+without a door until the next boot. The launcher verifies and starts only the known-good slot's worker,
 with a private readiness handshake, then releases its operation lock.
 
 `phone_runtime.cpp` subscribes to `driving.speedActual` and
