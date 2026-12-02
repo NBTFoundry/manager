@@ -784,17 +784,21 @@ drives the same pipeline (facts only). The SDK's decoder
 - **CarPlay's recipe**, in order: a context; context parameters
   `prefetch_mode=-1`, `VideoDecoderLowLatencyMode=1`, `ColorSpaceMode=1`; an
   output `screen:/any?winid=<id>&...&wingrp=<group>` of type `video` with
-  `mmf.SCREEN_WRITER_DISABLE_CADENCE=1` and
-  `mmf.SCREEN_WRITER_DISABLE_MEDIACLOCK=1` (each picture shown as it is
-  decoded); an input `mdevpush:/dev/name/local/mdev?fourcc=AVC1&video.frame_rate=..&video.depth=16&video.width=..&video.height=..`
+  `mmf.SCREEN_WRITER_DISABLE_CADENCE=1`,
+  `mmf.SCREEN_WRITER_DISABLE_MEDIACLOCK=1` and
+  `mmf.SCREEN_WRITER_POST_BUFFER_NOSYNC=1` (each picture shown as it is
+  decoded; without the last the writer keeps the decoder's first buffers and
+  the decoder stops after a few pictures: car, SDK video-probe 0.0.5 and
+  0.0.6); an input `mdevpush:/dev/name/local/mdev?fourcc=AVC1&video.frame_rate=..&video.depth=16&video.width=..&video.height=..`
   of type `track` with the same decoder parameters; play. It does not call
   `mmr_speed_set`.
 - **The screen writer's window joins the caller's window group** (`wingrp`)
   and takes the id string `winid`, hence the LayerManager surface of that
   number. CarPlay (and NBT-AAD) give the group's own window the same id,
   the display property set (else the writer fails reading
-  `SCREEN_PROPERTY_DISPLAY`), usage video, one buffer, posted once, then
-  invisible. Other URL keys the writer reads: `zorder`, `dstx`, `dsty`,
+  `SCREEN_PROPERTY_DISPLAY`), usage video, one buffer filled by the blitter
+  with `0x01000000`, posted once; LayerManager then sets its visibility and
+  order as the surface's. Other URL keys the writer reads: `zorder`, `dstx`, `dsty`,
   `dstw`, `dsth`, `nodstviewport`, `invisible`, `topgrp`, `winembed`,
   `overlay`, `nsurfs`, `pipeline`, `usage`, `aspn`/`aspd`, `bright`,
   `contrast`, `hue`, `sat`, `avsyncdelay`.
