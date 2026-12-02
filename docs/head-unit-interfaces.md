@@ -763,6 +763,59 @@ PolyForm Noncommercial), captured on a Supra (1280x480) and an F20 (1440x540):
 - The GUI binds the touch port while the manager or a touch-enabled app is
   shown; a host, while iDrive is held for its touch-enabled application. The on-car check is in [the bench checklist](bench-checklist.md#11e-touch-screen).
 
+## Video decoding
+
+Facts from the firmware (NBTevo_Y21432J, `/opt/conn`): factory CarPlay's
+video library (`devctrl/libconn_carplay_video_mmr.so`), CarPlay's
+mm-renderer and its plugins, read as strings, imports and code; how NBT-AAD
+drives the same pipeline (facts only). The SDK's decoder
+(`nbt/app/video_decoder.hpp`, SDK `docs/video.md`) is built on them.
+
+- **The pipeline is mm-renderer's**, CarPlay's own instance
+  (`/opt/conn/bin/carplay/mm-renderer`, `/opt/conn/etc/carplay/mm-renderer.conf`),
+  with three plugins in `/opt/conn/lib/carplay/mm`: `mdev_streamer.so` (the
+  input), `ivahd_video_decoder-omap5430-dce3.so` (H.264 on the video
+  accelerator, IVA-HD, through TI's DCE: it needs `libdce.so.1`,
+  `libmemmgr.so.1`, `libresarb.so.1`) and `screen_writer.so` (the pictures
+  into a Screen window). Clients use QNX's mm-renderer API from
+  `/opt/conn/lib/carplay/libmmrndclient.so.1` and its dictionaries from
+  `libstrm.so.1` (there or in `/opt/mm/lib`). HMood starts this mm-renderer
+  on cars coded for CarPlay.
+- **CarPlay's recipe**, in order: a context; context parameters
+  `prefetch_mode=-1`, `VideoDecoderLowLatencyMode=1`, `ColorSpaceMode=1`; an
+  output `screen:/any?winid=<id>&...&wingrp=<group>` of type `video` with
+  `mmf.SCREEN_WRITER_DISABLE_CADENCE=1` and
+  `mmf.SCREEN_WRITER_DISABLE_MEDIACLOCK=1` (each picture shown as it is
+  decoded); an input `mdevpush:/dev/name/local/mdev?fourcc=AVC1&video.frame_rate=..&video.depth=16&video.width=..&video.height=..`
+  of type `track` with the same decoder parameters; play. It does not call
+  `mmr_speed_set`.
+- **The screen writer's window joins the caller's window group** (`wingrp`)
+  and takes the id string `winid`, hence the LayerManager surface of that
+  number. CarPlay (and NBT-AAD) give the group's own window the same id,
+  the display property set (else the writer fails reading
+  `SCREEN_PROPERTY_DISPLAY`), usage video, one buffer, posted once, then
+  invisible. Other URL keys the writer reads: `zorder`, `dstx`, `dsty`,
+  `dstw`, `dsth`, `nodstviewport`, `invisible`, `topgrp`, `winembed`,
+  `overlay`, `nsurfs`, `pipeline`, `usage`, `aspn`/`aspd`, `bright`,
+  `contrast`, `hue`, `sat`, `avsyncdelay`.
+- **The streamer attaches the name its URL gives.** In push mode the URL must
+  start with `mdevpush:/dev/name/local/`; the plugin `name_attach`es the rest
+  up to `?` (code in `mdemux_create`), so a client can use its own name and
+  never meet CarPlay's `mdev`. Each client message is a QNX message (not an
+  I/O message, which it rejects): a 24-byte header, `u32` reserved x4 (0),
+  `u32` code, `u32` payload length, then the payload. Codes: 5 reset (`u32`
+  1), 2 format (`u32` 2, fourcc `0x48323634` 'H264' or AVC1, width, height,
+  depth 16, fps, 0, 0), 4 codec configuration (SPS and PPS), 3 a packet
+  (`u64` presentation time in microseconds on `CLOCK_MONOTONIC`, the
+  streamer's graph clock, then the access unit, Annex B with fourcc H264).
+  `fourcc` in the URL also takes H264 (the decoder's H.264 parser).
+  `queue_capacity` bounds the streamer's queue; a client asking to unblock a
+  send gets `EAGAIN` ("client request unblock").
+- **Confirmed in the car** (NBT-AAD, this recipe with `H264` and the name
+  `mdev`): Android Auto's video at 800x480 to 1920x1080, 30 and 60 pictures
+  a second. Not yet: a name of our own, and a group window that is not
+  CarPlay's surface (bench checklist, "Video decoding").
+
 ## Confirmed in the firmware
 
 | Fact | Evidence |

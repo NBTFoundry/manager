@@ -320,6 +320,21 @@ self test.
 | No gateway, MOST tunnel | After the search: `diag: no gateway; through the head unit's MOST tunnel ...`; DME values on Gauges; a unit the tunnel does not reach: `diag: the MOST tunnel refuses 22 to <unit> (31 <code>)` |
 | ENET cable plugged in while on the tunnel | Within a minute the log's `diag: the gateway answers again; the MOST tunnel is left` |
 
+## 11f. Video decoding
+
+The SDK's decoder (`nbt/app/video_decoder.hpp`) with the test package
+`video-probe` (SDK `make video-probe-qnx`): ffmpeg's A/V sync test (a flash
+and a beep together each second, 800x480 at 30 pictures a second), looped,
+the pictures on the application's surface, the sound through the mixer.
+
+| Action | Expected |
+| --- | --- |
+| Start video-probe | The sync test fills the panel within 2 s, beeping each second; the log has `video: decoding 800x480@30 to surface 1291` and `audio: through the mixer` |
+| Watch the flash and listen | Flash and beep together; note an offset (which comes first, roughly how much) |
+| Watch 30 s | Smooth; every 5 s `decoder: ... taken, 25 skipped, 0 not in time` (the 25 before the first IDR picture), send time well under 33 ms |
+| CarPlay phone connected meanwhile (a CarPlay car) | CarPlay unaffected when shown again; the probe still plays when brought back |
+| Stop it | Back to iDrive; `video: closed after ...` |
+
 ## 11e. Touch screen
 
 Confirm the manager's own tap, drag, swipe and return to iDrive on a physical
