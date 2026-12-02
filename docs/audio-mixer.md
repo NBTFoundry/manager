@@ -72,14 +72,27 @@ application on an SDK with the mixer client uses it without a change.
   while any client wants it (`AudioPcm::set_route_wanted`).
 - At most 16 clients.
 
+**The input is the mixer's.** Through A2I ("media") the mixer shares io-amp's
+`input_stereo_0` with iDrive's media player. Building the connection makes
+iDrive stop that player, and its stop stops every stream on the input, the
+mixer's too (car, SDK video-probe 0.0.4 and 0.0.7: silent for minutes when
+USB music had been playing). The mixer never waits that out: half a second
+without a free buffer and it starts the input again (`a2i: the input
+stopped (another player?); starting it again`), then opens it anew after 2,
+4, 8 and 16 failed writes and every 16 after, until it plays.
+
 **Standby.** With the engine off the car puts the head unit to standby after a
 while: its sound system takes nothing and the audio connection is dropped,
-while applications stay as they are. The mixer tries its output until it
-plays again (opened anew every 50 failed writes), then releases the connection
-and builds it again (`audio route 0x... released to build it again` in the
-mixer's log). Until 0.12.0 its output ended after 50 failed writes, and an
-application found on screen after standby stayed silent until it was started
-again.
+while applications stay as they are. The mixer keeps opening its output as
+above (`a2i: the output takes nothing (the car's sound off?)` after 8 failed
+writes); once it plays after an outage that opening it anew did not end at
+once, the mixer releases the connection and builds it again (`audio route
+0x... released to build it again`). Until 0.12.0 its output ended after 50
+failed writes, and an application found on screen after standby stayed
+silent until it was started again.
+
+**Its log.** The mixer writes to the manager's debug log while that is on
+(lines starting `[runner]`); before 0.19.3 its lines went nowhere.
 
 ## Limits
 

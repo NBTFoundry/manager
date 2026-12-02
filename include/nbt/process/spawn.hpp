@@ -14,6 +14,9 @@ struct ChildPlan {
     const char *executable;
     char *arguments[6];
     char *const *environment = NULL; // NULL: the caller's
+    // detach(): stdout and stderr to the manager's debug log while it is on
+    // (NBT_LOG_PATH), else /dev/null.
+    bool debugLog = false;
 };
 
 core::Status prepareHost(ChildPlan *plan, char *executable, const char *app, bool automatic,

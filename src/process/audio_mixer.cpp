@@ -293,6 +293,7 @@ bool grantMixer(nbt_app_environment *environment) {
         plan.arguments[2] = const_cast<char *>(address);
         plan.arguments[3] = NULL;
         plan.environment = environment->list;
+        plan.debugLog = true; // never the host's output: a pipe that ends with it
         const core::Status started = spawn::detach(plan, &intermediate);
         if (!started.ok()) {
             nbt_logf("audio mixer: cannot start (errno %d)", started.code());

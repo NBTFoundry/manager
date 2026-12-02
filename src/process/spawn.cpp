@@ -2,6 +2,7 @@
 #include "nbt/process/spawn.hpp"
 
 #include "nbt/app_host.h"
+#include "nbt/log.h"
 #include "nbt/package.h"
 #include "nbt/process/host_control.hpp"
 
@@ -78,6 +79,22 @@ int nbt_app_service_start(nbt_fs *fs, const char *app, int automatic) {
 namespace nbt {
 namespace process {
 namespace spawn {
+namespace {
+
+/* The manager's debug log for appending, when the plan wants it and it is
+ * on (it exists only then), else -1. */
+int debugLogFd(const ChildPlan &plan) {
+    if (!plan.debugLog) {
+        return -1;
+    }
+    int flags = O_WRONLY | O_APPEND;
+#ifdef O_NOFOLLOW
+    flags |= O_NOFOLLOW;
+#endif
+    return open(NBT_LOG_PATH, flags);
+}
+
+} // namespace
 
 core::Status prepareHost(ChildPlan *plan, char *executable, const char *app, bool automatic,
                          char *testRoot, bool service) {
@@ -111,8 +128,13 @@ void execChild(const ChildPlan &plan) {
         _exit(0);
     }
     const int null = open("/dev/null", O_RDWR);
-    if (null < 0 || dup2(null, 0) < 0 || dup2(null, 1) < 0 || dup2(null, 2) < 0) {
+    const int log = debugLogFd(plan);
+    const int out = log >= 0 ? log : null;
+    if (null < 0 || dup2(null, 0) < 0 || dup2(out, 1) < 0 || dup2(out, 2) < 0) {
         _exit(1);
+    }
+    if (log > 2) {
+        close(log);
     }
     if (null > 2) {
         close(null);
@@ -139,7 +161,9 @@ core::Status detach(const ChildPlan &plan, pid_t *intermediate) {
     if (null < 0) {
         return core::Status::fromErrno("cannot open /dev/null for the application host");
     }
-    const int fdmap[3] = {null, null, null};
+    const int log = debugLogFd(plan);
+    const int out = log >= 0 ? log : null;
+    const int fdmap[3] = {null, out, out};
     struct inheritance inherit;
     memset(&inherit, 0, sizeof(inherit));
     inherit.flags = SPAWN_SETSID | SPAWN_NOZOMBIE | SPAWN_SETSIGDEF | SPAWN_SETSIGMASK;
@@ -150,6 +174,9 @@ core::Status detach(const ChildPlan &plan, pid_t *intermediate) {
     const pid_t host = ::spawn(plan.executable, 3, fdmap, &inherit, plan.arguments, env);
     const int error = errno;
     close(null);
+    if (log >= 0) {
+        close(log);
+    }
     if (host < 0) {
         errno = error;
         return core::Status::fromErrno("cannot spawn application host");
