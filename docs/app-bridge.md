@@ -119,6 +119,7 @@ how the manager provides each part.
 | Audio mixer | manager -> app | `NBT_AUDIO_MIXER=127.0.0.1:42863`: the mixer every application's and service's sound plays through at once; the SDK's audio output uses it by itself ([audio-mixer.md](audio-mixer.md)) |
 | Audio connection | manager -> app | `NBT_AUDIO_CONN=0x1d0` and `NBT_AUDIO_A2I=input_stereo_0` for a user launch while the manager's `native_audio` setting is `media` (PROTOCOL.md, "Manager settings"); no capability: an application that plays sound builds that connection instead of its default and plays into that io-amp input (the SDK's audio route and audio output do). With them, `NBT_AUDIO_ROUTE_NOTE=/dev/shmem/nbt-audio-route`: whoever builds the connection first writes `NBTROUTE1 <pid> <connection, hex>` there (mode 0600) and removes it after the release, so that iDrive is not shown the connection ([input-capture.md](input-capture.md)) |
 | Look | manager -> app | `NBT_THEME=bmw`, `mini` or `supra` for a user launch with `show` (since 0.11.0): the look of the manager's own screen, from its Theme setting or the car's make; no capability, and absent on an older manager |
+| Language | manager -> app | `NBT_LANGUAGE=en`, `fr`, `de`, `it`, `es`, `zh` or `ja` for every launch (since 0.21.0), including services and health checks; the manager's chosen language, or iDrive's when Automatic, with English for an unsupported or unavailable language; no capability |
 
 Every name, path and format here belongs to one interface version; see
 "Versioning and dependencies".
@@ -626,3 +627,13 @@ The manager itself reads two car-data names through its plugin,
 one-second asynchronous reads and bounded UTF-16 parsing, for the phone's wake
 gate ([phone-access.md](phone-access.md)). Applications granted `car-data` that
 name them get their values from the same subscriptions (component 6).
+
+### Application language
+
+`NBT_LANGUAGE` is a launch-time snapshot of the manager's effective screen
+language. Automatic mode follows the plugin's iDrive language record, using
+exactly the same mapping as the manager screen. A manual language takes
+precedence. Missing, invalid or unsupported car language falls back to `en`.
+Restart an application after changing the manager's language to apply it.
+Applications should use English when this variable is absent (older managers).
+The SDK exposes this as `Lifecycle::language()`.

@@ -1066,3 +1066,12 @@ in the optional debug log (`phone wake <state>: <why> (speed <n>, screen
 Shared signing examples are `tests/phone-signing-vectors.tsv`, checked by the
 C++ `phone-test` and intended for the mobile Jest suite. `tests/phone_client.py`
 is a software test phone for the real host worker, not a car approval channel.
+
+## Application language
+
+From 0.21.0, every application launch receives `NBT_LANGUAGE` with the effective
+manager screen language (`en`, `fr`, `de`, `it`, `es`, `zh`, `ja`). The Language
+setting overrides iDrive; Automatic follows its plugin record with English
+fallback. This applies to user launches, services and health checks. It is a
+snapshot; restart an application to apply a later language change. No capability
+is needed. Older managers omit it; applications default to English.

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/process/bridge_environment.hpp"
 #include "nbt/capture/protocol.h"
+#include "nbt/gui/car_language.hpp"
 #include "nbt/gui/hmi_hold.hpp"
 #include "nbt/launcher/shim_trial.hpp"
 #include "nbt/log.h"
 #include "nbt/manager_settings.h"
+#include "nbt/model/language.hpp"
 #include "nbt/model/theme.hpp"
 #include "nbt/process/companion_files.hpp"
 #include "nbt/storage/files_root.hpp"
@@ -29,6 +31,23 @@ bool filesDir(const char *app, char *out, size_t size) {
 size_t bridgeEnvironment(nbt_app_environment *out, size_t count, const nbt_bridge_version &grant,
                          const char *launch, const nbt_fs *fs, const char *app,
                          const nbt_bridge_requirement *bridge) {
+    // Every app receives the manager's effective language at launch, including
+    // headless services and health checks. Never pass the unresolved "auto".
+    const char *carLanguagePath = gui::kCarLanguagePath;
+#ifdef NBT_TESTING
+    carLanguagePath = getenv("NBT_TEST_CAR_LANGUAGE");
+#endif
+    int languageChoice = model::kLanguageAuto;
+    (void)model::languageSettingLoad(const_cast<nbt_fs *>(fs), languageChoice);
+    unsigned carLanguageValue = 0;
+    model::Language carLanguage = model::LangEn;
+    if (carLanguagePath && gui::carLanguageRead(carLanguagePath, carLanguageValue)) {
+        (void)model::languageFromCar(carLanguageValue, carLanguage);
+    }
+    snprintf(out->text[count], sizeof(out->text[0]), "NBT_LANGUAGE=%s",
+             model::languageCode(model::languageEffective(languageChoice, carLanguage)));
+    out->list[count] = out->text[count];
+    ++count;
     if (grant.major) {
         snprintf(out->text[count], sizeof(out->text[0]), "NBT_BRIDGE=%u.%u", grant.major,
                  grant.minor);

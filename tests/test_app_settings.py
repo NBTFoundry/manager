@@ -94,12 +94,13 @@ class AppSettingsTests(unittest.TestCase):
             time.sleep(0.05)
         self.fail("timed out")
 
-    def worker(self, fault=None):
+    def worker(self, fault=None, car_language=None):
         parent, child = socket.socketpair()
         parent.settimeout(5)
         daemon = subprocess.Popen([DAEMON, "--control-fd", str(child.fileno()), "--root", self.root],
                                   pass_fds=(child.fileno(),), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                  env=dict(os.environ, NBT_TEST_SETTINGS_FAULT=fault or ""))
+                                  env=dict(os.environ, NBT_TEST_SETTINGS_FAULT=fault or "",
+                                           NBT_TEST_CAR_LANGUAGE=str(car_language) if car_language else ""))
         child.close()
         self.daemons.append((daemon, parent))
         stream = parent.makefile("rb")
@@ -183,7 +184,7 @@ class AppSettingsTests(unittest.TestCase):
         self.wait_for(lambda: lock_holder(self.state / "lease"))
         env = [e for e in Path(f"/proc/{lock_holder(self.state / 'lease')}/environ").read_bytes().split(b"\0") if e]
         # Plus NBT-AAD's PATH and whichever HMI runtime variables are set.
-        self.assertEqual(len(env), 20 + len(hmi_runtime()))
+        self.assertEqual(len(env), 21 + len(hmi_runtime()))
         self.assertIn(b"NBT_SURFACE=1291", env)
         self.assertIn(b"NBT_THEME=bmw", env)
         self.assertTrue(set(hmi_runtime()) <= set(env))
@@ -388,6 +389,40 @@ class AppSettingsTests(unittest.TestCase):
         self.assertNotIn("language", command("SETTINGS manager"))
         self.assertEqual(command("QUIT"), "OK")
 
+    def test_application_language_follows_manager_choice_and_idrive(self):
+        car = self.root / "car-language"
+        command = self.worker(car_language=car)
+        lease = self.root / "state/plain/lease"
+
+        def shown():
+            self.assertEqual(command("START plain"), "OK")
+            self.wait_for(lambda: lock_holder(lease))
+            env = Path(f"/proc/{lock_holder(lease)}/environ").read_bytes().split(b"\0")
+            values = [e for e in env if e.startswith(b"NBT_LANGUAGE=")]
+            self.assertEqual(len(values), 1)
+            self.assertEqual(command("STOP plain"), "OK")
+            self.wait_for(lambda: command("RUNNING") == "RUNNING\t0")
+            return values[0]
+
+        self.assertEqual(shown(), b"NBT_LANGUAGE=en")
+        for number, code in ((1, "de"), (2, "en"), (3, "en"), (4, "es"), (16, "es"),
+                             (5, "it"), (6, "fr"), (15, "fr"), (10, "zh"), (11, "zh"),
+                             (13, "ja"), (255, "en")):
+            with self.subTest(idrive=number):
+                self.private("car-language", f"NBTLANG1\nvalue={number}\n")
+                self.assertEqual(shown(), ("NBT_LANGUAGE=" + code).encode())
+        self.private("car-language", "NBTLANG1\nvalue=13\n")
+        for code in ("en", "de", "fr", "it", "es", "zh", "ja"):
+            self.assertEqual(command("SET manager language " + code), "OK")
+            self.assertEqual(shown(), ("NBT_LANGUAGE=" + code).encode())
+        self.assertEqual(command("SET manager language auto"), "OK")
+        self.assertEqual(shown(), b"NBT_LANGUAGE=ja")
+        self.private("car-language", "malformed")
+        self.assertEqual(shown(), b"NBT_LANGUAGE=en")
+        self.private("manager/language", "unknown\n")
+        self.assertEqual(shown(), b"NBT_LANGUAGE=en")
+        self.assertEqual(command("QUIT"), "OK")
+
     def test_started_application_receives_its_settings(self):
         command = self.worker()
         self.assertEqual(command("SET test background green"), "OK")
@@ -396,7 +431,7 @@ class AppSettingsTests(unittest.TestCase):
         application = lock_holder(self.state / "lease")
         environment = Path(f"/proc/{application}/environ").read_bytes().split(b"\0")
         self.assertEqual(sorted(e for e in environment if e),
-                         sorted([f"NBT_DATA_DIR={self.root}/data/test".encode(), b"NBT_LAUNCH=user",
+                         sorted([f"NBT_DATA_DIR={self.root}/data/test".encode(), b"NBT_LAUNCH=user", b"NBT_LANGUAGE=en",
                                  b"NBT_SETTING_BACKGROUND=green", b"NBT_SETTING_SIZE=small"] +
                                 hmi_runtime()))
         self.assertEqual(command("STOP test"), "OK")
@@ -407,7 +442,7 @@ class AppSettingsTests(unittest.TestCase):
         self.wait_for(lambda: lock_holder(plain_lease))
         environment = Path(f"/proc/{lock_holder(plain_lease)}/environ").read_bytes().split(b"\0")
         self.assertEqual(sorted(e for e in environment if e),
-                         sorted([f"NBT_DATA_DIR={self.root}/data/plain".encode(), b"NBT_LAUNCH=user"] +
+                         sorted([f"NBT_DATA_DIR={self.root}/data/plain".encode(), b"NBT_LAUNCH=user", b"NBT_LANGUAGE=en"] +
                                 hmi_runtime()))
         self.assertEqual(command("STOP plain"), "OK")
         self.wait_for(lambda: command("RUNNING") == "RUNNING\t0")
