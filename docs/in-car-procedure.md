@@ -211,9 +211,11 @@ shim stays off until a new one is installed or you use **Shim on**.
 ## 4. First start
 
 1. Select **App Manager** in iDrive. No App Manager entry after the restart:
-   the head unit is not coded for apps (the Supra's often is not). In HU_NBT,
-   set `REMOTE_HMI`, `A4A` and `A4A_REMOTE_APPS` to `aktiv`, code it, restart
-   the head unit and look again. The NBT Manager window should appear
+   the head unit is not coded for apps (the Supra's often is not). Connect
+   with the installer: it says so and offers **Code for apps**; confirm,
+   restart the head unit and look again. (By hand: in HU_NBT set
+   `REMOTE_HMI`, `A4A` and `A4A_REMOTE_APPS` to `aktiv` with BimmerCode or
+   E-Sys.) The NBT Manager window should appear
    within a few seconds. Its banner reads "NBT App Manager" and the version,
    with "Push to start, hold to stop; OPTION for settings" under it; the menu lists `test`,
    then **Settings**. (A paired phone sends packages while this menu shows,

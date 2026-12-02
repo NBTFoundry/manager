@@ -85,9 +85,17 @@ it, and compares HmiMain3D's start time with the installed plugin library's. A
 head unit that restarted since the install, ran long enough to load the plugin
 and still does not have it mapped prints `PLUGIN not-coded`; otherwise `loaded`,
 `pending-restart` (not restarted since the install), `no-idrive` or
-`not-installed`. The installer runs it after a Connect and, on `not-coded`,
-points the user to the coding step; it cannot be checked from the plugin, which
-never runs when the head unit is uncoded.
+`not-installed`. It cannot be checked from the plugin, which never runs when
+the head unit is uncoded.
+
+The installer reads the three values itself on every Connect, with iDrive's
+coding shell (`sysetshellevo`, `dumpc`; head-unit-interfaces.md, "Coding for
+apps"), and falls back to `--plugin-status` (on `not-coded`, the coding step)
+when it cannot. When a value is `nicht_aktiv` it offers **Code for apps**:
+after the user confirms, it saves the values found to
+`/var/opt/nbt-manager-coding/backup`, sets them to `aktiv`, reads them back and
+offers the head unit restart that applies them. **Restore coding** puts the
+saved values back. Installer `core/src/coding.rs`.
 
 ## Launcher
 

@@ -452,6 +452,36 @@ implements `PluginLoad` (0xCF/0xC32) and `PluginUnload` (0xC33) for the
 `Plugins/` location: plugins can be loaded and unloaded over MOST at
 runtime. Not used by the manager; noted for bench work.
 
+### Coding for apps
+
+The remote HMI that hosts plugins is coding-dependent (NBTevo_Y21432J,
+library code):
+
+- `/opt/hmi/ID5/data/ro/hmiplugins` holds two HMI bundles: `RemotingBundle`
+  (`libhmiremoting.so`, which hosts the PluginApps) depends on
+  `IA4AAudioService` from `A4ABundle` (`libhmia4a.so`). HmiMain3D registers
+  them with `registerPluginCoded`, which refuses an uncoded one
+  (`[PluginManager] registerPluginCoded: Failed. Plugin %s is not coded.`,
+  HMI trace channel only).
+- The coding behind them: group `HMI`, functions `REMOTE_HMI`, `A4A`,
+  `A4A_REMOTE_APPS` (`libhmicoding.so`,
+  `nbtSysetDefaults_getCbfHMI_CB_F<name>`), values `AKTIV`/`NICHT_AKTIV`.
+- Coding lives in the settings service ("syset"): `sysetpageproxy` keeps it in
+  `/dev/shmem/sysetpage`, and the store sits on the V850 side. iDrive's coding
+  shell `/opt/sys/bin/sysetshellevo` (on the car) reads commands from standard
+  input (`fgets`): `getc NAME` (`NAME:`/`FUNC:`/`VALUE:` lines), `dumpc NAME`
+  (prints `setc NAME=VALUE` or `setc NAME.FUNC=VALUE`), `caflist`, `setc
+  NAME=VALUE`, `store` (saves the session's changes), `getlast`
+  (`#LAST STORED CHANGE_ID=`), `exit`. Errors print `#ERROR:ERRCLN_…`; results
+  `#SET RESULT: SUCCESS`. The prompt is `\nsyset:>`. `setk SYS_DEBUG=true`
+  then `store` is the known way to keep SSH on.
+- HmiMain3D reads coding at start: a head unit restart (`OnOffDSICommander
+  appreset`) applies a change, as BimmerCode's head unit reset does.
+
+The installer reads these values on Connect and offers Code for apps
+(installer `core/src/coding.rs`). Not yet confirmed on a car: the exact
+`dumpc` output, piped input, and `on -f hu-omap` from `hu-jacinto`.
+
 ### Car data calls
 
 BMW's plugins import `cdsAddPropertyChangedEventHandler(name, unsigned int,

@@ -379,6 +379,22 @@ Settings > Maintenance > Tools, after Status. Record `mount`, `pidin arg` and `l
 | SSH and telnet to the head unit as root | `pidin arg` lists `/bin/inetd /etc/inetd.conf`, `sshd -i` and `/bin/qconn`; `mount` still shows `/fs/sda0` read-only; no file under `/var/opt/nbt-manager` changed |
 | Restart the head unit | `pidin arg` has no `sshd`; Tools, Enable SSH enables it again |
 
+## 12b. Coding for apps (installer)
+
+The installer's coding tools (installer README, "Coding for apps"); debug log
+on in the installer. Before writing on a coded BMW, set `A4A_REMOTE_APPS` to
+`nicht_aktiv` with BimmerCode or E-Sys and restart, so App Manager is gone.
+
+| Action | Expected |
+| --- | --- |
+| Connect, coded car | The details show `Coding read:` with three `setc …=AKTIV` lines and `Coded for apps`; the window says "coded for apps"; no Code for apps button. Anything else: record the raw `Coding read` line |
+| Connect, one value `nicht_aktiv` | The log says which value is off; **Code for apps…** shown |
+| Code for apps…, confirm | Four steps; the details hold the script and `#SET RESULT: SUCCESS`, `#LAST STORED CHANGE_ID=`; "Coded for apps"; the restart question |
+| Restart, Connect | Coded; App Manager in iDrive; **Restore coding…** shown |
+| Ignition off, car asleep, on again, Connect | Still coded |
+| Restore coding…, confirm, restart | The value is `nicht_aktiv` again, App Manager gone, no Restore button; `/var/opt/nbt-manager-coding` gone |
+| SSH on `hu-jacinto` (two-CPU units) | Connect reads the coding (through `on -f hu-omap`), or record the `Coding read` line |
+
 ## 13. Toyota GR Supra
 
 The Supra (A90, J29) carries the same NBT Evo ID6 unit with Toyota's HMI. Nothing
@@ -389,6 +405,7 @@ then these rows. NBT-AAD's notes are the reference for what differs.
 | --- | --- |
 | Installer, Connect and Enable SSH | The gateway answers discovery; SSH opens, or activation enables it |
 | Panel size | The debug log's panel size (NBT-AAD's Toyota default is 1280x480, the SDK's desktop size): the menu fills it, drawn at the panel's own size (`the menu drawn at 1440x540` or `1280x480`, density 2), apps report the same size |
+| Coding | Connect reads `NICHT_AKTIV` three times and offers Code for apps; after it and a restart, App Manager appears (section 12b) |
 | iDrive entry | App Manager in the Toyota menu. NBT-AAD reports one firmware (NBTevo_T22181I, Middle East) whose HmiMain3D never loads a plugin: record the firmware |
 | Controller and buttons | Which hard keys reach the manager; MENU closes it, BACK goes back |
 | Phone opens the manager | App Manager closed, car stopped, an install from the phone with iDrive on home, navigation, media and the welcome screen in turn: the manager shows each time with no key press (`the manager shown over iDrive's screen <n>`), BACK returns to that screen; over Android Auto (ours): closing returns to it (`asked to come back`); an application started from the list on screen: the manager comes in front (`iDrive signal front`), closing returns to the application; reverse with the manager open: aside at once; a second try right after a refused one is tried anew; Top View: `phone wake busy`, iDrive untouched |
