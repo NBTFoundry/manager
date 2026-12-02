@@ -726,7 +726,7 @@ PolyForm Noncommercial), captured on a Supra (1280x480) and an F20 (1440x540):
 - x and y are panel pixels (0..1279 x 0..479, or 0..1439 x 0..539). MINI's
   round display needs an x offset (NBT-AAD's `defaultTouchOffsetX`).
 - The GUI binds the touch port while the manager or a touch-enabled app is
-  shown. The on-car check is in [the bench checklist](bench-checklist.md#11e-touch-screen).
+  shown; a host, while iDrive is held for its touch-enabled application. The on-car check is in [the bench checklist](bench-checklist.md#11e-touch-screen).
 
 ## Confirmed in the firmware
 

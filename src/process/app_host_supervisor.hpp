@@ -11,6 +11,7 @@
 #include "nbt/process/app_output.hpp"
 #include "nbt/process/app_pause.hpp"
 #include "nbt/process/audio_mixer.hpp"
+#include "nbt/process/held_touch.hpp"
 #include "nbt/process/host_bridge.hpp"
 #include "nbt/process/host_channels.hpp"
 
@@ -64,6 +65,7 @@ private:
     HostBridge bridge_;
     AppPause pause_;
     MixerHold mixerHold_;
+    HeldTouch heldTouch_;
     int exitCode_ = 0;
     nbt_process child_;
 };

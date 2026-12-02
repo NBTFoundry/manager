@@ -57,10 +57,10 @@ void HostChannels::prepare(const char *root, const char *app, const nbt_bridge_r
 int HostChannels::wakeFd() const {
     return mostPolled_ ? nbt_most_service_fd() : -1;
 }
-void HostChannels::spawned(bool surface) {
+void HostChannels::spawned(bool surface, bool heldTouch) {
     mostPolled_ = most_.valid();
     surface_ = surface;
-    touch_.spawned(surface);
+    touch_.spawned(surface || heldTouch); // the channel stays for whoever forwards
     relay_.setActive(surface);
     nbt_most_service_controller_shown(surface ? 1 : 0);
     releaseChildren();

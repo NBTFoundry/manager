@@ -25,7 +25,7 @@ public:
         return touch_.fd();
     }
     int wakeFd() const;
-    void spawned(bool surface);
+    void spawned(bool surface, bool heldTouch = false);
     /* Paused: no MOST messages, controller states or gamepad input reach the
      * application. */
     void pause(bool paused);

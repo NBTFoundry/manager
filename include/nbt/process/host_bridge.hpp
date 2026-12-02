@@ -50,11 +50,17 @@ public:
     }
     void poll(uint64_t nowMs, bool ready);
     void stop();
+    /* Whether iDrive is held for the application now: its request is `hold` or
+     * `peek` and the plugin answered `held` to it (as of the last poll). */
+    bool onScreen() const {
+        return onScreen_;
+    }
 
 private:
     HostBridge(const HostBridge &);
     HostBridge &operator=(const HostBridge &);
     void relay(uint64_t nowMs, nbt_hold_word word);
+    bool heldNow() const;
     void prepareDiag(const nbt_bridge_requirement &need, const char *grantCaps,
                      nbt_app_environment *environment);
 
@@ -62,7 +68,7 @@ private:
     char app_[NBT_HOLD_APP_MAX + 1];
     const char *dir_;
     int holdFd_, diagChild_, companionFd_;
-    bool carData_, netOpen_, haveRequest_, relayed_, wantSpeed_;
+    bool carData_, netOpen_, haveRequest_, relayed_, wantSpeed_, onScreen_;
     char cds_[NBT_CDS_POLICY_MAX + 1];
     DiagService diag_;
     char net_[NBT_NET_POLICY_MAX + 1];

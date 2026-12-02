@@ -348,7 +348,7 @@ static void cds_net_declarations(void) {
     assert(strstr(text, "new_bridge-cds=driving.gear,sensors.PDCStatus\n"
                         "new_bridge-net=tcp:5277@uap0+wfd0\n"));
     nbt_bridge_current(&provider);
-    assert(provider.versions[0].minor == 13);
+    assert(provider.versions[0].minor == 14);
     assert(!nbt_bridge_check(&need, &provider, NULL, &grant, error, sizeof(error)) &&
            !strcmp(grant.caps, "status,hold,car-data,net"));
     memset(&old, 0, sizeof(old));
@@ -663,7 +663,7 @@ int main(void) {
     assert(!nbt_bridge_caps_valid(text));
     nbt_bridge_current(&provider);
     assert(provider.count == 1 && provider.versions[0].major == 1 &&
-           provider.versions[0].minor == 13 &&
+           provider.versions[0].minor == 14 &&
            provider.versions[0].oldest == NBT_BRIDGE_OLDEST_MINOR &&
            !strcmp(provider.versions[0].caps, "show,status,live-settings,most,gamepad,controller,"
                                               "files,hold,car-data,net,runner,diag,service,"
@@ -732,6 +732,12 @@ int main(void) {
     assert(!nbt_bridge_requirement_valid(&need));
     need.minor = 10;
     need.uses[0] = 0;
+    assert(!nbt_bridge_requirement_valid(&need));
+    // An application that holds iDrive for its own surface: touch from 1.14.
+    char heldTouch[] = "bridge=1.14\nbridge-uses=\nbridge-optional=hold,touch\n";
+    p = heldTouch;
+    assert(!nbt_bridge_requirement_parse(&p, "", &need) && nbt_bridge_requirement_valid(&need));
+    need.minor = 13;
     assert(!nbt_bridge_requirement_valid(&need));
     // A module's or guest's page goes through the runner: bridge 1.11.
     char runnerPage[] = "bridge=1.11\nbridge-uses=show,runner\nbridge-optional=companion\n";

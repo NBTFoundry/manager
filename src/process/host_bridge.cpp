@@ -34,8 +34,9 @@ void removeRecord(const char *dir, const char *app, const char *suffix) {
 
 HostBridge::HostBridge()
     : fs_(NULL), app_(), dir_(NULL), holdFd_(-1), diagChild_(-1), companionFd_(-1), carData_(false),
-      netOpen_(false), haveRequest_(false), relayed_(false), wantSpeed_(false), cds_(), diag_(),
-      net_(), requestSequence_(0), relayMs_(0), recordMs_(0), requestWord_(NBT_HOLD_RELEASE) {
+      netOpen_(false), haveRequest_(false), relayed_(false), wantSpeed_(false), onScreen_(false),
+      cds_(), diag_(), net_(), requestSequence_(0), relayMs_(0), recordMs_(0),
+      requestWord_(NBT_HOLD_RELEASE) {
 }
 
 HostBridge::~HostBridge() {
@@ -154,6 +155,24 @@ void HostBridge::prepareDiag(const nbt_bridge_requirement &need, const char *gra
     }
 }
 
+// The plugin's answer to the application's current request: `held`.
+bool HostBridge::heldNow() const {
+    char path[NBT_PATH_MAX], line[64];
+    if (!dir_ || gui::appHoldAnswerPath(dir_, app_, path, sizeof(path))) {
+        return false;
+    }
+    const int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+        return false;
+    }
+    const ssize_t n = pread(fd, line, sizeof(line), 0);
+    close(fd);
+    uint64_t sequence = 0;
+    nbt_hold_state state = NBT_HOLD_ASIDE;
+    return n > 0 && !nbt_hold_state_parse(line, static_cast<size_t>(n), &sequence, &state) &&
+           state == NBT_HOLD_HELD && sequence == requestSequence_;
+}
+
 void HostBridge::relay(uint64_t now, nbt_hold_word word) {
     char path[NBT_PATH_MAX];
     if (snprintf(path, sizeof(path), "%s/nbt-bridge1-hmi", dir_) >=
@@ -187,6 +206,7 @@ void HostBridge::poll(uint64_t now, bool ready) {
             relayed_ = false;
         }
     }
+    onScreen_ = relayed_ && requestWord_ != NBT_HOLD_RELEASE && heldNow();
     if ((carData_ || netOpen_ || wantSpeed_) &&
         (!recordMs_ || now - recordMs_ >= gui::kCarDataRefreshMs)) {
         recordMs_ = now;
@@ -200,6 +220,7 @@ void HostBridge::poll(uint64_t now, bool ready) {
 }
 
 void HostBridge::stop() {
+    onScreen_ = false;
     if (!app_[0]) {
         return;
     }

@@ -577,7 +577,7 @@ while not stopping:
         self.wait_for(lambda: show_holder(self.host_lock))
         host, application = lock_holder(self.host_lock), lock_holder(self.lease)
         self.assertEqual(show_holder(self.host_lock), host)
-        self.assertIn("bridge=1.13", self.events())
+        self.assertIn("bridge=1.14", self.events())
         self.assertIn("caps=show", self.events())
         # The one application surface, held by this host for its life.
         self.assertIn("surface=1291", self.events())
@@ -1745,6 +1745,55 @@ event("exit")
         self.wait_for(lambda: "touch=73616d706c65" in self.app_log())
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: not endpoint.exists())
+
+    def test_bridge_114_touch_reaches_a_held_app_while_idrive_is_held(self):
+        """Bridge 1.14: an application with `hold` and `touch` (its own surface)
+        gets the touch screen on fd 12 from its host while iDrive is held for it
+        (its request `hold`, the plugin's answer `held`); a frame without
+        contacts when iDrive takes it back."""
+        self.script_app(
+            "import socket\n"
+            "s = socket.socket(fileno=int(os.environ['NBT_TOUCH_FD']))\n"
+            "s.settimeout(0.1)\n"
+            "os.write(3, b'R')\nos.pwrite(9, b'1 hold\\n', 0)\n"
+            "while True:\n    os.write(3, b'R')\n"
+            "    try: print('touch=' + s.recv(64).hex(), flush=True)\n"
+            "    except socket.timeout: pass\n")
+        record = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE2\n")
+        (self.root / "state/test/installed").write_text(
+            record + "bridge=1.14\nbridge-uses=\nbridge-optional=hold,touch\n")
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+        probe.close()
+
+        def car_touch(x, y, state, finger=0):
+            """One touch message as the touch controller sends it: 12 records."""
+            stream = bytes([0x40, 1]) + x.to_bytes(2, "big") + y.to_bytes(2, "big") + bytes(
+                [8, state << 4 | finger])
+            data = bytes(16) + stream + bytes(32 - len(stream))
+            records = b"".join(bytes([0, 0xC5 if r == 0 else 0xC3 if r == 11 else 0xC1, 0x40, r])
+                               + data[4 * r:4 * r + 4] for r in range(12))
+            return b"\xB0\x04\x80\x02" + (8 + len(records)).to_bytes(4, "big") + bytes(8) + records
+
+        answer = self.root / "nbt-bridge1-test.hmi"
+        with mock.patch.dict(os.environ, {"NBT_TEST_TOUCH_PORT": str(port),
+                                          "NBT_TEST_PANEL": "1440x540"}):
+            _, command = self.worker()
+            self.assertEqual(command("START test"), "OK")
+            self.wait_for(lambda: (self.root / "state/test/touch.sock").exists())
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as car:
+                car.sendto(car_touch(100, 200, 1), ("127.0.0.1", port))
+                time.sleep(0.5)
+                self.assertNotIn("touch=", self.app_log())  # not held: iDrive's
+                answer.write_text("1 held\n")
+                self.wait_for(lambda: "touch=5401000001000000a0051c02" in self.app_log())
+                self.wait_for(lambda: car.sendto(car_touch(100, 200, 1), ("127.0.0.1", port)) and
+                              "touch=5401010002000000a0051c0200016400c800" in self.app_log())
+                answer.write_text("1 aside\n")
+                self.wait_for(lambda: self.app_log().count("a0051c02\n") >= 2)
+            self.assertEqual(command("STOP test"), "OK")
+            self.assertEqual(command("QUIT"), "OK")
 
     def test_bridge_19_companion_page_and_events_reach_the_phone(self):
         """Bridge 1.9 `companion` (docs/companion-bridge.md): the application

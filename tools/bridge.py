@@ -4,7 +4,7 @@ import re
 
 VERSION = re.compile(r"([1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\Z")
 NAME = re.compile(r"[a-z][a-z0-9-]{0,23}\Z")
-CURRENT = ("1.13|show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch",)  # nbt_bridge_current
+CURRENT = ("1.14|show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch",)  # nbt_bridge_current
 # One rule of a MOST policy (src/model/most_policy.cpp, docs/most-bridge.md).
 MOST_RULE = re.compile(r"(?:(?:rx|tx):\*\.\*\.\*|(?:rx|tx):[0-9A-F]{2}\.(?:\*|[0-9A-F]{2})\.(?:\*|[0-9A-F]{3})"
                        r"|ctl:[0-9A-F]{2}\.[0-9A-F]{2}|sub:[0-9A-F]{2}\.[0-9A-F]{2}\.[0-9A-F]{3})\Z")
@@ -152,8 +152,10 @@ def requirement(ver, uses, optional, most="", files="", cds="", net="", diag="")
         raise ValueError("diag control and drive require bridge 1.9")
     if "service" in required | wanted and ((major == 1 and minor < 9) or "show" not in required | wanted):
         raise ValueError("service requires bridge 1.9 and show (docs/service-bridge.md)")
-    if "touch" in required | wanted and ((major == 1 and minor < 10) or "show" not in required | wanted):
-        raise ValueError("touch requires bridge 1.10 and show")
+    if "touch" in required | wanted and (
+            (major == 1 and minor < 10)
+            or not ("show" in required | wanted or ("hold" in required | wanted and minor >= 14))):
+        raise ValueError("touch requires bridge 1.10 and show, or bridge 1.14 and hold")
     if "companion" in required | wanted and major == 1 and minor < 9:
         raise ValueError("companion requires bridge 1.9 (docs/companion-bridge.md)")
     # A module's or guest's page goes through the runner, from bridge 1.11.

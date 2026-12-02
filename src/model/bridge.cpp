@@ -73,6 +73,7 @@ bool validRequirement(const nbt_bridge_requirement *v) {
         return !v->minor && !v->uses[0] && !v->optional[0] && !v->most[0] && !v->files[0] &&
                !v->cds[0] && !v->net[0] && !v->diag[0];
     }
+    const int minor = v->major == 1 ? v->minor : 0xFFFF; // a later major has every 1.x rule
     for (const char *p = v->optional; *p;) {
         p = nextCapName(p, name);
         if (nbt_bridge_cap_has(v->uses, name)) {
@@ -81,8 +82,7 @@ bool validRequirement(const nbt_bridge_requirement *v) {
     }
     if (nbt_bridge_cap_has(v->uses, "most") || nbt_bridge_cap_has(v->optional, "most")) {
         if (!v->most[0] || nbt_most_policy_parse(v->most, NULL) ||
-            (v->major == 1 && v->minor < 2 && strstr(v->most, "sub:")) ||
-            (v->major == 1 && v->minor < 9 && sendsBeyond18(v->most))) {
+            (minor < 2 && strstr(v->most, "sub:")) || (minor < 9 && sendsBeyond18(v->most))) {
             return false;
         }
     } else if (v->most[0]) {
@@ -90,8 +90,7 @@ bool validRequirement(const nbt_bridge_requirement *v) {
     }
     // `files` came with bridge 1.5: an older manager would not know its line.
     if (declared(v, "files")) {
-        if (!v->files[0] || nbt_files_policy_parse(v->files, NULL) ||
-            (v->major == 1 && v->minor < 5)) {
+        if (!v->files[0] || nbt_files_policy_parse(v->files, NULL) || minor < 5) {
             return false;
         }
     } else if (v->files[0]) {
@@ -99,30 +98,30 @@ bool validRequirement(const nbt_bridge_requirement *v) {
     }
     // `car-data` and `net` came with bridge 1.6, likewise.
     if (declared(v, "car-data")) {
-        if (!v->cds[0] || nbt_cds_policy_parse(v->cds, NULL) || (v->major == 1 && v->minor < 6)) {
+        if (!v->cds[0] || nbt_cds_policy_parse(v->cds, NULL) || minor < 6) {
             return false;
         }
     } else if (v->cds[0]) {
         return false;
     }
     if (declared(v, "net")) {
-        if (!v->net[0] || nbt_net_policy_parse(v->net, NULL) || (v->major == 1 && v->minor < 6)) {
+        if (!v->net[0] || nbt_net_policy_parse(v->net, NULL) || minor < 6) {
             return false;
         }
     } else if (v->net[0]) {
         return false;
     }
-    const bool before19 = v->major == 1 && v->minor < 9, before111 = v->major == 1 && v->minor < 11;
+    const bool before19 = minor < 9;
+    const int touchFrom = declared(v, "show") ? 10 : declared(v, "hold") ? 14 : 1 << 16;
     if ((declared(v, "service") && (before19 || !declared(v, "show"))) ||
-        (declared(v, "companion") && (before19 || (declared(v, "runner") && before111))) ||
-        (declared(v, "touch") && ((v->major == 1 && v->minor < 10) || !declared(v, "show")))) {
+        (declared(v, "companion") && (before19 || (declared(v, "runner") && minor < 11))) ||
+        (declared(v, "touch") && minor < touchFrom)) {
         return false;
     }
     // `diag` came with bridge 1.8, its classes control and drive with 1.9.
     if (declared(v, "diag")) {
         nbt_diag_policy policy;
-        if (!v->diag[0] || nbt_diag_policy_parse(v->diag, &policy) ||
-            (v->major == 1 && v->minor < 8)) {
+        if (!v->diag[0] || nbt_diag_policy_parse(v->diag, &policy) || minor < 8) {
             return false;
         }
         for (unsigned i = 0; i < policy.count; ++i) {

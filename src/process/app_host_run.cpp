@@ -37,6 +37,7 @@ void AppHostSupervisor::endRun(int result) {
     bridge_.stop();
     channels_.stop();
     mixerHold_.release();
+    heldTouch_.stop();
     child_ = nbt_process();
     child_.ready_fd = child_.lease_fd = -1;
 }
@@ -70,6 +71,7 @@ int AppHostSupervisor::superviseLoop() {
         channels_.poll(now, ready[0].revents);
         bridge_.poll(now, child_.ready != 0);
         mixerHold_.poll(now);
+        heldTouch_.setOwned(bridge_.onScreen());
         pause_.hold(child_, now);
         const int status = nbt_process_poll(&child_, now);
         if (status != 1) {
@@ -135,6 +137,7 @@ void AppHostSupervisor::shutdown(int result) {
         exitCode_ = 1;
     }
     closeHostFd(statusFd_);
+    heldTouch_.stop(); // iDrive has its touches back before the application goes
     if (child_.pid > 0) {
         if (hostStopping()) {
             nbt_logf("host %s: stopping", app_);

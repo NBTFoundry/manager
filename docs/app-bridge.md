@@ -13,7 +13,7 @@ the push on a running one stops it. Capabilities give an application more: comin
 a status label in the menu, live settings, MOST messages under a signed policy,
 a wired USB gamepad, the decoded iDrive controller and a folder of files.
 
-The current provider is **bridge 1.13 with
+The current provider is **bridge 1.14 with
 `show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch`**. Applications on the SDK
 (`NBTFoundry/sdk`) get the application side of every capability.
 
@@ -33,7 +33,7 @@ The current provider is **bridge 1.13 with
 | `diag` (requests to the car's control units) | 1.8; `control`/`drive` 1.9; OBD `01` 1.12; OBD `03`/`07`/`0A` 1.13 | [9](#9-diagnostics-capability-diag-bridge-18), [diag-bridge.md](diag-bridge.md) |
 | `service` (a background service beside the screen) | 1.9 | [10](#10-background-service-capability-service-bridge-19), [service-bridge.md](service-bridge.md) |
 | `companion` (a page in the phone app) | 1.9; with `runner` 1.11 | [11](#11-phone-companion-capability-companion-bridge-19), [companion-bridge.md](companion-bridge.md) |
-| `touch` (touch screen on the application surface) | 1.10 | [Touch input](#touch-input) |
+| `touch` (touch screen on the application surface) | 1.10; with `hold` 1.14 | [Touch input](#touch-input) |
 
 What an application declares is shown to the driver as permissions before it
 installs ([permissions.md](permissions.md)).
@@ -109,7 +109,7 @@ how the manager provides each part.
 | Controller input | car -> app | `controller`: decoded states on `NBT_CONTROLLER_FD=8` (4); raw messages remain possible through `most` |
 | Files | user -> app | `files`: the folder `NBT_FILES_DIR`, filled from the phone or a USB stick under the signed `bridge-files` policy ([files-bridge.md](files-bridge.md)) |
 | Focus hold | app <-> manager | `hold` (1.6): requests on `NBT_HOLD_FD=9`, answers in the file `NBT_HOLD_STATE` (5) |
-| Touch screen | manager -> app | `touch` (1.10), a frame per datagram on fd 12 while the app is shown |
+| Touch screen | manager -> app | `touch` (1.10), a frame per datagram on fd 12 while the app is shown, or (1.14) while iDrive is held for it |
 | Car data | car -> app | `car-data` (1.6): the iDrive car data named in the signed `bridge-cds` list, one file per name in `NBT_CDS_DIR` (6) |
 | Network | phone -> app | `net` (1.6): the signed `bridge-net` rules let in through the packet filter while it runs; `NBT_NET` (7) |
 | Runner | manager -> app | `runner` (1.7): a payload with the SDK's NBT ABI note runs under the release's `nbt-runner` (8) |
@@ -581,12 +581,20 @@ underneath ([bridge-design.md](bridge-design.md)).
 
 ### Touch input
 
-Declare `--bridge 1.10 --bridge-uses show --bridge-optional touch`.
-The user process receives a nonblocking datagram socket on fd 12
-(`NBT_TOUCH_FD`). The GUI connects to that app at handover and forwards
-samples while LayerManager confirms its surface is on the panel. A background
-service or install check has no input descriptor. On a head unit without touch,
-the app can use its controller throughout.
+Declare `--bridge 1.10 --bridge-uses show --bridge-optional touch`, or for
+an application that places its own surface, `--bridge 1.14
+--bridge-optional hold,touch`. The user process receives a nonblocking
+datagram socket on fd 12 (`NBT_TOUCH_FD`).
+
+- **Shown** (`show`): the GUI connects to that app at handover and forwards
+  samples while LayerManager confirms its surface is on the panel.
+- **Held** (`hold`, 1.14): its host takes the touch port and forwards samples
+  while iDrive is held for it, its request `hold` or `peek` answered `held`;
+  a frame without contacts when iDrive takes the screen back, and iDrive has
+  its touches again (`src/process/held_touch.cpp`).
+
+A background service or install check has no input descriptor. On a head unit
+without touch, the app can use its controller throughout.
 
 Each datagram contains a 12-byte header and one six-byte record per contact.
 Integers are little endian. Header bytes 0–3 are ASCII T, version 1, count
@@ -605,7 +613,8 @@ The SDK pointer reader scales samples to the application's drawing dimensions.
   before subscribing ([head-unit-interfaces.md](head-unit-interfaces.md)).
 - Files in `/dev/shmem` are rewritten in place with one `write()` of a short
   line; the sequence number lets a reader retry a torn read.
-- The GUI owns the touch socket while its own screen or a touch-enabled app is shown.
+- The GUI owns the touch socket while its own screen or a touch-enabled app is shown; a host,
+  while iDrive is held for its touch-enabled application.
 - Hosts forward requests as `SIGUSR1`/`SIGUSR2`; a control pipe from the host
   would replace them if requests multiply.
 
