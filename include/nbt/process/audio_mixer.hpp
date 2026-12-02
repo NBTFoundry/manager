@@ -10,6 +10,7 @@
 #include "nbt/app_settings.h"
 
 #include <stddef.h>
+#include <stdint.h>
 
 namespace nbt {
 namespace process {
@@ -21,6 +22,37 @@ const char *mixerAddress();
  * NBT_AUDIO_MIXER to the environment. False without a runner, or when the
  * environment is full: the application then opens the output itself. */
 bool grantMixer(nbt_app_environment *environment);
+
+/* A host's hold on the mixer while its application runs ("NBTMIXH", the
+ * SDK's audio_mix.hpp): the mixer ends 30 s after its last client, so without
+ * it an application that plays later (Android Auto, once a phone plays) finds
+ * none. A hold opens no output. Taken again when the mixer went away (another
+ * one started for a changed native audio setting); a mixer of an older
+ * release, which refuses holds, is asked again every 30 s. */
+class MixerHold {
+public:
+    MixerHold() : fd_(-1), app_(NULL), nextTryMs_(0), held_(false) {
+    }
+    ~MixerHold() {
+        release();
+    }
+    /* After grantMixer: hold it for `app` from the next poll on. */
+    void want(const char *app);
+    /* From the host's loop: takes the hold, or again when the mixer ended. */
+    void poll(uint64_t nowMs);
+    void release();
+    bool holding() const {
+        return fd_ >= 0;
+    }
+
+private:
+    MixerHold(const MixerHold &);
+    MixerHold &operator=(const MixerHold &);
+    int fd_;
+    const char *app_;
+    uint64_t nextTryMs_;
+    bool held_; // held once since want(): a later loss is logged
+};
 
 /* What the mixer keeps in its state file (the SDK's `mix_state_path`): its
  * output's level, the gaps the output has played and the times a client's

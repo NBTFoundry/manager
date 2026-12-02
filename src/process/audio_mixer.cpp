@@ -10,6 +10,7 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -133,7 +134,90 @@ bool endMixer(const char *address) {
     return !answers(address);
 }
 
+// A connection the mixer there answered "NBTMIXH 1\n" (a hold), or -1;
+// `refused`: a mixer answered, but not with a hold (an older release).
+int holdMixer(const char *address, bool *refused) {
+    *refused = false;
+    const int fd = reach(address);
+    char reply[10];
+    size_t have = 0;
+    struct timeval limit = {0, 200000};
+    if (fd < 0) {
+        return -1;
+    }
+    (void)setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof(limit));
+    if (send(fd, "NBTMIXH\n", 8, 0) == 8) {
+        while (have < sizeof(reply)) {
+            const ssize_t n = recv(fd, reply + have, sizeof(reply) - have, 0);
+            if (n < 0 && errno == EINTR) {
+                continue;
+            }
+            if (n <= 0) {
+                break;
+            }
+            have += static_cast<size_t>(n);
+        }
+    }
+    if (have == sizeof(reply) && !memcmp(reply, "NBTMIXH 1\n", sizeof(reply))) {
+        return fd;
+    }
+    close(fd);
+    *refused = true;
+    return -1;
+}
+
+enum { kHoldRetryMs = 2000, kHoldRefusedRetryMs = 30000 };
+
 } // namespace
+
+void MixerHold::want(const char *app) {
+    release();
+    app_ = app;
+    nextTryMs_ = 0;
+    held_ = false;
+}
+
+void MixerHold::poll(uint64_t nowMs) {
+    if (!app_) {
+        return;
+    }
+    if (fd_ >= 0) {
+        struct pollfd ready = {fd_, POLLIN, 0};
+        char byte;
+        if (::poll(&ready, 1, 0) <= 0) {
+            return; // still held
+        }
+        const ssize_t n = recv(fd_, &byte, 1, 0);
+        if (n > 0 || (n < 0 && errno == EINTR)) {
+            return; // a mixer sends a hold nothing: not its end
+        }
+        close(fd_);
+        fd_ = -1;
+        nextTryMs_ = nowMs;
+        nbt_logf("audio mixer: %s's hold ended with the mixer; taken again when one answers", app_);
+    }
+    if (nowMs < nextTryMs_) {
+        return;
+    }
+    bool refused = false;
+    fd_ = holdMixer(mixerAddress(), &refused);
+    if (fd_ < 0) {
+        nextTryMs_ = nowMs + (refused ? kHoldRefusedRetryMs : kHoldRetryMs);
+        return;
+    }
+    if (!held_) {
+        nbt_logf("audio mixer: held while %s runs", app_);
+    }
+    held_ = true;
+}
+
+void MixerHold::release() {
+    if (fd_ >= 0) {
+        close(fd_);
+    }
+    fd_ = -1;
+    app_ = NULL;
+}
 
 const char *mixerAddress() {
 #ifdef NBT_TESTING

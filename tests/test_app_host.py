@@ -1836,6 +1836,55 @@ event("exit")
             self.assertEqual(command("QUIT"), "OK")
         subprocess.run(["pkill", "-f", f"{runner} --mixer"], check=False)
 
+    def test_the_host_holds_the_mixer_while_its_application_runs(self):
+        """docs/audio-mixer.md: the mixer ends 30 s after its last client, so the
+        host holds it ("NBTMIXH") while its application runs, takes it again when
+        the mixer went away, and lets it go when the application stops."""
+        listener = socket.socket()
+        listener.bind(("127.0.0.1", 0))
+        address = "127.0.0.1:%d" % listener.getsockname()[1]
+        listener.close()
+        marks = Path(self.tmp.name) / "mixer-holds"
+        runner = Path(self.tmp.name) / "runner"
+        runner.write_text("#!/usr/bin/python3\n"
+                          "import socket, sys, threading\n"
+                          f"marks = {str(marks)!r}\n"
+                          "def note(text):\n"
+                          "    with open(marks, 'a') as out:\n        out.write(text + '\\n')\n"
+                          "host, port = sys.argv[2].rsplit(':', 1)\n"
+                          "s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n"
+                          "s.bind((host, int(port))); s.listen(4)\n"
+                          "def serve(c):\n"
+                          "    if c.recv(8) != b'NBTMIXH\\n':\n        c.close(); return\n"
+                          "    c.sendall(b'NBTMIXH 1\\n'); note('held')\n"
+                          "    if c.recv(1) == b'':\n        note('let go')\n"
+                          "while True:\n"
+                          "    c, _ = s.accept()\n"
+                          "    threading.Thread(target=serve, args=(c,), daemon=True).start()\n")
+        runner.chmod(0o700)
+        self.script_app("os.write(3, b'R')\n"
+                        "while True:\n    time.sleep(0.5)\n    os.write(3, b'R')\n")
+
+        def noted():
+            return marks.read_text().splitlines() if marks.exists() else []
+
+        with mock.patch.dict(os.environ, {"NBT_TEST_RUNNER": str(runner),
+                                          "NBT_TEST_MIXER_ADDRESS": address}):
+            _, command = self.worker()
+            self.assertEqual(command("START test"), "OK")
+            self.wait_for(lambda: noted() == ["held"])
+            # The mixer went away: held again once one answers.
+            subprocess.run(["pkill", "-f", f"{runner} --mixer"], check=False)
+            time.sleep(0.5)
+            revived = subprocess.Popen([str(runner), "--mixer", address])
+            self.addCleanup(revived.wait)
+            self.addCleanup(revived.kill)
+            self.wait_for(lambda: noted() == ["held", "held"], seconds=10)
+            self.assertEqual(command("STOP test"), "OK")
+            self.wait_for(lambda: noted() == ["held", "held", "let go"])
+            self.assertEqual(command("QUIT"), "OK")
+        subprocess.run(["pkill", "-f", f"{runner} --mixer"], check=False)
+
     def test_a_changed_audio_connection_starts_a_new_mixer_when_nobody_plays(self):
         """The mixer keeps the audio connection it was started with: after the
         Native audio setting changed, the host asks it to end ("NBTMIXE") and

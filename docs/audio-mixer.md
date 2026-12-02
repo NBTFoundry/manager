@@ -13,7 +13,11 @@ application on an SDK with the mixer client uses it without a change.
   on that address, with the application's environment: the HMI's libraries
   and the manager's native audio setting (`NBT_AUDIO_CONN`, `NBT_AUDIO_A2I`),
   which it then plays through, as an application would. It runs on its own
-  (its own session) and ends 30 s after its last client left.
+  (its own session) and ends 30 s after its last client and hold left.
+- The host holds it while its application runs (`NBTMIXH`: no output, no
+  audio connection), so that an application that plays late (Android Auto,
+  once a phone plays) still finds it; taken again when the mixer went away.
+  A mixer of an older release refuses holds and ends as before.
 - The mixer keeps the audio connection it started with. The host notes it
   (`/dev/shmem/nbt-mixer-route`); when a launch wants another (the Native
   audio setting changed), it asks the mixer to end (`NBTMIXE`, the SDK's

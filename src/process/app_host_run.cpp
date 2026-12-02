@@ -36,6 +36,7 @@ void AppHostSupervisor::endRun(int result) {
     output_.drain();
     bridge_.stop();
     channels_.stop();
+    mixerHold_.release();
     child_ = nbt_process();
     child_.ready_fd = child_.lease_fd = -1;
 }
@@ -68,6 +69,7 @@ int AppHostSupervisor::superviseLoop() {
         output_.log().syncDue();
         channels_.poll(now, ready[0].revents);
         bridge_.poll(now, child_.ready != 0);
+        mixerHold_.poll(now);
         pause_.hold(child_, now);
         const int status = nbt_process_poll(&child_, now);
         if (status != 1) {

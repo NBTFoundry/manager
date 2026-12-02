@@ -143,7 +143,9 @@ int AppHostSupervisor::spawnChild() {
     }
     bridge_.prepare(fs_, app_, start.grantCaps, start.record.bridge, &start.environment);
     // Every application's and service's sound through the mixer (docs/audio-mixer.md).
-    (void)grantMixer(&start.environment);
+    if (grantMixer(&start.environment)) {
+        mixerHold_.want(app_); // for as long as it runs: it may play late
+    }
     errno = 0;
     const nbt_app_channels appChannels = {
         statusFd_,        channels_.most(), channels_.gamepad(),   channels_.controller(),

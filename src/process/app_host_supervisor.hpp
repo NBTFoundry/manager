@@ -10,6 +10,7 @@
 #include "nbt/process.h"
 #include "nbt/process/app_output.hpp"
 #include "nbt/process/app_pause.hpp"
+#include "nbt/process/audio_mixer.hpp"
 #include "nbt/process/host_bridge.hpp"
 #include "nbt/process/host_channels.hpp"
 
@@ -62,6 +63,7 @@ private:
     HostChannels channels_;
     HostBridge bridge_;
     AppPause pause_;
+    MixerHold mixerHold_;
     int exitCode_ = 0;
     nbt_process child_;
 };
