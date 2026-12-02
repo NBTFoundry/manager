@@ -100,6 +100,7 @@ how the manager provides each part.
 | Launch mode | manager -> app | `NBT_LAUNCH=user` or `check` |
 | Settings | manager -> app | `NBT_SETTING_<KEY>`; `NBT_SETTINGS_FILE`, re-readable (3) |
 | Data directory | manager -> app | `NBT_DATA_DIR` (3) |
+| Package files | manager -> app | `NBT_ASSETS_DIR`, the files the package carries besides the executable, read only; absent without them (`PROTOCOL.md`, "Assets") |
 | Interface version and grants | manager -> app | `NBT_BRIDGE=<major>.<minor>`, `NBT_BRIDGE_CAPS=<granted capabilities>` |
 | Bring to front | manager -> app | `SIGUSR1` (1) |
 | Window on the car | manager -> app | `NBT_SURFACE=1291` for `show`: bind the panel-sized window to it (1) |

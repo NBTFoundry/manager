@@ -21,7 +21,12 @@ public:
         return value_;
     }
 
-    static int parseFields(char **cursor, const char *prefix, nbt_installed *record, bool bridge);
+    /* The fields of a record at `level` (NBTSTATE<level>, or a journal's). */
+    static int parseFields(char **cursor, const char *prefix, nbt_installed *record,
+                           unsigned level);
+    /* "<prefix>assets=<hex>\n" for a record with asset files, else "". */
+    static int formatAssets(const nbt_installed *record, const char *prefix, char *out,
+                            size_t size);
     static unsigned recordLevel(const nbt_installed *record);
     static int levelOf(const char *text, const char *magic);
     static int readText(nbt_fs *fs, nbt_fs_path_kind kind, const char *app, char *text,

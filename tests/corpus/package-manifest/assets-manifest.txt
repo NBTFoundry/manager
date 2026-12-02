@@ -1,0 +1,13 @@
+app=test
+package=06d2300115e59f0b02e1266a697be648
+version=1.0.0
+sequence=1
+platform=qnx6.5-armv7le
+compat=demo-1
+size=4096
+sha256=098fade91b8ce3aa5867b7ba005737049798ff8f787d0936ae09373dd8147738
+stored_size=745
+stored_sha256=d65e36e83ad7bdbf3923bdce84e8c594bb08d248f362ea580f9eeef0de8a68d5
+executable_stored=40
+assets_size=10240
+assets_sha256=b59edb8f695f871a523a3ec9146bed145d14845552c834e23e34679ba270beb9

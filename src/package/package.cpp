@@ -132,8 +132,9 @@ core::Result<nbt_package> PackageVerifier::verify(int fd, int publicKeyFd, const
         static_cast<off_t>(kPackageHeaderSize + head.manifestSize + NBT_SIGNATURE_SIZE);
 
     // The bytes in the file, against the signed digest; then, for NBTMGR2, the
-    // head of the executable they decompress to. The whole executable is
-    // decompressed once, by the install (copyPayload), which checks its digest.
+    // head of the executable they decompress to. The whole executable and the
+    // asset archive are decompressed once, by the install (copyPayload,
+    // copyAssets), which checks their digests.
     const core::Status streamStatus = PackageStream::hashStream(
         fd, head.storedSize, -1, core::Span<uint8_t>(first.data(), first.size()), &firstSize,
         &packageSha, core::Span<uint8_t>(digest.data(), digest.size()), "truncated payload",
@@ -157,7 +158,7 @@ core::Result<nbt_package> PackageVerifier::verify(int fd, int publicKeyFd, const
         const core::Status decodedStatus =
             lseek(fd, out.payload_offset, SEEK_SET) < 0
                 ? failure("truncated payload")
-                : PackageStream::decodeStream(fd, out.compression, out.stored_size,
+                : PackageStream::decodeStream(fd, out.compression, out.executable_stored,
                                               out.payload_size, decoded, "truncated payload",
                                               "payload write failed");
         if (!decodedStatus.ok()) {
@@ -183,7 +184,7 @@ core::Status PackageVerifier::copyPayload(int fd, const nbt_package &verified, i
         return failure("invalid payload source");
     }
     const core::Status status = PackageStream::decodeStream(
-        fd, verified.compression, verified.stored_size, verified.payload_size, decoded,
+        fd, verified.compression, verified.executable_stored, verified.payload_size, decoded,
         "payload read failed", "payload write failed");
     if (!status.ok()) {
         return status;

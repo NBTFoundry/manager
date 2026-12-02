@@ -249,6 +249,15 @@ int nbt_app_environment_build(nbt_fs *fs, const char *app, const char *launch,
     }
     snprintf(out->data_dir, sizeof(out->data_dir), "NBT_DATA_DIR=%s", data);
     out->list[count++] = out->data_dir;
+    // The package's asset files, read-only by convention (PROTOCOL.md "Assets").
+    const int assets = nbt_fs_assets_exists(fs, NBT_FS_ASSETS, app, NULL);
+    if (assets < 0 || (assets && nbt_fs_path(fs, NBT_FS_ASSETS, app, NULL, path, sizeof(path)))) {
+        return -1;
+    }
+    if (assets) {
+        snprintf(out->assets_dir, sizeof(out->assets_dir), "NBT_ASSETS_DIR=%s", path);
+        out->list[count++] = out->assets_dir;
+    }
     const int loaded = nbt_app_settings_load(fs, app, &settings);
     if (nbt_bridge_cap_has(grant.caps, "live-settings")) {
         if (loaded || nbt::lifecycle::publishSnapshot(fs, app, &settings) ||

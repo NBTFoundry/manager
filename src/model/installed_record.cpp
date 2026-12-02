@@ -3,7 +3,6 @@
 
 #include "nbt/bundled.h"
 #include "nbt/core/text.hpp"
-#include "nbt/install_progress.h"
 #include "nbt/signers.h"
 #include "nbt/util.h"
 
@@ -101,7 +100,7 @@ int InstalledRecord::atomicText(nbt_fs *fs, const char *app, nbt_fs_path_kind ne
 }
 
 int InstalledRecord::parseFields(char **cursor, const char *prefix, nbt_installed *record,
-                                 bool bridge) {
+                                 unsigned level) {
     char name[32];
     uint64_t value = 0;
     memset(record, 0, sizeof(*record));
@@ -131,14 +130,36 @@ int InstalledRecord::parseFields(char **cursor, const char *prefix, nbt_installe
         return -1;
     }
     memcpy(record->sha256, s, 65);
-    return bridge ? nbt_bridge_requirement_parse(cursor, prefix, &record->bridge) : 0;
+    if (level > 1 && nbt_bridge_requirement_parse(cursor, prefix, &record->bridge)) {
+        return -1;
+    }
+    snprintf(name, sizeof(name), "%sassets", prefix);
+    const size_t n = strlen(name);
+    if (level < 7 || strncmp(*cursor, name, n) || (*cursor)[n] != '=') {
+        return 0;
+    }
+    s = nbt_field(cursor, name);
+    if (!validHash(s)) {
+        return -1;
+    }
+    memcpy(record->assets, s, 65);
+    return 0;
+}
+
+int InstalledRecord::formatAssets(const nbt_installed *record, const char *prefix, char *out,
+                                  size_t size) {
+    const int n = record->assets[0] ? snprintf(out, size, "%sassets=%s\n", prefix, record->assets)
+                                    : snprintf(out, size, "%s", "");
+    return n < 0 || static_cast<size_t>(n) >= size ? -1 : n;
 }
 
 // 1 no bridge, 2 bridge, 3 with a MOST policy, 4 with a files policy, 5 with
-// car data or network rules, 6 with a diagnostics policy (a release before
-// bridge 1.5, 1.6 or 1.8 refuses level 4, 5 or 6, rather than drop the policy).
+// car data or network rules, 6 with a diagnostics policy, 7 with asset files (a
+// release before bridge 1.5, 1.6 or 1.8, or before assets, refuses level 4, 5,
+// 6 or 7, rather than drop the policy or the files).
 unsigned InstalledRecord::recordLevel(const nbt_installed *record) {
-    return record->bridge.diag[0]                           ? 6
+    return record->assets[0]                                ? 7
+           : record->bridge.diag[0]                         ? 6
            : record->bridge.cds[0] || record->bridge.net[0] ? 5
            : record->bridge.files[0]                        ? 4
            : record->bridge.most[0]                         ? 3
@@ -147,7 +168,7 @@ unsigned InstalledRecord::recordLevel(const nbt_installed *record) {
 
 int InstalledRecord::levelOf(const char *text, const char *magic) {
     const size_t n = strlen(magic);
-    if (strncmp(text, magic, n) || text[n] < '1' || text[n] > '6' || text[n + 1] != '\n') {
+    if (strncmp(text, magic, n) || text[n] < '1' || text[n] > '7' || text[n + 1] != '\n') {
         return -1;
     }
     return text[n] - '0';
@@ -212,29 +233,6 @@ int InstalledRecord::profileFormat(const char *compat, const char *signer, char 
     return n < 0 || static_cast<size_t>(n) >= size ? -1 : n;
 }
 
-int InstalledRecord::copyCandidate(nbt_fs *fs, const char *app, const char *tx, int upload,
-                                   const nbt_package *package) {
-    const int fd = nbt_fs_open(fs, NBT_FS_CANDIDATE, app, tx, NBT_FS_CREATE);
-    if (fd < 0) {
-        return -1;
-    }
-    // Decompressed when stored so (NBTMGR2), its digest checked again.
-    nbt_install_step(NBT_STEP_DECOMPRESS, package->stored_size);
-    if (nbt_package_copy_payload(upload, package, fd, nbt_install_progress, NULL) ||
-        fchmod(fd, 0700)) {
-        close(fd);
-        errno = EIO;
-        return -1;
-    }
-    nbt_install_step(NBT_STEP_MOVE, 0); // on the flash, then in its place (nbt_tx_begin)
-    if (fsync(fd)) {
-        close(fd);
-        errno = EIO;
-        return -1;
-    }
-    return close(fd);
-}
-
 core::Result<InstalledRecord> InstalledRecord::parse(core::Span<const char> text) {
     char copy[512 + NBT_BRIDGE_TEXT_MAX];
     InstalledRecord result;
@@ -283,7 +281,9 @@ int nbt_tx_record_parse(char *text, nbt_installed *record) {
         return -1;
     }
     char *cursor = text + 10;
-    if (nbt::model::InstalledRecord::parseFields(&cursor, "", record, level > 1) || *cursor ||
+    if (nbt::model::InstalledRecord::parseFields(&cursor, "", record,
+                                                 static_cast<unsigned>(level)) ||
+        *cursor ||
         nbt::model::InstalledRecord::recordLevel(record) != static_cast<unsigned>(level)) {
         return -1;
     }
@@ -292,14 +292,16 @@ int nbt_tx_record_parse(char *text, nbt_installed *record) {
 
 int nbt_tx_record_format(const nbt_installed *record, char *text, size_t size) {
     char bridge[NBT_BRIDGE_TEXT_MAX];
+    char assets[80];
     if (!record || !text ||
-        nbt_bridge_requirement_format(&record->bridge, "", bridge, sizeof(bridge)) < 0) {
+        nbt_bridge_requirement_format(&record->bridge, "", bridge, sizeof(bridge)) < 0 ||
+        nbt::model::InstalledRecord::formatAssets(record, "", assets, sizeof(assets)) < 0) {
         return -1;
     }
     const int n = snprintf(
-        text, size, "NBTSTATE%u\nsequence=%020llu\nhighwater=%020llu\nversion=%s\nsha256=%s\n%s",
+        text, size, "NBTSTATE%u\nsequence=%020llu\nhighwater=%020llu\nversion=%s\nsha256=%s\n%s%s",
         nbt::model::InstalledRecord::recordLevel(record), record->sequence, record->highwater,
-        record->version, record->sha256, bridge);
+        record->version, record->sha256, bridge, assets);
     return (n < 0 || static_cast<size_t>(n) >= size) ? -1 : n;
 }
 

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-"""Create an NBT Manager single-executable signed package: NBTMGR2, the
-executable zstd compressed (the default), or NBTMGR1 with --compress none."""
+"""Create an NBT Manager signed package: NBTMGR2, the executable zstd
+compressed (the default) and, with --assets, the files of a folder as a
+.tar.zst installed next to it (PROTOCOL.md "Assets"); or NBTMGR1, the
+executable alone, with --compress none."""
 
 import argparse
 import bridge
@@ -13,6 +15,7 @@ import secrets
 import shutil
 import struct
 import subprocess
+import tarfile
 import tempfile
 
 MAX_PAYLOAD = 64 * 1024 * 1024
@@ -43,6 +46,76 @@ SETTING_CHOICE = re.compile(r"[a-z0-9_-]{1,12}\Z")
 PROPERTY_LABEL = re.compile(r"[ -{}~]{1,24}\Z")
 PROPERTY_VALUE = re.compile(r"[ -{}~]{1,64}\Z")
 TEXT_LINE = re.compile(r"[ -~]{0,120}\Z")
+# Asset files (PROTOCOL.md "Assets"), as the car checks them.
+ASSET_NAME = re.compile(r"[A-Za-z0-9_+-][A-Za-z0-9._+-]{0,63}\Z")
+ASSETS_MAX = 4096
+ASSETS_SIZE_MAX = 256 * 1024 * 1024
+ASSET_PATH_MAX = 160
+ASSET_DEPTH_MAX = 8
+
+
+def asset_files(folders):
+    """(path in the package, source file, executable) for each file under the
+    folders, sorted by path; a folder's own name is not part of the paths."""
+    found = {}
+    for folder in folders:
+        if not folder.is_dir():
+            raise ValueError(f"{folder}: not a folder")
+        for directory, subdirectories, names in os.walk(folder):
+            subdirectories.sort()
+            for name in subdirectories:
+                if Path(directory, name).is_symlink():
+                    raise ValueError(f"{Path(directory, name)}: a link, not a folder")
+            for name in names:
+                source = Path(directory, name)
+                path = source.relative_to(folder).as_posix()
+                parts = path.split("/")
+                if (len(path) > ASSET_PATH_MAX or len(parts) > ASSET_DEPTH_MAX or
+                        not all(ASSET_NAME.fullmatch(part) for part in parts)):
+                    raise ValueError(f"{path}: asset paths are at most {ASSET_DEPTH_MAX} names of "
+                                     "1-64 characters A-Z a-z 0-9 . _ + -, none starting with a dot, "
+                                     f"{ASSET_PATH_MAX} characters in all")
+                if source.is_symlink() or not source.is_file():
+                    raise ValueError(f"{path}: not a regular file")
+                if path in found:
+                    raise ValueError(f"{path}: in two asset folders")
+                found[path] = (source, bool(source.stat().st_mode & 0o100))
+    paths = sorted(found)
+    folders_needed = {"/".join(p.split("/")[:i]) for p in paths for i in range(1, p.count("/") + 1)}
+    clash = folders_needed.intersection(paths)
+    if clash:
+        raise ValueError(f"{sorted(clash)[0]}: a file where another needs a folder")
+    if not paths or len(paths) > ASSETS_MAX:
+        raise ValueError(f"--assets: 1 to {ASSETS_MAX} files")
+    return [(path, *found[path]) for path in paths]
+
+
+def append_assets(files, stored):
+    """Appends the files as a ustar archive in one zstd frame to `stored`
+    (after the executable's frame): the same bytes for the same files (sorted,
+    owner and time zero, mode 0755 or 0644). Returns the manifest lines that
+    describe it."""
+    if sum(source.stat().st_size for _, source, _ in files) > ASSETS_SIZE_MAX:
+        raise ValueError("assets exceed 256 MiB")
+    with tempfile.TemporaryFile() as archive:
+        with tarfile.open(fileobj=archive, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+            for path, source, executable in files:
+                info = tarfile.TarInfo(path)
+                info.size = source.stat().st_size
+                info.mode = 0o755 if executable else 0o644
+                with source.open("rb") as data:
+                    tar.addfile(info, data)
+        size = archive.seek(0, os.SEEK_END)
+        if size > ASSETS_SIZE_MAX:
+            raise ValueError("assets exceed 256 MiB")
+        archive.seek(0)
+        digest = hashlib.sha256()
+        while block := archive.read(65536):
+            digest.update(block)
+        executable_stored = stored.seek(0, os.SEEK_END)
+        zstd_compress(archive, stored)
+    return (f"executable_stored={executable_stored}\nassets_size={size}\n"
+            f"assets_sha256={digest.hexdigest()}\n")
 
 
 def file_argument(line):
@@ -120,6 +193,9 @@ def main():
                         help="a line of text shown before an install (at most 20; empty separates paragraphs)")
     parser.add_argument("--compress", choices=("zstd", "none"), default="zstd",
                         help="zstd (NBTMGR2, NBT Manager 0.20 and later) or none (NBTMGR1, every manager)")
+    parser.add_argument("--assets", action="append", default=[], type=Path,
+                        help="a folder whose files install next to the executable, in NBT_ASSETS_DIR "
+                             "(NBTMGR2, NBT Manager 0.20.1 and later); may be given more than once")
     parser.add_argument("executable", type=Path)
     args = parser.parse_args()
     if not APP_TOKEN.fullmatch(args.app) or not TOKEN.fullmatch(args.compat):
@@ -155,6 +231,12 @@ def main():
         parser.error("text: at most 20 lines of at most 120 printable ASCII characters")
     if args.output.exists():
         parser.error("output already exists")
+    if args.assets and args.compress != "zstd":
+        parser.error("--assets needs --compress zstd (NBTMGR2)")
+    try:
+        assets = asset_files(args.assets) if args.assets else []
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
 
     # Snapshot the source once: the digest and emitted payload must describe the same bytes.
     with tempfile.TemporaryFile() as payload, tempfile.TemporaryFile() as compressed, \
@@ -197,12 +279,22 @@ def main():
             stored_size = stored.seek(0, os.SEEK_END)
             if not 0 < stored_size <= MAX_PAYLOAD:
                 parser.error("compressed executable exceeds 64 MiB")
+            assets_text = ""
+            if assets:
+                try:
+                    assets_text = append_assets(assets, stored)
+                except (OSError, ValueError) as error:
+                    parser.error(str(error))
+                stored_size = stored.seek(0, os.SEEK_END)
+                if stored_size > MAX_PAYLOAD:
+                    parser.error("compressed executable and assets exceed 64 MiB")
             stored.seek(0)
             stored_digest = hashlib.sha256()
             while block := stored.read(65536):
                 stored_digest.update(block)
             magic = b"NBTMGR2\n"
-            stored_text = f"stored_size={stored_size}\nstored_sha256={stored_digest.hexdigest()}\n"
+            stored_text = (f"stored_size={stored_size}\nstored_sha256={stored_digest.hexdigest()}\n" +
+                           assets_text)
         else:
             stored_size = size
         manifest = (f"app={args.app}\npackage={secrets.token_hex(16)}\n"

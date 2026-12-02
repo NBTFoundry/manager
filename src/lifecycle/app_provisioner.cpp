@@ -68,15 +68,21 @@ int createText(nbt_fs *fs, nbt_fs_path_kind kind, const char *app, const char *t
 }
 
 /* The package's executable, decompressed when stored so (NBTMGR2), its
- * digest checked again. */
+ * digest checked again; then its asset files, in apps/<app>/assets. */
 int createCopy(nbt_fs *fs, nbt_fs_path_kind kind, const char *app, const char *tx, int in,
                const nbt_package *package) {
+    char assets[NBT_PATH_MAX];
     const int out = nbt_fs_provision_create(fs, kind, app, tx);
     if (out < 0) {
         return -1;
     }
     nbt_install_step(NBT_STEP_DECOMPRESS, package->stored_size);
     int result = nbt_package_copy_payload(in, package, out, nbt_install_progress, NULL) ? -1 : 0;
+    if (!result && package->assets_size &&
+        (nbt_fs_path(fs, NBT_FS_ASSETS, app, NULL, assets, sizeof(assets)) ||
+         nbt_package_copy_assets(in, package, assets, nbt_install_progress, NULL))) {
+        result = -1;
+    }
     nbt_install_step(NBT_STEP_MOVE, 0); // on the flash, then its record and profile
     if (!result && fsync(out)) {
         result = -1;
@@ -139,11 +145,13 @@ int installBaseline(nbt_fs *fs, const char *app, const char *compat, const char 
     }
     created = 1;
     lock = nbt_tx_lock(fs, app);
-    if (lock < 0 || nbt_hex(package.payload_hash, 32, hash, sizeof(hash))) {
+    memset(&record, 0, sizeof(record));
+    if (lock < 0 || nbt_hex(package.payload_hash, 32, hash, sizeof(hash)) ||
+        (package.assets_size &&
+         nbt_hex(package.assets_hash, 32, record.assets, sizeof(record.assets)))) {
         fail(error, errorSize, "cannot lock application");
         goto done;
     }
-    memset(&record, 0, sizeof(record));
     record.sequence = record.highwater = (unsigned long long)package.sequence;
     memcpy(record.version, package.version, strlen(package.version) + 1);
     memcpy(record.sha256, hash, sizeof(hash));

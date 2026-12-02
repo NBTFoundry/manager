@@ -66,6 +66,16 @@ int beginLocked(nbt_fs *fs, const char *app, const unsigned char approvedHash[32
         return TransactionJournal::errorOut(error, errorSize,
                                             "invalid profile or installed baseline");
     }
+    // The asset files the record names are backed up with the executable;
+    // a folder it does not name is no part of the application.
+    const int oldAssets = nbt_fs_assets_exists(fs, NBT_FS_ASSETS, app, NULL);
+    if (oldAssets < 0 ||
+        (oldAssets && !oldRecord.assets[0] && nbt_fs_assets_remove(fs, NBT_FS_ASSETS, app, NULL))) {
+        return TransactionJournal::errorOut(error, errorSize, "invalid installed assets");
+    }
+    if (!oldAssets) {
+        oldRecord.assets[0] = 0; // nothing to keep: the journal expects no backup
+    }
     const int upload = nbt_fs_open(fs, NBT_FS_UPLOAD, app, NULL, NBT_FS_READ);
     if (upload < 0) {
         return TransactionJournal::errorOut(error, errorSize, "no staged package");
@@ -83,20 +93,29 @@ int beginLocked(nbt_fs *fs, const char *app, const unsigned char approvedHash[32
         close(upload);
         return TransactionJournal::errorOut(error, errorSize, "release sequence rejected");
     }
+    // The asset archive's entries each take a block at most once extracted
+    // (one 512-byte header each, NBT_ASSETS_MAX at most).
+    const uint64_t entries =
+        package->assets_size / 512 < NBT_ASSETS_MAX ? package->assets_size / 512 : NBT_ASSETS_MAX;
     if (statvfs(fs->root, &space) || !space.f_frsize ||
-        space.f_bavail < (package->payload_size / space.f_frsize + 2)) {
+        space.f_bavail < (package->payload_size / space.f_frsize + 2) +
+                             (package->assets_size / space.f_frsize + entries)) {
         close(upload);
         return TransactionJournal::errorOut(error, errorSize, "insufficient staging space");
     }
     journal.reset(oldRecord, *package);
     if (nbt_hex(package->payload_hash, 32, journal.newRecordMutable().sha256,
-                sizeof(journal.newRecordMutable().sha256))) {
+                sizeof(journal.newRecordMutable().sha256)) ||
+        (package->assets_size &&
+         nbt_hex(package->assets_hash, 32, journal.newRecordMutable().assets,
+                 sizeof(journal.newRecordMutable().assets)))) {
         close(upload);
         return TransactionJournal::errorOut(error, errorSize, "invalid payload digest");
     }
     if (nbt_fs_random_tx(journal.txMutable()) || nbt_fs_create_tx(fs, app, journal.tx()) ||
         InstalledRecord::copyCandidate(fs, app, journal.tx(), upload, package)) {
         close(upload);
+        (void)nbt_fs_assets_remove(fs, NBT_FS_ASSETS_CANDIDATE, app, journal.tx());
         return TransactionJournal::errorOut(error, errorSize, "cannot stage executable");
     }
     close(upload);
@@ -106,6 +125,8 @@ int beginLocked(nbt_fs *fs, const char *app, const unsigned char approvedHash[32
     }
     NBT_FAULT_POINT("NBT_TEST_FAULT", "prepared");
     if (nbt_fs_rename(fs, NBT_FS_ACTIVE, NBT_FS_BACKUP, app, journal.tx()) ||
+        (oldRecord.assets[0] &&
+         nbt_fs_assets_move(fs, NBT_FS_ASSETS, NBT_FS_ASSETS_BACKUP, app, journal.tx())) ||
         nbt_fs_barrier(fs, app, journal.tx())) {
         return TransactionJournal::errorOut(error, errorSize, "cannot retain previous executable");
     }
@@ -115,6 +136,8 @@ int beginLocked(nbt_fs *fs, const char *app, const unsigned char approvedHash[32
     }
     NBT_FAULT_POINT("NBT_TEST_FAULT", "backed-up");
     if (nbt_fs_rename(fs, NBT_FS_CANDIDATE, NBT_FS_ACTIVE, app, journal.tx()) ||
+        (package->assets_size &&
+         nbt_fs_assets_move(fs, NBT_FS_ASSETS_CANDIDATE, NBT_FS_ASSETS, app, journal.tx())) ||
         nbt_fs_barrier(fs, app, journal.tx())) {
         return TransactionJournal::errorOut(error, errorSize, "cannot install executable");
     }

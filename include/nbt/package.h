@@ -29,6 +29,16 @@
 #define NBT_ZSTD_WINDOW_LOG_MAX 23
 #define NBT_PACKAGE_FORMAT_MAX 2u
 #define NBT_NEWER_MANAGER "needs a newer NBT Manager"
+/* Asset files (NBTMGR2 only; PROTOCOL.md "Assets"): a POSIX ustar archive, one
+ * zstd frame after the executable's, extracted next to it in
+ * apps/<app>/assets. At most NBT_ASSETS_MAX entries and NBT_ASSETS_SIZE_MAX
+ * bytes of archive; a path has at most NBT_ASSET_DEPTH_MAX names of 1-64
+ * characters [A-Za-z0-9._+-], none starting with a dot. */
+#define NBT_ASSETS_MAX 4096u
+#define NBT_ASSETS_SIZE_MAX (256u * 1024u * 1024u)
+#define NBT_ASSET_PATH_MAX 160u
+#define NBT_ASSET_NAME_MAX 64u
+#define NBT_ASSET_DEPTH_MAX 8u
 
 typedef struct {
     char app[NBT_ID_MAX + 1];
@@ -48,6 +58,12 @@ typedef struct {
     unsigned char stored_hash[32];
     uint8_t format; /* 1 or 2: NBTMGR1, NBTMGR2 */
     uint8_t compression;
+    /* The executable's bytes at the start of the payload: stored_size, or less
+     * when the asset archive follows it, assets_size bytes once decompressed
+     * (0: no assets), its SHA-256 assets_hash. */
+    uint64_t executable_stored;
+    uint64_t assets_size;
+    unsigned char assets_hash[32];
     /* Optional "setting=" lines after sha256 (see nbt/settings.h). */
     nbt_settings settings;
     nbt_bridge_requirement bridge;
@@ -70,4 +86,13 @@ int nbt_package_verify(int fd, int public_key_fd, const char *app_id, const char
  * when set, is told the stored bytes read so far. 0 or -1. */
 int nbt_package_copy_payload(int fd, const nbt_package *verified, int output_fd,
                              void (*progress)(void *context, uint64_t stored_done), void *context);
+/* Extracts the asset archive of a package verified with nbt_package_verify
+ * into `dir`, a new folder (mode 0700) whose parent exists: regular files 0600
+ * (0700 when the archive marks them executable) and folders 0700, nothing
+ * else; the archive's digest checked again. `progress` as for
+ * nbt_package_copy_payload, told the stored bytes of the whole payload read so
+ * far. 0 (also for a package without assets: nothing created) or -1; what was
+ * created then stays for the caller to remove. */
+int nbt_package_copy_assets(int fd, const nbt_package *verified, const char *dir,
+                            void (*progress)(void *context, uint64_t stored_done), void *context);
 #endif

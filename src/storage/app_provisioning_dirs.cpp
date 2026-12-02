@@ -121,6 +121,9 @@ int nbt_fs_provision_discard(nbt_fs *fs, const char *app) {
             result = -1;
         }
     }
+    if (nbt_fs_assets_remove(fs, NBT_FS_ASSETS, app, NULL)) {
+        result = -1;
+    }
     static const nbt_fs_path_kind kDirsReverse[] = {NBT_FS_APP_DIR, NBT_FS_PROVISION_APP_ROOT,
                                                     NBT_FS_STATE_DIR, NBT_FS_DATA_DIR};
     for (size_t i = 0; i < sizeof(kDirsReverse) / sizeof(kDirsReverse[0]); ++i) {

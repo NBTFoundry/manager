@@ -11,11 +11,14 @@ typedef struct {
     char version[NBT_VERSION_MAX + 1];
     char sha256[65];
     nbt_bridge_requirement bridge;
+    /* The SHA-256 of the package's asset index (hex), "" without assets. */
+    char assets[65];
 } nbt_installed;
 
 /* Formats no-bridge records as NBTSTATE1, bridge records as NBTSTATE2, with a
- * MOST policy NBTSTATE3, with a files policy NBTSTATE4 and with car data or
- * network rules NBTSTATE5. */
+ * MOST policy NBTSTATE3, with a files policy NBTSTATE4, with car data or
+ * network rules NBTSTATE5, with a diagnostics policy NBTSTATE6 and with asset
+ * files NBTSTATE7 (an "assets=" line after the bridge lines). */
 int nbt_tx_record_format(const nbt_installed *record, char *text, size_t size);
 int nbt_tx_record_parse(char *text, nbt_installed *record);
 int nbt_tx_candidate_bridge(nbt_fs *fs, const char *app, nbt_bridge_requirement *out);

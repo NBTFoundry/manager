@@ -35,6 +35,7 @@
 #include "nbt/package/package_verifier.hpp"
 #include "nbt/package/payload_note.hpp"
 #include "nbt/package/release_verifier.hpp"
+#include "nbt/package/tar_extractor.hpp"
 #include "nbt/settings.h"
 #include "nbt/storage/starter_config.hpp"
 #include "nbt/storage/zip_archive.hpp"
@@ -723,6 +724,17 @@ void runOne(Target target, const std::vector<uint8_t> &input, FILE *scratch,
     case PackageManifest:
         for (unsigned format = 1; format <= NBT_PACKAGE_FORMAT_MAX; ++format) {
             (void)nbt::package::PackageVerifier::parseManifestForTesting(bytes(input), 52, format);
+        }
+        { // the same bytes as an asset archive ("Assets"), checked only, in uneven pieces
+            nbt::package::TarExtractor archive(NULL);
+            const uint8_t *data = reinterpret_cast<const uint8_t *>(input.data());
+            for (size_t at = 0, piece = 1; at < input.size(); at += piece, piece = piece * 3 + 1) {
+                const size_t n = input.size() - at < piece ? input.size() - at : piece;
+                if (!archive.take(data + at, n).ok()) {
+                    break;
+                }
+            }
+            (void)archive.finish();
         }
         break;
     case ReleaseManifest:

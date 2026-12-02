@@ -200,7 +200,14 @@ typedef enum {
      * found (docs/engine-diagnostics.md), "address:port tester", replaced
      * through its .next; tried before the usual address next time. */
     NBT_FS_DIAG_GATEWAY,
-    NBT_FS_DIAG_GATEWAY_NEXT
+    NBT_FS_DIAG_GATEWAY_NEXT,
+    /* apps/<app>/assets: the asset files of the installed package (PROTOCOL.md
+     * "Assets"), a folder; apps/<app>/.assets-<tx> while an update writes the
+     * new ones, and state/<app>/tx-<tx>/old-assets, the previous ones, until
+     * the update is confirmed (nbt_fs_assets_*). */
+    NBT_FS_ASSETS,
+    NBT_FS_ASSETS_CANDIDATE,
+    NBT_FS_ASSETS_BACKUP
 } nbt_fs_path_kind;
 
 /* NBT_FS_APPEND opens an existing debug log (NBT_FS_MANAGER_LOG) for
@@ -236,14 +243,24 @@ int nbt_fs_replace_text(nbt_fs *fs, nbt_fs_path_kind next, nbt_fs_path_kind targ
 int nbt_fs_barrier(nbt_fs *fs, const char *app, const char *tx);
 int nbt_fs_create_tx(nbt_fs *fs, const char *app, const char *tx);
 /* Removes what finished transactions left: every state/<app>/tx-<id> folder
- * and the previous executable in it. Only for an application without a
- * journal, under its tx lock. The folders removed, or -1. */
+ * with the previous executable and asset files in it, and asset files an
+ * interrupted update was writing (apps/<app>/.assets-<id>). Only for an
+ * application without a journal, under its tx lock. The folders removed, or -1. */
 int nbt_fs_discard_tx(nbt_fs *fs, const char *app);
 int nbt_fs_rename(nbt_fs *fs, nbt_fs_path_kind from, nbt_fs_path_kind to, const char *app,
                   const char *tx);
 int nbt_fs_unlink(nbt_fs *fs, nbt_fs_path_kind kind, const char *app, const char *tx);
 int nbt_fs_exists(nbt_fs *fs, nbt_fs_path_kind kind, const char *app, const char *tx);
 int nbt_fs_random_tx(char out[33]);
+/* An asset folder (NBT_FS_ASSETS, _CANDIDATE, _BACKUP): 1 present, a private
+ * folder of the manager's; 0 absent; -1 otherwise. */
+int nbt_fs_assets_exists(nbt_fs *fs, nbt_fs_path_kind kind, const char *app, const char *tx);
+/* Renames one onto an absent target: the installed ones to the backup, the
+ * candidate or the backup to the installed ones. */
+int nbt_fs_assets_move(nbt_fs *fs, nbt_fs_path_kind from, nbt_fs_path_kind to, const char *app,
+                       const char *tx);
+/* Removes one and everything in it; an absent one is no error. */
+int nbt_fs_assets_remove(nbt_fs *fs, nbt_fs_path_kind kind, const char *app, const char *tx);
 /* Explicit first-install operations, separate from ordinary update writes. */
 FILE *nbt_fs_bootstrap_temp(void);
 int nbt_fs_setup_root(nbt_fs *fs, const char *root, uint64_t required, char *error,

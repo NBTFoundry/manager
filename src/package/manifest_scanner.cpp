@@ -84,11 +84,13 @@ public:
         if (!sha_.update(core::Span<const uint8_t>(data, count)).ok()) {
             return failure("payload digest failed");
         }
-        if (out_.outputFd >= 0) {
-            const core::Status written = writeExact(out_.outputFd, data, count, writeErr);
-            if (!written.ok()) {
-                return written;
-            }
+        core::Status passed =
+            out_.outputFd >= 0 ? writeExact(out_.outputFd, data, count, writeErr) : core::Status();
+        if (passed.ok() && out_.consume) {
+            passed = out_.consume(out_.consumer, data, count);
+        }
+        if (!passed.ok()) {
+            return passed;
         }
         done_ += count;
         return core::Status();

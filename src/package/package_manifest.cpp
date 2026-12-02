@@ -55,6 +55,29 @@ bool nextIs(const char *p, const char *name) {
     return !strncmp(p, name, size) && p[size] == '=';
 }
 
+bool number(char **p, const char *name, uint64_t min, uint64_t max, uint64_t *out) {
+    const char *s = nbt_field(p, name);
+    return s && !nbt_parse_u64(s, out, 0) && *out >= min && *out <= max;
+}
+
+// NBTMGR2's asset lines (PROTOCOL.md "Assets"), after stored_sha256: the
+// executable's stored bytes (the archive's frame takes the rest), then the
+// archive's size once decompressed, whole 512-byte blocks, and its digest.
+bool parseAssets(char **p, nbt_package *out) {
+    uint64_t executable = 0, size = 0;
+    if (!number(p, "executable_stored", 1, out->stored_size - 1, &executable) ||
+        !number(p, "assets_size", 1024, NBT_ASSETS_SIZE_MAX, &size) || size % 512) {
+        return false;
+    }
+    const char *s = nbt_field(p, "assets_sha256");
+    if (!s || nbt_hex_decode(s, out->assets_hash, sizeof(out->assets_hash))) {
+        return false;
+    }
+    out->executable_stored = executable;
+    out->assets_size = size;
+    return true;
+}
+
 } // namespace
 
 core::Status readPackageHead(int fd, const struct stat &st, unsigned char *header,
@@ -141,6 +164,10 @@ core::Result<nbt_package> parsePackageManifest(char *manifest, const PackageHead
         if (!s || nbt_hex_decode(s, out.stored_hash, 32)) {
             return core::Result<nbt_package>::failure(failure("invalid manifest"));
         }
+    }
+    out.executable_stored = head.storedSize;
+    if (head.format == 2 && nextIs(p, "executable_stored") && !parseAssets(&p, &out)) {
+        return core::Result<nbt_package>::failure(failure("invalid manifest"));
     }
     if (nbt_bridge_requirement_parse(&p, "", &out.bridge)) {
         return core::Result<nbt_package>::failure(failure("invalid manifest"));

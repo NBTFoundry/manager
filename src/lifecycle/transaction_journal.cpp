@@ -4,6 +4,7 @@
 #include "nbt/core/fault.hpp"
 #include "nbt/core/text.hpp"
 #include "nbt/model/installed_record.hpp"
+#include "nbt/storage/app_assets.hpp"
 #include "nbt/util.h"
 
 #include <errno.h>
@@ -61,9 +62,8 @@ int TransactionJournal::parse(char *text) {
         return -1;
     }
     memcpy(phase_, value, strlen(value) + 1);
-    const bool bridge = level > 1;
-    if (InstalledRecord::parseFields(&p, "old_", &oldRecord_, bridge) ||
-        InstalledRecord::parseFields(&p, "new_", &newRecord_, bridge) || *p ||
+    if (InstalledRecord::parseFields(&p, "old_", &oldRecord_, static_cast<unsigned>(level)) ||
+        InstalledRecord::parseFields(&p, "new_", &newRecord_, static_cast<unsigned>(level)) || *p ||
         newRecord_.highwater < oldRecord_.highwater) {
         return -1;
     }
@@ -84,13 +84,19 @@ int TransactionJournal::load(nbt_fs *fs, const char *app) {
 
 int TransactionJournal::writePhase(nbt_fs *fs, const char *app, const char *phase) {
     char text[1024 + 2 * NBT_BRIDGE_TEXT_MAX];
-    char oldBridge[NBT_BRIDGE_TEXT_MAX];
-    char newBridge[NBT_BRIDGE_TEXT_MAX];
+    char oldBridge[NBT_BRIDGE_TEXT_MAX + 80];
+    char newBridge[NBT_BRIDGE_TEXT_MAX + 80];
     snprintf(phase_, sizeof(phase_), "%s", phase);
-    if (nbt_bridge_requirement_format(&oldRecord_.bridge, "old_", oldBridge, sizeof(oldBridge)) <
-            0 ||
-        nbt_bridge_requirement_format(&newRecord_.bridge, "new_", newBridge, sizeof(newBridge)) <
-            0) {
+    // Each record's bridge lines, then its asset line.
+    const int oldN =
+        nbt_bridge_requirement_format(&oldRecord_.bridge, "old_", oldBridge, sizeof(oldBridge));
+    const int newN =
+        nbt_bridge_requirement_format(&newRecord_.bridge, "new_", newBridge, sizeof(newBridge));
+    if (oldN < 0 || newN < 0 ||
+        InstalledRecord::formatAssets(&oldRecord_, "old_", oldBridge + oldN,
+                                      sizeof(oldBridge) - static_cast<size_t>(oldN)) < 0 ||
+        InstalledRecord::formatAssets(&newRecord_, "new_", newBridge + newN,
+                                      sizeof(newBridge) - static_cast<size_t>(newN)) < 0) {
         return -1;
     }
     const unsigned oldLvl = InstalledRecord::recordLevel(&oldRecord_);
@@ -198,6 +204,10 @@ int TransactionJournal::recover(nbt_fs *fs, const char *app, char *error, unsign
         if (nbt_fs_exists(fs, NBT_FS_RECORD_NEXT, app, NULL) != 0) {
             return errorOut(error, errorSize, "unexpected pending record");
         }
+        // An update stopped before its journal: what it staged goes.
+        if (nbt_fs_discard_tx(fs, app) > 0) {
+            (void)nbt_fs_barrier(fs, app, NULL);
+        }
         if (errorSize) {
             *error = 0;
         }
@@ -243,7 +253,13 @@ int TransactionJournal::recover(nbt_fs *fs, const char *app, char *error, unsign
                strcmp(hash, j.oldRecord().sha256)) {
         return errorOut(error, errorSize, "previous executable unavailable");
     }
-    if (candidate && nbt_fs_unlink(fs, NBT_FS_CANDIDATE, app, j.tx())) {
+    if (strcmp(j.phase(), "CONFIRMED") &&
+        storage::restoreAssets(fs, app, j.tx(), j.oldRecord().assets[0] != 0)) {
+        return errorOut(error, errorSize, "cannot restore previous assets");
+    }
+    NBT_FAULT_POINT("NBT_TEST_FAULT", "recovery-assets");
+    if ((candidate && nbt_fs_unlink(fs, NBT_FS_CANDIDATE, app, j.tx())) ||
+        nbt_fs_assets_remove(fs, NBT_FS_ASSETS_CANDIDATE, app, j.tx())) {
         return errorOut(error, errorSize, "cannot remove staged executable");
     }
     NBT_FAULT_POINT("NBT_TEST_FAULT", "recovery-cleaned");

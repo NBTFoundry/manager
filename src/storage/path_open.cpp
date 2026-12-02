@@ -2,6 +2,7 @@
 #include "nbt/storage/path_open.hpp"
 
 #include "nbt/package.h"
+#include "nbt/storage/app_assets.hpp"
 #include "nbt/storage/path_policy.hpp"
 #include "nbt/util.h"
 
@@ -289,8 +290,9 @@ int nbt_fs_discard_tx(nbt_fs *fs, const char *app) {
     }
     closedir(list);
     for (int i = 0; i < count; ++i) {
-        if (nbt_fs_exists(fs, NBT_FS_BACKUP, app, found[i]) == 1 &&
-            nbt_fs_unlink(fs, NBT_FS_BACKUP, app, found[i])) {
+        if ((nbt_fs_exists(fs, NBT_FS_BACKUP, app, found[i]) == 1 &&
+             nbt_fs_unlink(fs, NBT_FS_BACKUP, app, found[i])) ||
+            nbt_fs_assets_remove(fs, NBT_FS_ASSETS_BACKUP, app, found[i])) {
             continue;
         }
         // Anything else in it is not ours: the folder then stays.
@@ -299,7 +301,8 @@ int nbt_fs_discard_tx(nbt_fs *fs, const char *app) {
             ++removed;
         }
     }
-    return removed;
+    const int candidates = nbt::storage::discardAssetCandidates(fs, app);
+    return removed + (candidates > 0 ? candidates : 0);
 }
 
 int nbt_fs_random_tx(char out[33]) {

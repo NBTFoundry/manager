@@ -393,6 +393,51 @@ and the signature's lengths (big-endian 32-bit), the payload's length
 
 Manager releases compress the same way (`NBTRLS4`, docs/manager-release.md).
 
+## Assets
+
+An `NBTMGR2` package may carry files besides its executable: data, levels,
+sounds, a helper program. They come as a `.tar.zst` (a POSIX ustar archive in
+one zstd frame) after the executable's frame, install in `apps/<app>/assets`,
+replace the previous version's folder whole and go back with it when an update
+fails. An application finds them in `NBT_ASSETS_DIR` (absent without assets)
+and treats them as read only; what it writes belongs in `NBT_DATA_DIR`.
+
+Manifest lines after `stored_sha256`, all three or none:
+
+```
+executable_stored=<the executable's zstd bytes; the archive's frame takes the rest of stored_size>
+assets_size=<the archive's size once decompressed: 1 KiB to 256 MiB, whole 512-byte blocks>
+assets_sha256=<the archive's SHA-256 once decompressed>
+```
+
+`stored_size` covers both frames, still at most 64 MiB. The archive, as the car
+extracts it:
+
+- Entries are regular files (`0`) and folders (`5`) only: no links, devices,
+  pax or GNU headers. Magic `ustar\0`, version `00`, checksums right, no link
+  name. At most 4096 entries and at least one file; zeros only after the end
+  blocks, which are there.
+- A path (`prefix/name`) is 1-8 names of 1-64 characters `A-Z a-z 0-9 . _ + -`
+  joined by `/`, none starting with a dot, 160 characters in all. A file is
+  never written twice or where a folder is, nor a folder where a file is.
+- Files whose owner may execute them become 0700, others 0600; folders 0700.
+  Owners, times and other bits are ignored.
+- Verification checks `stored_sha256` (the archive's bytes as stored); the
+  archive is read once, by the install, which extracts it as it decompresses
+  and then checks `assets_sha256`. Anything wrong fails the install and
+  changes nothing.
+- An update extracts the new files in `apps/<app>/.assets-<tx>`, moves the
+  installed folder to `state/<app>/tx-<tx>/old-assets` with the executable,
+  then the new one in place: nothing of the previous version stays among the
+  new files. Recovery puts the previous folder back; confirming the update
+  removes it. The application's data and settings are elsewhere and stay. The
+  installed record names the archive's digest (`assets=`, `NBTSTATE7`; earlier
+  managers refuse the record).
+- `tools/package.py --assets <folder>` (repeatable) archives every file under
+  the folder: sorted, owner and time zero, mode 0755 or 0644, so the same files
+  give the same archive. Workers before 0.20.1 refuse such packages ("invalid
+  manifest").
+
 ## Install progress
 
 The car's install screen follows every step on one screen from the upload's

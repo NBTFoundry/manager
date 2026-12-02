@@ -220,6 +220,21 @@ core::Status PathPolicy::relative(PathKind kind, const char *app, const char *tx
                 count = snprintf(out, cap, "state/%s/tx-%s/old", app, tx);
             }
             break;
+        case NBT_FS_ASSETS:
+            if (!isManager) {
+                count = snprintf(out, cap, "apps/%s/assets", app);
+            }
+            break;
+        case NBT_FS_ASSETS_CANDIDATE:
+            if (!isManager && validTransaction(tx)) {
+                count = snprintf(out, cap, "apps/%s/.assets-%s", app, tx);
+            }
+            break;
+        case NBT_FS_ASSETS_BACKUP:
+            if (!isManager && validTransaction(tx)) {
+                count = snprintf(out, cap, "state/%s/tx-%s/old-assets", app, tx);
+            }
+            break;
         case NBT_FS_DATA_DIR:
         case NBT_FS_DATA_SETTINGS:
         case NBT_FS_DATA_SELFTEST:

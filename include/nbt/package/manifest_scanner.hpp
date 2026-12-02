@@ -31,18 +31,21 @@ public:
 
     /* Where decodeStream puts the decoded bytes: written to outputFd (>= 0),
      * copied to `memory` (exactly the decoded size), the first bytes kept,
-     * their SHA-256 in `digest`. `progress` is told the stored bytes read.
-     * `headOnly`: stops once `first` is full (no size or digest check). */
+     * their SHA-256 in `digest`, handed to `consume` (its failure stops the
+     * decoding). `progress` is told the stored bytes read. `headOnly`: stops
+     * once `first` is full (no size or digest check). */
     struct Decoded {
         Decoded()
-            : outputFd(-1), memory(), first(), firstSize(NULL), digest(), progress(NULL),
-              context(NULL), headOnly(false) {
+            : outputFd(-1), memory(), first(), firstSize(NULL), digest(), consume(NULL),
+              consumer(NULL), progress(NULL), context(NULL), headOnly(false) {
         }
         int outputFd;
         core::Span<uint8_t> memory;
         core::Span<uint8_t> first;
         size_t *firstSize;
         core::Span<uint8_t> digest;
+        core::Status (*consume)(void *consumer, const uint8_t *data, size_t count);
+        void *consumer;
         void (*progress)(void *context, uint64_t storedDone);
         void *context;
         bool headOnly;

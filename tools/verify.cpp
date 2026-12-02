@@ -34,6 +34,9 @@ int main(int argc, char **argv) {
            package.app, package.version, (unsigned long long)package.sequence, hash,
            (unsigned)package.format, (unsigned long long)package.payload_size,
            (unsigned long long)package.stored_size);
+    if (package.assets_size) {
+        printf("assets_size=%llu\n", (unsigned long long)package.assets_size);
+    }
     {
         char text[NBT_BRIDGE_TEXT_MAX];
         if (nbt_bridge_requirement_format(&package.bridge, "", text, sizeof(text)) < 0) {
