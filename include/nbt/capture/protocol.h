@@ -80,7 +80,11 @@ typedef enum {
     /* The hidden audio connection was taken out of the connection table sent
      * to iDrive (detail 1), or its row alone was held (detail 2); the observer
      * build only records it. */
-    NBT_CAPTURE_DIAG_ROUTE_HIDDEN = 8
+    NBT_CAPTURE_DIAG_ROUTE_HIDDEN = 8,
+    /* A key handed to iDrive (nbt/capture/key.h): detail 1 or 2 the press (in
+     * another FBlock's envelope or the controller's), 3 the release, 4 none
+     * sent (no envelope in time); inst the knob's instance, flags the slot. */
+    NBT_CAPTURE_DIAG_KEY = 9
 } nbt_capture_diag_kind;
 
 /* Versioned bounded control record written by GUI and read by shim. */

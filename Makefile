@@ -86,7 +86,7 @@ pre-commit:
 	python3 tools/pre_commit.py --all
 
 NBT_SRC = $(sort $(wildcard src/*.cpp src/*/*.cpp))
-NBT_LIB_C = src/capture/control.c src/capture/classifier.c src/capture/diag.c src/capture/route.c
+NBT_LIB_C = src/capture/control.c src/capture/classifier.c src/capture/diag.c src/capture/route.c src/capture/key.c
 HOST_OBJ = $(patsubst %.cpp,$(OBJ_DIR)/host/%.o,$(NBT_SRC)) $(patsubst %.c,$(OBJ_DIR)/host/%.o,$(NBT_LIB_C))
 TESTING_OBJ = $(patsubst %.cpp,$(OBJ_DIR)/testing/%.o,$(NBT_SRC)) $(patsubst %.c,$(OBJ_DIR)/testing/%.o,$(NBT_LIB_C))
 HOST_LIB = $(BUILD_DIR)/libnbt.a
@@ -277,11 +277,11 @@ $(BUILD_DIR)/libfake_dsi.so: tests/fake_dsi.c | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(NBT_CFLAGS) -fPIC $< $(LDFLAGS) -shared -o $@
 $(BUILD_DIR)/libfake_dsi_base.so: tests/fake_dsi_base.c | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(NBT_CFLAGS) -fPIC $< $(LDFLAGS) -shared -pthread -o $@
-$(BUILD_DIR)/libnbt-capture-observer.so: src/capture/control.c src/capture/classifier.c src/capture/route.c src/capture/shim_env.c src/capture/shim_diag.c src/capture/shim.c | $(BUILD_DIR)
+$(BUILD_DIR)/libnbt-capture-observer.so: src/capture/control.c src/capture/classifier.c src/capture/route.c src/capture/key.c src/capture/shim_env.c src/capture/shim_diag.c src/capture/shim_key.c src/capture/shim.c | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(NBT_CFLAGS) -DNBT_TESTING -DNBT_CAPTURE_OBSERVER=1 -fPIC -fvisibility=hidden $^ $(LDFLAGS) -shared -Wl,-z,defs -pthread -ldl -o $@
-$(BUILD_DIR)/libnbt-capture-active.so: src/capture/control.c src/capture/classifier.c src/capture/route.c src/capture/shim_env.c src/capture/shim_diag.c src/capture/shim.c | $(BUILD_DIR)
+$(BUILD_DIR)/libnbt-capture-active.so: src/capture/control.c src/capture/classifier.c src/capture/route.c src/capture/key.c src/capture/shim_env.c src/capture/shim_diag.c src/capture/shim_key.c src/capture/shim.c | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(NBT_CFLAGS) -DNBT_TESTING -DNBT_CAPTURE_OBSERVER=0 -fPIC -fvisibility=hidden $^ $(LDFLAGS) -shared -Wl,-z,defs -pthread -ldl -o $@
-$(BUILD_DIR)/capture-test: $(OBJ_DIR)/testing/tests/test_capture.o $(TESTING_LIB)
+$(BUILD_DIR)/capture-test: $(OBJ_DIR)/testing/tests/test_capture.o $(OBJ_DIR)/testing/plugin/hmi_key.o $(TESTING_LIB)
 	$(HOST_LINK)
 $(BUILD_DIR)/hmi-restart-test: $(OBJ_DIR)/testing/tests/test_hmi_restart.o $(TESTING_LIB)
 	$(HOST_LINK)
@@ -448,7 +448,7 @@ qnx: $(QNX_LIB) $(QNX_TARGET)/armle-v7/lib/libusbdi.a $(BUILD_DIR)/liblvgl-qnx.a
 
 qnx-capture: | $(BUILD_DIR)
 	mkdir -p $(QNX_UNSTRIPPED)
-	$(QCC) -O2 -Vgcc_ntoarmv7le -D_QNX_SOURCE -DNBT_CAPTURE_OBSERVER=0 -Wc,-std=c99 -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -shared -Iinclude -Wl,-soname,libnbt-capture.so -Wl,-z,defs -Wl,--exclude-libs,ALL -o $(QNX_UNSTRIPPED)/libnbt-capture.so src/capture/control.c src/capture/classifier.c src/capture/route.c src/capture/shim_env.c src/capture/shim_diag.c src/capture/shim.c
+	$(QCC) -O2 -Vgcc_ntoarmv7le -D_QNX_SOURCE -DNBT_CAPTURE_OBSERVER=0 -Wc,-std=c99 -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -shared -Iinclude -Wl,-soname,libnbt-capture.so -Wl,-z,defs -Wl,--exclude-libs,ALL -o $(QNX_UNSTRIPPED)/libnbt-capture.so src/capture/control.c src/capture/classifier.c src/capture/route.c src/capture/key.c src/capture/shim_env.c src/capture/shim_diag.c src/capture/shim_key.c src/capture/shim.c
 	$(QNX_STRIP) -o $(BUILD_DIR)/libnbt-capture.so $(QNX_UNSTRIPPED)/libnbt-capture.so
 
 # nbt-runner, the release's runner component (NBTRLS3, docs/manager-release.md),
@@ -526,7 +526,7 @@ qnx-plugin: plugin-resources
 	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude -c src/model/net_policy.cpp -o $(BUILD_DIR)/net-policy-plugin.o
 	$(QCC) -O2 -Vgcc_ntoarmv7le -D_QNX_SOURCE -Wc,-std=c99 -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude -c src/capture/control.c -o $(BUILD_DIR)/capture-control-plugin.o
 	$(QCC) -O2 -Vgcc_ntoarmv7le -D_QNX_SOURCE -Wc,-std=c99 -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude -c src/capture/diag.c -o $(BUILD_DIR)/capture-diag-plugin.o
-	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fno-exceptions -fno-rtti -shared -Iinclude -Wl,-soname,libNbtManager.so -o $(QNX_UNSTRIPPED)/libNbtManager.so plugin/plugin.cpp plugin/launcher_spawn.cpp plugin/phone_runtime.cpp plugin/phone_display.cpp plugin/focus_events.cpp plugin/hmi_threads.cpp plugin/car_language.cpp plugin/car_data.cpp plugin/shortcut.cpp plugin/entry_guard.cpp $(BUILD_DIR)/phone-wake-plugin.o $(BUILD_DIR)/phone-layer-plugin.o $(BUILD_DIR)/shortcut-record-plugin.o $(BUILD_DIR)/car-language-plugin.o $(BUILD_DIR)/car-data-relay-plugin.o $(BUILD_DIR)/bridge-hold-plugin.o $(BUILD_DIR)/cds-policy-plugin.o $(BUILD_DIR)/net-policy-plugin.o $(BUILD_DIR)/hmi-hold-plugin.o $(BUILD_DIR)/app-hold-plugin.o $(BUILD_DIR)/focus-sender-plugin.o $(BUILD_DIR)/log-plugin.o $(BUILD_DIR)/capture-control-plugin.o $(BUILD_DIR)/capture-diag-plugin.o $(RHMI_LIBDIR)/libAppFramework.A.so $(RHMI_LIBDIR)/libCoreFramework.A.so -Wl,--allow-shlib-undefined -Wl,-z,defs -Wl,--exclude-libs,ALL -lang-c++
+	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fno-exceptions -fno-rtti -shared -Iinclude -Wl,-soname,libNbtManager.so -o $(QNX_UNSTRIPPED)/libNbtManager.so plugin/plugin.cpp plugin/launcher_spawn.cpp plugin/phone_runtime.cpp plugin/phone_display.cpp plugin/focus_events.cpp plugin/hmi_threads.cpp plugin/car_language.cpp plugin/car_data.cpp plugin/shortcut.cpp plugin/entry_guard.cpp plugin/hmi_key.cpp $(BUILD_DIR)/phone-wake-plugin.o $(BUILD_DIR)/phone-layer-plugin.o $(BUILD_DIR)/shortcut-record-plugin.o $(BUILD_DIR)/car-language-plugin.o $(BUILD_DIR)/car-data-relay-plugin.o $(BUILD_DIR)/bridge-hold-plugin.o $(BUILD_DIR)/cds-policy-plugin.o $(BUILD_DIR)/net-policy-plugin.o $(BUILD_DIR)/hmi-hold-plugin.o $(BUILD_DIR)/app-hold-plugin.o $(BUILD_DIR)/focus-sender-plugin.o $(BUILD_DIR)/log-plugin.o $(BUILD_DIR)/capture-control-plugin.o $(BUILD_DIR)/capture-diag-plugin.o $(RHMI_LIBDIR)/libAppFramework.A.so $(RHMI_LIBDIR)/libCoreFramework.A.so -Wl,--allow-shlib-undefined -Wl,-z,defs -Wl,--exclude-libs,ALL -lang-c++
 	$(QNX_STRIP) -o $(BUILD_DIR)/NbtManager/libNbtManager.so $(QNX_UNSTRIPPED)/libNbtManager.so
 
 DEPS = $(shell find $(OBJ_DIR) -name '*.d' 2>/dev/null)

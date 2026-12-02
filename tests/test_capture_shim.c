@@ -3,7 +3,9 @@
  * clock expiry, reconnect reuse, concurrent initialization, and active suppression. */
 #include "nbt/capture/control.h"
 #include "nbt/capture/diag.h"
+#include "nbt/capture/key.h"
 
+#include <dlfcn.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,6 +14,7 @@
 
 extern void DSIClientDataResponse(void *client, void *stream);
 extern uint32_t nbt_fake_dsi_base_count(void);
+extern size_t nbt_fake_dsi_base_last(unsigned char *out, size_t size);
 extern void (*g_reenter_hook)(void *client, void *stream);
 
 static size_t make_rotary_stream(unsigned char *buf, nbt_dsi_c_stream *s) {
@@ -198,6 +201,54 @@ int main(int argc, char **argv) {
     DSIClientDataResponse(client_most, &s);
     if (nbt_fake_dsi_base_count() != before_nest + 2u) {
         return 12;
+    }
+
+    /* A key for iDrive (nbt/capture/key.h): the press after the next message
+     * for iDrive's MOST client, as 0xC47 then 0xC4F; the release 100 ms on. */
+    {
+        unsigned char last[96];
+        const uint32_t base = nbt_fake_dsi_base_count();
+        const uint32_t sent = expect_active ? 2u : 0u;
+        /* As the plugin finds it in iDrive (plugin/hmi_key.cpp). */
+        nbt_capture_press_key_fn nbt_capture_press_key;
+        *(void **)&nbt_capture_press_key = dlsym(RTLD_DEFAULT, NBT_CAPTURE_KEY_SYMBOL);
+        if (!nbt_capture_press_key) {
+            return 18;
+        }
+        const int rc = nbt_capture_press_key(3u, 0u);
+        memcpy(client_most + 0x20, "MOSTSubSystem.DSYSMOSTServer", 29);
+        if (rc != (expect_active ? 0 : -1) || nbt_capture_press_key(3u, 9u) != -1 ||
+            (expect_active && nbt_capture_press_key(3u, 0u) != -1)) {
+            return 14;
+        }
+        write_clock(clock_path, 9000);
+        unsigned char obuf[64];
+        nbt_dsi_c_stream os;
+        make_rotary_stream(obuf, &os);
+        obuf[16 + 16] = 0xCD; /* another FBlock's status: forwarded */
+        DSIClientDataResponse(client_most, &os);
+        size_t n = nbt_fake_dsi_base_last(last, sizeof(last));
+        if (nbt_fake_dsi_base_count() != base + 1u + sent ||
+            (expect_active && (n != 56u || last[16 + 16] != 0xE5 || last[16 + 18] != 0x4F ||
+                               last[48] != 1u || last[55] != 0x07))) {
+            return 15;
+        }
+        write_clock(clock_path, 9050);
+        DSIClientDataResponse(client_most, &os);
+        write_clock(clock_path, 9100);
+        DSIClientDataResponse(client_most, &os);
+        n = nbt_fake_dsi_base_last(last, sizeof(last));
+        if (nbt_fake_dsi_base_count() != base + 3u + 2u * sent ||
+            (expect_active && (n != 56u || last[16 + 18] != 0x4F || last[48] != 0u))) {
+            return 16;
+        }
+        if (expect_active && nbt_capture_press_key(3u, 0u) != 0) {
+            return 17; /* free again */
+        }
+        write_clock(clock_path, 9200);
+        DSIClientDataResponse(client_most, &os);
+        write_clock(clock_path, 9300);
+        DSIClientDataResponse(client_most, &os);
     }
 
     nbt_capture_diag_shm snap;

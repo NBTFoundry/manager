@@ -380,6 +380,10 @@ Static findings in `HmiMain3D` (NBTevo_Y21432J, SHA-256 `f397906974addd57…`, t
 - In the car the counter refuses nothing: events 50 and 52 are taken well
   past their tenth use in one start (to the 29th in the logs), from the
   entry's list and from the plugin's own states.
+- iDrive's welcome screen (context 1171) holds Bluetooth back: car, 0.19.0,
+  the phone's opening showed the manager over it and the phone connected only
+  after the manager closed and MENU was pressed. `CHmiWelcomeActivity` has
+  `onConfirmClicked` and `onPowerModeDetailedChanged` (NBTevo_Y21432J).
 - What refuses in the car is the first check. iDrive's welcome screen (context
   1171, `CHmiWelcomeActivity`, shown after a start until a key is pressed)
   is a popup on top (its `init` at `0x34aea0` registers state `0x493`; its

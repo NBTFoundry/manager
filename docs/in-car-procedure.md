@@ -467,7 +467,10 @@ closed, an action started from the phone opens it on the car.
 3. Repeat from navigation, the media screen and the welcome screen (after a
    start, before any key; then switch the ignition on: the manager stays).
    Each time, the debug log has `phone wake: the manager shown over iDrive's
-   screen <n>` and `phone wake open`.
+   screen <n>` and `phone wake open`. Over the welcome screen also `MENU (knob
+   03, slot 0) handed to it` and `capture diag kind=9 (key for iDrive) ...
+   pressed`, then `released`: the phone's Bluetooth connects while the manager
+   is open, and BACK shows iDrive's menu.
 4. With Android Auto (ours) on screen: the manager shows over it; closing it
    brings Android Auto back (`<app> asked to come back`). With an application
    started from the manager's list on screen: the manager comes in front

@@ -165,6 +165,40 @@ holds iDrive itself (`hold`; `src/process/bridge_environment.cpp`):
   rewritten, 2 held); the observer build records and changes nothing.
 - Android Auto's daemon builds its connection itself and writes no note.
 
+## A key for iDrive
+
+iDrive keeps its welcome screen (context 1171) until it gets a key, and
+Bluetooth waits for that (car, 0.19.0: the phone opened the manager over it,
+iDrive stayed there the whole session; a MENU press after closing the manager
+let both go on). When a phone's opening shows the manager over that screen,
+the plugin asks the shim for one MENU press (`nbt/capture/key.h`,
+`plugin/hmi_key.cpp`), as the driver would:
+
+- The plugin finds `nbt_capture_press_key(instance, slot)` with
+  `dlsym(RTLD_DEFAULT, ...)`: the shim is preloaded into iDrive, the plugin
+  loaded into it later (QNX 6.5 SP1 VM: found with the shim preloaded, absent
+  without). The knob's instance and its MENU slot come from
+  `manager/controller.conf` (03 and 0 by default). An older shim, or none, has
+  no such symbol: iDrive stays on its welcome screen until restarted with the
+  new one.
+- The shim hands the key over on iDrive's DSI thread, after the next message
+  for iDrive's MOST client: a copy of that message's stream (complete and
+  already answered) reading the key's bytes, given to the real
+  `DSIClientDataResponse`. The press goes as 0xC47 then 0xC4F (knob instance,
+  status, the slot's byte 1; 0xC4F's eighth byte 0x07), as the controller
+  sends them; the release likewise 100 ms or more later.
+- The envelope (DSI header and MOST header, addresses included) is the
+  controller's own once one of its 0xC46/0xC47/0xC4F messages went by, else
+  the last status message of another FBlock. A request with neither within 3 s
+  is dropped.
+- Diagnostics kind 9 (`key for iDrive`): pressed in another FBlock's envelope
+  (1) or the controller's (2), released (3), dropped (4). The observer build
+  refuses requests.
+
+iDrive then goes on to its menu under the manager; the plugin takes that screen
+as the one to watch (`nbt/gui/phone_show.hpp`), so BACK from the manager shows
+iDrive's menu, not the welcome screen.
+
 ## Control record, watchdog and escape
 
 - The GUI writes a control record and a heartbeat in `/dev/shmem`, with the same
@@ -198,8 +232,8 @@ holds iDrive itself (`hold`; `src/process/bridge_environment.cpp`):
 ## Packaging and install-time tests
 
 The shim ships in releases as component 9 (`capture_lib`), C99, libc
-only, exporting exactly `DSIClientDataResponse` and `nbt_capture_selftest_begin`
-(`qnx-check` checks it). `make qnx-capture` builds it.
+only, exporting exactly `DSIClientDataResponse`, `nbt_capture_selftest_begin` and
+`nbt_capture_press_key` (`qnx-check` checks it). `make qnx-capture` builds it.
 
 1. **Load test** (`src/storage/capture_probe.cpp`). The installed launcher's
    `--capabilities` runs in HmiMain3D's environment as `starter.cfg` gives it

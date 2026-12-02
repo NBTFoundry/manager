@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 /* Unit tests for input-capture control record, classifier, 5s escape, and diag ring. */
+#include "../plugin/hmi_key.hpp"
 #include "nbt/capture/classifier.h"
 #include "nbt/capture/control.h"
 #include "nbt/capture/diag.h"
+#include "nbt/capture/key.h"
 #include "nbt/capture/route.h"
 #include "nbt/ccs.h"
 #include "nbt/gui/capture_watch.hpp"
@@ -382,9 +384,69 @@ static int test_route_note_and_table(void) {
     return 0;
 }
 
+/* The MENU press for iDrive's welcome screen (nbt/capture/key.h, plugin/hmi_key.cpp). */
+static int test_key_for_idrive(void) {
+    unsigned char buf[96], out[NBT_CAPTURE_KEY_MESSAGE_MAX];
+    const unsigned char knob[8] = {0x67, 0x80, 0x04, 0, 0, 0, 0, 0xFF};
+    const unsigned char other[2] = {0, 0};
+    nbt_capture_key_template t;
+    memset(&t, 0, sizeof(t));
+    CHECK(nbt_capture_key_message(&t, 3, 0x0C47, 0, 1, out, sizeof(out)) == 0);
+    /* Segmented, TX status, non-status and other DSI messages give no envelope. */
+    size_t len = build_dsi_most(buf, 0x80000001u, 1, 2, 19, 0xCD, 1, 0x202, 0x0C, other, 2);
+    CHECK(!nbt_capture_key_learn(&t, buf, len));
+    len = build_dsi_most(buf, 0x80000001u, 0, 2, 5, 0xCD, 1, 0x202, 0x0C, other, 2);
+    CHECK(!nbt_capture_key_learn(&t, buf, len));
+    len = build_dsi_most(buf, 0x80000001u, 0, 2, 1, 0xCD, 1, 0x202, 0x01, other, 2);
+    CHECK(!nbt_capture_key_learn(&t, buf, len));
+    len = build_dsi_most(buf, 0x80000002u, 0, 2, 1, 0xCD, 1, 0x202, 0x0C, other, 2);
+    CHECK(!nbt_capture_key_learn(&t, buf, len) && !nbt_capture_key_learn(&t, buf, 40));
+    /* Another FBlock's status first; the controller's then wins for good. */
+    len = build_dsi_most(buf, 0x80000001u, 0, 2, 1, 0xCD, 1, 0x202, 0x0C, other, 2);
+    buf[16 + 12] = 0x34; /* dst */
+    buf[16 + 14] = 0x77; /* src */
+    CHECK(nbt_capture_key_learn(&t, buf, len) && t.kind == NBT_CAPTURE_KEY_OTHER);
+    len = build_dsi_most(buf, 0x80000001u, 0, 2, 1, 0xE5, 3, 0x0C46, 0x0C, knob, 8);
+    buf[16 + 14] = 0x55;
+    CHECK(nbt_capture_key_learn(&t, buf, len) && t.kind == NBT_CAPTURE_KEY_CONTROLLER);
+    len = build_dsi_most(buf, 0x80000001u, 0, 2, 1, 0xCD, 1, 0x202, 0x0C, other, 2);
+    CHECK(!nbt_capture_key_learn(&t, buf, len) && t.envelope[16 + 14] == 0x55);
+    /* MENU down in slot 0 of knob 03, as the controller sends it; the
+     * classifier sees the controller's hard keys. */
+    len = nbt_capture_key_message(&t, 3, 0x0C47, 0, 1, out, sizeof(out));
+    CHECK(len == 55 && out[16 + 14] == 0x55 && out[16 + 16] == 0xE5 && out[16 + 17] == 3 &&
+          out[16 + 18] == 0x47 && out[16 + 19] == 0x0C && out[16 + 20] == 0x0C &&
+          out[16 + 28] == 7 && out[48] == 1 && out[49] == 0 && out[54] == 0);
+    nbt_capture_packet pkt;
+    CHECK(nbt_capture_classify_bytes(out, len, NULL, &pkt) == 0 && pkt.has_most &&
+          pkt.fblock == 0xE5 && pkt.fkt == 0x0C47);
+    len = nbt_capture_key_message(&t, 3, 0x0C4F, 6, 0, out, sizeof(out));
+    CHECK(len == 56 && out[16 + 18] == 0x4F && out[16 + 28] == 8 && out[54] == 0 &&
+          out[55] == 0x07);
+    CHECK(nbt_capture_key_message(&t, 3, 0x0C46, 0, 1, out, sizeof(out)) == 0 &&
+          nbt_capture_key_message(&t, 3, 0x0C47, 7, 1, out, sizeof(out)) == 0 &&
+          nbt_capture_key_message(&t, 0x100, 0x0C47, 0, 1, out, sizeof(out)) == 0 &&
+          nbt_capture_key_message(&t, 3, 0x0C47, 0, 1, out, 54) == 0);
+    /* The knob and its MENU slot from manager/controller.conf. */
+    unsigned instance = 9, slot = 9;
+    nbt::plugin::menuKey(NULL, 0, &instance, &slot);
+    CHECK(instance == 3 && slot == 0);
+    static const char conf[] = "NBTCTL1\n# x\nknob_instance=0a\nknob_menu_slot=4\nrelease=0\n";
+    nbt::plugin::menuKey(conf, sizeof(conf) - 1, &instance, &slot);
+    CHECK(instance == 0x0a && slot == 4);
+    static const char bad[] = "NBTCTL1\nknob_instance=zz\nknob_menu_slot=7\n";
+    nbt::plugin::menuKey(bad, sizeof(bad) - 1, &instance, &slot);
+    CHECK(instance == 3 && slot == 0);
+    static const char untagged[] = "knob_menu_slot=2\n";
+    nbt::plugin::menuKey(untagged, sizeof(untagged) - 1, &instance, &slot);
+    CHECK(slot == 0);
+    return 0;
+}
+
 int main(void) {
     if (test_control_format_parse_and_shmem() || test_classifier_and_escape() ||
-        test_diag_ring_overrun() || test_capture_watch() || test_route_note_and_table()) {
+        test_diag_ring_overrun() || test_capture_watch() || test_route_note_and_table() ||
+        test_key_for_idrive()) {
         return 1;
     }
     puts("capture-test: OK");

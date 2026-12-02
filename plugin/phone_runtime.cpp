@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "phone_runtime.hpp"
+
 #include "car_data.hpp"
+#include "hmi_key.hpp"
 #include "launcher_spawn.hpp"
 #include "nbt/log.h"
 #include <errno.h>
@@ -200,8 +202,7 @@ PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool runnin
     const gui::PhoneShow::Action over =
         bare.poll(now, opening, ready, hold.parent || hold.blank, safe, context);
     if (over == gui::PhoneShow::Show) {
-        nbt_logf("phone wake: the manager shown over iDrive's screen %d, iDrive left there",
-                 context);
+        shownOver(context); // plugin/hmi_key.hpp
         return PhoneShowBare;
     }
     if (over != gui::PhoneShow::None) {

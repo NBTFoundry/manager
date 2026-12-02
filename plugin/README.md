@@ -141,6 +141,10 @@ busy; unknown/stale speed returns moving. The phone hears `open` once the
 manager is shown, `busy` after 20 s without that. The car still owns every
 approval.
 
+Over iDrive's welcome screen, which iDrive keeps until a key (Bluetooth waits for it),
+`hmi_key.cpp` asks the capture shim for one MENU press for iDrive (`nbt/capture/key.h`,
+"A key for iDrive" in `docs/input-capture.md`).
+
 Wake/liveness/boot-counter records use the existing QNX shared-memory behavior:
 0600 owned regular objects with the opened inode checked against the name;
 QNX's natural 2/3-link report is accepted only under /dev/shmem. Persistent

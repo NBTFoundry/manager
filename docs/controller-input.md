@@ -350,6 +350,10 @@ popup, then event 54 from it): iDrive refuses that while its welcome screen
   visible screen changing for a second (a call, NAV, a warning, its popups)
   too. From the welcome screen, iDrive's first screen after the car switches
   on is no such change: it becomes the one watched.
+- iDrive's welcome screen stays until iDrive gets a key, and Bluetooth waits
+  for it: over that screen the capture shim hands iDrive one MENU press, so it
+  goes on to its menu under the manager ("A key for iDrive" in
+  [input-capture.md](input-capture.md)).
 - An application of ours on the panel (its hold): the manager opens over it,
   which tells it `aside`; once the manager has closed, the launcher's
   `--return-app` asks its host to show it again, as an App shortcut does.

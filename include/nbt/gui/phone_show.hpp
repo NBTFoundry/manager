@@ -25,7 +25,9 @@ namespace gui {
  * assist (`safe` false), or iDrive's visible screen changing (a call, NAV,
  * a warning, its own popups) for kShowChangedMs, sends the manager aside.
  * The car switching on is no such change: from the welcome screen iDrive
- * shows its first screen, which becomes the one watched. Host-testable. */
+ * shows its first screen, which becomes the one watched. Over the welcome
+ * screen the plugin hands iDrive a MENU press for that (plugin/hmi_key.hpp):
+ * iDrive keeps it until a key, and Bluetooth waits for it. Host-testable. */
 static const int kWelcomeScreen = 1171; // CHmiWelcomeActivity's state (NBTevo_Y21432J)
 static const unsigned kShowChangedMs = 1000;
 

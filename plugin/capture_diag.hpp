@@ -33,6 +33,8 @@ inline const char *captureDiagKind(unsigned kind) {
         return "BACK hold dropped";
     case NBT_CAPTURE_DIAG_ROUTE_HIDDEN:
         return "audio connection hidden";
+    case NBT_CAPTURE_DIAG_KEY:
+        return "key for iDrive";
     default:
         return "?";
     }
@@ -48,10 +50,16 @@ inline void captureDiagSink(const nbt_capture_diag_slot *slot, void *user) {
                  "(remove the capture shim)");
         return;
     }
-    char held[24] = "";
+    char held[48] = "";
     if (slot->kind == NBT_CAPTURE_DIAG_ESCAPE || slot->kind == NBT_CAPTURE_DIAG_HOLD_DROPPED) {
         snprintf(held, sizeof(held), " BACK held %s%u.%u s", slot->detail == 255 ? ">=" : "",
                  slot->detail / 10u, slot->detail % 10u);
+    } else if (slot->kind == NBT_CAPTURE_DIAG_KEY) {
+        static const char *const kWhat[] = {"?", "pressed (another FBlock's envelope)",
+                                            "pressed (the controller's envelope)", "released",
+                                            "not sent: no envelope in time"};
+        snprintf(held, sizeof(held), " slot %u %s", static_cast<unsigned>(slot->flags),
+                 kWhat[slot->detail < 5u ? slot->detail : 0u]);
     }
     nbt_logf("capture diag%s kind=%u (%s) fblock=0x%02x fkt=0x%04x inst=0x%02x op=0x%02x "
              "gen=%llu ts=%llu%s",
