@@ -1,3 +1,6 @@
 [submodule "third_party/lvgl"]
 	path = third_party/lvgl
 	url = git@github.com:lvgl/lvgl.git
+[submodule "third_party/zstd"]
+	path = third_party/zstd
+	url = git@github.com:facebook/zstd.git

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/worker/worker.hpp"
 
+#include "nbt/install_progress.h"
 #include "nbt/lifecycle/app_settings.hpp"
+#include "nbt/process.h"
 #include "nbt/transaction.h"
 
 #include <errno.h>
@@ -70,6 +72,7 @@ void Worker::installCopied(uint64_t nowMs) {
         return;
     }
     state_.child = std::move(child.value());
+    nbt_install_step(NBT_STEP_TEST, NBT_HEALTHY_MS);
     checkLog_.started(state_.pending.version, state_.pending.sequence, state_.child);
     snprintf(state_.message, sizeof(state_.message), "Checking application health");
 }

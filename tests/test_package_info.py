@@ -75,7 +75,7 @@ class PackageInfoTests(unittest.TestCase):
                 self.assertFalse(output.exists())
 
     def test_worker_checks_the_signed_lines(self):
-        output, result = self.pack("plain.nbt")
+        output, result = self.pack("plain.nbt", "--compress", "none")
         self.assertEqual(result.returncode, 0, result.stderr)
         data = output.read_bytes()
         manifest = data[24:24 + struct.unpack(">I", data[8:12])[0]]

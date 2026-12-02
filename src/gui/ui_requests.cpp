@@ -9,6 +9,7 @@
 #include "nbt/gui/setup_ui.hpp"
 #include "nbt/gui/view_builder.hpp"
 #include "nbt/gui/worker_client.hpp"
+#include "nbt/install_progress.h"
 #include "nbt/log.h"
 
 #include <string.h>
@@ -105,11 +106,25 @@ int UiController::reply(const char *replyText, uint64_t nowMs) {
         }
         status = workerStatus;
         updateUiStatus(*this);
+        if (!queued && screen == Progress) { // its bars
+            queued = R_PROGRESS;
+        }
         if (!queued && screen != Apps && screen != Loading && screen != Progress &&
             screen != Result && screen != Error) {
             queued = R_PHONE_STATUS;
         }
         return 0;
+    case R_PROGRESS: {
+        unsigned step = 0, percent = 0;
+        if (ReplyParser::parseProgress(replyText, step, percent)) {
+            break;
+        }
+        if (step != NBT_STEP_NONE && !(receiving && step != NBT_STEP_DOWNLOAD)) {
+            installStep = step;
+            stepPercent = percent;
+        }
+        return 0;
+    }
     case R_START:
         if (selfTestStarted(*this, replyText)) {
             return 0;

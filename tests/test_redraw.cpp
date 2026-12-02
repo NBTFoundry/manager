@@ -100,6 +100,26 @@ std::vector<Step> steps(int theme) {
     step.what = "progress";
     step.view = v;
     s.push_back(step);
+    // The install screen's second bar: its step, named above it.
+    snprintf(v.stepLabel, sizeof(v.stepLabel), "Decompress (2/4)");
+    v.stepProgress = 20;
+    step.what = "step bar shown";
+    step.view = v;
+    s.push_back(step);
+    v.stepProgress = 70;
+    step.what = "step progress";
+    step.view = v;
+    s.push_back(step);
+    snprintf(v.stepLabel, sizeof(v.stepLabel), "Move (3/4)");
+    v.stepProgress = 0;
+    step.what = "next step";
+    step.view = v;
+    s.push_back(step);
+    v.stepLabel[0] = 0;
+    v.stepProgress = -1;
+    step.what = "step bar hidden";
+    step.view = v;
+    s.push_back(step);
     snprintf(v.items[14], sizeof(v.items[14]), "Renamed");
     step.what = "item text";
     step.view = v;

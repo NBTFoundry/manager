@@ -25,9 +25,34 @@ public:
     static core::Status hashStream(int fd, uint64_t size, int outputFd,
                                    core::Span<uint8_t> firstOut, size_t *firstSizeOut,
                                    crypto::Sha256 *packageSha, core::Span<uint8_t> digestOut,
-                                   const char *readErr, const char *digestErr,
-                                   const char *writeErr);
+                                   const char *readErr, const char *digestErr, const char *writeErr,
+                                   crypto::Sha256 *payloadSha = NULL);
     static int legacyError(char *error, unsigned size, const char *message);
+
+    /* Where decodeStream puts the decoded bytes: written to outputFd (>= 0),
+     * copied to `memory` (exactly the decoded size), the first bytes kept,
+     * their SHA-256 in `digest`. `progress` is told the stored bytes read.
+     * `headOnly`: stops once `first` is full (no size or digest check). */
+    struct Decoded {
+        Decoded()
+            : outputFd(-1), memory(), first(), firstSize(NULL), digest(), progress(NULL),
+              context(NULL), headOnly(false) {
+        }
+        int outputFd;
+        core::Span<uint8_t> memory;
+        core::Span<uint8_t> first;
+        size_t *firstSize;
+        core::Span<uint8_t> digest;
+        void (*progress)(void *context, uint64_t storedDone);
+        void *context;
+        bool headOnly;
+    };
+    /* Reads `storedSize` bytes from fd's offset, stored as `compression`
+     * (NBT_COMPRESSION_*), which must decode to exactly `size` bytes: zstd is
+     * one frame that ends with the stored bytes. */
+    static core::Status decodeStream(int fd, unsigned compression, uint64_t storedSize,
+                                     uint64_t size, const Decoded &out, const char *readErr,
+                                     const char *writeErr);
 };
 
 } // namespace package

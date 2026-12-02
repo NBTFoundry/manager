@@ -2,6 +2,7 @@
 #include "nbt/gui/reply_parser.hpp"
 
 #include "nbt/bundled.h"
+#include "nbt/install_progress.h"
 #include "nbt/manager_settings.h"
 #include "nbt/permissions.h"
 #include "nbt/util.h"
@@ -55,31 +56,6 @@ bool validHost(const char *s) {
     return parts == 4;
 }
 
-int split(char *copy, const char *reply, char **fields, size_t want) {
-    const size_t length = strlen(reply);
-    size_t count = 1;
-    if (!length || length >= kReplyMax || want > kFieldsMax) {
-        return -1;
-    }
-    memcpy(copy, reply, length + 1);
-    fields[0] = copy;
-    for (char *p = copy; *p; ++p) {
-        const unsigned char ch = static_cast<unsigned char>(*p);
-        if (ch != '\t' && (ch < 32 || ch > 126)) {
-            return -1;
-        }
-        if (*p != '\t') {
-            continue;
-        }
-        if (count == want) {
-            return -1;
-        }
-        *p = 0;
-        fields[count++] = p + 1;
-    }
-    return count == want ? 0 : -1;
-}
-
 int optionalField(const char *field, char *out, size_t size, size_t max, unsigned flags) {
     if (!strcmp(field, "-")) {
         out[0] = 0;
@@ -108,7 +84,7 @@ int parseNames(const char *reply, const char *tag, char *copy, char **f, uint64_
     }
     number[i] = 0;
     return !digits(number, 1, 2) || nbt_parse_u64(number, count, 0) || *count > kAppsMax ||
-                   split(copy, reply, f, static_cast<size_t>(*count) + 2)
+                   ReplyParser::split(copy, reply, f, static_cast<size_t>(*count) + 2)
                ? -1
                : 0;
 }
@@ -124,6 +100,31 @@ const char *entry(char *field, size_t valueMax) {
 }
 
 } // namespace
+
+int ReplyParser::split(char *copy, const char *reply, char **fields, size_t want) {
+    const size_t length = strlen(reply);
+    size_t count = 1;
+    if (!length || length >= kReplyMax || want > kFieldsMax) {
+        return -1;
+    }
+    memcpy(copy, reply, length + 1);
+    fields[0] = copy;
+    for (char *p = copy; *p; ++p) {
+        const unsigned char ch = static_cast<unsigned char>(*p);
+        if (ch != '\t' && (ch < 32 || ch > 126)) {
+            return -1;
+        }
+        if (*p != '\t') {
+            continue;
+        }
+        if (count == want) {
+            return -1;
+        }
+        *p = 0;
+        fields[count++] = p + 1;
+    }
+    return count == want ? 0 : -1;
+}
 
 bool ReplyParser::isError(const char *reply) {
     return !strncmp(reply, "ERR ", 4) && nbt_token_valid(reply + 4, 32, 0);
@@ -158,7 +159,7 @@ int ReplyParser::parseStatus(const char *reply, WorkerStatus &s) {
         }
         strcpy(s.developer, f[8]);
     }
-    if (strlen(f[1]) != 1 || f[1][0] < '0' || f[1][0] > '6') {
+    if (strlen(f[1]) != 1 || f[1][0] < '0' || f[1][0] > '7') {
         return -1;
     }
     s.state = f[1][0] - '0';
@@ -188,6 +189,19 @@ int ReplyParser::parseStatus(const char *reply, WorkerStatus &s) {
     } else if (s.proposed[0] || s.digest[0] || s.sequence) {
         return -1;
     }
+    return 0;
+}
+
+int ReplyParser::parseProgress(const char *reply, unsigned &step, unsigned &percent) {
+    char copy[kReplyMax], *f[3];
+    uint64_t a = 0, b = 0;
+    if (!reply || split(copy, reply, f, 3) || strcmp(f[0], "PROGRESS") || !digits(f[1], 1, 1) ||
+        !digits(f[2], 1, 3) || nbt_parse_u64(f[1], &a, 0) || nbt_parse_u64(f[2], &b, 0) ||
+        a > NBT_STEPS || b > 100) {
+        return -1;
+    }
+    step = static_cast<unsigned>(a);
+    percent = static_cast<unsigned>(b);
     return 0;
 }
 
@@ -250,62 +264,6 @@ int ReplyParser::parseRunning(UiController &ui, const char *reply) {
 
 int ReplyParser::parseServices(UiController &ui, const char *reply) {
     return parseAppSet(ui, reply, "SERVICES", ui.service, NULL);
-}
-
-int ReplyParser::parseSettings(UiController &ui, const char *reply) {
-    char copy[kReplyMax], *f[NBT_SETTINGS_MAX + 3], number[3];
-    const char *end = NULL;
-    nbt_settings parsed;
-    uint64_t count = 0;
-    if (strncmp(reply, "SETTINGS\t", 9) || !(end = strchr(reply + 9, '\t'))) {
-        return -1;
-    }
-    const size_t length = static_cast<size_t>(end - (reply + 9));
-    if (!length || length >= sizeof(number)) {
-        return -1;
-    }
-    memcpy(number, reply + 9, length);
-    number[length] = 0;
-    if ((length > 1 && number[0] == '0') || nbt_parse_u64(number, &count, 0) ||
-        count > NBT_SETTINGS_MAX || split(copy, reply, f, static_cast<size_t>(count) + 3)) {
-        return -1;
-    }
-    // "live" or "restart", then any of "+files", "+autostart", "+autostart-paused",
-    // "+shortcut<1-3>", "+update".
-    char *rest = NULL, *token = strtok_r(f[2], "+", &rest);
-    const bool live = token && !strcmp(token, "live");
-    bool files = false, autostart = false, paused = false, update = false;
-    int shortcut = 0;
-    if (!live && (!token || strcmp(token, "restart"))) {
-        return -1;
-    }
-    while ((token = strtok_r(NULL, "+", &rest))) {
-        paused = paused || !strcmp(token, "autostart-paused");
-        autostart = autostart || paused || !strcmp(token, "autostart");
-        files = files || !strcmp(token, "files");
-        update = update || !strcmp(token, "update");
-        const bool entry = !strncmp(token, "shortcut", 8) && token[8] >= '1' &&
-                           token[8] <= '0' + NBT_SHORTCUTS && !token[9];
-        shortcut = entry ? token[8] - '0' : shortcut;
-        if (strcmp(token, "files") && strcmp(token, "autostart") &&
-            strcmp(token, "autostart-paused") && strcmp(token, "update") && !entry) {
-            return -1;
-        }
-    }
-    memset(&parsed, 0, sizeof(parsed));
-    for (size_t i = 0; i < static_cast<size_t>(count); ++i) {
-        if (nbt_settings_add(&parsed, f[i + 3])) {
-            return -1;
-        }
-    }
-    ui.settings = parsed;
-    ui.liveSettings = live;
-    ui.files.offered = files;
-    ui.autostart = autostart;
-    ui.autostartPaused = paused;
-    ui.shortcut = shortcut;
-    ui.settingsUpdate = update;
-    return 0;
 }
 
 // No credential in the session reply: the QR contains Wi-Fi details only.

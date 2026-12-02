@@ -27,30 +27,19 @@ using nbt::storage::SafePathOpen;
 using nbt::storage::StarterConfig;
 using nbt::storage::StarterConfigState;
 
-int readShimFromRelease(int releaseFd, const nbt_release_component &comp,
+/* The shim from the verified release (decompressed from NBTRLS4), its digest
+ * checked as it is read. */
+int readShimFromRelease(int releaseFd, const nbt_release &release, unsigned index,
                         std::unique_ptr<char[]> &shimBuf) {
+    const nbt_release_component &comp = release.components[index];
     if (comp.size == 0 || comp.size > 2u * 1024u * 1024u) {
         return -1;
     }
     shimBuf.reset(new (std::nothrow) char[comp.size]);
-    if (!shimBuf || lseek(releaseFd, static_cast<off_t>(comp.offset), SEEK_SET) < 0) {
-        return -1;
-    }
-    size_t got = 0;
-    while (got < static_cast<size_t>(comp.size)) {
-        const ssize_t n =
-            read(releaseFd, shimBuf.get() + got, static_cast<size_t>(comp.size) - got);
-        if (n < 0 && errno == EINTR) {
-            continue;
-        }
-        if (n <= 0) {
-            return -1;
-        }
-        got += static_cast<size_t>(n);
-    }
-    unsigned char sha[32];
-    sha256Bytes(shimBuf.get(), got, sha);
-    return nbt_constant_equal(sha, comp.sha256, 32) ? 0 : -1;
+    return shimBuf ? nbt_release_read_component(releaseFd, &release, index,
+                                                reinterpret_cast<unsigned char *>(shimBuf.get()),
+                                                comp.size)
+                   : -1;
 }
 
 /* Installed and verified: a new shim (or one with no state yet) is armed for
@@ -194,7 +183,7 @@ int nbt_capture_refresh_from_release(nbt_fs *fs, const char *hmi_root, const cha
     }
 
     std::unique_ptr<char[]> shimBuf;
-    if (readShimFromRelease(release_fd, comp, shimBuf)) {
+    if (readShimFromRelease(release_fd, *release, static_cast<unsigned>(captureIndex), shimBuf)) {
         return failMsg(error, error_size, "cannot stage capture release data or backup");
     }
     // Before anything changes: a shim QNX's loader refuses would stop iDrive

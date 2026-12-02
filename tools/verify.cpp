@@ -29,8 +29,11 @@ int main(int argc, char **argv) {
     if (nbt_hex(package.package_hash, 32, hash, sizeof(hash))) {
         return 1;
     }
-    printf("app=%s\nversion=%s\nsequence=%llu\npackage_sha256=%s\n", package.app, package.version,
-           (unsigned long long)package.sequence, hash);
+    printf("app=%s\nversion=%s\nsequence=%llu\npackage_sha256=%s\nformat=NBTMGR%u\n"
+           "size=%llu\nstored_size=%llu\n",
+           package.app, package.version, (unsigned long long)package.sequence, hash,
+           (unsigned)package.format, (unsigned long long)package.payload_size,
+           (unsigned long long)package.stored_size);
     {
         char text[NBT_BRIDGE_TEXT_MAX];
         if (nbt_bridge_requirement_format(&package.bridge, "", text, sizeof(text)) < 0) {

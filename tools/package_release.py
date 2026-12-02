@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-"""Create a signed manager release; the private key stays on this machine."""
+"""Create a signed manager release; the private key stays on this machine.
+
+--compress zstd writes NBTRLS4: each component its own zstd frame, which only
+a manager reading NBTRLS4 installs (docs/manager-release.md)."""
 
 import argparse
 import bridge
+from package import zstd_compress
 from contextlib import ExitStack
 import hashlib
 import os
@@ -38,6 +42,8 @@ def main():
     parser.add_argument("--compat", required=True)
     parser.add_argument("--bridge", action="append", help="served major.minor|capabilities (repeat in major order)")
     parser.add_argument("--no-bridge", action="store_true", help="legacy release serving no bridge")
+    parser.add_argument("--compress", choices=("none", "zstd"), default="none",
+                        help="zstd: every component compressed (NBTRLS4: only managers listing it in /v1/manager read it)")
     args = parser.parse_args()
     try:
         if args.no_bridge and args.bridge:
@@ -64,7 +70,9 @@ def main():
              args.plugin_dir / "NbtManager_ALL_Texts.zip", args.plugin_dir / "NbtManager_ALL_Images.zip"]
     paths += [path for _, path in extras]
     components = COMPONENTS_V1 + tuple(name for name, _ in extras)
-    if args.component:
+    if args.compress == "zstd":
+        magic = b"NBTRLS4\n"
+    elif args.component:
         magic = b"NBTRLS3\n"
     elif args.capture_lib:
         magic = b"NBTRLS2\n"
@@ -99,8 +107,26 @@ def main():
                 details.append((size, digest.hexdigest()))
             manifest = (f"version={args.version}\nsequence={args.sequence}\n"
                         f"platform=qnx6.5-armv7le\ncompat={args.compat}\n" + bridge_text)
-            for name, (size, digest) in zip(components, details):
+            stored_sizes = [size for size, _ in details]
+            if args.compress == "zstd":
+                stored_sizes, stored_digest, stored_total = [], hashlib.sha256(), 0
+                for index, snapshot in enumerate(snapshots):
+                    stored = stack.enter_context(tempfile.TemporaryFile())
+                    zstd_compress(snapshot, stored)
+                    size = stored.seek(0, os.SEEK_END)
+                    stored_total += size
+                    if size > MAX_COMPONENT or stored_total > MAX_TOTAL:
+                        raise ValueError("release exceeds size limit")
+                    stored.seek(0)
+                    while block := stored.read(65536):
+                        stored_digest.update(block)
+                    stored_sizes.append(size)
+                    snapshots[index] = stored
+                manifest += f"stored_sha256={stored_digest.hexdigest()}\n"
+            for name, (size, digest), stored_size in zip(components, details, stored_sizes):
                 manifest += f"{name}_size={size}\n{name}_sha256={digest}\n"
+                if args.compress == "zstd":
+                    manifest += f"{name}_stored_size={stored_size}\n"
             manifest = manifest.encode("ascii")
             if len(manifest) > 4096:
                 raise ValueError("manifest exceeds 4096 bytes")

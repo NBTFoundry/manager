@@ -149,6 +149,13 @@ update_not_installed = 更新未安装
 update_rejected = 已拒绝更新
 upload_rejected = 上传被拒绝
 session_ended = 会话已结束
+receiving_package = 正在接收软件包
+step_download = 下载
+step_decompress = 解压
+step_move = 移动
+step_test = 测试
+step_label = {1}（{2}）
+upload_interrupted = 上传已中断
 
 # Uninstall
 uninstall_question = 卸载 {1}？
@@ -356,6 +363,7 @@ w_app_installed = 应用已安装
 w_app_started = 应用已启动
 w_installing_app = 正在安装应用
 w_checking_package = 正在检查软件包
+w_receiving_package = 正在接收软件包
 w_package_rejected = 软件包被拒绝：{1}
 w_package_verified = 软件包已验证；请在 iDrive 中批准
 w_ready_upload = 准备接收上传

@@ -148,6 +148,13 @@ update_not_installed = Aggiornamento non installato
 update_rejected = Aggiornamento rifiutato
 upload_rejected = Invio rifiutato
 session_ended = Sessione terminata
+receiving_package = Ricezione di un pacchetto
+step_download = Download
+step_decompress = Decompressione
+step_move = Spostamento
+step_test = Test
+step_label = {1} ({2})
+upload_interrupted = Invio interrotto
 
 # Uninstall
 uninstall_question = Disinstallare {1}?
@@ -355,6 +362,7 @@ w_app_installed = Applicazione installata
 w_app_started = Applicazione avviata
 w_installing_app = Installazione dell'applicazione
 w_checking_package = Verifica del pacchetto
+w_receiving_package = Ricezione del pacchetto
 w_package_rejected = Pacchetto rifiutato: {1}
 w_package_verified = Pacchetto verificato; approva nell'iDrive
 w_ready_upload = Pronto per l'invio

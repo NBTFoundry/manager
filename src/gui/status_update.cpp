@@ -3,6 +3,7 @@
 #include "nbt/gui/reply_parser.hpp"
 #include "nbt/gui/view_builder.hpp"
 #include "nbt/gui/worker_text.hpp"
+#include "nbt/install_progress.h"
 #include <string.h>
 namespace nbt {
 namespace gui {
@@ -13,6 +14,44 @@ void result(UiController &ui, TextId what, const char *reason) {
     workerText(why, sizeof(why), reason);
     ui.showResult(text(what), why);
 }
+
+/* A package arriving from a paired phone: the install screen from its first
+ * byte, its download the first step (PROTOCOL.md "Install progress"). */
+void startReceiving(UiController &ui) {
+    ui.receiving = true;
+    ui.app[0] = 0;
+    ui.installStep = NBT_STEP_DOWNLOAD;
+    ui.stepPercent = 0;
+    textf(ui.message, sizeof(ui.message), T_RECEIVING_PACKAGE);
+    ui.detail[0] = 0;
+    ui.go(Progress);
+    ui.queued = R_PROGRESS;
+}
+
+/* The install screen while the package arrives and is checked, until its review. */
+void receivingUpdate(UiController &ui, const WorkerStatus &s) {
+    if (s.state == W_RECEIVING) {
+        return;
+    }
+    if (s.state == W_SESSION || s.state == W_OPENED) { // "Checking the package"
+        ui.stepPercent = 100;
+        workerText(ui.detail, sizeof(ui.detail), s.message);
+        return;
+    }
+    ui.receiving = false;
+    if (s.state == W_VERIFIED && s.app[0]) {
+        strcpy(ui.app, s.app);
+        ui.review = s;
+        ui.go(Review);
+        return;
+    }
+    if (s.state == W_FAILED) {
+        result(ui, T_UPLOAD_REJECTED, s.message);
+        ui.queued = R_CANCEL;
+        return;
+    }
+    ui.showResult(text(T_UPLOAD_INTERRUPTED), ""); // the phone stopped sending it
+}
 } // namespace
 void updateUiStatus(UiController &ui) {
     const WorkerStatus &s = ui.status;
@@ -22,6 +61,12 @@ void updateUiStatus(UiController &ui) {
         strcpy(ui.app, s.app);
         ui.review = s;
         ui.go(Review);
+        return;
+    }
+    if ((ui.screen == Apps || ui.screen == Waiting || ui.screen == Pairing ||
+         ui.screen == Settings || ui.screen == Choice) &&
+        s.state == W_RECEIVING) {
+        startReceiving(ui);
         return;
     }
     const bool ours = ui.app[0] && !strcmp(s.app, ui.app);
@@ -85,11 +130,12 @@ void updateUiStatus(UiController &ui) {
         ui.queued = R_CANCEL;
         return;
     case Progress:
+        if (ui.receiving) {
+            receivingUpdate(ui, s);
+            return;
+        }
         if (s.state == W_INSTALLING && ours) {
             workerText(ui.detail, sizeof(ui.detail), s.message);
-            if (!ui.healthMs && !strcmp(s.message, "Checking application health")) {
-                ui.healthMs = ui.clockMs ? ui.clockMs : 1; // the progress bar's start
-            }
             return;
         }
         if (s.state == W_INSTALLED && ours) {

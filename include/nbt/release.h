@@ -8,7 +8,9 @@
 #include <sys/types.h>
 
 /* NBTRLS1: the eight fixed roles. NBTRLS2: and capture_lib. NBTRLS3: the eight
- * fixed roles, then up to eight named components (docs/manager-release.md). */
+ * fixed roles, then up to eight named components. NBTRLS4: NBTRLS3 with every
+ * component zstd compressed (docs/manager-release.md). */
+#define NBT_RELEASE_FORMAT_MAX 4u
 #define NBT_RELEASE_V1_COMPONENTS 8
 #define NBT_RELEASE_V2_COMPONENTS 9
 #define NBT_RELEASE_MAX_COMPONENTS 16
@@ -17,9 +19,10 @@
 #define NBT_RELEASE_PAYLOAD_MAX (128u * 1024u * 1024u)
 
 typedef struct {
-    uint64_t size;
-    off_t offset;
-    unsigned char sha256[32];
+    uint64_t size;            /* decompressed */
+    off_t offset;             /* where its stored bytes start in the file */
+    uint64_t stored_size;     /* its bytes in the file (size when not compressed) */
+    unsigned char sha256[32]; /* of the decompressed bytes */
     char name[NBT_RELEASE_NAME_MAX + 1];
 } nbt_release_component;
 
@@ -28,6 +31,7 @@ typedef struct {
     char compatibility[49];
     uint64_t sequence;
     uint8_t format_version;
+    uint8_t compression; /* NBT_COMPRESSION_* (nbt/package.h) */
     uint8_t component_count;
     nbt_bridge_provider bridge;
     unsigned char sha256[32];
@@ -56,5 +60,8 @@ extern "C"
  * the untrusted partial file after any error. The caller owns both descriptors. */
 int nbt_release_copy_component(int fd, const nbt_release *verified, unsigned index, int output_fd,
                                char *error, unsigned error_size);
+/* The same into `buffer`, which must hold exactly the component's size. */
+int nbt_release_read_component(int fd, const nbt_release *verified, unsigned index,
+                               unsigned char *buffer, uint64_t size);
 
 #endif

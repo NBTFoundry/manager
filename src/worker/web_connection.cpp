@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+#include "nbt/install_progress.h"
 #include "nbt/worker/web.hpp"
 #include <errno.h>
 #include <stdio.h>
@@ -111,6 +112,9 @@ core::Status WebConnection::body(PhoneApi &api, const unsigned char *data, size_
         shortBody_[static_cast<size_t>(received_) + size] = 0;
     }
     received_ += size;
+    if (request_.route == http::Upload) {
+        nbt_install_step_done(received_);
+    }
     if (received_ != request_.contentLength) {
         return core::Status();
     }
@@ -190,6 +194,9 @@ core::Status WebConnection::readClient(const char *host, PhoneApi &api, uint64_t
                 return reply(api, now, 409, "ERR upload-busy\n");
             }
             uploadFd_ = std::move(fd.value());
+            if (request_.route == http::Upload) { // the install screen's first step
+                nbt_install_step(NBT_STEP_DOWNLOAD, request_.contentLength);
+            }
         }
         phase_ = Phase::Body;
         return body(api, input_ + request_.headerSize, used_ - request_.headerSize, now);

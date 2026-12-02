@@ -89,12 +89,16 @@ runs:
         # The explicit arguments come last, so the description file cannot override them.
         python3 "$root/tools/package.py" "@$ARGS" --version "$VERSION" --sequence "$SEQUENCE" \
           --key "$key" --output "$OUTPUT" "$PAYLOAD"
-        # No line of the private key may appear in the output.
-        python3 -I - "$key" "$OUTPUT" <<'EOF'
+        # No line of the private key may appear in the package, nor in the
+        # program it carries: compressed, the package would hide it.
+        python3 -I - "$key" "$OUTPUT" "$PAYLOAD" <<'EOF'
         import sys
-        key, data = open(sys.argv[1], "rb").read(), open(sys.argv[2], "rb").read()
+        key = open(sys.argv[1], "rb").read()
         lines = [l for l in key.splitlines() if len(l) >= 40 and not l.startswith(b"-----")]
-        sys.exit("private key material in the package" if any(l in data for l in lines) else 0)
+        for path in sys.argv[2:]:
+            data = open(path, "rb").read()
+            if any(l in data for l in lines):
+                sys.exit(f"private key material in {path}")
         EOF
         {
           echo "sha256=$(sha256sum "$OUTPUT" | cut -d' ' -f1)"

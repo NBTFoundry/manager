@@ -149,6 +149,13 @@ update_not_installed = アップデートはインストールされませんで
 update_rejected = アップデートを拒否しました
 upload_rejected = アップロードが拒否されました
 session_ended = セッションが終了しました
+receiving_package = パッケージを受信中
+step_download = ダウンロード
+step_decompress = 展開
+step_move = 移動
+step_test = テスト
+step_label = {1}（{2}）
+upload_interrupted = アップロードが中断されました
 
 # Uninstall
 uninstall_question = {1} をアンインストールしますか？
@@ -356,6 +363,7 @@ w_app_installed = アプリをインストールしました
 w_app_started = アプリを起動しました
 w_installing_app = アプリをインストール中
 w_checking_package = パッケージを確認中
+w_receiving_package = パッケージを受信中
 w_package_rejected = パッケージが拒否されました：{1}
 w_package_verified = パッケージを確認しました。iDrive で承認してください
 w_ready_upload = アップロードの準備ができました

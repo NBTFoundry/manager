@@ -3,6 +3,8 @@
 #include "nbt/app_settings.h"
 #include "nbt/manager_refresh.h"
 #include "nbt/manager_store.h"
+#include "nbt/package.h"
+#include "nbt/release.h"
 #include "nbt/transaction.h"
 #include "nbt/util.h"
 #include "nbt/worker/autostart_request.hpp"
@@ -119,9 +121,10 @@ int phoneManager(Worker &worker, core::Span<char> out) {
         return 503;
     }
     // The formats a phone update can use: the stable launcher stages it
-    // (manager_upload.cpp); NBTRLS1 needs nothing from it.
-    char formats[32] = "NBTRLS1";
-    for (unsigned format = 2; format <= 3; ++format) {
+    // (manager_upload.cpp); NBTRLS1 needs nothing from it. Then the package
+    // formats this worker installs (PROTOCOL.md "Compressed packages").
+    char formats[64] = "NBTRLS1";
+    for (unsigned format = 2; format <= NBT_RELEASE_FORMAT_MAX; ++format) {
         char name[8];
         snprintf(name, sizeof(name), "NBTRLS%u", format);
         const int supported = nbt_manager_launcher_supports_format(fs, name);
@@ -132,6 +135,10 @@ int phoneManager(Worker &worker, core::Span<char> out) {
             const size_t used = strlen(formats);
             snprintf(formats + used, sizeof(formats) - used, ",%s", name);
         }
+    }
+    for (unsigned format = 1; format <= NBT_PACKAGE_FORMAT_MAX; ++format) {
+        const size_t used = strlen(formats);
+        snprintf(formats + used, sizeof(formats) - used, ",NBTMGR%u", format);
     }
     const int n = snprintf(out.data(), out.size(), "MANAGER\t%s\t%llu\t%s\n", version,
                            static_cast<unsigned long long>(state.active.sequence), formats);

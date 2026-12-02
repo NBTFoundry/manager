@@ -18,9 +18,14 @@ public:
      * package's: no payload hashing, so cheap enough to try several keys.
      * verify() still checks the whole package. */
     static bool signedBy(int fd, int publicKeyFd);
+    /* The executable of a verified package to outputFd (nbt_package_copy_payload). */
+    static core::Status copyPayload(int fd, const nbt_package &verified, int outputFd,
+                                    void (*progress)(void *, uint64_t), void *context);
 #ifdef NBT_TESTING
+    /* format: 1 or 2 (NBTMGR1, NBTMGR2); payloadSize: the bytes in the file. */
     static core::Result<nbt_package> parseManifestForTesting(core::Span<const uint8_t> text,
-                                                             uint64_t payloadSize);
+                                                             uint64_t payloadSize,
+                                                             unsigned format = 1);
 #endif
 };
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-"""Create an NBT Manager v1 single-executable signed package."""
+"""Create an NBT Manager single-executable signed package: NBTMGR2, the
+executable zstd compressed (the default), or NBTMGR1 with --compress none."""
 
 import argparse
 import bridge
@@ -9,11 +10,29 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import struct
 import subprocess
 import tempfile
 
 MAX_PAYLOAD = 64 * 1024 * 1024
+# zstd as the car decompresses it (PROTOCOL.md "Compressed packages"): one
+# frame, its window at most 8 MiB (NBT_ZSTD_WINDOW_LOG_MAX), the same bytes
+# for the same input.
+ZSTD_ARGS = ("-19", "--zstd=wlog=23", "--single-thread", "--no-progress", "-q", "-c")
+
+
+def zstd_compress(source, output):
+    """Compresses the open file `source` into the open file `output`."""
+    program = shutil.which("zstd")
+    if not program:
+        raise ValueError("the zstd program is missing: install zstd, or use --compress none")
+    source.seek(0)
+    result = subprocess.run([program, *ZSTD_ARGS], stdin=source, stdout=output,
+                            stderr=subprocess.PIPE, check=False)
+    if result.returncode:
+        raise ValueError("zstd failed: " + result.stderr.decode("utf-8", "replace").strip())
+    output.flush()
 TOKEN = re.compile(r"[a-z0-9_.-]{1,48}\Z")
 APP_TOKEN = re.compile(r"[a-z0-9_-]{1,48}\Z")
 VERSION = re.compile(r"[A-Za-z0-9_.-]{1,48}\Z")
@@ -99,6 +118,8 @@ def main():
                         help="information shown before an install: label|value (at most 8)")
     parser.add_argument("--text", action="append", default=[],
                         help="a line of text shown before an install (at most 20; empty separates paragraphs)")
+    parser.add_argument("--compress", choices=("zstd", "none"), default="zstd",
+                        help="zstd (NBTMGR2, NBT Manager 0.20 and later) or none (NBTMGR1, every manager)")
     parser.add_argument("executable", type=Path)
     args = parser.parse_args()
     if not APP_TOKEN.fullmatch(args.app) or not TOKEN.fullmatch(args.compat):
@@ -136,7 +157,8 @@ def main():
         parser.error("output already exists")
 
     # Snapshot the source once: the digest and emitted payload must describe the same bytes.
-    with tempfile.TemporaryFile() as payload, args.executable.open("rb") as source:
+    with tempfile.TemporaryFile() as payload, tempfile.TemporaryFile() as compressed, \
+            args.executable.open("rb") as source:
         digest = hashlib.sha256()
         size = 0
         first = b""
@@ -165,16 +187,34 @@ def main():
                          % ("module" if note[2] == 1 else "guest"))
         if runner and not note:
             parser.error("runner declared, but the payload has no NBT ABI note (build it as a module or guest)")
+        stored, magic, stored_text = payload, b"NBTMGR1\n", ""
+        if args.compress == "zstd":
+            stored = compressed
+            try:
+                zstd_compress(payload, stored)
+            except ValueError as error:
+                parser.error(str(error))
+            stored_size = stored.seek(0, os.SEEK_END)
+            if not 0 < stored_size <= MAX_PAYLOAD:
+                parser.error("compressed executable exceeds 64 MiB")
+            stored.seek(0)
+            stored_digest = hashlib.sha256()
+            while block := stored.read(65536):
+                stored_digest.update(block)
+            magic = b"NBTMGR2\n"
+            stored_text = f"stored_size={stored_size}\nstored_sha256={stored_digest.hexdigest()}\n"
+        else:
+            stored_size = size
         manifest = (f"app={args.app}\npackage={secrets.token_hex(16)}\n"
                     f"version={args.version}\nsequence={args.sequence}\n"
                     f"platform=qnx6.5-armv7le\ncompat={args.compat}\n"
-                    f"size={size}\nsha256={digest.hexdigest()}\n" + bridge_text +
+                    f"size={size}\nsha256={digest.hexdigest()}\n" + stored_text + bridge_text +
                     "".join(f"setting={setting}\n" for setting in args.setting) +
                     "".join(f"property={prop}\n" for prop in args.property) +
                     "".join(f"text={line}\n" for line in args.text)).encode("ascii")
         if len(manifest) > 2048:
             parser.error("manifest exceeds 2048 bytes")
-        header = struct.pack(">8sIIQ", b"NBTMGR1\n", len(manifest), 384, size)
+        header = struct.pack(">8sIIQ", magic, len(manifest), 384, stored_size)
         signed = subprocess.run(["openssl", "dgst", "-sha256", "-sign", os.fspath(args.key)],
                                 input=header + manifest, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, check=False)
@@ -185,9 +225,9 @@ def main():
             with args.output.open("xb") as output:
                 created = True
                 output.write(header + manifest + signed.stdout)
-                payload.seek(0)
+                stored.seek(0)
                 while True:
-                    block = payload.read(65536)
+                    block = stored.read(65536)
                     if not block:
                         break
                     output.write(block)

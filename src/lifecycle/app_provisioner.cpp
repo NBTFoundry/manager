@@ -6,6 +6,7 @@
 #include "nbt/bundled.h"
 #include "nbt/core/unique_fd.hpp"
 #include "nbt/fs.h"
+#include "nbt/install_progress.h"
 #include "nbt/manager_bootstrap.h"
 #include "nbt/manager_stage.h"
 #include "nbt/model/installed_record.hpp"
@@ -66,38 +67,20 @@ int createText(nbt_fs *fs, nbt_fs_path_kind kind, const char *app, const char *t
     return result ? -1 : 0;
 }
 
+/* The package's executable, decompressed when stored so (NBTMGR2), its
+ * digest checked again. */
 int createCopy(nbt_fs *fs, nbt_fs_path_kind kind, const char *app, const char *tx, int in,
-               off_t offset, uint64_t size, const unsigned char *expected) {
-    unsigned char buffer[8192];
-    unsigned char digest[32];
-    SHA256_CTX sha;
-    uint64_t done = 0;
-    int result = -1;
-    if (lseek(in, offset, SEEK_SET) != offset) {
-        return -1;
-    }
+               const nbt_package *package) {
     const int out = nbt_fs_provision_create(fs, kind, app, tx);
     if (out < 0) {
         return -1;
     }
-    SHA256_Init(&sha);
-    while (done < size) {
-        const size_t want = size - done < sizeof(buffer) ? (size_t)(size - done) : sizeof(buffer);
-        const ssize_t n = read(in, buffer, want);
-        if (n < 0 && errno == EINTR) {
-            continue;
-        }
-        if (n <= 0 || writeAll(out, buffer, (size_t)n)) {
-            goto done;
-        }
-        SHA256_Update(&sha, buffer, (size_t)n);
-        done += (uint64_t)n;
+    nbt_install_step(NBT_STEP_DECOMPRESS, package->stored_size);
+    int result = nbt_package_copy_payload(in, package, out, nbt_install_progress, NULL) ? -1 : 0;
+    nbt_install_step(NBT_STEP_MOVE, 0); // on the flash, then its record and profile
+    if (!result && fsync(out)) {
+        result = -1;
     }
-    SHA256_Final(digest, &sha);
-    if ((!expected || nbt_constant_equal(digest, expected, 32)) && !fsync(out)) {
-        result = 0;
-    }
-done:
     if (close(out)) {
         result = -1;
     }
@@ -167,8 +150,7 @@ int installBaseline(nbt_fs *fs, const char *app, const char *compat, const char 
     record.bridge = package.bridge;
     n = nbt_tx_record_format(&record, text, sizeof(text));
     if (n < 0 || (size_t)n >= sizeof(text) ||
-        createCopy(fs, NBT_FS_ACTIVE, app, NULL, pkg, package.payload_offset, package.payload_size,
-                   package.payload_hash) ||
+        createCopy(fs, NBT_FS_ACTIVE, app, NULL, pkg, &package) ||
         createText(fs, NBT_FS_RECORD, app, NULL, text, (size_t)n)) {
         fail(error, errorSize, "cannot write application files");
         goto done;

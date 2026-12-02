@@ -8,6 +8,7 @@
 #include "nbt/core/secure.hpp"
 #include "nbt/core/text.hpp"
 #include "nbt/fs.h"
+#include "nbt/install_progress.h"
 #include "nbt/log.h"
 #include "nbt/manager_settings.h"
 #include "nbt/transaction.h"
@@ -244,6 +245,13 @@ core::Status IpcDispatcher::dispatch(char *line, uint64_t nowMs) {
     }
     if (!strcmp(name, "STATUS") && !cursor) {
         return handleStatus();
+    }
+    if (!strcmp(name, "PROGRESS") && !cursor) { // polled on the install screen
+        unsigned step = 0, percent = 0;
+        nbt_install_step_read(&step, &percent);
+        char reply[32];
+        snprintf(reply, sizeof(reply), "PROGRESS\t%u\t%u\n", step, percent);
+        return control_.respond(reply);
     }
     if (!strcmp(name, "FILES")) { // polled while importing; it logs what it changes
         return files_.handle(cursor, nowMs);

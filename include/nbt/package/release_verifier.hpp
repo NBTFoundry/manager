@@ -23,8 +23,10 @@ public:
     core::Result<nbt_release> verify(int fd, const char *compatibility) override;
     static core::Status copyComponent(int fd, const nbt_release &verified, unsigned index,
                                       int outputFd);
+    static core::Status readComponent(int fd, const nbt_release &verified, unsigned index,
+                                      core::Span<uint8_t> output);
 #ifdef NBT_TESTING
-    /* format: 1, 2 or 3 (NBTRLS1-3). */
+    /* format: 1 to 4 (NBTRLS1-4). */
     static core::Status parseManifestForTesting(core::Span<const uint8_t> text,
                                                 unsigned format = 1);
 #endif

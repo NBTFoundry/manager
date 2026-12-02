@@ -21,6 +21,10 @@ public:
  * update adds. */
 void reviewPermissions(const WorkerStatus &review, bool update, UiView *view);
 
+/* The install screen's bars (install_steps.cpp, PROTOCOL.md "Install
+ * progress"): the whole install's, the step under way and its own. */
+void installSteps(const UiController &ui, UiView *view);
+
 } // namespace gui
 } // namespace nbt
 

@@ -32,6 +32,10 @@ public:
     }
     core::Result<core::UniqueFd> uploadStart();
     void uploadAbort();
+    /* A package is being received (STATUS state 7, PROTOCOL.md "Install progress"). */
+    bool receiving() const {
+        return receiving_;
+    }
     /* A file's bytes (/v1/files/data, phone_files.hpp). */
     core::Result<core::UniqueFd> filesStart(const http::Request &request, uint64_t now) {
         return files_.dataStart(request, now);

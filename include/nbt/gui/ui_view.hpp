@@ -91,6 +91,10 @@ struct UiView {
     size_t focus;
     int busy;
     int progress;
+    /* The install screen's second bar, under `progress` (the whole install):
+     * the step under way, named by `stepLabel`; drawn when that is set. */
+    int stepProgress;
+    char stepLabel[kTextMax + 1];
     /* A wait with nothing to choose (an App shortcut starting its application):
      * the lines centred, a spinner under them turned to `spinAngle` degrees. */
     int spinner;

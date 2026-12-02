@@ -5,6 +5,7 @@
 #include "nbt/app_settings.h"
 #include "nbt/core/system.hpp"
 #include "nbt/core/text.hpp"
+#include "nbt/install_progress.h"
 #include "nbt/lifecycle/app_settings.hpp"
 #include "nbt/transaction.h"
 
@@ -98,6 +99,7 @@ core::Status Worker::approveUpdate(const unsigned char digest[32], bool recovery
     }
     state_.state = State::Installing;
     state_.installStartedMs = nowMs;
+    nbt_install_step(NBT_STEP_DECOMPRESS, 0); // once the application stopped (copyCandidate)
     snprintf(state_.message, sizeof(state_.message), "%s",
              state_.op == Operation::HostInstall ? "Stopping application" : "Installing update");
     return core::Status();
@@ -217,6 +219,8 @@ void Worker::poll(uint64_t nowMs) {
             restoreBegin(nowMs);
             return;
         }
+        // The check's share of NBT_HEALTHY_MS.
+        nbt_install_step_done(nowMs - state_.installStartedMs);
         if (children_.healthy(state_.child, nowMs)) {
             char error[128];
             if (nbt_tx_confirm(root_.legacy(), state_.app, error, sizeof(error))) {

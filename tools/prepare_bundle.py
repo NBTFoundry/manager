@@ -64,7 +64,7 @@ def main():
         if result.returncode:
             raise ValueError("initial package verification failed: " + result.stderr.decode("utf-8", "replace").strip())
         fields = dict(line.split("=", 1) for line in result.stdout.decode("ascii").splitlines())
-        base = {"app", "version", "sequence", "package_sha256"}
+        base = {"app", "version", "sequence", "package_sha256", "format", "size", "stored_size"}
         bridged = base | {"bridge", "bridge-uses", "bridge-optional"}
         policies = {"bridge-most", "bridge-files", "bridge-cds", "bridge-net"}
         if (set(fields) != base and not (bridged <= set(fields) <= bridged | policies)) or fields["app"] != args.app:
@@ -74,7 +74,15 @@ def main():
         magic, manifest_len, signature_len, payload_len = struct.unpack(">8sIIQ", package[:24])
         offset = 24 + manifest_len + signature_len
         payload = package[offset:]
-        if magic != b"NBTMGR1\n" or len(payload) != payload_len:
+        if magic not in (b"NBTMGR1\n", b"NBTMGR2\n") or len(payload) != payload_len or \
+                fields["format"] != magic[:7].decode("ascii"):
+            raise ValueError("invalid verified package")
+        if magic == b"NBTMGR2\n":  # the executable, zstd compressed
+            unpacked = subprocess.run(["zstd", "-d", "-c", "-q"], input=payload, capture_output=True, check=False)
+            if unpacked.returncode:
+                raise ValueError("cannot decompress the package")
+            payload = unpacked.stdout
+        if len(payload) != int(fields["size"]):
             raise ValueError("invalid verified package")
         declarations = [line for line in package[24:24 + manifest_len].decode("ascii").splitlines()
                         if line.startswith("setting=")]

@@ -268,13 +268,24 @@ core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &
         y += panelHeight + px(12);
     }
     if (v->progress >= 0 && textRight > margin) {
-        if (draw::bar(*colors, screen, margin, y + px(2), textRight - margin, v->progress)) {
+        const int32_t barTop = y + px(2);
+        int32_t barBottom = barTop + px(kBarHeight);
+        y += px(kBarHeight) + px(6);
+        const int32_t stepY = y + px(6); // the install's step under way, under the whole install
+        if (draw::bar(*colors, screen, margin, barTop, textRight - margin, v->progress) ||
+            (v->stepLabel[0] && (!label(screen, v->stepLabel, lineFont, colors->muted, margin,
+                                        stepY, textRight - margin) ||
+                                 draw::bar(*colors, screen, margin, stepY + lineHeight,
+                                           textRight - margin, v->stepProgress)))) {
             forget = true;
             return core::Status::error(EINVAL, "cannot render UI");
         }
-        next.bar.area = area(margin, y + px(2), textRight - margin, px(kBarHeight));
+        if (v->stepLabel[0]) {
+            barBottom = stepY + lineHeight + px(kBarHeight);
+            y = barBottom + px(6);
+        }
+        next.bar.area = area(margin, barTop, textRight - margin, barBottom - barTop);
         next.bar.key = redraw::barKey(*v);
-        y += px(kBarHeight) + px(6);
     }
     if (v->itemCount && renderList(screen, v, itemFont, textRight, y + px(6), frame->height)) {
         forget = true;

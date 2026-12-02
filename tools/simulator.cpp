@@ -317,6 +317,15 @@ static void worker(const char *command, char *reply, size_t size, uint64_t now) 
             snprintf(reply, size, "STATUS\t0\t-\t-\t-\t0\t-\t%s", w.message);
             break;
         }
+    } else if (!strcmp(command, "PROGRESS")) {
+        /* The 4 s install: Decompress 1 s, Move 0.5 s, Test 2.5 s. */
+        const uint64_t t = w.state == 3 ? now - w.since_ms : 0;
+        const unsigned step = w.state != 3 ? 0 : t < 1000 ? 2 : t < 1500 ? 3 : 4;
+        const unsigned percent = step == 2   ? (unsigned)(t / 10)
+                                 : step == 3 ? (unsigned)((t - 1000) / 5)
+                                 : step == 4 ? (unsigned)((t - 1500) / 25)
+                                             : 0;
+        snprintf(reply, size, "PROGRESS\t%u\t%u", step, percent > 100 ? 100 : percent);
     } else if (!strncmp(command, "APPROVE ", 8)) {
         w.state = 3;
         w.since_ms = now;

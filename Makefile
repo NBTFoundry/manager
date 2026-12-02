@@ -87,8 +87,18 @@ pre-commit:
 
 NBT_SRC = $(sort $(wildcard src/*.cpp src/*/*.cpp))
 NBT_LIB_C = src/capture/control.c src/capture/classifier.c src/capture/diag.c src/capture/route.c src/capture/key.c
-HOST_OBJ = $(patsubst %.cpp,$(OBJ_DIR)/host/%.o,$(NBT_SRC)) $(patsubst %.c,$(OBJ_DIR)/host/%.o,$(NBT_LIB_C))
-TESTING_OBJ = $(patsubst %.cpp,$(OBJ_DIR)/testing/%.o,$(NBT_SRC)) $(patsubst %.c,$(OBJ_DIR)/testing/%.o,$(NBT_LIB_C))
+# zstd's decoder (third_party/zstd, BSD-3-Clause): compressed packages and
+# releases (NBTMGR2, NBTRLS4). Built into the libraries below, so a program
+# links it only when it decompresses.
+ZSTD_DIR = third_party/zstd/lib
+ZSTD_SRC = $(addprefix $(ZSTD_DIR)/,common/debug.c common/entropy_common.c common/error_private.c \
+	common/fse_decompress.c common/xxhash.c common/zstd_common.c decompress/huf_decompress.c \
+	decompress/zstd_ddict.c decompress/zstd_decompress.c decompress/zstd_decompress_block.c)
+ZSTD_DEFS = -DZSTD_DISABLE_ASM -DZSTD_LEGACY_SUPPORT=0 -DZSTD_NO_TRACE -DZSTD_STRIP_ERROR_STRINGS -DXXH_NAMESPACE=ZSTD_
+ZSTD_HOST_OBJ = $(patsubst $(ZSTD_DIR)/%.c,$(OBJ_DIR)/host/zstd/%.o,$(ZSTD_SRC))
+CPPFLAGS += -isystem $(ZSTD_DIR)
+HOST_OBJ = $(patsubst %.cpp,$(OBJ_DIR)/host/%.o,$(NBT_SRC)) $(patsubst %.c,$(OBJ_DIR)/host/%.o,$(NBT_LIB_C)) $(ZSTD_HOST_OBJ)
+TESTING_OBJ = $(patsubst %.cpp,$(OBJ_DIR)/testing/%.o,$(NBT_SRC)) $(patsubst %.c,$(OBJ_DIR)/testing/%.o,$(NBT_LIB_C)) $(ZSTD_HOST_OBJ)
 HOST_LIB = $(BUILD_DIR)/libnbt.a
 TESTING_LIB = $(BUILD_DIR)/libnbt-testing.a
 
@@ -102,6 +112,13 @@ APPS_KEY_OBJ = $(foreach kind,host testing qnx,$(OBJ_DIR)/$(kind)/src/package/ap
 $(APPS_KEY_OBJ): $(BUILD_DIR)/apps-key.inc
 $(APPS_KEY_OBJ): CPPFLAGS += -I$(BUILD_DIR)
 $(APPS_KEY_OBJ): QNX_CXXFLAGS += -I$(BUILD_DIR)
+
+$(ZSTD_DIR)/zstd.h:
+	@echo "zstd is missing: run 'git submodule update --init'" >&2; exit 1
+
+$(OBJ_DIR)/host/zstd/%.o: $(ZSTD_DIR)/%.c $(ZSTD_DIR)/zstd.h $(call stamp,host)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(ZSTD_DEFS) -fstack-protector-all -w -MMD -MP -c $< -o $@
 
 $(OBJ_DIR)/host/%.o: %.cpp $(call stamp,host)
 	@mkdir -p $(dir $@)
@@ -350,7 +367,7 @@ tsan:
 
 FUZZ_BUILD_DIR ?= $(BUILD_DIR)/fuzz
 FUZZ_SECONDS ?= 1
-FUZZ_TARGETS = diag gamepad-wire gamepad-gip gamepad-sony http phone-signature phone-pair phone-context control package-header package-manifest release-manifest settings-schema settings-values controller-config installed-record journal most-codec most-joiner ccs most-policy files-policy bridge-requirement bridge-status wfd-most capture-control capture-stream starter-config language cds-policy net-policy bridge-hold zip-archive payload-note touch-frame most-tunnel
+FUZZ_TARGETS = diag gamepad-wire gamepad-gip gamepad-sony http phone-signature phone-pair phone-context control package-header package-manifest release-manifest settings-schema settings-values controller-config installed-record journal most-codec most-joiner ccs most-policy files-policy bridge-requirement bridge-status wfd-most capture-control capture-stream starter-config language cds-policy net-policy bridge-hold zip-archive payload-note touch-frame most-tunnel zstd-stream
 fuzz:
 	$(MAKE) BUILD_DIR=$(FUZZ_BUILD_DIR) \
 		CFLAGS='-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie' \
@@ -376,7 +393,7 @@ QNX_VARIANT = -Vgcc_ntoarmv7le_gpp
 # compiler's output, so -auxbase-strip puts each .su file beside its object
 # (stack-report) instead of in the current directory.
 QNX_LVGL_CPPFLAGS = -DLV_CONF_INCLUDE_SIMPLE -Iconfig/lvgl -Wc,-isystem,$(LVGL_DIR)/include
-QNX_CXXFLAGS = $(QNX_VARIANT) -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -fstack-protector-all -fstack-usage -Wc,-auxbase-strip,$@ -O2 -D_QNX_SOURCE -Wc,-Wall -Wc,-Wextra -Wc,-Werror -Iinclude $(QNX_LVGL_CPPFLAGS)
+QNX_CXXFLAGS = $(QNX_VARIANT) -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -fstack-protector-all -fstack-usage -Wc,-auxbase-strip,$@ -O2 -D_QNX_SOURCE -Wc,-Wall -Wc,-Wextra -Wc,-Werror -Iinclude $(QNX_LVGL_CPPFLAGS) -Wc,-isystem,$(ZSTD_DIR)
 QNX_AR ?= ntoarmv7-ar
 QNX_READELF ?= ntoarmv7-readelf
 QNX_NM ?= ntoarmv7-nm
@@ -390,7 +407,8 @@ QNX_EXECUTABLES = nbt-managerd-qnx nbt-manager-launcher nbt-manager-gui nbt-veri
 # was rebuilt when a header changed: dev31 shipped a GUI whose objects
 # disagreed on UiController's layout. The preprocessor takes them directly.
 QNX_DEPFLAGS = -Wp,-MMD,$(@:.o=.d) -Wp,-MP -Wp,-MT,$@
-QNX_OBJ = $(patsubst %.cpp,$(OBJ_DIR)/qnx/%.o,$(NBT_SRC)) $(patsubst %.c,$(OBJ_DIR)/qnx/%.o,$(NBT_LIB_C))
+QNX_ZSTD_OBJ = $(patsubst $(ZSTD_DIR)/%.c,$(OBJ_DIR)/qnx/zstd/%.o,$(ZSTD_SRC))
+QNX_OBJ = $(patsubst %.cpp,$(OBJ_DIR)/qnx/%.o,$(NBT_SRC)) $(patsubst %.c,$(OBJ_DIR)/qnx/%.o,$(NBT_LIB_C)) $(QNX_ZSTD_OBJ)
 QNX_LIB = $(BUILD_DIR)/libnbt-qnx.a
 
 $(OBJ_DIR)/qnx/%.o: %.cpp $(call stamp,qnx)
@@ -401,6 +419,14 @@ QNX_C_COMPILE = $(QCC) -O2 -Vgcc_ntoarmv7le -D_QNX_SOURCE -Wc,-std=c99 -Wc,-Wall
 # LVGL with NEON (lv_conf.h: its blending), the same calling convention as the
 # rest (softfp); gcc 4.8 does not vectorise on its own at -O2.
 QNX_LVGL_COMPILE = $(QCC) -O2 -Vgcc_ntoarmv7le -Wc,-mfpu=neon -D_QNX_SOURCE -Wc,-std=c99 -fstack-protector-all -w $(QNX_LVGL_CPPFLAGS)
+
+# zstd with NEON: its 8- and 16-byte copies are vld1/vst1 on bytes, which the
+# car's strict alignment allows (other unaligned reads stay byte loads).
+QNX_ZSTD_COMPILE = $(QCC) -O2 -Vgcc_ntoarmv7le -Wc,-mfpu=neon -Wc,-mno-unaligned-access -D_QNX_SOURCE -Wc,-std=c99 -fstack-protector-all -w $(ZSTD_DEFS)
+
+$(OBJ_DIR)/qnx/zstd/%.o: $(ZSTD_DIR)/%.c $(ZSTD_DIR)/zstd.h $(call stamp,qnx)
+	@mkdir -p $(dir $@)
+	$(QNX_ZSTD_COMPILE) $(QNX_DEPFLAGS) -c $< -o $@
 
 $(OBJ_DIR)/qnx/%.o: %.c $(call stamp,qnx)
 	@mkdir -p $(dir $@)

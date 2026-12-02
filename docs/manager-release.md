@@ -37,15 +37,37 @@ self test's applications, packages signed with the manager key, which the
 worker reads from the slot's `release.nbtr` ([self-test.md](self-test.md);
 `tools/bundled_apps.py` signs them for `build_release.py` and CI).
 
-All three formats share the same manager signing key and strict verification
+`NBTRLS4` is `NBTRLS3` with every component compressed, each its own zstd
+frame (window at most 8 MiB):
+
+- After the `bridge` lines: `stored_sha256`, the SHA-256 of the whole payload
+  section as stored (every frame, in order).
+- Per component: `<name>_size` and `<name>_sha256` (unpacked), then
+  `<name>_stored_size` (its frame).
+- Verification hashes the stored bytes and checks `stored_sha256` before
+  decompressing anything, then decodes only the ELF components' heads for the
+  ELF check. Staging decodes each component once and checks its unpacked
+  digest.
+- `tools/package_release.py --compress zstd` writes it; the default stays
+  uncompressed until the managers in cars read it (see below).
+- A newer format (`NBTRLS5` to `NBTRLS9`) is refused with "this release needs
+  a newer NBT Manager".
+
+All four formats share the same manager signing key and strict verification
 rules. `nbt-manager-launcher --capabilities` prints
-`formats=NBTRLS1,NBTRLS2,NBTRLS3`. The installers do not ask it: their Update
+`formats=NBTRLS1,NBTRLS2,NBTRLS3,NBTRLS4`. The installers do not ask it: their Update
 stages a release with that release's own launcher (docs/install-flow.md), so a
 new format needs no older-format release first and kits carry one release.
 From the phone's manager page (the worker), the stable launcher stages the
 upload at the next opening, so a launcher that does not list the release's
 format refuses it: `update NBT Manager once with the installer first`.
-`NBTRLS3` was made extensible so that it is the last.
+`NBTRLS3` was made extensible so that it is the last uncompressed format.
+
+**Rolling out `NBTRLS4`.** A car's stable launcher stages phone updates, so
+the first release that reads `NBTRLS4` ships as `NBTRLS3`. Later releases may
+be `NBTRLS4`. The phone and the installer pick the newest release the car can
+read (`/v1/manager` formats) before the latest, and the catalog lists each
+release file's `format`.
 
 Each optional `bridge=<major>.<minor>|<capabilities>` line declares one served
 major, in increasing major order, at most two. Canonical version components
@@ -77,7 +99,7 @@ Ordinary manager updates replace only GUI and worker. See
 [the bridge contract](app-bridge.md) for application records.
 
 Each nonempty component is at most 64 MiB and the combined payload is at most
-128 MiB. The first four components must be QNX-compatible 32-bit little-endian
+128 MiB, unpacked and as stored. The first four components must be QNX-compatible 32-bit little-endian
 ARM ELF; the plugin library must be a shared object. This ELF check establishes
 architecture and object type only, not runtime ABI compatibility. The verifier
 checks all lengths, the signature, every payload digest and exact end of file.

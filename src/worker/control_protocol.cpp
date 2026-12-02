@@ -104,6 +104,12 @@ core::Status IpcDispatcher::handleStatus() {
     const char *pending = "-";
     unsigned long long sequence = 0;
     const WorkerState &state = worker_.state();
+    // A package arriving from a paired phone, before its session: the GUI
+    // shows its download (PROTOCOL.md "Install progress").
+    if (web_.api().receiving() && state.state != State::Verified &&
+        state.state != State::Installing) {
+        return control_.respond("STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package\n");
+    }
     int stateNumber = static_cast<int>(state.state);
     if (state.state == State::Session && state.session.opened()) {
         stateNumber = 6;

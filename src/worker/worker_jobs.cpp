@@ -5,6 +5,7 @@
  * busy() keeps everything that would touch the same files out meanwhile. */
 #include "nbt/worker/worker.hpp"
 
+#include "nbt/install_progress.h"
 #include "nbt/log.h"
 #include "nbt/worker/usb_files.hpp"
 
@@ -29,6 +30,9 @@ void Worker::sets(fd_set *readers, int *highest) const {
 
 void Worker::startTask(uint64_t nowMs) {
     task_.fs = root_.legacy();
+    if (task_.task == Task::InstallNew) {
+        nbt_install_step(NBT_STEP_DECOMPRESS, 0); // until the job writes the executable
+    }
     if (job_.start(runTask, &task_)) {
         return;
     }

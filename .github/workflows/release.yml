@@ -48,10 +48,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Fetch LVGL
+      - name: Fetch LVGL and zstd
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 third_party/lvgl
+          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 third_party/lvgl third_party/zstd
       - name: SDK commit for nbt-runner
         id: sdk
         run: |
@@ -176,15 +176,18 @@ jobs:
             --component runner=unsigned/nbt-runner "${bundled[@]}" \
             --key "$key" --output "signed/nbt-manager-$VERSION.nbtr" \
             --version "$VERSION" --sequence "$SEQUENCE" --compat "$MANAGER_COMPAT"
-          # No line of the private key may appear in the output.
-          python3 -I - "$key" signed/*.nbtr <<'EOF'
-          import sys
+          # No line of the private key may appear in the output, nor in what
+          # went into it: a compressed component would hide it.
+          python3 -I - "$key" signed unsigned "$RUNNER_TEMP/bundled" <<'EOF'
+          import os, sys
           key = open(sys.argv[1], "rb").read()
           lines = [l for l in key.splitlines() if len(l) >= 40 and not l.startswith(b"-----")]
-          for path in sys.argv[2:]:
-              data = open(path, "rb").read()
-              if any(l in data for l in lines):
-                  sys.exit(f"private key material in {path}")
+          for top in sys.argv[2:]:
+              for folder, _, names in os.walk(top):
+                  for path in (os.path.join(folder, name) for name in names):
+                      data = open(path, "rb").read()
+                      if any(l in data for l in lines):
+                          sys.exit(f"private key material in {path}")
           EOF
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

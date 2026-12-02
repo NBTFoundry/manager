@@ -3,6 +3,7 @@
 
 #include "nbt/bundled.h"
 #include "nbt/core/text.hpp"
+#include "nbt/install_progress.h"
 #include "nbt/signers.h"
 #include "nbt/util.h"
 
@@ -213,34 +214,20 @@ int InstalledRecord::profileFormat(const char *compat, const char *signer, char 
 
 int InstalledRecord::copyCandidate(nbt_fs *fs, const char *app, const char *tx, int upload,
                                    const nbt_package *package) {
-    unsigned char buf[8192];
-    unsigned char digest[32];
-    uint64_t remaining = package->payload_size;
-    SHA256_CTX sha;
     const int fd = nbt_fs_open(fs, NBT_FS_CANDIDATE, app, tx, NBT_FS_CREATE);
     if (fd < 0) {
         return -1;
     }
-    if (lseek(upload, package->payload_offset, SEEK_SET) < 0) {
+    // Decompressed when stored so (NBTMGR2), its digest checked again.
+    nbt_install_step(NBT_STEP_DECOMPRESS, package->stored_size);
+    if (nbt_package_copy_payload(upload, package, fd, nbt_install_progress, NULL) ||
+        fchmod(fd, 0700)) {
         close(fd);
+        errno = EIO;
         return -1;
     }
-    SHA256_Init(&sha);
-    while (remaining) {
-        const size_t want = remaining < sizeof(buf) ? static_cast<size_t>(remaining) : sizeof(buf);
-        const ssize_t n = read(upload, buf, want);
-        if (n < 0 && errno == EINTR) {
-            continue;
-        }
-        if (n <= 0 || writeAll(fd, buf, static_cast<size_t>(n))) {
-            close(fd);
-            return -1;
-        }
-        SHA256_Update(&sha, buf, static_cast<size_t>(n));
-        remaining -= static_cast<size_t>(n);
-    }
-    SHA256_Final(digest, &sha);
-    if (memcmp(digest, package->payload_hash, sizeof(digest)) || fchmod(fd, 0700) || fsync(fd)) {
+    nbt_install_step(NBT_STEP_MOVE, 0); // on the flash, then in its place (nbt_tx_begin)
+    if (fsync(fd)) {
         close(fd);
         errno = EIO;
         return -1;

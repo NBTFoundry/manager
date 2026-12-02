@@ -11,6 +11,7 @@ Commands in protocol 1:
 | `SESSION <app> <interface> <port>` | Open a local install waiting session. Production uses `wfd0:8080`, coordinating MOST `0xA0.03` (`WLANState3` / `SelectWLANState3` / `WLANConfiguration`) and verifying `wfd0` link/IP readiness before replying (`ERR network-unavailable` on failure, leaving CarPlay `0xA0.01` / `uap0` untouched and restoring `0xA0.03` on `CANCEL`, expiry or exit only when this session enabled it); tests also permit `lo` and an ephemeral port. Reply: `SESSION\t<IPv4:port>`, then `\t<ssid>\t<passphrase>` when available. No HTTP credential is issued. Clear the response after use; show the passphrase only inside the Wi-Fi QR. |
 | `SESSION <interface> <port>` | Generic waiting session: the verified package names the application. A paired phone can also upload while the manager is on its main menu. |
 | `STATUS` | Return manager state, selected app, installed and proposed versions, proposed sequence, package digest and status text. |
+| `PROGRESS` | The install step under way and its percentage: `PROGRESS\t<step>\t<percent>` ("Install progress"). |
 | `AUTOSTART <app>` | Manager-owned boot preference and guard: `AUTOSTART\t<off|on>\t<ready|blocked>`. Missing records default to off/ready; malformed or unsafe records return `ERR settings`. |
 | `AUTOSTART <app> <off|on>` | Persist the boot preference; replies `OK` or `ERR settings`. Toggling does not reset the guard. Separate from signed app settings and their keys. |
 | `START <app>` | Explicitly re-arm the boot guard, then start a provisioned application in its own detached host; it keeps running after the worker and the GUI exit. Returns `ERR quarantined` if `state/<app>/fault-guard` has reached 3 faults (or is malformed/unreadable), `ERR incompatible` if this manager does not run it ("Disabled until updated"). A ready running app granted `show` receives a bring-to-front request; otherwise `ERR running` keeps the GUI open. `OK screen` when the app is granted `show` and its host has the application surface (the GUI hands it the panel), `ERR screen` when another app's host has that surface, else `OK`. |
@@ -55,7 +56,8 @@ it declares permissions, `perm:<hex>:<hex>`: its permissions and those an update
 (`include/nbt/permissions.h`, `docs/permissions.md`; the key's name is then `-` for the
 apps key). Absent text is `-`;
 the absent sequence is `0`. States are `0` idle, `1`
-waiting, `2` verified, `3` installing, `4` installed and `5` failed. Proposed
+waiting, `2` verified, `3` installing, `4` installed, `5` failed and `7` receiving
+(a phone's upload under way, "Install progress"). Proposed
 version, sequence and digest exist only in states 2 and 3. Sessions are local
 transaction deadlines (ten minutes), and carry no bearer credential.
 
@@ -99,7 +101,7 @@ Later focused; only Restart head unit sends `SETUP NAMES`, then `IDRIVE RESTART`
 
 ## Manager updates from a phone
 
-A paired phone uploads a manager release (`NBTRLS1` to `NBTRLS3`) like a package. In the
+A paired phone uploads a manager release (`NBTRLS1` to `NBTRLS4`) like a package. In the
 session the worker verifies it against `trust/manager.pem` and the profile's
 compatibility, and refuses it (`Package rejected: <reason>`) when it is not
 newer than the high-water mark, while another update is pending, or while the
@@ -132,10 +134,13 @@ iDrive, and the new GUI shows when the driver opens App Manager.
 
 `GET /v1/manager` (worker and door) answers
 `MANAGER\t<version>\t<sequence>\t<formats>\n`: the active release's version and
-sequence, and the formats an upload can use now, `NBTRLS1` and those the stable
-launcher lists (`NBTRLS1,NBTRLS2,NBTRLS3`); 503 when the installed release
-cannot be verified. A manager without the route (404, or `400` before routes
-were added) reads releases only up to `NBTRLS2`.
+sequence, and the formats an upload can use now: `NBTRLS1` and those the stable
+launcher lists, then the package formats the worker installs
+(`NBTRLS1,NBTRLS2,NBTRLS3,NBTRLS4,NBTMGR1,NBTMGR2`); 503 when the installed
+release cannot be verified. A manager without the route (404, or `400` before
+routes were added) reads releases only up to `NBTRLS2`; one without `NBTMGR`
+in its list installs only `NBTMGR1` packages. The phone checks the list before
+an upload and asks for an NBT Manager update first ("Compressed packages").
 
 ## Bringing a running application to the front
 
@@ -364,6 +369,44 @@ bytes. Any other line, or a malformed or misplaced one, makes the manifest
 invalid; workers older than this format reject packages that carry them.
 `tools/package.py --property '<label>|<value>'` and `--text '<line>'`
 (`--text=` for an empty line) add them (repeatable).
+
+## Compressed packages
+
+A package (`.nbt`) is a 24-byte header, the manifest, a 384-byte RSA-3072
+signature over both, then the payload. The header: the magic, the manifest's
+and the signature's lengths (big-endian 32-bit), the payload's length
+(big-endian 64-bit).
+
+- `NBTMGR1`: the payload is the executable.
+- `NBTMGR2`: the payload is the executable as one zstd frame, window at most
+  8 MiB, nothing after it. The manifest's `size` and `sha256` stay the
+  executable's; `stored_size` and `stored_sha256` (the zstd bytes) follow them.
+- Verification checks the signature, then `stored_sha256` before decompressing
+  anything, then decodes only the head for the ARM ELF check. The install
+  decodes the payload once, into the new executable, and checks `sha256`.
+- `NBTMGR3` to `NBTMGR9` are refused with "this package needs a newer NBT
+  Manager" (`/v1/upload`: "update NBT Manager first").
+- `tools/package.py` compresses by default (`zstd -19`, the `zstd` program);
+  `--compress none` writes `NBTMGR1`.
+- Workers before this format refuse `NBTMGR2` as "not an NBT Manager
+  package": the phone checks `/v1/manager` first.
+
+Manager releases compress the same way (`NBTRLS4`, docs/manager-release.md).
+
+## Install progress
+
+The car's install screen follows every step on one screen from the upload's
+first byte: a bar for the whole install above, one for the current step below.
+
+- `PROGRESS` replies `PROGRESS\t<step>\t<percent>`: `0` none, `1` Download
+  (the upload's bytes), `2` Decompress (the executable written out of the
+  package, by stored bytes), `3` Move (on the flash and in its place), `4` Test
+  (the health check, by time). The GUI polls it with `STATUS` every 500 ms.
+- While a phone's upload streams, `STATUS` reports state `7`, "Receiving the
+  package", unless a package is verified or installing.
+- Steps shown: an update all four; a new application Download, Decompress,
+  Move; a manager release Download, Move. The top bar is the steps done plus
+  the current step's share.
 
 ## Application settings
 

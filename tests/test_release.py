@@ -302,6 +302,90 @@ class ReleaseTests(unittest.TestCase):
         # An unknown component is only hashed: any content.
         self.assertEqual(self.verify(self.resign(manifest, payload, magic=b"NBTRLS3\n")).returncode, 0)
 
+    def test_v4_compressed_components(self):
+        """NBTRLS4: every component its own zstd frame; the frames' bytes signed as one digest."""
+        big = bytearray((self.root / "launcher").read_bytes()) + bytes(range(256)) * 2048
+        for name in ("launcher4", "runner4"):
+            (self.root / name).write_bytes(bytes(big) + name.encode())
+        later = self.root / "later4.bin"
+        later.write_bytes(b"data " * 1000)
+        cap = self.root / "capture4.so"
+        cap.write_bytes((self.root / "plugin/libNbtManager.so").read_bytes() + b"cap")
+        args = ["--version", "v4", "--sequence", "4", "--compat", "demo-1", "--key", self.root / "manager.pem",
+                "--launcher", self.root / "launcher4", "--gui", self.root / "gui", "--worker", self.root / "worker",
+                "--plugin-dir", self.root / "plugin", "--capture-lib", cap,
+                "--component", f"runner={self.root / 'runner4'}", "--component", f"later_data={later}"]
+        v4 = self.root / "release-v4.nbtr"
+        result = run("python3", PACK, *args, "--output", v4, "--compress", "zstd")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        plain = self.root / "release-v4-plain.nbtr"
+        self.assertEqual(run("python3", PACK, *args, "--output", plain).returncode, 0)
+        data = v4.read_bytes()
+        self.assertEqual(data[:8], b"NBTRLS4\n")
+        self.assertLess(len(data) * 4, plain.stat().st_size)
+        verified = self.verify(data)
+        self.assertEqual(verified.returncode, 0, verified.stderr)
+        self.assertIn(b"format=NBTRLS4\ncomponents=11\n", verified.stdout)
+        size = struct.unpack(">I", data[8:12])[0]
+        manifest, payload = data[16:16 + size], data[16 + size + 384:]
+        lines = manifest.decode().splitlines()
+        self.assertEqual(lines[lines.index(next(l for l in lines if l.startswith("stored_sha256="))) + 1],
+                         f"launcher_size={len(big) + 9}")
+        self.assertIn(f"stored_sha256={hashlib.sha256(payload).hexdigest()}", lines)
+        stored = [int(l.split("=")[1]) for l in lines if l.endswith(tuple("0123456789")) and "_stored_size=" in l]
+        self.assertEqual(sum(stored), len(payload))
+        expected = [self.root / "launcher4", self.root / "gui", self.root / "worker",
+                    self.root / "plugin/libNbtManager.so", self.root / "plugin/NbtManager.manifest",
+                    self.root / "plugin/NbtManager.xml", self.root / "plugin/NbtManager_ALL_Texts.zip",
+                    self.root / "plugin/NbtManager_ALL_Images.zip", cap, self.root / "runner4", later]
+        for index, path in enumerate(expected):
+            for mode in ("normal", "read"):
+                with self.subTest(index=index, mode=mode):
+                    source = self.root / "v4-source"
+                    source.write_bytes(data)
+                    out = self.root / "v4-out"
+                    out.unlink(missing_ok=True)
+                    result = run(COPY, source, self.root / "manager.pub", "demo-1", index, out, mode)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(out.read_bytes(), path.read_bytes())
+                    out.unlink()
+            source.write_bytes(data)
+            self.assertEqual(run(COPY, source, self.root / "manager.pub", "demo-1", index, out, "tamper").returncode, 1)
+            out.unlink(missing_ok=True)
+        # Every stored byte is signed: any change is refused before decompression.
+        for position in (0, len(payload) // 2, len(payload) - 1):
+            changed = bytearray(payload)
+            changed[position] ^= 1
+            self.assertEqual(self.verify(data[:16 + size + 384] + bytes(changed)).returncode, 1)
+        self.assertEqual(self.verify(data + b"x").returncode, 1)
+        self.assertEqual(self.verify(self.resign(manifest, payload, magic=b"NBTRLS4\n")).returncode, 0)
+        for magic in (b"NBTRLS1\n", b"NBTRLS2\n", b"NBTRLS3\n"):
+            self.assertEqual(self.verify(self.resign(manifest, payload, magic=magic)).returncode, 1, magic)
+        # A wrong stored digest, missing stored sizes, frames split at the wrong place.
+        bad_digest = manifest.replace(hashlib.sha256(payload).hexdigest().encode(), b"0" * 64)
+        self.assertEqual(self.verify(self.resign(bad_digest, payload, magic=b"NBTRLS4\n")).returncode, 1)
+        no_stored = b"".join(l + b"\n" for l in manifest.splitlines() if b"_stored_size=" not in l)
+        self.assertEqual(self.verify(self.resign(no_stored, payload, magic=b"NBTRLS4\n")).returncode, 1)
+        shifted = manifest.replace(f"gui_stored_size={stored[1]}".encode(), f"gui_stored_size={stored[1] + 1}".encode()) \
+                          .replace(f"worker_stored_size={stored[2]}".encode(), f"worker_stored_size={stored[2] - 1}".encode())
+        self.assertNotEqual(shifted, manifest)
+        self.assertEqual(self.verify(self.resign(shifted, payload, magic=b"NBTRLS4\n")).returncode, 1)
+        # A signed frame whose program is not ARM: refused at verification.
+        not_arm = bytearray(big + b"launcher4")
+        not_arm[18] = 3
+        frame = run("zstd", "-q", "-c", input=bytes(not_arm)).stdout
+        swapped = frame + payload[stored[0]:]
+        changed = manifest.replace(hashlib.sha256(big + b"launcher4").hexdigest().encode(),
+                                   hashlib.sha256(bytes(not_arm)).hexdigest().encode()) \
+                          .replace(f"launcher_stored_size={stored[0]}".encode(), f"launcher_stored_size={len(frame)}".encode()) \
+                          .replace(hashlib.sha256(payload).hexdigest().encode(), hashlib.sha256(swapped).hexdigest().encode())
+        self.assertEqual(self.verify(self.resign(changed, swapped, magic=b"NBTRLS4\n")).returncode, 1)
+        # Releases from a later manager ask for it.
+        for magic in (b"NBTRLS5\n", b"NBTRLS9\n"):
+            refused = self.verify(self.resign(manifest, payload, magic=magic))
+            self.assertEqual(refused.returncode, 1)
+            self.assertIn(b"needs a newer NBT Manager", refused.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

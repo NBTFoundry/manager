@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include <zlib.h>
+#include <zstd.h>
 
 #include "nbt/bridge.h"
 #include "nbt/bridge_hold.h"
@@ -30,6 +31,7 @@
 #include "nbt/most/tunnel.hpp"
 #include "nbt/most_policy.h"
 #include "nbt/net_policy.h"
+#include "nbt/package/manifest_scanner.hpp"
 #include "nbt/package/package_verifier.hpp"
 #include "nbt/package/payload_note.hpp"
 #include "nbt/package/release_verifier.hpp"
@@ -96,7 +98,8 @@ enum Target {
     ZipArchiveTarget,
     PayloadNoteTarget,
     TouchFrameTarget,
-    MostTunnel
+    MostTunnel,
+    ZstdStream
 };
 
 struct TargetName {
@@ -139,7 +142,8 @@ const TargetName kTargets[] = {{"gamepad-wire", GamepadWire},
                                {"zip-archive", ZipArchiveTarget},
                                {"payload-note", PayloadNoteTarget},
                                {"touch-frame", TouchFrameTarget},
-                               {"most-tunnel", MostTunnel}};
+                               {"most-tunnel", MostTunnel},
+                               {"zstd-stream", ZstdStream}};
 
 class Mutator {
 public:
@@ -307,19 +311,33 @@ std::string packageManifest() {
            std::string(64, '0') + "\n";
 }
 
-std::string releaseManifest() {
+/* NBTRLS1, or NBTRLS4 (`stored`): the stored digest and each component's stored size. */
+std::string releaseManifest(bool stored = false) {
     static const char *const names[] = {
         "launcher",        "gui",        "worker",      "plugin_lib",
         "plugin_manifest", "plugin_xml", "plugin_text", "plugin_images"};
     std::string text = "version=v1\nsequence=1\nplatform=qnx6.5-armv7le\ncompat=demo-1\n";
+    if (stored) {
+        text += "stored_sha256=" + std::string(64, '1') + "\n";
+    }
     for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {
         text += names[i];
         text += "_size=52\n";
         text += names[i];
         text += "_sha256=" + std::string(64, '0') + "\n";
+        if (stored) {
+            text += names[i];
+            text += "_stored_size=40\n";
+        }
     }
     return text;
 }
+
+/* `zstd -19` of a 116-byte ARM ELF head: one frame with its size. */
+const uint8_t kZstdFrame[] = {0x28, 0xb5, 0x2f, 0xfd, 0x04, 0x68, 0xdd, 0x00, 0x00, 0x88,
+                              0x7f, 0x45, 0x4c, 0x46, 0x01, 0x01, 0x01, 0x00, 0x02, 0x00,
+                              0x28, 0x00, 0x63, 0x6f, 0x64, 0x65, 0x63, 0x03, 0x00, 0x70,
+                              0x25, 0x0d, 0x30, 0x79, 0x01, 0x17, 0xec, 0x9d, 0x57, 0x45};
 
 std::vector<std::vector<uint8_t>> seeds(Target target) {
     std::vector<std::vector<uint8_t>> out;
@@ -378,6 +396,9 @@ std::vector<std::vector<uint8_t>> seeds(Target target) {
         addSeed(&out, "app=test\n");
         addSeed(&out, packageManifest() +
                           "setting=a|A|x|x,y\nproperty=Upstream|1.9.117\ntext=About.\ntext=\n");
+        // NBTMGR2: the zstd bytes' size and digest after the executable's.
+        addSeed(&out, packageManifest() + "stored_size=52\nstored_sha256=" + std::string(64, '1') +
+                          "\nproperty=Upstream|1.9.117\n");
         break;
     case ReleaseManifest: {
         addSeed(&out, releaseManifest());
@@ -388,6 +409,17 @@ std::vector<std::vector<uint8_t>> seeds(Target target) {
                 std::string(name) + "_size=52\n" + name + "_sha256=" + std::string(64, 'a') + "\n";
         }
         addSeed(&out, named);
+        std::string stored = releaseManifest(true);
+        stored +=
+            "runner_size=52\nrunner_sha256=" + std::string(64, 'a') + "\nrunner_stored_size=40\n";
+        addSeed(&out, stored);
+        break;
+    }
+    case ZstdStream: {
+        out.push_back(std::vector<uint8_t>(kZstdFrame, kZstdFrame + sizeof(kZstdFrame)));
+        std::vector<uint8_t> twice(kZstdFrame, kZstdFrame + sizeof(kZstdFrame));
+        twice.insert(twice.end(), kZstdFrame, kZstdFrame + sizeof(kZstdFrame));
+        out.push_back(twice);
         break;
     }
     case SettingsSchema:
@@ -689,12 +721,48 @@ void runOne(Target target, const std::vector<uint8_t> &input, FILE *scratch,
         }
         break;
     case PackageManifest:
-        (void)nbt::package::PackageVerifier::parseManifestForTesting(bytes(input), 52);
+        for (unsigned format = 1; format <= NBT_PACKAGE_FORMAT_MAX; ++format) {
+            (void)nbt::package::PackageVerifier::parseManifestForTesting(bytes(input), 52, format);
+        }
         break;
     case ReleaseManifest:
-        for (unsigned format = 1; format <= 3; ++format) {
+        for (unsigned format = 1; format <= NBT_RELEASE_FORMAT_MAX; ++format) {
             (void)nbt::package::SignedReleaseVerifier::parseManifestForTesting(bytes(input),
                                                                                format);
+        }
+        break;
+    case ZstdStream:
+        // A stored frame as install decodes it: the size its header gives (or
+        // a wrong one), to memory and a file, and the ELF head alone.
+        if (scratch && !ftruncate(fileno(scratch), 0) && !fseek(scratch, 0, SEEK_SET) &&
+            (input.empty() || fwrite(&input[0], 1, input.size(), scratch) == input.size()) &&
+            !fflush(scratch)) {
+            const unsigned long long declared =
+                input.empty() ? 0 : ZSTD_getFrameContentSize(&input[0], input.size());
+            const uint64_t size = declared <= 65536 ? declared : 116;
+            static uint8_t memory[65536];
+            uint8_t first[52];
+            size_t firstSize = 0;
+            for (unsigned pass = 0; pass < 3; ++pass) {
+                nbt::package::PackageStream::Decoded decoded;
+                decoded.first = nbt::core::Span<uint8_t>(first, sizeof(first));
+                decoded.firstSize = &firstSize;
+                if (pass == 0) {
+                    decoded.memory = nbt::core::Span<uint8_t>(memory, static_cast<size_t>(size));
+                } else if (pass == 1) {
+                    decoded.outputFd = open("/dev/null", O_WRONLY);
+                } else {
+                    decoded.headOnly = true;
+                }
+                if (lseek(fileno(scratch), 0, SEEK_SET) == 0) {
+                    (void)nbt::package::PackageStream::decodeStream(
+                        fileno(scratch), NBT_COMPRESSION_ZSTD, input.size(),
+                        pass == 1 ? size + 1 : size, decoded, "read", "write");
+                }
+                if (decoded.outputFd >= 0) {
+                    close(decoded.outputFd);
+                }
+            }
         }
         break;
     case SettingsSchema: {

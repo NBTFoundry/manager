@@ -148,6 +148,9 @@ static int encodeQr(QrCode &qr, const unsigned char *data, size_t size, int mask
 static uint64_t now = 1000;
 /* What SERVICES answers in the background (exchange). */
 static const char *services = "SERVICES\t0";
+/* What PROGRESS (the install screen's bars) and the main menu's STATUS answer there. */
+static const char *progress = "PROGRESS\t0\t0";
+static const char *menuStatus = "STATUS\t0\t-\t-\t-\t0\t-\tIdle";
 
 /* Asserts the next command and answers it. */
 static void exchange(UiController *ui, const char *expected, const char *reply) {
@@ -162,13 +165,14 @@ static void exchange(UiController *ui, const char *expected, const char *reply) 
     CHECK(timeout >= 5000);
     CHECK(replyUi(ui, reply, now) == 0);
     while (ui->queued == nbt::gui::R_PHONE_STATUS || ui->queued == nbt::gui::R_SERVICES ||
+           ui->queued == nbt::gui::R_PROGRESS ||
            (ui->queued == nbt::gui::R_STATUS && ui->screen == nbt::gui::Apps)) {
         Request background;
         CHECK(ui->nextRequest(now, background) == 1);
         CHECK(ui->reply(!strcmp(background.command, "PHONE STATUS") ? "PHONE\tnone"
-                        : !strcmp(background.command, "SERVICES")
-                            ? services
-                            : "STATUS\t0\t-\t-\t-\t0\t-\tIdle",
+                        : !strcmp(background.command, "SERVICES")   ? services
+                        : !strcmp(background.command, "PROGRESS")   ? progress
+                                                                    : menuStatus,
                         now) == 0);
     }
 }
@@ -1018,19 +1022,27 @@ static void test_install_flow(void) {
     CHECK(installing(&ui) && home(&ui) == 0 && !wantsExit(&ui));
     snprintf(approve, sizeof(approve), "APPROVE %s normal", DIGEST_A);
     exchange(&ui, approve, "OK installing");
+    /* Two bars: the whole install (Download done: a quarter), then its step. */
     exchange(&ui, "STATUS", "STATUS\t3\ttest\tv1\tv2\t2\t" DIGEST_A "\tStopping application");
-    CHECK(view_contains(&ui, "Stopping application") && view(&ui).progress == -1);
-    now += nbt::gui::kPollMs;
-    exchange(&ui, "STATUS",
-             "STATUS\t3\ttest\tv1\tv2\t2\t" DIGEST_A "\tChecking application health");
-    /* The 30 s health check fills a bar, which stops short of full. */
-    CHECK(view(&ui).progress == 0);
-    now += nbt::gui::kAppHealthMs / 2 - nbt::gui::kPollMs;
+    UiView bars = view(&ui);
+    CHECK(view_contains(&ui, "Stopping application") && bars.progress == 25 &&
+          bars.stepProgress == 0 && !strcmp(bars.stepLabel, "Decompress (2/4)"));
+    progress = "PROGRESS\t2\t60";
+    poll_status(&ui, "STATUS\t3\ttest\tv1\tv2\t2\t" DIGEST_A "\tInstalling update");
+    bars = view(&ui);
+    CHECK(bars.progress == 40 && bars.stepProgress == 60);
+    progress = "PROGRESS\t3\t0";
+    poll_status(&ui, "STATUS\t3\ttest\tv1\tv2\t2\t" DIGEST_A "\tInstalling update");
+    CHECK(!strcmp(view(&ui).stepLabel, "Move (3/4)") && view(&ui).progress == 50);
+    /* The health check: the worker's share of it. */
+    progress = "PROGRESS\t4\t50";
     poll_status(&ui, "STATUS\t3\ttest\tv1\tv2\t2\t" DIGEST_A "\tChecking application health");
-    CHECK(view(&ui).progress == 50);
-    now += nbt::gui::kAppHealthMs;
+    bars = view(&ui);
+    CHECK(bars.progress == 87 && bars.stepProgress == 50 && !strcmp(bars.stepLabel, "Test (4/4)"));
+    progress = "PROGRESS\t4\t100";
     poll_status(&ui, "STATUS\t3\ttest\tv1\tv2\t2\t" DIGEST_A "\tStopping application");
-    CHECK(view(&ui).progress == 99);
+    CHECK(view(&ui).progress == 100);
+    progress = "PROGRESS\t0\t0";
     press(&ui, nbt::gui::KeyBack, 0);
     poll_status(&ui, "STATUS\t4\ttest\tv2\t-\t0\t-\tUpdate installed");
     CHECK(ui.screen == nbt::gui::Result && view_contains(&ui, "Update installed") &&
@@ -1042,6 +1054,82 @@ static void test_install_flow(void) {
     exchange(&ui, "RUNNING status", "RUNNING\t1\ttest");
     idle(&ui);
     CHECK(home(&ui) == 1 && wantsExit(&ui) && home(NULL) == 0);
+}
+
+/* A paired phone's upload shows from its first byte: the install screen with
+ * its download, then the review; a failed or broken upload says so. */
+static void test_upload_progress(void) {
+    UiController ui;
+    loaded(&ui, "APPS\t1\ttest", "RUNNING\t0");
+    menuStatus = "STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package";
+    progress = "PROGRESS\t1\t40";
+    now += nbt::gui::kPollMs;
+    exchange(&ui, "RUNNING status", "RUNNING\t0");
+    menuStatus = "STATUS\t0\t-\t-\t-\t0\t-\tIdle";
+    CHECK(ui.screen == nbt::gui::Progress && ui.receiving && ui.updating());
+    UiView v = view(&ui);
+    CHECK(view_contains(&ui, "Receiving a package") && v.progress == 10 && v.stepProgress == 40 &&
+          !strcmp(v.stepLabel, "Download (1/4)") && v.itemCount == 0);
+    progress = "PROGRESS\t1\t90";
+    poll_status(&ui, "STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package");
+    CHECK(view(&ui).stepProgress == 90 && view(&ui).progress == 22);
+    progress = "PROGRESS\t1\t100";
+    poll_status(&ui, "STATUS\t1\t-\t-\t-\t0\t-\tChecking the package");
+    CHECK(view_contains(&ui, "Checking the package") && view(&ui).stepProgress == 100);
+    /* A first install has no health check: three steps. */
+    poll_status(&ui,
+                "STATUS\t2\tfresh\t-\tv1\t1\t" DIGEST_A "\tPackage verified; approve in iDrive");
+    CHECK(ui.screen == nbt::gui::Review && !ui.receiving && !strcmp(ui.app, "fresh"));
+    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeySelect, 1);
+    CHECK(ui.screen == nbt::gui::Progress);
+    exchange(&ui, "APPROVE " DIGEST_A " normal", "OK installing");
+    progress = "PROGRESS\t2\t30";
+    exchange(&ui, "STATUS", "STATUS\t3\tfresh\t-\tv1\t1\t" DIGEST_A "\tInstalling application");
+    v = view(&ui);
+    CHECK(!strcmp(v.stepLabel, "Decompress (2/3)") && v.progress == 43 && v.stepProgress == 30);
+    progress = "PROGRESS\t0\t0";
+    poll_status(&ui, "STATUS\t4\tfresh\tv1\t-\t0\t-\tApplication installed");
+    CHECK(ui.screen == nbt::gui::Result);
+    press(&ui, nbt::gui::KeySelect, 1);
+    exchange(&ui, "LIST", "APPS\t2\tfresh\ttest");
+    exchange(&ui, "RUNNING status", "RUNNING\t0");
+
+    /* Refused once received: its reason. */
+    menuStatus = "STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package";
+    progress = "PROGRESS\t1\t5";
+    now += nbt::gui::kPollMs;
+    exchange(&ui, "RUNNING status", "RUNNING\t0");
+    menuStatus = "STATUS\t0\t-\t-\t-\t0\t-\tIdle";
+    CHECK(ui.screen == nbt::gui::Progress);
+    poll_status(&ui, "STATUS\t5\t-\t-\t-\t0\t-\tPackage rejected: this package needs a newer "
+                     "NBT Manager: update NBT Manager first");
+    CHECK(ui.screen == nbt::gui::Result && view_contains(&ui, "Upload rejected") &&
+          lines_contain(&ui, "needs a newer NBT Manager"));
+    exchange(&ui, "CANCEL", "OK");
+    press(&ui, nbt::gui::KeySelect, 1);
+    exchange(&ui, "LIST", "APPS\t2\tfresh\ttest");
+    exchange(&ui, "RUNNING status", "RUNNING\t0");
+
+    /* The phone stopped sending it. */
+    menuStatus = "STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package";
+    now += nbt::gui::kPollMs;
+    exchange(&ui, "RUNNING status", "RUNNING\t0");
+    menuStatus = "STATUS\t0\t-\t-\t-\t0\t-\tIdle";
+    poll_status(&ui, "STATUS\t0\t-\t-\t-\t0\t-\tIdle");
+    CHECK(ui.screen == nbt::gui::Result && view_contains(&ui, "Upload interrupted"));
+    progress = "PROGRESS\t0\t0";
+
+    /* A garbled PROGRESS is a protocol error, as any reply. */
+    UiController broken;
+    loaded(&broken, "APPS\t1\ttest", "RUNNING\t0");
+    unsigned step = 0, percent = 0;
+    CHECK(nbt::gui::ReplyParser::parseProgress("PROGRESS\t4\t100", step, percent) == 0 &&
+          step == 4 && percent == 100);
+    CHECK(nbt::gui::ReplyParser::parseProgress("PROGRESS\t5\t0", step, percent) == -1);
+    CHECK(nbt::gui::ReplyParser::parseProgress("PROGRESS\t1\t101", step, percent) == -1);
+    CHECK(nbt::gui::ReplyParser::parseProgress("PROGRESS\t1", step, percent) == -1);
+    CHECK(nbt::gui::ReplyParser::parseProgress("PROGRESS\t1\t-1", step, percent) == -1);
 }
 
 static void test_recovery_and_reject(void) {
@@ -1542,7 +1630,9 @@ static void test_manager_update_restarts(void) {
     CHECK(ui.screen == nbt::gui::Review && !strcmp(ui.app, "manager"));
     press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeySelect, 1);
-    CHECK(ui.screen == nbt::gui::Progress);
+    /* Download, then Move: its launcher does the rest once the GUI ended. */
+    CHECK(ui.screen == nbt::gui::Progress && !strcmp(view(&ui).stepLabel, "Move (2/2)") &&
+          view(&ui).progress == 50);
     snprintf(approve, sizeof(approve), "APPROVE %s normal", DIGEST_A);
     exchange(&ui, approve, "OK installing");
     CHECK(!ui.restart.dueMs);
@@ -1882,7 +1972,7 @@ static void test_malformed_replies(void) {
                                      "SESSION\t1.2.3.4:4\tlegacy-token",
                                      "SESSION\t1.2.3.4:4\tDIRECT-03-X\tshort",
                                      "OK"};
-    static const char *statuses[] = {"STATUS\t7\ttest\tv1\t-\t0\t-\tx",
+    static const char *statuses[] = {"STATUS\t8\ttest\tv1\t-\t0\t-\tx",
                                      "STATUS\t6\ttest\tv1\tv2\t2\t" DIGEST_A "\tx",
                                      "STATUS\t2\ttest\tv1\tv2\t2\t-\tx",
                                      "STATUS\t2\ttest\tv1\t-\t2\t" DIGEST_A "\tx",
@@ -2631,6 +2721,7 @@ int main(void) {
     test_application_on_the_panel_ends();
     test_shortcut_launch_screen();
     test_install_flow();
+    test_upload_progress();
     test_recovery_and_reject();
     test_package_change_requires_new_review();
     test_pairing_exits();

@@ -10,6 +10,7 @@
 #include "nbt/gui/shortcut_ui.hpp"
 #include "nbt/gui/tools_ui.hpp"
 #include "nbt/gui/ui_controller.hpp"
+#include "nbt/install_progress.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -184,7 +185,9 @@ int UiController::press(Key key) {
             return 1;
         }
         go(Progress);
-        healthMs = 0;
+        receiving = false;
+        installStep = strcmp(review.app, "manager") ? NBT_STEP_DECOMPRESS : NBT_STEP_MOVE;
+        stepPercent = 0;
         queued = R_APPROVE;
         textf(message, sizeof(message), T_INSTALLING_APP, review.app, review.proposed);
         detail[0] = 0;
@@ -224,7 +227,6 @@ int UiController::release(Key key) {
 int UiController::nextRequest(uint64_t nowMs, Request &request) {
     char *command = request.command;
     const size_t size = sizeof(request.command);
-    int n = 0;
 
     command[0] = 0;
     clockMs = nowMs;
@@ -261,67 +263,16 @@ int UiController::nextRequest(uint64_t nowMs, Request &request) {
         }
     }
     request.timeoutMs = kind == R_SESSION ? 15000 : 5000;
-    if (!phoneRequest(*this, kind, request)) {
-        switch (kind) {
-        case R_LIST:
-            n = snprintf(command, size, "LIST");
-            break;
-        case R_RUNNING:
-            n = snprintf(command, size, "RUNNING status");
-            break;
-        case R_SERVICES:
-            n = snprintf(command, size, "SERVICES");
-            break;
-        case R_STATUS:
-            n = snprintf(command, size, "STATUS");
-            break;
-        case R_CANCEL:
-            n = snprintf(command, size, "CANCEL");
-            break;
-        case R_START:
-            n = snprintf(command, size, "START %s", target);
-            break;
-        case R_SETTINGS:
-            n = snprintf(command, size, "SETTINGS %s live", settingsApp);
-            break;
-        case R_SET:
-            if (settingIndex >= settings.count) {
-                return -1;
-            }
-            n = snprintf(command, size, "SET %s %s %s", settingsApp,
-                         settings.items[settingIndex].key, settingValue);
-            break;
-        case R_STOP:
-        case R_REMOVE:
-            n = snprintf(command, size, "%s %s%s", kind == R_STOP ? "STOP" : "REMOVE", target,
-                         (kind == R_STOP && faultStop) ? " fault" : "");
-            if (kind == R_STOP) {
-                faultStop = 0;
-            }
-            break;
-        case R_UNBLOCK:
-            n = snprintf(command, size, "UNBLOCK %s", settingsApp);
-            break;
-        case R_SESSION:
-            n = snprintf(command, size, "SESSION %s %u", interfaceName, port);
-            break;
-        case R_APPROVE:
-            n = snprintf(command, size, "APPROVE %s %s", review.digest,
-                         recovery ? "recovery" : "normal");
-            break;
-        default:
-            return -1;
-        }
-        if (n < 0 || static_cast<size_t>(n) >= size) {
-            command[0] = 0;
-            return -1;
-        }
+    if (!phoneRequest(*this, kind, request) && formatCommand(kind, command, size)) {
+        return -1;
     }
     queued = R_NONE;
     outstanding = kind;
     if ((kind == R_STATUS || kind == R_RUNNING || kind == R_PHONE_STATUS || kind == R_FILES_USB) &&
         nowMs <= UINT64_MAX - kPollMs) {
-        nextPollMs = nowMs + (screen == SelfTestRun ? kSelfTestPollMs : kPollMs);
+        nextPollMs = nowMs + (screen == SelfTestRun ? kSelfTestPollMs
+                              : screen == Progress  ? kProgressPollMs
+                                                    : kPollMs);
     }
     return 1;
 }

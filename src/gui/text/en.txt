@@ -151,6 +151,13 @@ update_not_installed = Update not installed
 update_rejected = Update rejected
 upload_rejected = Upload rejected
 session_ended = Session ended
+receiving_package = Receiving a package
+step_download = Download
+step_decompress = Decompress
+step_move = Move
+step_test = Test
+step_label = {1} ({2})
+upload_interrupted = Upload interrupted
 
 # Uninstall
 uninstall_question = Uninstall {1}?
@@ -359,6 +366,7 @@ w_app_installed = Application installed
 w_app_started = Application started
 w_installing_app = Installing application
 w_checking_package = Checking the package
+w_receiving_package = Receiving the package
 w_package_rejected = Package rejected: {1}
 w_package_verified = Package verified; approve in iDrive
 w_ready_upload = Ready for upload

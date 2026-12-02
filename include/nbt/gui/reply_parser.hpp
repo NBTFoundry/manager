@@ -16,8 +16,14 @@ public:
     static int parseRunning(UiController &ui, const char *reply);
     /* SERVICES: the applications whose service runs (docs/service-bridge.md). */
     static int parseServices(UiController &ui, const char *reply);
+    /* SETTINGS (settings_reply.cpp). */
     static int parseSettings(UiController &ui, const char *reply);
     static int parseSession(UiController &ui, const char *reply);
+    /* PROGRESS\t<step>\t<percent>: the install's step (NBT_STEP_*) and its percentage. */
+    static int parseProgress(const char *reply, unsigned &step, unsigned &percent);
+    /* `reply`'s tab-separated fields, exactly `want` of them, in `copy`
+     * (kReplyMax bytes): 0, else -1 (a control character, another count). */
+    static int split(char *copy, const char *reply, char **fields, size_t want);
 };
 
 } // namespace gui

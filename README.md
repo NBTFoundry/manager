@@ -141,8 +141,9 @@ flowchart TB
 
 ## Build and test
 
-Host requirements: a C++11 compiler, a C99 compiler for LVGL, OpenSSL development
-libraries, Python 3 and the `openssl` command. LVGL 9.6 is a submodule:
+Host requirements: a C++11 compiler, a C99 compiler for LVGL and zstd, OpenSSL
+development libraries, Python 3, and the `openssl` and `zstd` commands. LVGL 9.6
+and zstd 1.6.0 (its decoder, for compressed packages) are submodules:
 
 ```sh
 git submodule update --init

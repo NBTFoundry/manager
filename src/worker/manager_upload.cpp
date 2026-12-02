@@ -14,10 +14,12 @@
 #include "nbt/core/system.hpp"
 #include "nbt/core/text.hpp"
 #include "nbt/fs.h"
+#include "nbt/install_progress.h"
 #include "nbt/launcher/slot_verifier.hpp"
 #include "nbt/log.h"
 #include "nbt/manager_refresh.h"
 #include "nbt/manager_store.h"
+#include "nbt/package.h"
 #include "nbt/release.h"
 #include "nbt/util.h"
 
@@ -30,9 +32,10 @@ namespace nbt {
 namespace worker {
 namespace {
 
-/* NBTRLS1 to NBTRLS3 (docs/manager-release.md). */
+/* NBTRLS<n> (docs/manager-release.md): those above NBT_RELEASE_FORMAT_MAX
+ * are refused as needing a newer NBT Manager. */
 bool releaseMagic(const char head[8]) {
-    return !memcmp(head, "NBTRLS", 6) && head[6] >= '1' && head[6] <= '3' && head[7] == '\n';
+    return !memcmp(head, "NBTRLS", 6) && head[6] >= '1' && head[6] <= '9' && head[7] == '\n';
 }
 
 /* The operation lock: free, or held by the launcher that started this worker. */
@@ -50,12 +53,16 @@ int verifyRelease(nbt_fs *fs, int fd, nbt_release &release, const char *&reason)
         return -1;
     }
     const int key = nbt_fs_open(fs, NBT_FS_MANAGER_KEY, "manager", NULL, NBT_FS_READ);
-    const int result = key < 0 ? -1 : nbt_release_verify(fd, key, compat, &release, NULL, 0);
+    char error[96] = "";
+    const int result =
+        key < 0 ? -1 : nbt_release_verify(fd, key, compat, &release, error, sizeof(error));
     if (key >= 0) {
         close(key);
     }
     if (result) {
-        reason = "not an NBT Manager release for this car";
+        reason = strstr(error, NBT_NEWER_MANAGER) ? "this NBT Manager release " NBT_NEWER_MANAGER
+                                                    ": update NBT Manager first"
+                                                  : "not an NBT Manager release for this car";
     }
     return result;
 }
@@ -131,6 +138,7 @@ core::Status Worker::approveManager(const unsigned char digest[32], uint64_t now
         return core::Status::error(EACCES, "approval rejected");
     }
     nbt_fs *fs = root_.legacy();
+    nbt_install_step(NBT_STEP_MOVE, 0); // the launcher stages it once the GUI ended
     core::UniqueFd lock(operationLock(fs));
     if (!lock.valid()) {
         return fail("NBT Manager is busy");

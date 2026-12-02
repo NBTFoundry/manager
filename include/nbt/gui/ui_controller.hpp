@@ -25,6 +25,7 @@ namespace gui {
 static const size_t kReplyMax = 2048;
 static const size_t kCommandMax = 192; // SHORTCUTS SET with three 48-character ids
 static const unsigned kPollMs = 1000;
+static const unsigned kProgressPollMs = 500; // the install screen's bars
 static const unsigned kPairingMs = 60000;
 static const unsigned kHoldMs = 1500;
 static const unsigned kHoldShowMs = 500;
@@ -41,7 +42,8 @@ enum WorkerStateCode {
     W_INSTALLING,
     W_INSTALLED,
     W_FAILED,
-    W_OPENED
+    W_OPENED,
+    W_RECEIVING // a package arriving from a paired phone, before its session
 };
 
 enum RequestKind {
@@ -59,6 +61,7 @@ enum RequestKind {
     R_REMOVE,
     R_UNBLOCK,
     R_SERVICES,
+    R_PROGRESS, // PROGRESS: the install screen's step and its percentage
     R_PHONE_STATUS,
     R_PHONE_OPEN,
     R_PHONE_YES,
@@ -126,6 +129,8 @@ public:
     int readInputFd(int fd, bool apply);
     void setVersion(const char *version);
     int nextRequest(uint64_t nowMs, Request &request);
+    /* The worker command for request `kind` (ui_commands.cpp): 0, else -1. */
+    int formatCommand(int kind, char *command, size_t size);
     int reply(const char *reply, uint64_t nowMs);
     void requestFailed();
     /* Takes the worker's reply when it is there, else submits the next request. */
@@ -274,9 +279,13 @@ public:
     // The manager opened for an App shortcut starting this application: "Starting
     // <app>..." and a spinner instead of the list, until it starts (shortcut_ui.hpp).
     char launching[kIdMax + 1] = {};
-    uint64_t launchSinceMs = 0;            // ...shown since
-    uint64_t launchMs = 0;                 // ...the clock its spinner turns with
-    uint64_t healthMs = 0;                 // when the installed candidate's health check began
+    uint64_t launchSinceMs = 0; // ...shown since
+    uint64_t launchMs = 0;      // ...the clock its spinner turns with
+    // The install screen (PROTOCOL.md "Install progress"): a package being
+    // received, then the worker's step (NBT_STEP_*) and its percentage.
+    bool receiving = false;
+    unsigned installStep = 0;
+    unsigned stepPercent = 0;
     RestartState restart = RestartState(); // the manager or the head unit restarting
     bool managerPlacing = false; // GuiSession: the manager's surface not back on the panel yet
     uint64_t nextPollMs;

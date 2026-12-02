@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -40,10 +41,12 @@ class PackageTests(unittest.TestCase):
         elf[52:] = bytes(range(76))
         cls.elf = bytes(elf)
         (cls.path / "app").write_bytes(cls.elf)
+        # NBTMGR1, which the manifest tests below re-sign; CompressedPackageTests
+        # covers NBTMGR2, the packer's default.
         cls.good = cls.path / "good.nbt"
         result = run("python3", PACK, "--app", "test", "--version", "v1", "--sequence", "1",
                      "--compat", "demo-1", "--key", cls.path / "key.pem", "--output", cls.good,
-                     cls.path / "app")
+                     "--compress", "none", cls.path / "app")
         if result.returncode:
             raise RuntimeError(result.stderr.decode())
 
@@ -266,7 +269,6 @@ class PackageTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(target.read_bytes(), b"preserve")
 
-
     def test_runner_declared_exactly_when_the_payload_has_the_nbt_note(self):
         """Built without the QNX SDP: bridge 1.7, runner required."""
         def payload(mode, elf_type):
@@ -307,6 +309,164 @@ class PackageTests(unittest.TestCase):
         result = run("python3", PACK, *base, "--bridge", "1.7", "--bridge-uses", "runner",
                      "--output", self.path / "mismatch.nbt", mismatch)
         self.assertNotEqual(result.returncode, 0)
+
+
+class CompressedPackageTests(unittest.TestCase):
+    """NBTMGR2: the executable as one zstd frame, both its digests signed."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.path = Path(cls.tmp.name)
+        key = cls.path / "key.pem"
+        if run("openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:3072",
+               "-out", key).returncode or run("openssl", "pkey", "-in", key, "-pubout", "-out",
+                                              cls.path / "key.pub").returncode:
+            raise RuntimeError("no test key")
+        elf = bytearray(b"\x7fELF\x01\x01\x01" + bytes(9) + b"\x02\x00\x28\x00" + bytes(32))
+        cls.elf = bytes(elf) + bytes(range(256)) * 4096 + b"tail"  # 1 MiB, compressible
+        (cls.path / "app").write_bytes(cls.elf)
+        cls.packed = cls.path / "packed.nbt"
+        result = run("python3", PACK, "--app", "test", "--version", "v1", "--sequence", "1",
+                     "--compat", "demo-1", "--key", key, "--output", cls.packed, cls.path / "app")
+        if result.returncode:
+            raise RuntimeError(result.stderr.decode())
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def verify(self, data):
+        path = self.path / "candidate.nbt"
+        path.write_bytes(data)
+        return run(VERIFY, path, self.path / "key.pub", "test", "demo-1")
+
+    def parts(self, data=None):
+        data = data if data is not None else self.packed.read_bytes()
+        length = struct.unpack(">I", data[8:12])[0]
+        return data[24:24 + length], data[24 + length + 384:]
+
+    def signed(self, manifest, stored, magic=b"NBTMGR2\n"):
+        header = struct.pack(">8sIIQ", magic, len(manifest), 384, len(stored))
+        signature = run("openssl", "dgst", "-sha256", "-sign", self.path / "key.pem", input=header + manifest)
+        self.assertEqual(signature.returncode, 0, signature.stderr)
+        return header + manifest + signature.stdout + stored
+
+    def manifest_for(self, stored, payload=None):
+        """The packed manifest describing `stored` (and `payload`) instead."""
+        payload = self.elf if payload is None else payload
+        manifest, _ = self.parts()
+        lines = manifest.decode().splitlines()
+        values = {"size": len(payload), "sha256": hashlib.sha256(payload).hexdigest(),
+                  "stored_size": len(stored), "stored_sha256": hashlib.sha256(stored).hexdigest()}
+        return "".join(f"{line.split('=')[0]}={values[line.split('=')[0]]}\n"
+                       if line.split("=")[0] in values else line + "\n" for line in lines).encode()
+
+    def zstd(self, data, *options):
+        result = run("zstd", "-q", "-c", *options, input=data)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def test_the_default_is_zstd_and_verifies(self):
+        data = self.packed.read_bytes()
+        self.assertEqual(data[:8], b"NBTMGR2\n")
+        manifest, stored = self.parts(data)
+        self.assertLess(len(stored), len(self.elf) // 10)
+        self.assertIn(b"size=%d\nsha256=%s\nstored_size=%d\nstored_sha256=%s\n" % (
+            len(self.elf), hashlib.sha256(self.elf).hexdigest().encode(), len(stored),
+            hashlib.sha256(stored).hexdigest().encode()), manifest)
+        self.assertEqual(run("zstd", "-d", "-c", "-q", input=stored).stdout, self.elf)
+        result = self.verify(data)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(b"format=NBTMGR2\nsize=%d\nstored_size=%d\n" % (len(self.elf), len(stored)),
+                      result.stdout)
+
+    def test_tampering_truncation_and_trailing_data(self):
+        data = self.packed.read_bytes()
+        manifest, stored = self.parts(data)
+        for position in (8, 24, 24 + len(manifest) + 384, len(data) - 1):
+            changed = bytearray(data)
+            changed[position] ^= 1
+            with self.subTest(position=position):
+                self.assertEqual(self.verify(changed).returncode, 1)
+        self.assertEqual(self.verify(data + b"x").returncode, 1)
+        self.assertEqual(self.verify(data[:-1]).returncode, 1)
+
+    def test_signed_but_malformed_streams(self):
+        """Signed stored bytes that do not decompress to the signed executable."""
+        _, stored = self.parts()
+        other = bytearray(self.elf)
+        other[-1] ^= 1
+        two_frames = self.zstd(self.elf[:1000]) + self.zstd(self.elf[1000:])
+        wide = run("sh", "-c", "zstd -q -c --zstd=wlog=25 -", input=self.elf).stdout  # no size: window kept
+        not_arm = bytearray(self.elf)
+        not_arm[18] = 62
+        cases = {
+            "trailing bytes": (stored + b"\0", None),
+            "two frames": (two_frames, None),
+            "skippable frame after": (stored + struct.pack("<II", 0x184D2A50, 0), None),
+            "other content": (self.zstd(bytes(other)), None),
+            "shorter": (self.zstd(self.elf[:-1]), None),
+            "window over 8 MiB": (wide, None),
+            "not zstd": (self.elf, None),
+        }
+        for name, (candidate, payload) in cases.items():
+            with self.subTest(name):
+                manifest = self.manifest_for(candidate, payload)
+                if name in ("other content", "shorter"):  # digest of the real executable kept
+                    manifest = self.manifest_for(candidate)
+                result = self.verify(self.signed(manifest, candidate))
+                if result.returncode == 0:  # verified: the head decodes; the install must refuse it
+                    package = self.path / "candidate.nbt"
+                    copied = run(VERIFY, package, self.path / "key.pub", "test", "demo-1")
+                    self.assertIn(name, ("other content", "shorter", "trailing bytes", "two frames",
+                                         "skippable frame after", "window over 8 MiB"))
+                    self.assertEqual(copied.returncode, 0)
+                else:
+                    self.assertEqual(result.returncode, 1)
+        result = self.verify(self.signed(self.manifest_for(self.zstd(bytes(not_arm)), bytes(not_arm)),
+                                         self.zstd(bytes(not_arm))))
+        self.assertEqual(result.returncode, 1)
+
+    def test_newer_formats_ask_for_a_newer_manager(self):
+        manifest, stored = self.parts()
+        for magic in (b"NBTMGR3\n", b"NBTMGR9\n"):
+            with self.subTest(magic=magic):
+                result = self.verify(self.signed(manifest, stored, magic))
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(b"needs a newer NBT Manager", result.stderr)
+        # NBTMGR1 under an NBTMGR2 manifest, and the other way round: refused.
+        self.assertEqual(self.verify(self.signed(manifest, stored, b"NBTMGR1\n")).returncode, 1)
+
+    def test_prepare_bundle_takes_the_executable_decompressed(self):
+        output = self.path / "bundle"
+        result = run("python3", BUNDLE, "--app", "test", "--compat", "demo-1", "--package", self.packed,
+                     "--public-key", self.path / "key.pub", "--worker", self.path / "app",
+                     "--verifier", VERIFY, "--output", output)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((output / "apps/test/bin/app").read_bytes(), self.elf)
+
+    def test_packer_options(self):
+        plain = self.path / "plain.nbt"
+        result = run("python3", PACK, "--app", "test", "--version", "v1", "--sequence", "1", "--compat",
+                     "demo-1", "--key", self.path / "key.pem", "--output", plain, "--compress", "none",
+                     self.path / "app")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(plain.read_bytes()[:8], b"NBTMGR1\n")
+        self.assertNotIn(b"stored_", plain.read_bytes()[:2048])
+        self.assertEqual(self.verify(plain.read_bytes()).returncode, 0)
+        result = run("python3", PACK, "--app", "test", "--version", "v1", "--sequence", "1", "--compat",
+                     "demo-1", "--key", self.path / "key.pem", "--output", self.path / "gzip.nbt",
+                     "--compress", "gzip", self.path / "app")
+        self.assertEqual(result.returncode, 2)
+        # Without the zstd program: a clear error, no file.
+        missing = self.path / "missing.nbt"
+        result = subprocess.run([sys.executable, str(PACK), "--app", "test", "--version", "v1", "--sequence", "1",
+                                 "--compat", "demo-1", "--key", str(self.path / "key.pem"), "--output",
+                                 str(missing), str(self.path / "app")], capture_output=True, check=False,
+                                env={**os.environ, "PATH": str(self.path / "empty")})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(missing.exists())
 
 
 if __name__ == "__main__":

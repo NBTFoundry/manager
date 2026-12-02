@@ -204,7 +204,7 @@ core::Status ViewBuilder::build(const UiController &ui, UiView &v) {
     memset(&v, 0, sizeof(v));
     v.screen = ui.screen;
     v.theme = currentTheme();
-    v.progress = v.modal.progress = -1;
+    v.progress = v.modal.progress = v.stepProgress = -1;
     if (shortcutLaunchView(ui, v)) { // an App shortcut's application starting
         return core::Status();
     }
@@ -278,10 +278,7 @@ core::Status ViewBuilder::build(const UiController &ui, UiView &v) {
         textf(v.title, sizeof(v.title), T_INSTALLING_TITLE);
         addLine(&v, ui.message);
         addWrapped(&v, ui.detail);
-        if (ui.healthMs && ui.clockMs >= ui.healthMs) { // it has to run kAppHealthMs
-            const uint64_t done = (ui.clockMs - ui.healthMs) * 100u / kAppHealthMs;
-            v.progress = done > 99u ? 99 : static_cast<int>(done);
-        }
+        installSteps(ui, &v);
         break;
     case Result:
     case Error:

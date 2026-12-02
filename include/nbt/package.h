@@ -20,6 +20,15 @@
 #define NBT_PACKAGE_PROPERTY_VALUE_MAX 64u
 #define NBT_PACKAGE_TEXT_LINES_MAX 20u
 #define NBT_PACKAGE_TEXT_LINE_MAX 120u
+/* How a payload is stored in its file: NBTMGR1 and NBTRLS1-3 as is, NBTMGR2
+ * and NBTRLS4 as one zstd frame each (PROTOCOL.md "Compressed packages"), its
+ * window at most 2^NBT_ZSTD_WINDOW_LOG_MAX bytes. A file whose format number
+ * is above these needs a newer NBT Manager. */
+#define NBT_COMPRESSION_NONE 0u
+#define NBT_COMPRESSION_ZSTD 1u
+#define NBT_ZSTD_WINDOW_LOG_MAX 23
+#define NBT_PACKAGE_FORMAT_MAX 2u
+#define NBT_NEWER_MANAGER "needs a newer NBT Manager"
 
 typedef struct {
     char app[NBT_ID_MAX + 1];
@@ -27,10 +36,18 @@ typedef struct {
     char version[NBT_VERSION_MAX + 1];
     char compatibility[NBT_ID_MAX + 1];
     uint64_t sequence;
+    /* The executable: its size and SHA-256 once decompressed. */
     uint64_t payload_size;
     unsigned char payload_hash[32];
     unsigned char package_hash[32];
+    /* Where the payload starts in the file, how many bytes it takes there and
+     * how they are stored (NBT_COMPRESSION_*; NONE: stored_size ==
+     * payload_size). stored_hash is the SHA-256 of those bytes. */
     off_t payload_offset;
+    uint64_t stored_size;
+    unsigned char stored_hash[32];
+    uint8_t format; /* 1 or 2: NBTMGR1, NBTMGR2 */
+    uint8_t compression;
     /* Optional "setting=" lines after sha256 (see nbt/settings.h). */
     nbt_settings settings;
     nbt_bridge_requirement bridge;
@@ -48,4 +65,9 @@ int nbt_package_peek_app(int fd, char app[NBT_ID_MAX + 1]);
 /* fd must be a seekable, regular file. The caller retains ownership of fd. */
 int nbt_package_verify(int fd, int public_key_fd, const char *app_id, const char *compatibility,
                        nbt_package *out, char *error, unsigned error_size);
+/* Writes the executable of a package verified with nbt_package_verify to
+ * output_fd (decompressed), checking its size and digest again. `progress`,
+ * when set, is told the stored bytes read so far. 0 or -1. */
+int nbt_package_copy_payload(int fd, const nbt_package *verified, int output_fd,
+                             void (*progress)(void *context, uint64_t stored_done), void *context);
 #endif

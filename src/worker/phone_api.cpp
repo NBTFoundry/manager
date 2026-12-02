@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/worker/phone_api.hpp"
 #include "nbt/crypto/ec_public_key.hpp"
+#include "nbt/install_progress.h"
 #include "nbt/util.h"
 #include "nbt/worker/phone_companion.hpp"
 #include "nbt/worker/phone_crashes.hpp"
@@ -113,6 +114,7 @@ core::Result<core::UniqueFd> PhoneApi::uploadStart() {
 }
 void PhoneApi::uploadAbort() {
     receiving_ = false;
+    nbt_install_step(NBT_STEP_NONE, 0);
     (void)nbt_fs_unlink(root_.legacy(), NBT_FS_PHONE_UPLOAD, "manager", NULL);
 }
 int PhoneApi::finishUpload(const http::Request &request, uint64_t now, core::Span<char> out) {
