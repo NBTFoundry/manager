@@ -23,7 +23,7 @@ UiController::UiController()
     : screen(Loading), interfaceName(), port(0), version(), apps(), appCount(0), appStatus(),
       running(), app(), target(), stopping(0), settingsApp(), liveSettings(0), settings(),
       settingIndex(0), settingValue(), holding(0), holdIndex(0), holdMs(0), holdFired(0),
-      clockMs(0), focus(0), status(), review(), recovery(0), host(), message(), detail(), notice(),
+      clockMs(0), focus(0), status(), review(), host(), message(), detail(), notice(),
       captureNote(), queued(0), outstanding(0), fatal(0), exitRequested(0), handover(0),
       nextPollMs(0), pairingDeadlineMs(0), pairingLeftS(0), connected(0), loggedScreen(Loading),
       loggedConnected(0), wifiSsid(), facts(), wifiPass() {
@@ -52,7 +52,7 @@ void UiController::go(Screen nextScreen) {
     if (nextScreen != Apps && nextScreen != Loading) {
         launching[0] = 0; // a shortcut's start ended elsewhere: an error, an install question
     }
-    if (nextScreen == Review || nextScreen == Confirm) {
+    if (nextScreen == Review) {
         // A stop asked from the menu ends behind the install question: its
         // outcome is read on the menu only, and would keep every key ignored.
         stopping = 0;
@@ -149,7 +149,7 @@ size_t UiController::itemCount() const {
     case PhoneConfirm:
     case PhoneForget:
     case RestartIdrive:
-    case Confirm:
+    case Review:
     case Uninstall:
     case SshConfirm:
         return 2;
@@ -160,8 +160,6 @@ size_t UiController::itemCount() const {
     case Shortcuts:
     case ShortcutPick:
         return shortcutItemCount(*this);
-    case Review: // "Install, even if older" only for an application update
-        return review.installed[0] && strcmp(review.app, "manager") ? 3 : 2;
     default: // the self test's and the files screens, else none
         return selfTestScreen(screen) ? selfTestItemCount(*this) : filesItemCount(*this);
     }
@@ -201,7 +199,6 @@ core::Status UiController::init(const char *interfaceValue, unsigned portNumber)
     holdFired = 0;
     clockMs = 0;
     focus = 0;
-    recovery = 0;
     queued = R_LIST;
     outstanding = R_NONE;
     fatal = 0;

@@ -124,11 +124,9 @@ void buildSettings(const UiController &ui, UiView *v) {
 
 // What the driver acts on: application, versions, key, fault-code clearing.
 // The approval stays bound to the package's SHA-256 (APPROVE), never shown.
-void buildReviewConfirm(const UiController &ui, UiView *v) {
+void buildReview(const UiController &ui, UiView *v) {
     const bool update = ui.review.installed[0] != 0;
-    textf(v->title, sizeof(v->title),
-          ui.screen == Review ? (update ? T_REVIEW_UPDATE : T_REVIEW_NEW)
-                              : (ui.recovery ? T_CONFIRM_OLDER : T_CONFIRM_INSTALL));
+    textf(v->title, sizeof(v->title), update ? T_REVIEW_UPDATE : T_REVIEW_NEW);
     const bool manager = !strcmp(ui.review.app, "manager");
     addLine(v, manager ? "NBT Manager" : ui.review.app);
     // "Installed: {1}, new: {2}", or "Version {1}" for a new application.
@@ -138,19 +136,8 @@ void buildReviewConfirm(const UiController &ui, UiView *v) {
         addText(v, T_DEVELOPER_KEY, ui.review.developer);
     }
     reviewPermissions(ui.review, update, v);
-    if (ui.screen == Review) {
-        addItem(v, text(T_REJECT));
-        addItem(v, text(T_INSTALL));
-        if (update && !manager) { // only newer manager releases are accepted
-            addItem(v, text(T_INSTALL_OLDER));
-        }
-    } else {
-        if (ui.recovery) {
-            addText(v, T_OLDER_WARNING);
-        }
-        addItem(v, text(T_NO));
-        addItem(v, text(T_YES_INSTALL));
-    }
+    addItem(v, text(T_REJECT));
+    addItem(v, text(T_INSTALL)); // any version, older ones too
 }
 
 void buildUninstall(const UiController &ui, UiView *v) {
@@ -271,8 +258,7 @@ core::Status ViewBuilder::build(const UiController &ui, UiView &v) {
         selfTestView(ui, v);
         break;
     case Review:
-    case Confirm:
-        buildReviewConfirm(ui, &v);
+        buildReview(ui, &v);
         break;
     case Progress:
         textf(v.title, sizeof(v.title), T_INSTALLING_TITLE);

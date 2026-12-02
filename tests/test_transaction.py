@@ -327,7 +327,11 @@ class TransactionTests(unittest.TestCase):
         # used to leave one for good (car, 0.13.0: the manager's partition
         # went from 368 to 65 MiB free, and a 45 MB update no longer fitted).
         self.assertFalse(list(self.state.glob("tx-*")))
-        self.assertEqual(self.command("begin").returncode, 1)
+        # The same release again installs as any other (0.20.2: any sequence).
+        self.assertEqual(self.command("begin").returncode, 0)
+        self.assertEqual(self.command("confirm").returncode, 0)
+        self.assertEqual(self.active.read_bytes(), self.new)
+        self.assertFalse(list(self.state.glob("tx-*")))
 
     def test_previous_versions_left_by_older_managers_are_removed(self):
         # What updates before 0.13.1 left: tx-<id>/old, one per update.
@@ -439,17 +443,20 @@ class TransactionTests(unittest.TestCase):
                 self.assertEqual(self.active.read_bytes(), self.old)
                 self.assertIn(b"sequence=00000000000000000001", (self.state / "installed").read_bytes())
 
-    def test_downgrade_requires_recovery_and_retains_highwater(self):
+    def test_any_sequence_installs_and_highwater_keeps_the_highest(self):
         self.assertEqual(self.command("begin").returncode, 0)
         self.assertEqual(self.command("confirm").returncode, 0)
-        self.make_upload(self.old, 1)
-        self.assertEqual(self.command("begin").returncode, 1)
-        self.assertEqual(self.command("downgrade").returncode, 0)
-        self.assertEqual(self.command("confirm").returncode, 0)
-        self.assertEqual(self.active.read_bytes(), self.old)
-        self.assertIn(b"highwater=00000000000000000002", (self.state / "installed").read_bytes())
-        self.make_upload(self.new, 2)
-        self.assertEqual(self.command("begin").returncode, 1)
+        # Older, then the same again, then forward to the one left.
+        for payload, sequence in ((self.old, 1), (self.old, 1), (self.new, 2)):
+            with self.subTest(sequence=sequence):
+                self.make_upload(payload, sequence)
+                result = self.command("begin")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.command("confirm").returncode, 0)
+                self.assertEqual(self.active.read_bytes(), payload)
+                record = (self.state / "installed").read_bytes()
+                self.assertIn(b"sequence=%020d" % sequence, record)
+                self.assertIn(b"highwater=00000000000000000002", record)
 
     def test_manager_approval_health_and_running_state(self):
         for i, scenario in enumerate(("healthy", "running", "fail", "running-fail", "wrong-digest", "stop",

@@ -886,7 +886,7 @@ static void test_new_application(void) {
     poll_status(&ui,
                 "STATUS\t2\ttest\t-\tv2\t2\t" DIGEST_A "\tPackage verified; approve in iDrive");
     CHECK(!strcmp(view(&ui).title, "Review new application") && view_contains(&ui, "Version v2") &&
-          view(&ui).itemCount == 2); /* no "even if older" for a new application */
+          view(&ui).itemCount == 2); /* Reject, Install */
     press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeySelect, 1); /* Install: the one confirmation */
     snprintf(approve, sizeof(approve), "APPROVE %s normal", DIGEST_A);
@@ -1006,7 +1006,7 @@ static void test_install_flow(void) {
     CHECK(!strcmp(view(&ui).title, "Review update"));
     /* What the driver can act on, and nothing internal (no hash, no sequence). */
     CHECK(view_contains(&ui, "Installed: v1, new: v2") && !view_contains(&ui, "01234567") &&
-          !view_contains(&ui, "sequence") && view(&ui).itemCount == 3);
+          !view_contains(&ui, "sequence") && view(&ui).itemCount == 2);
     /* An update lists only the permissions it adds; driving says how far control goes. */
     CHECK(!view_contains(&ui, "Uses:") && !view_contains(&ui, "can:"));
     poll_status(&ui, "STATUS\t2\ttest\tv1\tv2\t2\t" DIGEST_A
@@ -1132,17 +1132,26 @@ static void test_upload_progress(void) {
     CHECK(nbt::gui::ReplyParser::parseProgress("PROGRESS\t1\t-1", step, percent) == -1);
 }
 
-static void test_recovery_and_reject(void) {
+/* An older version installs as any other: Reject and Install only, Install
+ * approves at once (the worker takes any sequence). */
+static void test_older_and_reject(void) {
     UiController ui;
-    verified_review(&ui, DIGEST_A);
+    char reply[256];
+    loaded(&ui, "APPS\t2\tdemo\ttest", "RUNNING\t0");
+    open_session(&ui, "SESSION lo 0", "SESSION\t127.0.0.1:4567");
+    exchange(&ui, "STATUS", "STATUS\t1\t-\t-\t-\t0\t-\tReady for upload");
+    idle(&ui);
+    snprintf(reply, sizeof(reply),
+             "STATUS\t2\ttest\tv3\tv2\t2\t%s\tPackage verified; approve in iDrive", DIGEST_A);
+    poll_status(&ui, reply);
+    CHECK(ui.screen == nbt::gui::Review && view_contains(&ui, "Installed: v3, new: v2"));
+    CHECK(view(&ui).itemCount == 2 && ui.itemCount() == 2 &&
+          !strcmp(view(&ui).items[0], "Reject") && !strcmp(view(&ui).items[1], "Install"));
     press(&ui, nbt::gui::KeyDown, 1);
-    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeyDown, 0); /* no third item */
+    CHECK(ui.focus == 1);
     press(&ui, nbt::gui::KeySelect, 1);
-    CHECK(ui.recovery && view_contains(&ui, "Confirm older version") &&
-          view_contains(&ui, "older version"));
-    press(&ui, nbt::gui::KeyDown, 1);
-    press(&ui, nbt::gui::KeySelect, 1);
-    exchange(&ui, "APPROVE " DIGEST_A " recovery", "ERR install"); /* rejected by the worker */
+    exchange(&ui, "APPROVE " DIGEST_A " normal", "ERR install"); /* rejected by the worker */
     CHECK(ui.screen == nbt::gui::Result && view_contains(&ui, "Installation failed"));
     exchange(&ui, "STATUS", "STATUS\t5\ttest\tv1\t-\t0\t-\tCandidate failed; restored");
     CHECK(view_contains(&ui, "restored"));
@@ -1599,7 +1608,7 @@ static void test_tools_menu(void) {
           view_contains(&ui, "Cannot enable SSH"));
 }
 
-/* A manager update from a phone: named, no "Install, even if older". */
+/* A manager update from a phone: named "NBT Manager". */
 static void test_manager_update_review(void) {
     UiController ui;
     loaded(&ui, "APPS\t1\ttest", "RUNNING\t0");
@@ -2722,7 +2731,7 @@ int main(void) {
     test_shortcut_launch_screen();
     test_install_flow();
     test_upload_progress();
-    test_recovery_and_reject();
+    test_older_and_reject();
     test_package_change_requires_new_review();
     test_pairing_exits();
     test_pairing_timeout();

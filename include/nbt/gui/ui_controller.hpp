@@ -172,8 +172,7 @@ public:
      * the GUI does not close for idling meanwhile. */
     bool updating() const {
         return installing() || screen == Pairing || screen == Waiting || screen == PhoneConfirm ||
-               screen == Review || screen == Confirm ||
-               (screen == UsbFiles && files.usbPhase == UsbImporting);
+               screen == Review || (screen == UsbFiles && files.usbPhase == UsbImporting);
     }
     static int parseStatus(const char *reply, WorkerStatus &status);
     /* The car's Wi-Fi Direct group from SESSION; only Pair a phone shows its Wi-Fi QR. */
@@ -262,7 +261,6 @@ public:
     size_t focus;
     WorkerStatus status;
     WorkerStatus review;
-    int recovery;
     char host[32];
     char message[kTextMax + 1];
     char detail[2 * kTextMax + 2]; // the worker's reason, shown on up to two lines

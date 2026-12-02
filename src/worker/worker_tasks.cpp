@@ -120,8 +120,7 @@ void runTask(void *raw) {
         c.result = installNew(c);
         break;
     case Task::InstallUpdate:
-        c.result = nbt_tx_begin(c.fs, c.app, c.digest, c.recovery ? 1 : 0, &c.pending, c.error,
-                                sizeof(c.error));
+        c.result = nbt_tx_begin(c.fs, c.app, c.digest, &c.pending, c.error, sizeof(c.error));
         break;
     case Task::Setup:
         c.result = nbt_manager_refresh_installed(c.fs, c.hmiRoot, nbt_system_remount, &c.changed,

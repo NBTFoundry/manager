@@ -48,7 +48,7 @@ int verifyUploadFd(nbt_fs *fs, const char *app, int upload, nbt_package *package
     return nbt_bridge_check(&package->bridge, &provider, NULL, NULL, error, errorSize);
 }
 
-int beginLocked(nbt_fs *fs, const char *app, const unsigned char approvedHash[32], int recovery,
+int beginLocked(nbt_fs *fs, const char *app, const unsigned char approvedHash[32],
                 nbt_package *package, char *error, unsigned errorSize) {
     char oldHash[65];
     nbt_installed oldRecord;
@@ -88,11 +88,9 @@ int beginLocked(nbt_fs *fs, const char *app, const unsigned char approvedHash[32
         close(upload);
         return TransactionJournal::errorOut(error, errorSize, "approved package changed");
     }
-    if ((!recovery && package->sequence <= oldRecord.highwater) ||
-        (recovery && package->sequence >= oldRecord.sequence)) {
-        close(upload);
-        return TransactionJournal::errorOut(error, errorSize, "release sequence rejected");
-    }
+    // Any signed release of the application installs, older or the same ones
+    // too (the driver chose it on the review); the record's highwater keeps
+    // the highest sequence installed.
     // The asset archive's entries each take a block at most once extracted
     // (one 512-byte header each, NBT_ASSETS_MAX at most).
     const uint64_t entries =
@@ -200,14 +198,14 @@ int nbt_tx_verify(nbt_fs *fs, const char *app, nbt_package *package, char *error
     return result;
 }
 
-int nbt_tx_begin(nbt_fs *fs, const char *app, const unsigned char approved_hash[32], int recovery,
+int nbt_tx_begin(nbt_fs *fs, const char *app, const unsigned char approved_hash[32],
                  nbt_package *package, char *error, unsigned error_size) {
     const int lock = nbt_tx_manager_lock(fs);
     if (lock == -1) {
         return TransactionJournal::errorOut(error, error_size,
                                             "manager update or recovery in progress");
     }
-    const int result = beginLocked(fs, app, approved_hash, recovery, package, error, error_size);
+    const int result = beginLocked(fs, app, approved_hash, package, error, error_size);
     if (lock >= 0) {
         close(lock);
     }
@@ -260,15 +258,14 @@ core::Status AppTransactions::verify(const storage::AppTxLock &lock,
 
 core::Status AppTransactions::begin(const storage::AppTxLock &lock,
                                     const storage::ManagedRoot &root, const char *app,
-                                    const unsigned char approvedHash[32], bool recovery,
-                                    nbt_package *package) {
+                                    const unsigned char approvedHash[32], nbt_package *package) {
     (void)&lock;
     char error[256];
     if (!root.valid() || !approvedHash || !package) {
         return core::Status::error(EINVAL, "invalid transaction arguments");
     }
-    if (nbt_tx_begin(const_cast<nbt_fs *>(root.legacy()), app, approvedHash, recovery ? 1 : 0,
-                     package, error, sizeof(error))) {
+    if (nbt_tx_begin(const_cast<nbt_fs *>(root.legacy()), app, approvedHash, package, error,
+                     sizeof(error))) {
         return operationFailed("application transaction failed");
     }
     return core::Status();

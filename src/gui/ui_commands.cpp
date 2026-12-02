@@ -57,8 +57,7 @@ int UiController::formatCommand(int kind, char *command, size_t size) {
         n = snprintf(command, size, "SESSION %s %u", interfaceName, port);
         break;
     case R_APPROVE:
-        n = snprintf(command, size, "APPROVE %s %s", review.digest,
-                     recovery ? "recovery" : "normal");
+        n = snprintf(command, size, "APPROVE %s normal", review.digest);
         break;
     default:
         return -1;

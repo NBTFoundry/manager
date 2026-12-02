@@ -39,7 +39,6 @@ struct TaskContext {
     char compatibility[NBT_ID_MAX + 1];
     nbt_package pending;
     unsigned char digest[32];
-    bool recovery;
     const char *hmiRoot;
     UsbFiles *usb; // FilesScan, FilesImport
     unsigned changed;

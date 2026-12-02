@@ -57,7 +57,6 @@ struct WorkerState {
     bool previouslyRunning;
     bool serviceWasRunning = false; // its service ran alone: started again after an update
     bool settingsFailed;
-    bool recovery;
     // The self test as a paired phone sees it (its phone page, self_test.hpp): its
     // runs counted since this worker started, and one under way since
     // SELFTEST PREPARE (ended by REPORT or LAST, or given up after ten minutes).
@@ -98,7 +97,7 @@ public:
     core::Result<bool> running(const char *app);
     // Whether the application's service runs (docs/service-bridge.md).
     core::Result<bool> serviceRunning(const char *app);
-    core::Status approve(const unsigned char digest[32], bool recovery, uint64_t nowMs);
+    core::Status approve(const unsigned char digest[32], uint64_t nowMs);
     void cancel(uint64_t nowMs);
     void poll(uint64_t nowMs);
     void shutdown();
@@ -142,7 +141,7 @@ private:
     bool uploadIsManagerRelease();
     core::Status bindManager();
     core::Status approveManager(const unsigned char digest[32], uint64_t nowMs);
-    core::Status approveUpdate(const unsigned char digest[32], bool recovery, uint64_t nowMs);
+    core::Status approveUpdate(const unsigned char digest[32], uint64_t nowMs);
     core::Status beginStop(Operation op, uint64_t nowMs);
     void releaseUpdateLock();
     core::Status beginHostStop(const char *app, Operation op, uint64_t nowMs);

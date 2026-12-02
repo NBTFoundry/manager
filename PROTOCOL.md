@@ -22,8 +22,7 @@ Commands in protocol 1:
 | `SERVICES` | List the provisioned applications whose service runs (capability `service`, `docs/service-bridge.md`): `SERVICES`, a count, then the names. `RUNNING` lists applications only; the GUI shows a service running alone as "service running" on its row, where holding the push stops it. |
 | `SETTINGS <app>` | The settings the application's installed package declares, with their current values: `SETTINGS`, a count (0-12), then one `key\|label\|value\|choice,choice` field each. `ERR settings` when the stored declaration is unreadable. The reserved name `manager` has the manager's own settings (below). |
 | `SET <app> <key> <value>` | Choose one of a declared setting's values; startup-only applications read it when they next start; live-settings apps can re-read the snapshot. `ERR settings` for an undeclared key or a value that is not one of its choices. |
-| `APPROVE <package-sha256> normal` | Approve the exact verified package, subject to the release counter. Replies `OK installing` once accepted. |
-| `APPROVE <package-sha256> recovery` | Approve an older signed release. |
+| `APPROVE <package-sha256> normal` | Approve the exact verified package: an application installs at any sequence, older or the same as the installed one too (the record's highwater keeps the highest); NBT Manager itself only goes forward. `recovery` in place of `normal` (managers before 0.20.2: an older release) is accepted and the same. Replies `OK installing` once accepted. |
 | `CANCEL` | Close the session, abort an upload in progress and discard its staged upload. |
 | `QUIT` | Stop the worker. |
 | `SETUP` | Bring the stable launcher and the iDrive plugin to the active, confirmed manager release (see "The manager's own installation"). It runs on the worker's job: the reply comes when it ends, and later commands wait for it. `SETUP\tcurrent`, `SETUP\tlauncher`, `SETUP\tplugin` or `SETUP\tboth` (what was replaced); `SETUP\ttrial` while an update is on trial and `SETUP\tbusy` during an application update, a verification or a copy (ask again later); `ERR setup`, with the reason in the debug log. |
@@ -109,7 +108,7 @@ stable launcher is not the active release's (`update NBT Manager once with the
 installer first`: an older launcher cannot stage it; the same answer when the
 stable launcher does not list the release's format in `--capabilities`). `STATUS` then reports
 application `manager` with the running and the new version; the GUI reviews it
-as "NBT Manager", without "Install, even if older". `APPROVE` re-verifies it
+as "NBT Manager". `APPROVE` re-verifies it
 under the operation lock, moves it to `state/manager/release.upload`, writes
 `state/manager/stage.request` (`NBTSTAGE1\nsha256=<hex>\n`) and reports state
 `4` "NBT Manager <version> starts in a moment". The worker
@@ -680,8 +679,8 @@ English, but for the message logged with a screen change, which is as shown.
 
 A signed upload is reviewed regardless of whether the driver selected the
 waiting screen. Review defaults to Reject; Install is the one confirmation and
-approves at once. Recovery (an older version) is separate and explicitly
-labelled, and still asks a second Yes, with No focused, under its warning. `APPROVE` is emitted
+approves at once, an older version too (the review shows both versions;
+before 0.20.2 an older one needed "Install, even if older"). `APPROVE` is emitted
 only from controller input, bound to the digest in the latest verified STATUS.
 Package changes require a new review. Only the private channel can confirm
 pairing or uninstall. `src/gui/phone_ui.cpp` keeps background phone queries in

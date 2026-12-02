@@ -22,8 +22,8 @@ namespace {
 bool polling(const UiController &ui) {
     return ui.screen == PhoneConfirm || (ui.screen == Uninstall && ui.phoneAction[0]) ||
            ui.screen == Waiting || ui.screen == Pairing || ui.screen == Settings ||
-           ui.screen == Choice || ui.screen == Review || ui.screen == Confirm ||
-           ui.screen == Progress || (ui.screen == Apps && ui.stopping) || filesPolling(ui);
+           ui.screen == Choice || ui.screen == Review || ui.screen == Progress ||
+           (ui.screen == Apps && ui.stopping) || filesPolling(ui);
 }
 
 } // namespace
@@ -163,18 +163,7 @@ int UiController::press(Key key) {
             leaveSession(text(T_UPDATE_REJECTED));
             return 1;
         }
-        // Install is the one confirmation; an older version first shows its warning.
-        recovery = focus == 2;
-        if (recovery) {
-            go(Confirm);
-            return 1;
-        }
-        /* fall through */
-    case Confirm:
-        if (screen == Confirm && (key == KeyBack || focus == 0)) {
-            go(Review);
-            return 1;
-        }
+        // Install is the one confirmation, for any version (older ones too).
         if (!ReplyParser::samePackage(status, review)) {
             if (status.state != W_VERIFIED || strcmp(status.app, app)) {
                 leaveSession(text(T_SESSION_ENDED));

@@ -18,7 +18,7 @@ public:
     static core::Status verify(const storage::AppTxLock &lock, const storage::ManagedRoot &root,
                                const char *app, nbt_package *package);
     static core::Status begin(const storage::AppTxLock &lock, const storage::ManagedRoot &root,
-                              const char *app, const unsigned char approvedHash[32], bool recovery,
+                              const char *app, const unsigned char approvedHash[32],
                               nbt_package *package);
     static core::Status confirm(const storage::AppTxLock &lock, const storage::ManagedRoot &root,
                                 const char *app);

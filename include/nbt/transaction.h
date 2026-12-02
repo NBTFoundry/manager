@@ -31,7 +31,9 @@ int nbt_tx_manager_lock(nbt_fs *fs);
 int nbt_tx_installed(nbt_fs *fs, const char *app, nbt_installed *record);
 int nbt_tx_verify(nbt_fs *fs, const char *app, nbt_package *package, char *error,
                   unsigned error_size);
-int nbt_tx_begin(nbt_fs *fs, const char *app, const unsigned char approved_hash[32], int recovery,
+/* Installs the staged package approved by its digest: any sequence, older or
+ * the same as the installed one too. */
+int nbt_tx_begin(nbt_fs *fs, const char *app, const unsigned char approved_hash[32],
                  nbt_package *package, char *error, unsigned error_size);
 int nbt_tx_confirm(nbt_fs *fs, const char *app, char *error, unsigned error_size);
 int nbt_tx_recover(nbt_fs *fs, const char *app, char *error, unsigned error_size);

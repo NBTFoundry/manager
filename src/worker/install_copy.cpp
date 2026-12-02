@@ -29,7 +29,6 @@ void Worker::install(uint64_t nowMs) {
     task_.task = Task::InstallUpdate;
     snprintf(task_.app, sizeof(task_.app), "%s", state_.app);
     memcpy(task_.digest, state_.approved.data(), sizeof(task_.digest));
-    task_.recovery = state_.recovery;
     task_.pending = state_.pending;
     state_.approved.wipe();
     snprintf(state_.message, sizeof(state_.message), "Installing update");

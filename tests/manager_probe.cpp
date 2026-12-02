@@ -293,7 +293,7 @@ int main(int argc, char **argv) {
     memcpy(digest, state.pending.package_hash, sizeof(digest));
     if (!strcmp(scenario, "wrong-digest")) {
         digest[0] ^= 1;
-        CHECK(!worker.approve(digest, false, 13).ok() && state.state == State::Verified);
+        CHECK(!worker.approve(digest, 13).ok() && state.state == State::Verified);
         worker.cancel(14);
         worker.shutdown();
         return 0;
@@ -310,7 +310,7 @@ int main(int argc, char **argv) {
         worker.shutdown();
         return 0;
     }
-    CHECK(worker.approve(state.pending.package_hash, false, 13).ok());
+    CHECK(worker.approve(state.pending.package_hash, 13).ok());
     CHECK(state.state == State::Installing && state.updateLock.valid());
     CHECK(!state.session.active(0));
     CHECK(start(worker, "test", 13) == -1 && stop(worker, "test", 13) == -1);

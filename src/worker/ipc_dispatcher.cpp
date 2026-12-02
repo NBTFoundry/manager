@@ -220,10 +220,10 @@ core::Status IpcDispatcher::handleApprove(char *cursor, uint64_t nowMs) {
     if (!hex || !mode || cursor ||
         !core::hexDecode(core::StringRef(hex), core::Span<uint8_t>(digest.data(), digest.size()))
              .ok() ||
-        (strcmp(mode, "normal") && strcmp(mode, "recovery"))) {
+        (strcmp(mode, "normal") && strcmp(mode, "recovery"))) { // the same since 0.20.2
         return control_.respond("ERR invalid-command\n");
     }
-    const core::Status approved = worker_.approve(digest.data(), !strcmp(mode, "recovery"), nowMs);
+    const core::Status approved = worker_.approve(digest.data(), nowMs);
     return control_.respond(approved.ok() ? "OK installing\n" : "ERR install\n");
 }
 

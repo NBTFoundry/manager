@@ -51,7 +51,7 @@ int main(int argc, char **argv) {
         rc = 0;
     } else if (!strcmp(argv[3], "confirm")) {
         rc = nbt_tx_confirm(&fs, argv[2], error, sizeof(error));
-    } else if (!strcmp(argv[3], "begin") || !strcmp(argv[3], "downgrade")) {
+    } else if (!strcmp(argv[3], "begin")) {
         fd = nbt_fs_open(&fs, NBT_FS_UPLOAD, argv[2], NULL, NBT_FS_READ);
         key = nbt_apps_key_fd(); // NBT_TEST_APPS_KEY
         if (fd < 0 || key < 0) {
@@ -63,8 +63,7 @@ int main(int argc, char **argv) {
         if (!rc) {
             unsigned char approved[32];
             memcpy(approved, p.package_hash, sizeof(approved));
-            rc = nbt_tx_begin(&fs, argv[2], approved, !strcmp(argv[3], "downgrade"), &p, error,
-                              sizeof(error));
+            rc = nbt_tx_begin(&fs, argv[2], approved, &p, error, sizeof(error));
         }
     } else {
         return 2;

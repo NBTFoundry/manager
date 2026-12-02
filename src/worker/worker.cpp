@@ -24,7 +24,7 @@ namespace worker {
 WorkerState::WorkerState()
     : ended(Ended::None), generic(false), newApp(false), pending(), app(), hostApp(), hostStopMs(0),
       hostKilled(false), message(), installStartedMs(0), updateLock(), previouslyRunning(false),
-      settingsFailed(false), recovery(false), approved(), op(Operation::None), state(State::Idle) {
+      settingsFailed(false), approved(), op(Operation::None), state(State::Idle) {
 }
 
 Worker::Worker(storage::ManagedRoot &root, process::ChildRunner &children,
@@ -258,11 +258,11 @@ core::Status Worker::stop(const char *app, uint64_t nowMs) {
     return core::Status();
 }
 
-core::Status Worker::approve(const unsigned char digest[32], bool recovery, uint64_t nowMs) {
+core::Status Worker::approve(const unsigned char digest[32], uint64_t nowMs) {
     if (state_.managerUpdate) {
         return approveManager(digest, nowMs);
     }
-    return state_.newApp ? installNew(digest, nowMs) : approveUpdate(digest, recovery, nowMs);
+    return state_.newApp ? installNew(digest, nowMs) : approveUpdate(digest, nowMs);
 }
 
 // A new application: nothing runs and nothing needs restoring, so it is

@@ -61,7 +61,7 @@ void Worker::restoreBegin(uint64_t nowMs) {
     }
 }
 
-core::Status Worker::approveUpdate(const unsigned char digest[32], bool recovery, uint64_t nowMs) {
+core::Status Worker::approveUpdate(const unsigned char digest[32], uint64_t nowMs) {
     if (state_.state != State::Verified ||
         (state_.op != Operation::None && state_.op != Operation::HostStop) ||
         (state_.op != Operation::None && strcmp(state_.hostApp, state_.app)) ||
@@ -71,7 +71,6 @@ core::Status Worker::approveUpdate(const unsigned char digest[32], bool recovery
         return core::Status::error(EACCES, "approval rejected");
     }
     memcpy(state_.approved.data(), digest, state_.approved.size());
-    state_.recovery = recovery;
     sessionEnd(nowMs, Ended::None);
     core::Result<bool> isRunning = running(state_.app);
     core::Result<bool> service = serviceRunning(state_.app);

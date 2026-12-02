@@ -33,7 +33,6 @@ enum Screen {
     Settings,
     Pairing,
     Review,
-    Confirm,
     Progress,
     Result,
     Error,

@@ -117,7 +117,6 @@ void updateUiStatus(UiController &ui) {
         ui.queued = R_CANCEL;
         return;
     case Review:
-    case Confirm:
         if (ReplyParser::samePackage(s, ui.review)) {
             return;
         }
