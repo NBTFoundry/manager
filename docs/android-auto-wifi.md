@@ -33,7 +33,8 @@ uses `wfd0` whenever the group is up and NBT-AAD is set to use it.
   reach the car only on the group, at any time, and pairing is quicker with
   it up. Switched off at Cancel, the phone lost the car 50 ms after the
   driver confirmed Pair a phone, before it read the result (car without
-  Miracast or Android Auto, 1 Dec). Android Auto's choice of network no
+  Miracast or Android Auto, 1 Dec). With the group kept on, that car paired
+  and installed from the phone (2 Dec). Android Auto's choice of network no
   longer matters to the manager.
 - **Packet filter.** The manager adds and removes only its own labelled rule
   (`nbt-manager`, TCP 8080 on `wfd0`) through `/dev/pf`. It never enables,
