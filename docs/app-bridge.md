@@ -13,8 +13,8 @@ the push on a running one stops it. Capabilities give an application more: comin
 a status label in the menu, live settings, MOST messages under a signed policy,
 a wired USB gamepad, the decoded iDrive controller and a folder of files.
 
-The current provider is **bridge 1.15 with
-`show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch`**. Applications on the SDK
+The current provider is **bridge 1.16 with
+`show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic`**. Applications on the SDK
 (`NBTFoundry/sdk`) get the application side of every capability.
 
 | Capability | Since | Section |
@@ -34,6 +34,7 @@ The current provider is **bridge 1.15 with
 | `service` (a background service beside the screen) | 1.9 | [10](#10-background-service-capability-service-bridge-19), [service-bridge.md](service-bridge.md) |
 | `companion` (a page in the phone app) | 1.9; with `runner` 1.11 | [11](#11-phone-companion-capability-companion-bridge-19), [companion-bridge.md](companion-bridge.md) |
 | `touch` (touch screen on the application surface) | 1.10; with `hold` 1.14 | [Touch input](#touch-input) |
+| `mic` (the car's microphone while on screen) | 1.16 with `show` or `hold` | [Microphone](#microphone) |
 
 What an application declares is shown to the driver as permissions before it
 installs ([permissions.md](permissions.md)).
@@ -111,6 +112,7 @@ how the manager provides each part.
 | Files | user -> app | `files`: the folder `NBT_FILES_DIR`, filled from the phone or a USB stick under the signed `bridge-files` policy ([files-bridge.md](files-bridge.md)) |
 | Focus hold | app <-> manager | `hold` (1.6): requests on `NBT_HOLD_FD=9`, answers in the file `NBT_HOLD_STATE` (5) |
 | Touch screen | manager -> app | `touch` (1.10), a frame per datagram on fd 12 while the app is shown, or (1.14) while iDrive is held for it |
+| Microphone | car <-> app | `mic` (1.16): requests and the car's microphone on `NBT_MIC_FD=13` while the app is shown or iDrive is held for it ([Microphone](#microphone)) |
 | Car data | car -> app | `car-data` (1.6): the iDrive car data named in the signed `bridge-cds` list, one file per name in `NBT_CDS_DIR` (6) |
 | Network | phone -> app | `net` (1.6): the signed `bridge-net` rules let in through the packet filter while it runs; `NBT_NET` (7) |
 | Runner | manager -> app | `runner` (1.7): a payload with the SDK's NBT ABI note runs under the release's `nbt-runner` (8) |
@@ -610,6 +612,30 @@ ID (0–4), an 8-bit phase (1 down, 2 move, 3 up), then 16-bit x and y in panel
 pixels from the top left. A zero-contact frame cancels active touches, including
 at focus changes. A gap in the sequence also cancels an in-progress gesture.
 The SDK pointer reader scales samples to the application's drawing dimensions.
+
+### Microphone
+
+Declare `--bridge 1.16 --bridge-optional mic` with `show` or `hold`. The user
+process receives a nonblocking datagram socket on fd 13 (`NBT_MIC_FD`); a
+service or install check has none. Shown as the permission "microphone".
+
+- The application asks: 4 bytes, ASCII m, version 1, on (1) or off (0), zero.
+- The manager records only while it asked and is on screen: its surface shown
+  and not paused, or iDrive held for it (`hold` or `peek` answered `held`). The
+  mixer records (`NBTMIXM`, [audio-mixer.md](audio-mixer.md)); the host relays.
+- Each datagram: a 12-byte header, then mono S16LE samples (2048 at most).
+  Bytes 0–3: ASCII M, version 1, on (0 or 1), the reason when off; a 16-bit
+  rate at byte 4 (16000), the 16-bit sample count at 6, a 32-bit sequence at
+  8. A state without samples on every change; a gap in the sequence is lost
+  audio.
+- Off reasons: 0 not asked, 1 not on screen, 2 unavailable (no mixer, or the
+  car's input did not open; tried again every 5 s while asked).
+- Reader `nbt::mic::Input` (`include/nbt/mic/input.hpp`,
+  `include/nbt/mic_wire.h`), copied into the SDK.
+
+Voice prompts need no capability: the mixer's `NBTMIXP` plays them on the
+navigation prompter, other sound lowered, or in the mix
+([audio-mixer.md](audio-mixer.md)).
 
 ## Design notes
 

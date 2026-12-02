@@ -6,6 +6,8 @@
 #include "nbt/diag_policy.h"
 #include "nbt/diag_wire.h"
 #include "nbt/files_policy.h"
+#include "nbt/mic/input.hpp"
+#include "nbt/mic_wire.h"
 #include "nbt/net_policy.h"
 #include "nbt/permissions.h"
 #include "nbt/process/companion_files.hpp"
@@ -348,7 +350,7 @@ static void cds_net_declarations(void) {
     assert(strstr(text, "new_bridge-cds=driving.gear,sensors.PDCStatus\n"
                         "new_bridge-net=tcp:5277@uap0+wfd0\n"));
     nbt_bridge_current(&provider);
-    assert(provider.versions[0].minor == 15);
+    assert(provider.versions[0].minor == 16);
     assert(!nbt_bridge_check(&need, &provider, NULL, &grant, error, sizeof(error)) &&
            !strcmp(grant.caps, "status,hold,car-data,net"));
     memset(&old, 0, sizeof(old));
@@ -551,6 +553,67 @@ static void service_declarations(void) {
     assert(nbt_bridge_requirement_parse(&p, "", &need)); /* runs in the background already */
 }
 
+/* The microphone (bridge 1.16): for an application with a screen, shown as
+ * a permission; its requests, states and samples. */
+static void mic_declarations_and_wire(void) {
+    nbt_bridge_requirement need;
+    char *p;
+    char held[] = "bridge=1.16\nbridge-uses=\nbridge-optional=hold,mic\n";
+    p = held;
+    assert(!nbt_bridge_requirement_parse(&p, "", &need) &&
+           nbt_permissions(&need) == NBT_PERM_MICROPHONE);
+    char shown[] = "bridge=1.16\nbridge-uses=show,mic\nbridge-optional=\n";
+    p = shown;
+    assert(!nbt_bridge_requirement_parse(&p, "", &need));
+    char old[] = "bridge=1.15\nbridge-uses=show\nbridge-optional=mic\n";
+    p = old;
+    assert(nbt_bridge_requirement_parse(&p, "", &need)); /* came with 1.16 */
+    char screenless[] = "bridge=1.16\nbridge-uses=status\nbridge-optional=mic\n";
+    p = screenless;
+    assert(nbt_bridge_requirement_parse(&p, "", &need)); /* never on screen */
+
+    uint8_t request[NBT_MIC_WIRE_REQUEST_SIZE];
+    int on = -1;
+    assert(nbt_mic_wire_request_encode(1, request, sizeof(request)) == 4 &&
+           !nbt_mic_wire_request_decode(request, sizeof(request), &on) && on == 1);
+    assert(nbt_mic_wire_request_encode(2, request, sizeof(request)) < 0);
+    request[3] = 1;
+    assert(nbt_mic_wire_request_decode(request, sizeof(request), &on));
+
+    uint8_t datagram[NBT_MIC_WIRE_MAX + 2];
+    nbt_mic_wire_header h, back;
+    memset(&h, 0, sizeof(h));
+    h.on = 1;
+    h.rate = 16000;
+    h.samples = 3;
+    h.sequence = 7;
+    assert(nbt_mic_wire_encode(&h, datagram, sizeof(datagram)) == 12);
+    const int16_t pcm[3] = {1, -2, 300};
+    memcpy(datagram + 12, pcm, sizeof(pcm));
+    assert(!nbt_mic_wire_decode(datagram, 18, &back) && back.on == 1 && back.rate == 16000 &&
+           back.samples == 3 && back.sequence == 7);
+    assert(nbt_mic_wire_decode(datagram, 17, &back)); /* the samples' size */
+    nbt::mic::Input input;
+    int16_t got[4];
+    size_t count = 0;
+    assert(input.feed(datagram, 18, got, 4, &count) && count == 3 && got[2] == 300 && input.on() &&
+           input.rate() == 16000);
+    h.sequence = 9; /* one lost */
+    assert(nbt_mic_wire_encode(&h, datagram, sizeof(datagram)) == 12);
+    assert(input.feed(datagram, 18, got, 4, &count) && input.lost() == 1);
+    memset(&h, 0, sizeof(h));
+    h.reason = NBT_MIC_OFF_NOT_SHOWN;
+    h.sequence = 10;
+    assert(nbt_mic_wire_encode(&h, datagram, sizeof(datagram)) == 12);
+    assert(input.feed(datagram, 12, got, 4, &count) && count == 0 && !input.on() &&
+           input.reason() == NBT_MIC_OFF_NOT_SHOWN);
+    h.samples = 1; /* off with samples */
+    assert(nbt_mic_wire_encode(&h, datagram, sizeof(datagram)) < 0);
+    h.samples = 0;
+    h.reason = 3;
+    assert(nbt_mic_wire_encode(&h, datagram, sizeof(datagram)) < 0);
+}
+
 /* Phone companions (bridge 1.9, docs/companion-bridge.md): the declaration,
  * the page's frame, the event lines and the files the worker keeps. */
 static void companion_declarations_and_files(void) {
@@ -635,6 +698,7 @@ static void companion_declarations_and_files(void) {
 int main(void) {
     status_lines();
     companion_declarations_and_files();
+    mic_declarations_and_wire();
     diag_policy_and_wire();
     service_declarations();
     gateway_file();
@@ -663,11 +727,11 @@ int main(void) {
     assert(!nbt_bridge_caps_valid(text));
     nbt_bridge_current(&provider);
     assert(provider.count == 1 && provider.versions[0].major == 1 &&
-           provider.versions[0].minor == 15 &&
+           provider.versions[0].minor == 16 &&
            provider.versions[0].oldest == NBT_BRIDGE_OLDEST_MINOR &&
            !strcmp(provider.versions[0].caps, "show,status,live-settings,most,gamepad,controller,"
                                               "files,hold,car-data,net,runner,diag,service,"
-                                              "companion,touch"));
+                                              "companion,touch,mic"));
     /* Bridge 1.7: an application built without the QNX SDP requires runner. */
     memset(&need, 0, sizeof(need));
     need.major = 1;

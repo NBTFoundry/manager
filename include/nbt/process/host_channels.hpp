@@ -3,6 +3,7 @@
 #define NBT_PROCESS_HOST_CHANNELS_HPP
 #include "nbt/bridge.h"
 #include "nbt/gamepad/relay.hpp"
+#include "nbt/process/mic_relay.hpp"
 #include "nbt/process/touch_channel.hpp"
 namespace nbt {
 namespace process {
@@ -24,10 +25,21 @@ public:
     int touch() const {
         return touch_.fd();
     }
+    int mic() const {
+        return micChild_.get();
+    }
+    /* The microphone relay's descriptors, for the host's poll (-1: none). */
+    int micAppFd() const {
+        return mic_.appFd();
+    }
+    int micMixerFd() const {
+        return mic_.mixerFd();
+    }
     int wakeFd() const;
     /* `heldTouch`, `heldController`: an application that holds iDrive for its
      * own surface gets its touch (bridge 1.14) or its controller (1.15) while
-     * iDrive is held for it (setHeld). */
+     * iDrive is held for it (setHeld). Its microphone (`mic`, 1.16) too; an
+     * application with the manager's surface has it while not paused. */
     void spawned(bool surface, bool heldTouch = false, bool heldController = false);
     void setHeld(bool held);
     /* Paused: no MOST messages, controller states or gamepad input reach the
@@ -38,12 +50,13 @@ public:
     void releaseChildren();
 
 private:
-    core::UniqueFd most_, gamepad_, controller_;
+    core::UniqueFd most_, gamepad_, controller_, micChild_;
     TouchChannel touch_;
+    MicRelay mic_;
     gamepad::Relay relay_; // the GUI owns the pads; this relays them
     bool mostPolled_;
     bool surface_;
-    bool heldController_, controllerHeld_;
+    bool heldController_, controllerHeld_, paused_;
 };
 } // namespace process
 } // namespace nbt

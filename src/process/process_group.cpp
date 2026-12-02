@@ -88,18 +88,18 @@ int ProcessGroup::ended(nbt_process *child, unsigned tries) {
 int ProcessGroup::start(nbt_fs *fs, const char *app, nbt_fs_path_kind kind, const char *slot,
                         char *const *environment, int statusFd, int mostFd, nbt_process *child,
                         uint64_t nowMs, int gamepadFd, int controllerFd, int holdFd, int diagFd,
-                        int companionFd, int touchFd, nbt_fs_path_kind leaseKind) {
+                        int companionFd, int touchFd, int micFd, nbt_fs_path_kind leaseKind) {
     const ChildSandbox sandbox = defaultAppSandbox();
     return start(fs, app, kind, slot, environment, statusFd, mostFd, -1,
                  kind == NBT_FS_ACTIVE ? &sandbox : NULL, child, nowMs, gamepadFd, controllerFd,
-                 holdFd, diagFd, companionFd, touchFd, leaseKind);
+                 holdFd, diagFd, companionFd, touchFd, micFd, leaseKind);
 }
 
 int ProcessGroup::start(nbt_fs *fs, const char *app, nbt_fs_path_kind kind, const char *slot,
                         char *const *environment, int statusFd, int mostFd, int outputFd,
                         const ChildSandbox *sandbox, nbt_process *child, uint64_t nowMs,
                         int gamepadFd, int controllerFd, int holdFd, int diagFd, int companionFd,
-                        int touchFd, nbt_fs_path_kind leaseKind) {
+                        int touchFd, int micFd, nbt_fs_path_kind leaseKind) {
     char path[NBT_PATH_MAX];
     char *argv[16];
     const char *executable = path;
@@ -107,7 +107,7 @@ int ProcessGroup::start(nbt_fs *fs, const char *app, nbt_fs_path_kind kind, cons
     int active = -1, lease = -1, leaseChild = -1, pipefds[2] = {-1, -1};
     int readyParent = -1, readyChild = -1;
     MappedChannels channels(statusFd, mostFd, gamepadFd, controllerFd, outputFd, holdFd, diagFd,
-                            companionFd, touchFd);
+                            companionFd, touchFd, micFd);
     pid_t pid = 0;
     if (!channels.valid() || !child || child->pid > 0 ||
         nbt_fs_path(fs, kind, app, slot, path, sizeof(path))) {
@@ -148,8 +148,8 @@ int ProcessGroup::start(nbt_fs *fs, const char *app, nbt_fs_path_kind kind, cons
     }
     {
         // Standard streams as the caller's (or outputFd), then ready 3, lease 4, status 5,
-        // MOST 6, gamepad 7, controller 8, hold 9, diag 10, companion 11, touch 12; up to the last
-        // one present.
+        // MOST 6, gamepad 7, controller 8, hold 9, diag 10, companion 11, touch 12, mic 13; up to
+        // the last one present.
         const int out = channels.output() >= 0 ? channels.output() : 1;
         const int err = channels.output() >= 0 ? channels.output() : 2;
         const int fds[] = {0,
@@ -164,7 +164,8 @@ int ProcessGroup::start(nbt_fs *fs, const char *app, nbt_fs_path_kind kind, cons
                            channels.hold(),
                            channels.diag(),
                            channels.companion(),
-                           channels.touch()};
+                           channels.touch(),
+                           channels.mic()};
         unsigned count = sizeof(fds) / sizeof(fds[0]);
         while (count > 5 && fds[count - 1] < 0) {
             --count;

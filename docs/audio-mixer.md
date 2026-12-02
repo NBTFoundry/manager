@@ -103,6 +103,23 @@ once, the mixer releases the connection and builds it again (`audio route
 failed writes, and an application found on screen after standby stayed
 silent until it was started again.
 
+**Voice prompts** (`NBTMIXP`, the SDK's `MixPrompts`). A navigation prompt
+plays on the head unit's prompter as iDrive's own navigation speaks: the audio
+focus of the navigation source (`audioconn -b 0x1a 0x1`, granted within 2 s)
+and io-amp's `input_mono_0` (mono, 44100 Hz, else 48000), released 500 ms
+after its last sound. Everything else in the mix is lowered by 12 dB
+meanwhile (80 ms down, 500 ms back). When the focus is refused or the input
+does not open, the prompt plays in the mix instead and the prompter is tried
+again 30 s later (`NBT_PROMPT_EP=0`: always in the mix). A prompt ends 2 s
+after its last audio or at the client's end record; the mixer answers where
+it played (`D`: on the prompter, in the mix, or dropped).
+
+**The microphone** (`NBTMIXM`, for the manager's hosts: capability `mic`,
+[app-bridge.md](app-bridge.md#microphone)). The mixer records io-amp's
+`output_mono_AirPlayUL` (`NBT_MIC_EP`), mono 16000 Hz, while at least one
+host listens, and sends each 512-byte buffer to each. Prompt and microphone
+clients keep the mixer running as holds do; they never open its output.
+
 **Its log.** The mixer writes to the manager's debug log while that is on
 (lines starting `[runner]`); before 0.19.3 its lines went nowhere.
 
@@ -110,7 +127,8 @@ silent until it was started again.
 
 - An application on an older SDK opens the output itself: while the mixer
   plays, that open may fail, or the two may not mix.
-- Android Auto's daemon plays through its own player, not the mixer.
+- Android Auto's daemon plays through its own player, not the mixer, except
+  its voice prompts from bridge 1.16.
 - A change of the native audio setting applies to applications started
   after it, once no other application or service plays (a release before
   0.5.3: 30 s after the last one stopped).

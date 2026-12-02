@@ -18,6 +18,7 @@ any permission: the driver decides.
 | your files | `files` | Uses |
 | phone network | `net` | Uses |
 | phone screen | `companion` | Uses |
+| microphone | `mic` | Uses |
 | MOST bus | `most` `rx` | Uses |
 | clear fault codes | `diag` `clear` | Can |
 | control the car | `diag` `control`: writes, input/output control, routines | Can |

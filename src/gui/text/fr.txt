@@ -118,6 +118,7 @@ perm_engine = données moteur
 perm_files = vos fichiers
 perm_phone_net = réseau du téléphone
 perm_companion = écran du téléphone
+perm_microphone = micro
 perm_most_read = bus MOST
 perm_clear = effacer les codes défaut
 perm_control = commander le véhicule

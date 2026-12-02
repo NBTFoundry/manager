@@ -320,6 +320,10 @@ first. No signed policy is needed and no raw MOST is exposed. See
 
 The user process of a touch-enabled app receives panel input over fd 12 on bridge 1.10. See [touch input](docs/app-bridge.md#touch-input) for grants and the datagram format.
 
+## Microphone bridge
+
+Bridge **1.16** adds `mic`: the car's microphone on fd 13 (`NBT_MIC_FD`), recorded by the mixer only while the application asked and is on screen. See [microphone](docs/app-bridge.md#microphone).
+
 ## Applications' files
 
 Bridge **1.5** adds `files`: a folder of files the user brings to the car, on

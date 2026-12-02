@@ -65,7 +65,8 @@ size_t bridgeEnvironment(nbt_app_environment *out, size_t count, const nbt_bridg
                                               {"hold", "NBT_HOLD_FD=9"},
                                               {"diag", "NBT_DIAG_FD=10"},
                                               {"companion", "NBT_COMPANION_FD=11"},
-                                              {"touch", "NBT_TOUCH_FD=12"}};
+                                              {"touch", "NBT_TOUCH_FD=12"},
+                                              {"mic", "NBT_MIC_FD=13"}};
     const bool user = launch && !strcmp(launch, "user");
     for (unsigned i = 0; user && i < sizeof(channels) / sizeof(channels[0]); ++i) {
         if (nbt_bridge_cap_has(grant.caps, channels[i][0])) {

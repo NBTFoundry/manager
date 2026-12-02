@@ -2082,7 +2082,7 @@ static void test_errors_and_misuse(void) {
                                     "\tPackage verified; approve in iDrive\t-\tperm:304:200",
                                     status) == 0 &&
           status.permissions == 0x304 && status.newPermissions == 0x200 && !status.developer[0]);
-    const char *badPermissions[] = {"clear-codes", "perm:304:800", "perm:1fff:0",
+    const char *badPermissions[] = {"clear-codes", "perm:304:800", "perm:3fff:0",
                                     "perm:4:4x",   "perm:4",       "perm::"};
     for (const char *bad : badPermissions) {
         char reply[256];

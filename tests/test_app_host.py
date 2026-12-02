@@ -577,7 +577,7 @@ while not stopping:
         self.wait_for(lambda: show_holder(self.host_lock))
         host, application = lock_holder(self.host_lock), lock_holder(self.lease)
         self.assertEqual(show_holder(self.host_lock), host)
-        self.assertIn("bridge=1.15", self.events())
+        self.assertIn("bridge=1.16", self.events())
         self.assertIn("caps=show", self.events())
         # The one application surface, held by this host for its life.
         self.assertIn("surface=1291", self.events())
@@ -1842,6 +1842,115 @@ event("exit")
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: "exit" in self.events())
         self.assertEqual(command("QUIT"), "OK")
+
+    def test_bridge_116_microphone_reaches_a_held_app_only_on_screen(self):
+        """Bridge 1.16 `mic`: an application that holds iDrive asks for the
+        microphone on fd 13; the host connects to the mixer ("NBTMIXM") and
+        relays what it records only while iDrive is held for the
+        application, and lets it go (the mixer stops recording) otherwise."""
+        listener = socket.socket()
+        listener.bind(("127.0.0.1", 0))
+        address = "127.0.0.1:%d" % listener.getsockname()[1]
+        listener.close()
+        marks = Path(self.tmp.name) / "mixer-mic"
+        runner = Path(self.tmp.name) / "runner"
+        runner.write_text("#!/usr/bin/python3\n"
+                          "import socket, struct, sys, threading, time\n"
+                          f"marks = {str(marks)!r}\n"
+                          "def note(text):\n"
+                          "    with open(marks, 'a') as out:\n        out.write(text + '\\n')\n"
+                          "host, port = sys.argv[2].rsplit(':', 1)\n"
+                          "s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n"
+                          "s.bind((host, int(port))); s.listen(4)\n"
+                          "def serve(c):\n"
+                          "    hello = c.recv(8)\n"
+                          "    if hello == b'NBTMIXH\\n':\n"
+                          "        c.sendall(b'NBTMIXH 1\\n'); c.recv(1); return\n"
+                          "    if hello != b'NBTMIXM\\n':\n        c.close(); return\n"
+                          "    note('mic on'); c.sendall(b'NBTMIXM 16000\\n')\n"
+                          "    try:\n"
+                          "        while True:\n"
+                          "            c.sendall(b'M\\x00\\x08\\x00' + struct.pack('<4h', 1, -2, 3, -4))\n"
+                          "            time.sleep(0.05)\n"
+                          "    except OSError:\n        note('mic off')\n"
+                          "while True:\n"
+                          "    c, _ = s.accept()\n"
+                          "    threading.Thread(target=serve, args=(c,), daemon=True).start()\n")
+        runner.chmod(0o700)
+        self.trace = self.root / "app-events"
+        self.trace.write_text("")
+        program = r"""#!/usr/bin/python3
+import fcntl, os, signal, socket, struct, time
+path = @LOG@
+stopping = False
+def event(text):
+    with open(path, "a") as output:
+        output.write(text + "\n")
+def stop(number, frame):
+    global stopping
+    stopping = True
+signal.signal(signal.SIGTERM, stop)
+signal.signal(signal.SIGUSR1, lambda n, f: None)
+fcntl.lockf(4, fcntl.LOCK_SH | fcntl.LOCK_NB)
+event("mic=" + os.environ.get("NBT_MIC_FD", "absent"))
+mic = socket.socket(fileno=13)
+mic.setblocking(False)
+mic.send(b"m\x01\x01\x00")
+os.pwrite(9, b"1 hold\n", 0)
+last, shown = 0, None
+while not stopping:
+    now = time.monotonic()
+    if now - last >= 0.5:
+        os.write(3, b"R")
+        last = now
+    while True:
+        try:
+            r = mic.recv(8192)
+        except BlockingIOError:
+            break
+        on, reason, rate, samples = r[2], r[3], *struct.unpack_from("<HH", r, 4)
+        if samples:
+            if shown != "samples":
+                event("samples %d %s" % (samples, struct.unpack_from("<%dh" % samples, r, 12)))
+                shown = "samples"
+        else:
+            event("state %d %d %d" % (on, reason, rate))
+            shown = None
+    time.sleep(0.01)
+event("exit")
+""".replace("@LOG@", repr(str(self.trace)))
+        active = self.root / "apps/test/bin/app"
+        active.write_text(program)
+        active.chmod(0o700)
+        (self.root / "state/test/installed").write_text(
+            "NBTSTATE2\nsequence=00000000000000000001\nhighwater=00000000000000000001\n"
+            f"version=v1\nsha256={hashlib.sha256(active.read_bytes()).hexdigest()}\n"
+            "bridge=1.16\nbridge-uses=\nbridge-optional=hold,mic\n")
+        answer = self.root / "nbt-bridge1-test.hmi"
+        answer.write_text("%d aside\n" % int(time.monotonic() * 1000 - 60000))
+
+        def noted():
+            return marks.read_text().splitlines() if marks.exists() else []
+
+        with mock.patch.dict(os.environ, {"NBT_TEST_RUNNER": str(runner),
+                                          "NBT_TEST_MIXER_ADDRESS": address}):
+            _, command = self.worker()
+            self.assertEqual(command("START test"), "OK")
+            self.wait_for(lambda: "state 0 1 0" in self.events())  # asked, not on screen
+            self.assertIn("mic=13", self.events())
+            time.sleep(0.5)
+            self.assertEqual(noted(), [])  # nothing records
+            answer.write_text("%d held\n" % int(time.monotonic() * 1000 + 1000))
+            self.wait_for(lambda: "samples 4 (1, -2, 3, -4)" in self.events())
+            self.assertIn("state 1 0 16000", self.events())
+            self.assertEqual(noted(), ["mic on"])
+            answer.write_text("%d aside\n" % int(time.monotonic() * 1000 + 2000))
+            self.wait_for(lambda: self.events()[-1] == "state 0 1 0")
+            self.wait_for(lambda: noted() == ["mic on", "mic off"])
+            self.assertEqual(command("STOP test"), "OK")
+            self.wait_for(lambda: "exit" in self.events())
+            self.assertEqual(command("QUIT"), "OK")
+        subprocess.run(["pkill", "-f", f"{runner} --mixer"], check=False)
 
     def test_bridge_19_companion_page_and_events_reach_the_phone(self):
         """Bridge 1.9 `companion` (docs/companion-bridge.md): the application

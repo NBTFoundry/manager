@@ -150,7 +150,7 @@ int AppHostSupervisor::spawnChild() {
     const nbt_app_channels appChannels = {
         statusFd_,        channels_.most(), channels_.gamepad(),   channels_.controller(),
         bridge_.holdFd(), bridge_.diagFd(), bridge_.companionFd(), channels_.touch(),
-        service_ ? 1 : 0};
+        channels_.mic(),  service_ ? 1 : 0};
     const char *failed =
         canShow_ && nbt_app_surface_grant(fs_, app_, &start.environment, &surfaceFd_)
             ? "cannot start: environment full"

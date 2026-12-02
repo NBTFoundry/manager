@@ -9,7 +9,7 @@
 namespace nbt {
 namespace process {
 
-static const unsigned kSpawnDescriptorsMax = 13;
+static const unsigned kSpawnDescriptorsMax = 14; // 0-13: the streams and the bridge's descriptors
 
 struct ChildSandbox {
     bool isolate;

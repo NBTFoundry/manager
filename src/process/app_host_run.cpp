@@ -60,8 +60,12 @@ bool AppHostSupervisor::pauseFor(uint64_t ms) {
 int AppHostSupervisor::superviseLoop() {
     uint64_t now = 0;
     while (!hostStopping()) {
-        struct pollfd ready[2] = {{channels_.wakeFd(), POLLIN, 0}, {output_.fd(), POLLIN, 0}};
-        if ((poll(ready, 2, kHostPollMs) < 0 && errno != EINTR) || nbt_monotonic_ms(&now)) {
+        // The microphone's two ends too, so that its sound goes on at once.
+        struct pollfd ready[4] = {{channels_.wakeFd(), POLLIN, 0},
+                                  {output_.fd(), POLLIN, 0},
+                                  {channels_.micAppFd(), POLLIN, 0},
+                                  {channels_.micMixerFd(), POLLIN, 0}};
+        if ((poll(ready, 4, kHostPollMs) < 0 && errno != EINTR) || nbt_monotonic_ms(&now)) {
             return 1;
         }
         if (ready[1].revents) {

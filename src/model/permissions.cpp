@@ -59,6 +59,7 @@ unsigned nbt_permissions(const nbt_bridge_requirement *bridge) {
     out |= declares(bridge, "files") ? NBT_PERM_FILES : 0u;
     out |= declares(bridge, "net") ? NBT_PERM_PHONE_NET : 0u;
     out |= declares(bridge, "companion") ? NBT_PERM_COMPANION : 0u;
+    out |= declares(bridge, "mic") ? NBT_PERM_MICROPHONE : 0u;
     out |= declares(bridge, "diag") ? diagPermissions(bridge->diag) : 0u;
     return out | (declares(bridge, "most") ? mostPermissions(bridge->most) : 0u);
 }

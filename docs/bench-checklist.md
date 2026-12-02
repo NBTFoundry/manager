@@ -353,6 +353,18 @@ head unit before releasing bridge 1.10. Enable the debug log for this check.
 | Leave a finger down and switch back to iDrive, then reopen the app | iDrive accepts touches immediately. Reopening the app performs no tap until a fresh press. |
 | Nothing logged at the first touch | The datagrams do not reach the manager: note it with `pidin arg` and the system log |
 
+## 11f. Microphone and voice prompts
+
+Bridge 1.16. Debug log on; Android Auto with `mic` (a phone connected).
+
+| Action | Expected |
+| --- | --- |
+| Start a voice request in Android Auto (Assistant), speak | `host ...: microphone on (16000 Hz)`; the phone hears you; nothing else records |
+| Switch to iDrive mid-request | `microphone off (not on screen; ...)` within a second; back to Android Auto: on again |
+| A navigation prompt while music plays | The prompt on the navigation channel (as iDrive's own navigation, its volume knob), music lowered under it and back after |
+| A prompt with iDrive's navigation speaking | `prompt <n> on the navigation prompter`, or `... does not open: in the mix`; never both cut |
+| Nothing recorded (`no microphone (the mixer does not record)`) | Note `pidin arg`, the system log and whether iDrive's phone call microphone works |
+
 ## 11d. Media sound without iDrive's screen
 
 Native audio on `media`; iDrive restarted since the update (the shim loads
