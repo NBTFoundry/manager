@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 import fcntl
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -19,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = Path(os.environ.get("NBT_BUILD_DIR", ROOT / "build"))
 DAEMON = BUILD / "managerd-test"
 TEST_APP = BUILD / "test-app-host"
+FAKE_LM = ROOT / "tests/fake_layer_manager.py"
 
 
 def lock_holder(path):
@@ -30,6 +32,21 @@ def lock_holder(path):
     try:
         # struct flock on Linux: short type, short whence, off_t start, off_t len, pid_t pid.
         request = struct.pack("hhqqi", fcntl.F_WRLCK, os.SEEK_SET, 0, 0, 0)
+        reply = fcntl.fcntl(fd, fcntl.F_GETLK, request + b"\0" * 4)
+        kind, _, _, _, pid = struct.unpack("hhqqi", reply[:struct.calcsize("hhqqi")])
+        return 0 if kind == fcntl.F_UNLCK else pid
+    finally:
+        os.close(fd)
+
+
+def byte_lock_holder(path, byte):
+    """The pid holding a write lock on `byte` of `path`, or 0."""
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except FileNotFoundError:
+        return 0
+    try:
+        request = struct.pack("hhqqi", fcntl.F_WRLCK, os.SEEK_SET, byte, 1, 0)
         reply = fcntl.fcntl(fd, fcntl.F_GETLK, request + b"\0" * 4)
         kind, _, _, _, pid = struct.unpack("hhqqi", reply[:struct.calcsize("hhqqi")])
         return 0 if kind == fcntl.F_UNLCK else pid
@@ -577,7 +594,7 @@ while not stopping:
         self.wait_for(lambda: show_holder(self.host_lock))
         host, application = lock_holder(self.host_lock), lock_holder(self.lease)
         self.assertEqual(show_holder(self.host_lock), host)
-        self.assertIn("bridge=1.16", self.events())
+        self.assertIn("bridge=1.17", self.events())
         self.assertIn("caps=show", self.events())
         # The one application surface, held by this host for its life.
         self.assertIn("surface=1291", self.events())
@@ -1842,6 +1859,127 @@ event("exit")
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: "exit" in self.events())
         self.assertEqual(command("QUIT"), "OK")
+
+    def panel_app(self, lm):
+        """A `hold` and `panel` application that prints NBT_PANEL and writes the
+        word in `word` (hold, peek, release) as its focus-hold request, with
+        the fake LayerManager in `lm` (its windows the panel's)."""
+        word = self.root / "word"
+        self.script_app(
+            "print('panel=' + os.environ.get('NBT_PANEL', '-'), flush=True)\n"
+            "seen, n = '', 0\n"
+            "while True:\n    os.write(3, b'R')\n"
+            f"    try: w = open({str(word)!r}).read().strip()\n"
+            "    except OSError: w = ''\n"
+            "    if w and w != seen:\n"
+            "        seen, n = w, n + 1\n"
+            "        os.ftruncate(9, 0)\n"
+            "        os.pwrite(9, b'%d %s\\n' % (n, w.encode()), 0)\n"
+            "    time.sleep(0.05)\n")
+        record = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE2\n")
+        (self.root / "state/test/installed").write_text(
+            record + "bridge=1.17\nbridge-uses=\nbridge-optional=hold,panel\n")
+        self.write_lm(lm)
+        return word
+
+    def write_lm(self, lm):
+        state = self.root / "lm.json"
+        (self.root / "lm.next").write_text(json.dumps(lm))
+        os.replace(self.root / "lm.next", state)
+
+    def lm(self):
+        return json.loads((self.root / "lm.json").read_text())
+
+    def lm_environment(self):
+        return {"NBT_TEST_LAYER_MANAGER": str(FAKE_LM),
+                "NBT_FAKE_LM_STATE": str(self.root / "lm.json"),
+                "NBT_FAKE_LM_LOG": str(self.root / "lm.log")}
+
+    def test_bridge_117_panel_composed_as_the_hold_request_says(self):
+        """Bridge 1.17: an application with `hold` and `panel` gets NBT_PANEL
+        (byte 1 of the surface lock, for its host's life) and its host composes
+        layer 0x80000000 as its request says: `hold` the overlay over the
+        picture with 256 hidden, `peek` the bar between them and 256 behind,
+        `release` 256 alone again. The manager's window keeps the layer; when
+        the application stops, iDrive has the panel back first."""
+        word = self.panel_app({"order": [256], "visible": {}, "windows": [1281, 1282, 1283]})
+        debug = self.debug_log()
+        with mock.patch.dict(os.environ, self.lm_environment()):
+            _, command = self.worker()
+            self.assertEqual(command("START test"), "OK")
+            self.wait_for(lambda: "panel=1282,1281,1283" in self.app_log())
+            host = lock_holder(self.host_lock)
+            self.assertEqual(byte_lock_holder(self.surface_lock, 1), host)
+            self.assertEqual(byte_lock_holder(self.surface_lock, 0), 0)  # no NBT_SURFACE
+            self.assertEqual(self.lm()["order"], [256])  # nothing asked yet
+
+            word.write_text("hold")
+            self.wait_for(lambda: self.lm()["order"] == [0x501, 0x502] and
+                          self.lm()["visible"].get("256") == 0)
+            self.assertEqual(self.lm()["visible"].get("1282"), 1)
+            self.assertEqual(self.lm()["visible"].get("1281"), 1)
+            calls = [line.split(" ", 1)[1] for line in
+                     (self.root / "lm.log").read_text().splitlines()]
+            # The picture up before the order changes, 256 down after: no empty panel.
+            self.assertLess(calls.index("set surface 1282 visibility 1"),
+                            calls.index("set layer 0x80000000 render order 0x501,0x502"))
+            self.assertLess(calls.index("set layer 0x80000000 render order 0x501,0x502"),
+                            calls.index("set surface 256 visibility 0"))
+            self.assertIn("set surface 1282 source region 0 0 1440 540", calls)
+
+            word.write_text("peek")
+            self.wait_for(lambda: "panel shown under iDrive's favourites bar (" in debug.read_text())
+            self.assertEqual(self.lm()["order"], [0x501, 0x503, 0x502, 256])
+            self.assertEqual(self.lm()["visible"].get("256"), 1)
+
+            # The manager's window took the layer: it keeps it.
+            self.write_lm(dict(self.lm(), order=[1290]))
+            word.write_text("hold")
+            self.wait_for(lambda: "the manager's window has the screen" in debug.read_text())
+            time.sleep(1.2)
+            self.assertEqual(self.lm()["order"], [1290])
+            self.write_lm(dict(self.lm(), order=[256]))
+            self.wait_for(lambda: self.lm()["order"] == [0x501, 0x502])
+
+            word.write_text("release")
+            self.wait_for(lambda: self.lm()["order"] == [256] and
+                          self.lm()["visible"].get("256") == 1 and
+                          self.lm()["visible"].get("1282") == 0)
+            self.assertEqual(self.lm()["visible"].get("1281"), 1)  # out of the order, up for good
+
+            # The application made its windows again: their surfaces start over.
+            self.write_lm(dict(self.lm(), native={"1282": 5000, "1281": 5001},
+                               visible=dict(self.lm()["visible"], **{"1281": 0})))
+            word.write_text("hold")
+            self.wait_for(lambda: self.lm()["order"] == [0x501, 0x502])
+            self.assertEqual(self.lm()["visible"].get("1281"), 1)
+            calls = [line.split(" ", 1)[1] for line in
+                     (self.root / "lm.log").read_text().splitlines()]
+            self.assertEqual(calls.count("set surface 1282 source region 0 0 1440 540"), 2)
+            self.assertEqual(command("STOP test"), "OK")
+            self.wait_for(lambda: not lock_holder(self.host_lock))
+            self.assertEqual(self.lm()["order"], [256])
+            self.assertEqual(self.lm()["visible"].get("256"), 1)
+            self.assertEqual(self.lm()["visible"].get("1282"), 0)
+            self.assertEqual(command("QUIT"), "OK")
+
+    def test_bridge_117_panel_goes_on_without_an_overlay_layer_manager_refuses(self):
+        """An overlay LayerManager leaves out of the order: the picture alone,
+        for the rest of the run; nothing composed before the picture's window
+        is bound."""
+        word = self.panel_app({"order": [256], "visible": {}, "windows": [1281, 1282],
+                               "bound_after": 3, "unplaceable": [1281]})
+        with mock.patch.dict(os.environ, self.lm_environment()):
+            _, command = self.worker()
+            self.assertEqual(command("START test"), "OK")
+            word.write_text("hold")
+            self.wait_for(lambda: self.lm()["order"] == [0x502] and
+                          self.lm()["visible"].get("256") == 0)
+            time.sleep(0.5)
+            self.assertEqual(self.lm()["order"], [0x502])
+            self.assertEqual(command("STOP test"), "OK")
+            self.wait_for(lambda: self.lm()["order"] == [256])
+            self.assertEqual(command("QUIT"), "OK")
 
     def test_bridge_116_microphone_reaches_a_held_app_only_on_screen(self):
         """Bridge 1.16 `mic`: an application that holds iDrive asks for the

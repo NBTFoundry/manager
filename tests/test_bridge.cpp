@@ -350,7 +350,7 @@ static void cds_net_declarations(void) {
     assert(strstr(text, "new_bridge-cds=driving.gear,sensors.PDCStatus\n"
                         "new_bridge-net=tcp:5277@uap0+wfd0\n"));
     nbt_bridge_current(&provider);
-    assert(provider.versions[0].minor == 16);
+    assert(provider.versions[0].minor == 17);
     assert(!nbt_bridge_check(&need, &provider, NULL, &grant, error, sizeof(error)) &&
            !strcmp(grant.caps, "status,hold,car-data,net"));
     memset(&old, 0, sizeof(old));
@@ -553,6 +553,21 @@ static void service_declarations(void) {
     assert(nbt_bridge_requirement_parse(&p, "", &need)); /* runs in the background already */
 }
 
+/* The panel (bridge 1.17): with the focus hold only, and no permission. */
+static void panel_declarations(void) {
+    nbt_bridge_requirement need;
+    char *p;
+    char held[] = "bridge=1.17\nbridge-uses=\nbridge-optional=hold,panel\n";
+    p = held;
+    assert(!nbt_bridge_requirement_parse(&p, "", &need) && nbt_permissions(&need) == 0);
+    char old[] = "bridge=1.16\nbridge-uses=\nbridge-optional=hold,panel\n";
+    p = old;
+    assert(nbt_bridge_requirement_parse(&p, "", &need)); /* came with 1.17 */
+    char shown[] = "bridge=1.17\nbridge-uses=show,panel\nbridge-optional=\n";
+    p = shown;
+    assert(nbt_bridge_requirement_parse(&p, "", &need)); /* the manager shows its surface */
+}
+
 /* The microphone (bridge 1.16): for an application with a screen, shown as
  * a permission; its requests, states and samples. */
 static void mic_declarations_and_wire(void) {
@@ -699,6 +714,7 @@ int main(void) {
     status_lines();
     companion_declarations_and_files();
     mic_declarations_and_wire();
+    panel_declarations();
     diag_policy_and_wire();
     service_declarations();
     gateway_file();
@@ -727,11 +743,11 @@ int main(void) {
     assert(!nbt_bridge_caps_valid(text));
     nbt_bridge_current(&provider);
     assert(provider.count == 1 && provider.versions[0].major == 1 &&
-           provider.versions[0].minor == 16 &&
+           provider.versions[0].minor == 17 &&
            provider.versions[0].oldest == NBT_BRIDGE_OLDEST_MINOR &&
            !strcmp(provider.versions[0].caps, "show,status,live-settings,most,gamepad,controller,"
                                               "files,hold,car-data,net,runner,diag,service,"
-                                              "companion,touch,mic"));
+                                              "companion,touch,mic,panel"));
     /* Bridge 1.7: an application built without the QNX SDP requires runner. */
     memset(&need, 0, sizeof(need));
     need.major = 1;

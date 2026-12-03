@@ -71,6 +71,7 @@ int AppHostSupervisor::run() {
 int AppHostSupervisor::failStart(int txLock, const char *reason, int error) {
     closeHostFd(statusFd_);
     closeHostFd(surfaceFd_);
+    closeHostFd(panelFd_);
     bridge_.stop();
     channels_.stop();
     closeHostFd(txLock);
@@ -151,8 +152,14 @@ int AppHostSupervisor::spawnChild() {
         statusFd_,        channels_.most(), channels_.gamepad(),   channels_.controller(),
         bridge_.holdFd(), bridge_.diagFd(), bridge_.companionFd(), channels_.touch(),
         channels_.mic(),  service_ ? 1 : 0};
+    // An application that holds iDrive with no surface from the manager: its
+    // own surfaces, composed by its host (`panel`, bridge 1.17).
+    const bool panel =
+        !service_ && bridge_.holdFd() >= 0 && nbt_bridge_cap_has(start.grantCaps, "panel");
     const char *failed =
         canShow_ && nbt_app_surface_grant(fs_, app_, &start.environment, &surfaceFd_)
+            ? "cannot start: environment full"
+        : panel && surfaceFd_ < 0 && nbt_app_panel_grant(fs_, app_, &start.environment, &panelFd_)
             ? "cannot start: environment full"
         : nbt_process_start_host_channels(fs_, app_, start.environment.list, &appChannels, &child_,
                                           start.nowMs)
@@ -171,6 +178,9 @@ int AppHostSupervisor::spawnChild() {
     channels_.spawned(surfaceFd_ >= 0, heldTouch, heldController);
     if (heldTouch) {
         (void)heldTouch_.start(fs_->root, app_);
+    }
+    if (panelFd_ >= 0) {
+        (void)heldPanel_.start(app_, bridge_.holdFd());
     }
     close(txLock);
     nbt_logf("host %s: started %s (pid %ld)", app_, start.record.version,

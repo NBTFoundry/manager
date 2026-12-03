@@ -116,7 +116,8 @@ bool validRequirement(const nbt_bridge_requirement *v) {
     if ((declared(v, "service") && (before19 || !declared(v, "show"))) ||
         (declared(v, "companion") && (before19 || (declared(v, "runner") && minor < 11))) ||
         (declared(v, "touch") && minor < touchFrom) ||
-        (declared(v, "mic") && (minor < 16 || !(declared(v, "show") || declared(v, "hold"))))) {
+        (declared(v, "mic") && (minor < 16 || !(declared(v, "show") || declared(v, "hold")))) ||
+        (declared(v, "panel") && (minor < 17 || !declared(v, "hold")))) {
         return false;
     }
     // `diag` came with bridge 1.8, its classes control and drive with 1.9.

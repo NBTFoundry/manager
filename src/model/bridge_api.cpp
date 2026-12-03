@@ -123,10 +123,10 @@ void nbt_bridge_current(nbt_bridge_provider *out) {
     memset(out, 0, sizeof(*out));
     out->count = 1;
     out->versions[0].major = 1;
-    out->versions[0].minor = 16;
+    out->versions[0].minor = 17;
     out->versions[0].oldest = NBT_BRIDGE_OLDEST_MINOR;
     static const char kCaps[] = "show,status,live-settings,most,gamepad,controller,files,hold,"
-                                "car-data,net,runner,diag,service,companion,touch,mic";
+                                "car-data,net,runner,diag,service,companion,touch,mic,panel";
     memcpy(out->versions[0].caps, kCaps, sizeof(kCaps));
 }
 

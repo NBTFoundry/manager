@@ -14,7 +14,8 @@
 // The path is the manager's own; the application argument only has to be valid.
 static const char kOwner[] = "manager";
 
-int nbt_app_surface_claim(nbt_fs *fs) {
+// A write lock on `byte` of the surface lock file, held through the descriptor.
+static int claimByte(nbt_fs *fs, int byte) {
     if (!fs) {
         errno = EINVAL;
         return -1;
@@ -23,13 +24,17 @@ int nbt_app_surface_claim(nbt_fs *fs) {
     if (fd < 0) {
         return -1;
     }
-    if (nbt::process::HostControl::setByteLock(fd, F_WRLCK, 0)) {
+    if (nbt::process::HostControl::setByteLock(fd, F_WRLCK, byte)) {
         const int saved = errno;
         close(fd);
         errno = saved;
         return -1;
     }
     return fd;
+}
+
+int nbt_app_surface_claim(nbt_fs *fs) {
+    return claimByte(fs, 0);
 }
 
 pid_t nbt_app_surface_owner(nbt_fs *fs) {
@@ -74,6 +79,26 @@ int nbt_app_surface_grant(nbt_fs *fs, const char *app, nbt_app_environment *envi
     snprintf(environment->surface, sizeof(environment->surface), "NBT_SURFACE=%d",
              nbt::display::kAppSurface);
     environment->list[count] = environment->surface;
+    environment->list[count + 1] = NULL;
+    return 0;
+}
+
+int nbt_app_panel_grant(nbt_fs *fs, const char *app, nbt_app_environment *environment, int *fd) {
+    size_t count = 0;
+    for (; environment->list[count]; ++count) {
+    }
+    if (count + 2 > sizeof(environment->list) / sizeof(environment->list[0])) {
+        return -1;
+    }
+    *fd = claimByte(fs, 1);
+    if (*fd < 0) {
+        nbt_logf("host %s: the panel surfaces are another's (errno %d): it places its own", app,
+                 errno);
+        return 0;
+    }
+    snprintf(environment->panel, sizeof(environment->panel), "NBT_PANEL=%d,%d,%d",
+             nbt::display::kPanelPicture, nbt::display::kPanelOverlay, nbt::display::kPanelBar);
+    environment->list[count] = environment->panel;
     environment->list[count + 1] = NULL;
     return 0;
 }

@@ -62,6 +62,13 @@ pid_t nbt_app_surface_owner(nbt_fs *fs);
  * environment; when another host has it, *fd is -1 and the application runs
  * without one. -1 only when the environment has no room. */
 int nbt_app_surface_grant(nbt_fs *fs, const char *app, nbt_app_environment *environment, int *fd);
+/* The panel surfaces (display::kPanelPicture, kPanelOverlay, kPanelBar) for
+ * an application granted `hold` and `panel` go to one host at a time, held by
+ * a write lock on byte 1 of the same file. Grant claims them into *fd and adds
+ * NBT_PANEL=<picture>,<overlay>,<bar> to the environment; when another host
+ * has them, *fd is -1 and the application places its surfaces itself. -1 only
+ * when the environment has no room. */
+int nbt_app_panel_grant(nbt_fs *fs, const char *app, nbt_app_environment *environment, int *fd);
 /* Drops `entry` from a built environment. */
 void nbt_app_environment_remove(nbt_app_environment *environment, const char *entry);
 /* The fallback when the host cannot pipe its application's output into the

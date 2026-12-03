@@ -365,6 +365,19 @@ Bridge 1.16. Debug log on; Android Auto with `mic` (a phone connected).
 | A prompt with iDrive's navigation speaking | `prompt <n> on the navigation prompter`, or `... does not open: in the mix`; never both cut |
 | Nothing recorded (`no microphone (the mixer does not record)`) | Note `pidin arg`, the system log and whether iDrive's phone call microphone works |
 
+## 11g. Panel composed by the manager
+
+Bridge 1.17. Debug log on; Android Auto with `panel` (a phone connected).
+
+| Action | Expected |
+| --- | --- |
+| Android Auto comes on screen | `host ...: panel shown (<n> ms)`; the picture with no iDrive flash; the volume pill over it on a volume change |
+| Swipe down from the top edge (favourites preview) | `panel shown under iDrive's favourites bar`; the bar over Android Auto, live |
+| MENU, a camera view, reverse | `panel hidden`; iDrive's screen at once, never a black panel |
+| Open App Manager from the phone with Android Auto shown | Android Auto steps aside first; nothing composed while the manager's window is up (`the manager's window has the screen`) |
+| Stop Android Auto from the phone while shown | `panel back with iDrive` before it stops |
+| `panel not shown yet: LayerManager did not take the order` | Note `LayerManagerControl get layer 0x80000000` and the log |
+
 ## 11d. Media sound without iDrive's screen
 
 Native audio on `media`; iDrive restarted since the update (the shim loads

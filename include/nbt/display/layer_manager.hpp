@@ -17,11 +17,19 @@ namespace display {
 
 /* The manager GUI's surface, and the one surface for the application it shows
  * (NBT_SURFACE, held by one application host at a time): unused by the
- * firmware and NBT-AAD (1280 CarPlay, 1281 AAD's volume pill, 1282 AAD's
- * Android Auto picture). */
+ * firmware (1280 is CarPlay's). */
 static const int kManagerSurface = 1290;
 static const int kAppSurface = 1291;
 static const int kVolumeSurface = 1292;
+
+/* The panel of the one application that holds iDrive and has the manager
+ * compose its surfaces (capability `panel`, bridge 1.17; NBT_PANEL, held by
+ * one application host at a time): its picture, an overlay drawn over the
+ * picture, and a surface over both while iDrive's favourites bar is previewed.
+ * Also unused by the firmware. */
+static const int kPanelOverlay = 1281;
+static const int kPanelPicture = 1282;
+static const int kPanelBar = 1283;
 
 /* Runs LayerManagerControl with `args` (NULL-terminated, at most 9), keeping up
  * to size - 1 bytes of its output. Returns its exit status, or -1 with errno. */
@@ -36,6 +44,9 @@ void setWaitHook(WaitHook hook, void *context);
 
 /* True once LayerManager has made `surface` and bound a window to it. */
 bool surfaceBound(int surface);
+/* The native surface of the window bound to `surface` (a new window gets a
+ * new one), or -1 when none is. */
+long long nativeSurface(int surface);
 
 /* The size of screen 0 as LayerManager reports it. */
 bool panelSize(int &width, int &height);
@@ -63,6 +74,45 @@ bool attachOverlay(int overlay, int mainSurface);
  * 256, or nothing at all (a surface goes when its window closes). Anything
  * else on the layer (Android Auto) keeps it. True if it restored. */
 bool restore();
+
+/* The render order of layer 0x80000000, first drawn on top: how many surfaces
+ * (at most `max` kept in `ids`), or -1 when LayerManager gave none. */
+int renderOrder(long *ids, int max);
+
+/* Composes the panel surfaces as the focus-hold request of the application
+ * they are granted to says (docs/app-bridge.md, "Panel"):
+ *   kShown    overlay, picture; surface 256 hidden
+ *   kPeek     overlay, bar, picture, then 256 visible behind them, the
+ *             source of the favourites bar
+ *   kHidden   256 back, alone if only the panel was there; the panel hidden
+ * The overlay and the bar go in the order once a window is bound to them; the
+ * overlay is made visible once (transparent until drawn on), the bar's
+ * visibility is the application's. One instance per application run: it
+ * remembers what is bound and set for the picture's current window. */
+class PanelComposer {
+public:
+    enum View { kHidden = 0, kShown = 1, kPeek = 2 };
+    enum Result {
+        kDone = 0, // the layer shows `view`
+        kWaiting,  // no window on the picture yet, or LayerManager gave nothing
+        kBusy,     // the manager's own surfaces are on the layer: they keep it
+        kRefused   // LayerManager did not take the order
+    };
+    PanelComposer();
+    Result apply(View view);
+    /* True once something was composed: kHidden has something to undo. */
+    bool composed() const {
+        return composed_;
+    }
+
+private:
+    bool known(int index, int surface);
+    Result hide(const long *ids, int count);
+
+    int width_, height_;
+    long long picture_; // the picture's native surface its regions were set for
+    bool bound_[2], pictureVisible_, extras_, overlayRefused_, barRefused_, composed_;
+};
 
 } // namespace display
 } // namespace nbt

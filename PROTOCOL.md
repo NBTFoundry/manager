@@ -183,6 +183,13 @@ the grant, or still awaiting readiness, gives `ERR running`; the GUI displays
 The host tests' application (`tests/fake_app.cpp`) restores its existing Screen window on a granted user show request;
 health-check launches ignore show requests and keep the controller untouched.
 
+**The panel surfaces.** A user host granted `hold` and `panel` (bridge 1.17)
+and no application surface takes a write lock on byte 1 of the same file and
+passes `NBT_PANEL=1282,1281,1283`; it composes those surfaces on layer
+0x80000000 as the application's hold requests say (`docs/app-bridge.md`,
+"Panel"), and puts surface 256 back before the application stops. A second
+such host starts its application without `NBT_PANEL`.
+
 **Paused while iDrive is shown.** When iDrive takes the screen from an
 application the GUI showed (NAV, MENU, OPTION and the other hard keys, a
 call, a warning), the GUI sends its host `SIGUSR2` and the host stops the

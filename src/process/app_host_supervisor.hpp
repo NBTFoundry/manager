@@ -11,6 +11,7 @@
 #include "nbt/process/app_output.hpp"
 #include "nbt/process/app_pause.hpp"
 #include "nbt/process/audio_mixer.hpp"
+#include "nbt/process/held_panel.hpp"
 #include "nbt/process/held_touch.hpp"
 #include "nbt/process/host_bridge.hpp"
 #include "nbt/process/host_channels.hpp"
@@ -29,9 +30,9 @@ class AppHostSupervisor {
 public:
     AppHostSupervisor(nbt_fs *fs, const char *app, bool automatic, bool service)
         : fs_(fs), app_(app), automatic_(automatic), service_(service), confirmed_(!automatic),
-          faultCleared_(service), hostLock_(-1), statusFd_(-1), surfaceFd_(-1), canShow_(false),
-          forwardsShow_(false), canStatus_(false), advertised_(false), statusAdvertised_(false),
-          restarts_(0), output_(fs, app, service), child_() {
+          faultCleared_(service), hostLock_(-1), statusFd_(-1), surfaceFd_(-1), panelFd_(-1),
+          canShow_(false), forwardsShow_(false), canStatus_(false), advertised_(false),
+          statusAdvertised_(false), restarts_(0), output_(fs, app, service), child_() {
         child_.ready_fd = -1;
         child_.lease_fd = -1;
     }
@@ -57,7 +58,7 @@ private:
     nbt_fs *fs_;
     const char *app_;
     bool automatic_, service_, confirmed_, faultCleared_;
-    int hostLock_, statusFd_, surfaceFd_;
+    int hostLock_, statusFd_, surfaceFd_, panelFd_;
     bool canShow_, forwardsShow_, canStatus_, advertised_, statusAdvertised_;
     unsigned restarts_;
     AppOutput output_;
@@ -66,6 +67,7 @@ private:
     AppPause pause_;
     MixerHold mixerHold_;
     HeldTouch heldTouch_;
+    HeldPanel heldPanel_;
     int exitCode_ = 0;
     nbt_process child_;
 };

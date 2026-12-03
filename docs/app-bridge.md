@@ -35,6 +35,7 @@ The current provider is **bridge 1.16 with
 | `companion` (a page in the phone app) | 1.9; with `runner` 1.11 | [11](#11-phone-companion-capability-companion-bridge-19), [companion-bridge.md](companion-bridge.md) |
 | `touch` (touch screen on the application surface) | 1.10; with `hold` 1.14 | [Touch input](#touch-input) |
 | `mic` (the car's microphone while on screen) | 1.16 with `show` or `hold` | [Microphone](#microphone) |
+| `panel` (the manager composes the application's own surfaces) | 1.17 with `hold` | [Panel](#panel) |
 
 What an application declares is shown to the driver as permissions before it
 installs ([permissions.md](permissions.md)).
@@ -113,6 +114,7 @@ how the manager provides each part.
 | Focus hold | app <-> manager | `hold` (1.6): requests on `NBT_HOLD_FD=9`, answers in the file `NBT_HOLD_STATE` (5) |
 | Touch screen | manager -> app | `touch` (1.10), a frame per datagram on fd 12 while the app is shown, or (1.14) while iDrive is held for it |
 | Microphone | car <-> app | `mic` (1.16): requests and the car's microphone on `NBT_MIC_FD=13` while the app is shown or iDrive is held for it ([Microphone](#microphone)) |
+| Panel | manager -> app | `panel` (1.17): `NBT_PANEL=1282,1281,1283`, the surfaces to name its windows after; its host composes them as its `hold` requests say ([Panel](#panel)) |
 | Car data | car -> app | `car-data` (1.6): the iDrive car data named in the signed `bridge-cds` list, one file per name in `NBT_CDS_DIR` (6) |
 | Network | phone -> app | `net` (1.6): the signed `bridge-net` rules let in through the packet filter while it runs; `NBT_NET` (7) |
 | Runner | manager -> app | `runner` (1.7): a payload with the SDK's NBT ABI note runs under the release's `nbt-runner` (8) |
@@ -636,6 +638,38 @@ service or install check has none. Shown as the permission "microphone".
 Voice prompts need no capability: the mixer's `NBTMIXP` plays them on the
 navigation prompter, other sound lowered, or in the mix
 ([audio-mixer.md](audio-mixer.md)).
+
+### Panel
+
+For an application that holds iDrive (`hold`) and draws its own windows: the
+manager puts them on the panel, so the application never calls
+LayerManagerControl. Declare `--bridge 1.17 --bridge-optional hold,panel`.
+
+- **Grant.** A user launch gets `NBT_PANEL=<picture>,<overlay>,<bar>`
+  (`1282,1281,1283`): LayerManager surfaces the firmware does not use, one
+  application host at a time (a write lock on byte 1 of
+  `state/manager/surface.lock`). Without it (an older manager, another
+  application has them) the application places its windows itself.
+- **Windows.** Each window's id string is its surface number: LayerManager
+  makes the surface on the first post. All three are panel-sized; the
+  picture is required, the overlay and the bar optional. The overlay's and
+  the bar's own visibility stay the application's.
+- **Composition.** The host reads the hold request every 50 ms and composes
+  layer 0x80000000 (first drawn on top):
+
+  | Request | Render order | Surface 256 |
+  | --- | --- | --- |
+  | `hold` | overlay, picture | hidden |
+  | `peek` | overlay, bar, picture, 256 | visible, behind: the source of iDrive's favourites bar |
+  | `release`, none, the application's end | 256 | visible; the picture hidden |
+
+  What appears goes up before the order changes, what leaves after. The
+  overlay and the bar join the order once a window is bound to them; the
+  overlay is made visible once, transparent until drawn on. One LayerManager
+  leaves out is dropped until the picture gets a new window. While the manager's window
+  or an application it shows is on the layer, nothing is composed (tried
+  again each second). The composition follows the request, not the plugin's
+  answer: on `aside` the application decides and releases.
 
 ## Design notes
 

@@ -9,7 +9,9 @@ they exist. Each call is logged to NBT_FAKE_LM_LOG as "<ppid> <args>".
 NBT_FAKE_LM_HANG_S makes calls wait that long first (only those whose
 arguments start with NBT_FAKE_LM_HANG_ON, if set), as LayerManager answered
 nothing for 28 s after a boot on the car (dev79). In the state, `layer_hang_s`
-delays each `get layer` and `layer_fails` makes it answer nothing (status 1).
+delays each `get layer`, `layer_fails` makes it answer nothing (status 1) and
+`unplaceable` lists surfaces a render order leaves out and `native` gives a
+surface's native surface (default 4242).
 The output formats are those NBT-AAD parses on the car."""
 import json
 import os
@@ -36,7 +38,8 @@ if args[:2] == ["get", "surface"]:
     state["queries"] = state.get("queries", 0) + 1
     bound = (int(args[2]) in state.get("windows", [1290, 1291])
              and state["queries"] >= state.get("bound_after", 1))
-    print("surface %s:\n    - native surface:       %s" % (args[2], 4242 if bound else 4294967295))
+    native = state.get("native", {}).get(args[2], 4242)  # a new window: another number
+    print("surface %s:\n    - native surface:       %s" % (args[2], native if bound else 4294967295))
 elif args == ["get", "screen", "0"]:
     print("screen 0 (0x0)\n---------------------------------------\n"
           "    - resolution:           x=1440, y=540")
@@ -44,7 +47,9 @@ elif args == ["get", "layer", "0x80000000"]:
     order = "".join(" %d(0x%x)," % (surface, surface) for surface in state["order"])
     print("layer 2147483648 (0x80000000)\n    - surface render order:%s" % order)
 elif args[:5] == ["set", "layer", "0x80000000", "render", "order"]:
-    state["order"] = [int(item, 16) for item in args[5].split(",")]
+    # `unplaceable`: surfaces LayerManager leaves out of an order.
+    state["order"] = [int(item, 16) for item in args[5].split(",")
+                      if int(item, 16) not in state.get("unplaceable", [])]
 elif args[:2] == ["set", "surface"] and args[3] == "visibility":
     state["visible"][args[2]] = int(args[4])
 # Atomic, so a test reading the state never sees it half written. A query
