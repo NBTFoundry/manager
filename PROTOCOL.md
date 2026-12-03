@@ -176,7 +176,9 @@ while the plugin keeps iDrive held (`docs/controller-input.md`). When the
 application ends (`RUNNING` no longer lists it after it was seen running; its
 surface can stay on the layer, drawn by nobody), leaves the panel or never
 appears within 10 s, the manager takes the panel back and shows its list;
-after a plain `OK` it closes as before. Health checks never get a surface. A running host without
+after a plain `OK` it stays open, and closes once an application that holds
+iDrive itself (`hold`, `panel`) begins its hold (`docs/app-bridge.md`,
+"Chosen in the manager"). Health checks never get a surface. A running host without
 the grant, or still awaiting readiness, gives `ERR running`; the GUI displays
 "<app> is already running" and stays open. Transport/host lookup failures give
 `ERR start`. `RUNNING`, `STOP` and the readiness/health contract are unchanged.

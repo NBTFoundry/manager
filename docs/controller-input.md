@@ -172,6 +172,11 @@ on how iDrive holds its native CarPlay state; no NBT-AAD code was copied.
   application is running, writes `off` to capture control, and exits cleanly.
   When any surface but ours takes the layer (Android Auto), the GUI
   exits and the plugin returns iDrive to its list.
+- **An application that holds iDrive itself** (`hold`, `panel`: Android
+  Auto) and that the driver chose in the list: the GUI exits once its hold
+  begins (`<app> holds iDrive; the manager closes for it`), and the plugin
+  holds iDrive for it ([app-bridge.md](app-bridge.md), "Chosen in the
+  manager").
 - BACK pops iDrive from 14 to 15; the manager uses BACK itself, so the plugin
   returns iDrive to 14, from the parent state's focus callback, at once:
   iDrive takes a BACK 0.1 to 0.5 s after the press, and waiting for the next

@@ -139,7 +139,9 @@ has the screen, the manager or one application:
   the rule needs `communication.callStatus*` from component 4.
 - The manager's own hold keeps priority: opening the manager while an
   application holds hands the hold to the manager, and the application is
-  told `aside`.
+  told `aside`. The manager closes for an application the driver chose in
+  its list once that application's hold begins
+  ([app-bridge.md](app-bridge.md), "Chosen in the manager").
 - A wrongly written file can at worst hold iDrive's focus until the next
   exit key; MENU still frees iDrive.
 

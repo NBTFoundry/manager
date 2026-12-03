@@ -279,6 +279,9 @@ public:
     char launching[kIdMax + 1] = {};
     uint64_t launchSinceMs = 0; // ...shown since
     uint64_t launchMs = 0;      // ...the clock its spinner turns with
+    // The application START last answered a plain OK for: one that holds iDrive
+    // itself is handed the panel once its hold begins (gui_panel.cpp).
+    char holdTarget[kIdMax + 1] = {};
     // The install screen (PROTOCOL.md "Install progress"): a package being
     // received, then the worker's step (NBT_STEP_*) and its percentage.
     bool receiving = false;

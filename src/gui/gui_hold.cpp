@@ -86,6 +86,7 @@ int GuiSession::showManager() {
 }
 void GuiSession::handOver() {
     nbt_logf("handing the panel to %s", ui_.target);
+    ui_.holdTarget[0] = 0;
     endTouch();
     // Its host opens the touch channel as it starts the application, after
     // the worker's answer that brought us here: connected by serviceTouch.

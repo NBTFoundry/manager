@@ -23,6 +23,9 @@ const long kTurnMs = 50;
 const uint64_t kWaitingMs = 250;
 // The manager's window on the layer, or an order LayerManager refused.
 const uint64_t kRetryMs = 1000;
+// ...though the manager's window soon after a new request: it may be handing
+// this application the panel (src/gui/gui_panel.cpp).
+const uint64_t kHandingMs = 5000;
 
 const char *const kViews[] = {"hidden", "shown", "shown under iDrive's favourites bar"};
 
@@ -98,7 +101,7 @@ void HeldPanel::run() {
     int applied = -1; // the view on the layer, -1 none yet
     int failed = -1;  // the last result logged for `want`
     bool requested = false;
-    uint64_t sequence = 0, dueMs = 0;
+    uint64_t sequence = 0, dueMs = 0, wantMs = 0;
     nbt_hold_word last = NBT_HOLD_RELEASE;
     while (!stopping_) {
         char line[NBT_HOLD_LINE_MAX + 1];
@@ -118,6 +121,7 @@ void HeldPanel::run() {
                 want = next;
                 failed = -1;
                 dueMs = 0; // at once
+                wantMs = nowMs();
             }
         }
         const uint64_t now = nowMs();
@@ -133,8 +137,10 @@ void HeldPanel::run() {
                              static_cast<unsigned long long>(took));
                     applied = want;
                 } else {
-                    dueMs = nowMs() +
-                            (result == display::PanelComposer::kWaiting ? kWaitingMs : kRetryMs);
+                    const bool soon =
+                        result == display::PanelComposer::kWaiting ||
+                        (result == display::PanelComposer::kBusy && now < wantMs + kHandingMs);
+                    dueMs = nowMs() + (soon ? kWaitingMs : kRetryMs);
                     if (failed != int(result)) {
                         failed = result;
                         nbt_logf("host %s: panel not %s yet: %s", app_, kViews[want],

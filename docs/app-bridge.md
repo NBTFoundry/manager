@@ -493,6 +493,11 @@ underneath ([bridge-design.md](bridge-design.md)).
   when the manager's window opens (it keeps priority) or another application
   holds: the application then leaves the screen, and only a new request (a
   new sequence) holds again. The 3 s stuck-focus guard drops it too.
+- **Chosen in the manager.** When the driver starts or chooses the
+  application in the manager's list (`START` answers `OK`), the manager
+  closes once its hold begins, as when another surface takes the panel, and
+  the plugin holds iDrive for it. Another application's hold waits until
+  the manager closes.
 
 ### 6. Car data (capability `car-data`, bridge 1.6)
 
@@ -670,7 +675,7 @@ LayerManagerControl. Declare `--bridge 1.17 --bridge-optional hold,panel`.
   overlay is made visible once, transparent until drawn on. One LayerManager
   leaves out is dropped until the picture gets a new window. While the manager's window
   or an application it shows is on the layer, nothing is composed (tried
-  again each second). The composition follows the request, not the plugin's
+  again every 250 ms for 5 s after the request changed, then each second). The composition follows the request, not the plugin's
   answer: on `aside` the application decides and releases.
 
 ## Design notes

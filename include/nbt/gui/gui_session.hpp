@@ -98,6 +98,9 @@ private:
     void connectAppTouch();
     void applyTouch(const TouchGesture &gesture);
     void handOver();
+    /* The application the driver chose holds iDrive itself (`hold`, `panel`):
+     * the manager closes for it once its hold begins (gui_panel.cpp). */
+    void serviceHeldApp(bool &shouldExit);
     /* iDrive took the screen from the application shown: its host pauses it
      * (nbt/process/app_pause.hpp). */
     void pauseShownApp();

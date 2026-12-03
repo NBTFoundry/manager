@@ -135,6 +135,7 @@ int UiController::reply(const char *replyText, uint64_t nowMs) {
             // A start with the car never comes here (the worker's --autostart).
             message[0] = 0; // its row shows it running
             launching[0] = 0;
+            strcpy(holdTarget, target);
             queued = R_RUNNING;
             return 0;
         }

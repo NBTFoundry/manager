@@ -292,6 +292,39 @@ class LayerManagerTests(unittest.TestCase):
         self.assertEqual(self.process.wait(timeout=10), 0)
         self.assertEqual(self.state()["order"], [256])
 
+    def test_gui_closes_for_the_chosen_application_holding_idrive(self):
+        # Android Auto (`hold`, `panel`): START answers a plain OK and its host
+        # composes the layer itself once its hold begins (0.23.0 in the car: it
+        # waited behind the manager until MENU closed it).
+        relay = Path(self.tmp.name) / "relay"
+        state = self.state()
+        state["bound_after"] = 1
+        self.put_state(state)
+        self.hold.start()
+        worker, env = self.app_env(2500)
+        worker.write_text(APP_WORKER.replace('b"OK screen\\n"', 'b"OK\\n"'))
+        env = dict(env, NBT_TEST_HOLD_RELAY=str(relay))
+
+        def request(word):
+            relay.write_text("%d 5 test %s\n" % (time.monotonic_ns() // 1000000, word))
+
+        self.start(worker, env)
+        self.wait_for(self.shown, timeout=10)
+        # Not chosen yet: its hold waits behind the manager.
+        request("hold")
+        time.sleep(1)
+        self.assertIsNone(self.process.poll())
+        # The push chooses it: the manager closes at once, its hold already there.
+        deadline = time.monotonic() + 10
+        while self.process.poll() is None and time.monotonic() < deadline:
+            request("hold")
+            time.sleep(0.1)
+        self.assertEqual(self.process.wait(timeout=5), 0)
+        text = self.debug.read_text()
+        self.assertIn("test holds iDrive; the manager closes for it", text)
+        self.assertIn("exit (the application chosen holds iDrive)", text)
+        self.assertEqual(self.state()["order"], [256])
+
     def test_shown_app_receives_touch_until_it_loses_the_panel(self):
         from test_manager_gui import ManagerGuiTests
         state = self.state()
