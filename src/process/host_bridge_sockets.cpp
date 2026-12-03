@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // The sockets of the services a host runs for its application: `someip`
-// (bridge 1.18) and `dsi` (1.19).
+// (bridge 1.18), `dsi` and `accessory` (1.19).
 #include "nbt/process/host_bridge.hpp"
 
 #include "nbt/app_host.h"
@@ -80,6 +80,28 @@ void HostBridge::prepareDsi(const nbt_bridge_requirement &need, const char *gran
     }
     dsiChild_ = pair[1];
     (void)fcntl(dsiChild_, F_SETFD, FD_CLOEXEC);
+}
+
+void HostBridge::prepareAccessory(const char *grantCaps, nbt_app_environment *environment) {
+    int pair[2] = {-1, -1};
+    if (!nbt_bridge_cap_has(grantCaps, "accessory")) {
+        return;
+    }
+    // A stream: the phone's reads wait while the application is behind.
+    bool ok = !socketpair(AF_UNIX, SOCK_STREAM, 0, pair);
+    const int room = 262144;
+    for (unsigned i = 0; ok && i < 2; ++i) {
+        (void)setsockopt(pair[i], SOL_SOCKET, SO_SNDBUF, &room, sizeof(room));
+        (void)setsockopt(pair[i], SOL_SOCKET, SO_RCVBUF, &room, sizeof(room));
+    }
+    if (!ok || !accessory_.start(app_, pair[0])) {
+        nbt_logf("host %s: no accessory channel (errno %d); started without", app_, errno);
+        closePair(pair);
+        nbt_app_environment_remove(environment, "NBT_ACCESSORY_FD=16");
+        return;
+    }
+    accessoryChild_ = pair[1];
+    (void)fcntl(accessoryChild_, F_SETFD, FD_CLOEXEC);
 }
 
 } // namespace process

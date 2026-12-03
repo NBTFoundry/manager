@@ -291,6 +291,13 @@ int usbd_urb_status(usbd_urb *u, uint32_t *status, uint32_t *length) {
     *length = u->length;
     return 0;
 }
+// Gamepads never use these (the accessory service does): present for the table.
+int usbd_setup_bulk(usbd_urb *, uint32_t, void *, uint32_t) {
+    abort();
+}
+int usbd_reset_device(usbd_device *) {
+    abort();
+}
 int main() {
     instance.config = 1;
     instance.iface = 3;

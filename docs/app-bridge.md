@@ -14,7 +14,7 @@ a status label in the menu, live settings, MOST messages under a signed policy,
 a wired USB gamepad, the decoded iDrive controller and a folder of files.
 
 The current provider is **bridge 1.19 with
-`show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel,someip,dsi`**. Applications on the SDK
+`show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel,someip,dsi,accessory`**. Applications on the SDK
 (`NBTFoundry/sdk`) get the application side of every capability.
 
 | Capability | Since | Section |
@@ -38,6 +38,7 @@ The current provider is **bridge 1.19 with
 | `panel` (the manager composes the application's own surfaces) | 1.17 with `hold` | [Panel](#panel) |
 | `someip` (SOME/IP requests to the car's control units) | 1.18 | [someip-bridge.md](someip-bridge.md) |
 | `dsi` (iDrive's services: Bluetooth, the speech scenario) | 1.19 | [dsi-bridge.md](dsi-bridge.md) |
+| `accessory` (Android phones on USB, AOA) | 1.19 | [accessory-bridge.md](accessory-bridge.md) |
 
 What an application declares is shown to the driver as permissions before it
 installs ([permissions.md](permissions.md)).
@@ -119,6 +120,7 @@ how the manager provides each part.
 | Panel | manager -> app | `panel` (1.17): `NBT_PANEL=1282,1281,1283`, the surfaces to name its windows after; its host composes them as its `hold` requests say ([Panel](#panel)) |
 | SOME/IP | app <-> car | `someip` (1.18): links to the car's control units on `NBT_SOMEIP_FD=14`, requests limited by the signed `bridge-someip` policy ([someip-bridge.md](someip-bridge.md)) |
 | DSI | app <-> iDrive | `dsi` (1.19): clients of iDrive's services on `NBT_DSI_FD=15`, requests and notifications limited by the signed `bridge-dsi` policy ([dsi-bridge.md](dsi-bridge.md)) |
+| Accessory | phone <-> app | `accessory` (1.19): Android phones on USB switched to accessory mode, their bulk pairs as links on `NBT_ACCESSORY_FD=16` ([accessory-bridge.md](accessory-bridge.md)) |
 | Car data | car -> app | `car-data` (1.6): the iDrive car data named in the signed `bridge-cds` list, one file per name in `NBT_CDS_DIR` (6) |
 | Network | phone -> app | `net` (1.6): the signed `bridge-net` rules let in through the packet filter while it runs; `NBT_NET` (7) |
 | Runner | manager -> app | `runner` (1.7): a payload with the SDK's NBT ABI note runs under the release's `nbt-runner` (8) |

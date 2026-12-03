@@ -12,7 +12,7 @@ commands.
 
 ```mermaid
 flowchart LR
-  PAD["USB gamepad"] -->|io-usb, libusbdi| SVC["GUI's gamepad service<br/>(the only USB owner)"]
+  PAD["USB gamepad"] -->|io-usb, libusbdi| SVC["GUI's gamepad service<br/>(the only gamepad owner)"]
   SVC -->|"24-byte states"| GUI["Manager GUI<br/>(while on the panel)"]
   SVC -->|"/dev/shmem/nbt-manager-gamepad<br/>48-byte record"| HOST["Application host<br/>(relay)"]
   HOST -->|"NBT_GAMEPAD_FD<br/>24-byte states"| APP["Application"]
@@ -109,9 +109,9 @@ status (`gamepad: USB vvvv:pppp read ended (status=0x...)`), and a removal
 `gamepad: USB vvvv:pppp removed`.
 
 **Library.** At its first connection the service loads the head unit's
-`/lib/libusbdi.so.2` with `dlopen` and uses it when all 20 entry points it calls
+`/lib/libusbdi.so.2` with `dlopen` and uses it when all 23 entry points the manager calls
 resolve; otherwise it uses the QNX SDK's static `libusbdi.a`, linked in
-(`src/gamepad/usbdi.cpp`). No `DT_NEEDED` entry is added, so a missing or different
+(`src/usb/usbdi.cpp`, shared with capability `accessory`). No `DT_NEEDED` entry is added, so a missing or different
 library cannot stop the manager from starting. The log names the library used.
 Both connections use libusbdi's default path. The USB stack's node is
 `/dev/io-usb/io-usb` on the head unit (root-owned, mode 0644); the service looks

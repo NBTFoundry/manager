@@ -16,7 +16,7 @@ any permission: the driver decides.
 | car data | `car-data` | Uses |
 | engine data | `diag` `read` or `codes` | Uses |
 | your files | `files` | Uses |
-| phone network | `net` | Uses |
+| phone network | `net`; `accessory` (a phone on USB) | Uses |
 | phone screen | `companion` | Uses |
 | microphone | `mic` | Uses |
 | MOST bus | `most` `rx`; `dsi` (what iDrive's services tell) | Uses |

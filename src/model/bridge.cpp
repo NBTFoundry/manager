@@ -121,6 +121,10 @@ bool validRequirement(const nbt_bridge_requirement *v) {
     } else if (v->dsi[0]) {
         return false;
     }
+    // `accessory` came with bridge 1.19 too.
+    if (declared(v, "accessory") && minor < 19) {
+        return false;
+    }
     // `diag` came with bridge 1.8, its classes control and drive with 1.9.
     if (declared(v, "diag")) {
         nbt_diag_policy policy;

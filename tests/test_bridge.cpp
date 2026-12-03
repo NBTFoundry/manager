@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+#include "nbt/accessory_wire.h"
 #include "nbt/bridge.h"
 #include "nbt/cds_policy.h"
 #include "nbt/companion_wire.h"
@@ -689,6 +690,63 @@ static void someip_declarations_and_wire(void) {
 
 /* DSI services (bridge 1.19): the policy, a requirement carrying it, its
  * permissions, and the datagrams. */
+static void accessory_declarations_and_wire(void) {
+    nbt_bridge_requirement need;
+    char text[NBT_BRIDGE_TEXT_MAX], *p = text;
+    strcpy(text, "bridge=1.19\nbridge-uses=hold\nbridge-optional=accessory\n");
+    assert(!nbt_bridge_requirement_parse(&p, "", &need) && !*p &&
+           nbt_permissions(&need) == NBT_PERM_PHONE_NET);
+    strcpy(text, "bridge=1.18\nbridge-uses=hold\nbridge-optional=accessory\n");
+    p = text;
+    assert(nbt_bridge_requirement_parse(&p, "", &need) || *p);
+
+    uint8_t frame[NBT_ACCESSORY_FRAME_MAX];
+    nbt_accessory_frame f;
+    const uint8_t key[] = "usb1.5.1";
+    int n = nbt_accessory_wire_encode(NBT_ACCESSORY_OPEN, 3, 0, 0, key, sizeof(key) - 1, frame,
+                                      sizeof(frame));
+    assert(n == 12 + (int)sizeof(key) - 1 && nbt_accessory_wire_size(frame) == n - 4 &&
+           !nbt_accessory_wire_decode(frame + 4, (size_t)n - 4, &f) &&
+           f.kind == NBT_ACCESSORY_OPEN && f.link == 3 && f.size == sizeof(key) - 1 &&
+           !nbt_accessory_key_check(f.body, f.size));
+    assert(nbt_accessory_wire_decode(frame + 4, 7, &f)); /* no value */
+    frame[6] = 4;                                        /* no link 4 */
+    assert(nbt_accessory_wire_decode(frame + 4, (size_t)n - 4, &f));
+    frame[6] = NBT_ACCESSORY_NO_LINK; /* OPEN names its link */
+    assert(nbt_accessory_wire_decode(frame + 4, (size_t)n - 4, &f));
+    n = nbt_accessory_wire_encode(NBT_ACCESSORY_SWITCH, NBT_ACCESSORY_NO_LINK, 0, 500, key, 1,
+                                  frame, sizeof(frame));
+    assert(nbt_accessory_wire_decode(frame + 4, (size_t)n - 4, &f)); /* SWITCH takes no body */
+    n = nbt_accessory_wire_encode(NBT_ACCESSORY_DATA, 0, 0, 0x01020304u, NULL, 0, frame,
+                                  sizeof(frame));
+    assert(!nbt_accessory_wire_decode(frame + 4, (size_t)n - 4, &f) && f.value == 0x01020304u &&
+           !f.size);
+    frame[4] = 2; /* version */
+    assert(nbt_accessory_wire_decode(frame + 4, (size_t)n - 4, &f));
+    static uint8_t big[NBT_ACCESSORY_BODY_MAX + 1];
+    assert(nbt_accessory_wire_encode(NBT_ACCESSORY_WRITE, 0, 0, 0, big, sizeof(big), frame,
+                                     sizeof(frame)) < 0 &&
+           nbt_accessory_wire_encode(NBT_ACCESSORY_WRITE, 0, 0, 0, big, sizeof(big) - 1, frame,
+                                     sizeof(frame)) == NBT_ACCESSORY_FRAME_MAX);
+    const uint8_t head[4] = {0, 1, 0, 9};
+    assert(nbt_accessory_wire_size(head) < 0);
+    const uint8_t keys[][8] = {"usb 1", "usb/1", ""};
+    for (unsigned i = 0; i < 3; ++i) {
+        assert(nbt_accessory_key_check(keys[i], strlen((const char *)keys[i])));
+    }
+
+    const char *fields[NBT_ACCESSORY_FIELDS];
+    const uint8_t identity[] = "Maker\0Model\0Desc\0"
+                               "1.0\0https://x\0\0";
+    assert(!nbt_accessory_identity_parse(identity, sizeof(identity) - 1, fields) &&
+           !strcmp(fields[0], "Maker") && !strcmp(fields[3], "1.0") && !fields[5][0]);
+    assert(nbt_accessory_identity_parse(identity, sizeof(identity) - 2, fields)); /* no NUL */
+    assert(nbt_accessory_identity_parse(identity, sizeof(identity), fields));     /* a 7th */
+    uint8_t control[] = "Ma\x01ker\0Model\0Desc\0"
+                        "1.0\0https://x\0\0";
+    assert(nbt_accessory_identity_parse(control, sizeof(control) - 1, fields));
+}
+
 static void dsi_declarations_and_wire(void) {
     const char *good[] = {
         "BSS_GAP.SGBluetoothGap:35.0:13+18+2e-2f:80000000-80000001+80000007-8000000b,"
@@ -991,6 +1049,7 @@ int main(void) {
     mic_declarations_and_wire();
     someip_declarations_and_wire();
     dsi_declarations_and_wire();
+    accessory_declarations_and_wire();
     panel_declarations();
     diag_policy_and_wire();
     service_declarations();
@@ -1024,7 +1083,7 @@ int main(void) {
            provider.versions[0].oldest == NBT_BRIDGE_OLDEST_MINOR &&
            !strcmp(provider.versions[0].caps, "show,status,live-settings,most,gamepad,controller,"
                                               "files,hold,car-data,net,runner,diag,service,"
-                                              "companion,touch,mic,panel,someip,dsi"));
+                                              "companion,touch,mic,panel,someip,dsi,accessory"));
     /* Bridge 1.7: an application built without the QNX SDP requires runner. */
     memset(&need, 0, sizeof(need));
     need.major = 1;

@@ -2,6 +2,7 @@
 #include <zlib.h>
 #include <zstd.h>
 
+#include "nbt/accessory_wire.h"
 #include "nbt/bridge.h"
 #include "nbt/bridge_hold.h"
 #include "nbt/capture/classifier.h"
@@ -100,7 +101,8 @@ enum Target {
     PayloadNoteTarget,
     TouchFrameTarget,
     MostTunnel,
-    ZstdStream
+    ZstdStream,
+    AccessoryWire
 };
 
 struct TargetName {
@@ -144,7 +146,8 @@ const TargetName kTargets[] = {{"gamepad-wire", GamepadWire},
                                {"payload-note", PayloadNoteTarget},
                                {"touch-frame", TouchFrameTarget},
                                {"most-tunnel", MostTunnel},
-                               {"zstd-stream", ZstdStream}};
+                               {"zstd-stream", ZstdStream},
+                               {"accessory-wire", AccessoryWire}};
 
 class Mutator {
 public:
@@ -536,6 +539,14 @@ std::vector<std::vector<uint8_t>> seeds(Target target) {
         out.push_back(zipSeed(0));
         out.push_back(zipSeed(8));
         break;
+    case AccessoryWire: {
+        // A HELLO and a DATA frame, size prefixes left out.
+        const uint8_t hello[] = {1, 1, 0xff, 0, 0, 0, 0, 0, 'M', 0, 'm', 0, 0, '1', 0, 0, 0};
+        const uint8_t data[] = {1, 0x8b, 2, 0, 0, 0, 0, 7, 'a', 'b', 'c'};
+        out.push_back(std::vector<uint8_t>(hello, hello + sizeof(hello)));
+        out.push_back(std::vector<uint8_t>(data, data + sizeof(data)));
+        break;
+    }
     case TouchFrameTarget: {
         const uint8_t wire[] = {'T', 1, 1, 0, 7, 0, 0, 0, 0, 5, 224, 1, 0, 1, 9, 0, 8, 0};
         out.push_back(std::vector<uint8_t>(wire, wire + sizeof(wire)));
@@ -934,6 +945,32 @@ void runOne(Target target, const std::vector<uint8_t> &input, FILE *scratch,
                 (!size || answer < &input[0] || answer + size > &input[0] + input.size())) {
                 abort();
             }
+        }
+        break;
+    }
+    case AccessoryWire: {
+        // A frame decoded encodes back to the same bytes; what its body
+        // holds stays inside it.
+        nbt_accessory_frame f;
+        if (!input.empty() && !nbt_accessory_wire_decode(&input[0], input.size(), &f)) {
+            std::vector<uint8_t> again(NBT_ACCESSORY_FRAME_MAX);
+            const int n = nbt_accessory_wire_encode(f.kind, f.link, f.argument, f.value, f.body,
+                                                    f.size, &again[0], again.size());
+            if (n != static_cast<int>(input.size() + 4) ||
+                memcmp(&again[4], &input[0], input.size()) ||
+                nbt_accessory_wire_size(&again[0]) != static_cast<long>(input.size())) {
+                abort();
+            }
+            const char *fields[NBT_ACCESSORY_FIELDS];
+            if (f.size && !nbt_accessory_identity_parse(f.body, f.size, fields)) {
+                for (unsigned i = 0; i < NBT_ACCESSORY_FIELDS; ++i) {
+                    const uint8_t *at = reinterpret_cast<const uint8_t *>(fields[i]);
+                    if (at < f.body || at + strlen(fields[i]) >= f.body + f.size) {
+                        abort();
+                    }
+                }
+            }
+            (void)nbt_accessory_key_check(f.body, f.size);
         }
         break;
     }

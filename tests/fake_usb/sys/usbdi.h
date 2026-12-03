@@ -25,6 +25,14 @@
 #define USBD_STATUS_CMP 0x01000000u
 #define USBD_STATUS_TIMEOUT 0x04000000u
 #define USBD_TIME_INFINITY 0xffffffffu
+#define USBD_CONNECT_WILDCARD 0xffffffffu
+#define URB_DIR_NONE 3
+#define USB_TYPE_VENDOR 0x40
+#define USB_DESC_DEVICE 1
+#define USB_ATTRIB_BULK 2
+#define USB_ENDPOINT_IN 0x80
+#define USBD_STATUS_STALL 0x00000004u
+#define USBD_STATUS_ABORTED 0x08000000u
 struct usbd_connection {
     int unused;
 };
@@ -88,6 +96,9 @@ struct usbd_connect_parm_t {
     usbd_funcs_t *funcs;
     uint16_t connect_wait;
 };
+#ifdef __cplusplus
+extern "C" {
+#endif
 int usbd_connect(usbd_connect_parm_t *, usbd_connection **);
 int usbd_disconnect(usbd_connection *);
 int usbd_attach(usbd_connection *, usbd_device_instance_t *, size_t, usbd_device **);
@@ -113,4 +124,9 @@ int usbd_setup_vendor(usbd_urb *, uint32_t, uint16_t, uint16_t, uint16_t, uint16
 int usbd_select_config(usbd_device *, uint8_t);
 int usbd_select_interface(usbd_device *, uint8_t, uint8_t);
 int usbd_urb_status(usbd_urb *, uint32_t *, uint32_t *);
+int usbd_setup_bulk(usbd_urb *, uint32_t, void *, uint32_t);
+int usbd_reset_device(usbd_device *);
+#ifdef __cplusplus
+}
+#endif
 #endif

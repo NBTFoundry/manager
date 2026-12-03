@@ -1523,6 +1523,101 @@ event("exit")
         self.wait_for(lambda: "host test: ended" in debug.read_text())
         self.assertIn("dsi: BSS_GAP.SGBluetoothGap request 0x14 refused", debug.read_text())
 
+    def test_bridge_119_accessory_switches_a_phone_and_carries_its_data(self):
+        """Bridge 1.19 `accessory`: after the application's identity, the host
+        switches a phone to accessory mode (never a USB stick), tells the
+        accessory, opens its bulk pair as a link: writes go out (a zero-length
+        transfer after a multiple of the packet size), reads come back in
+        order; a link or a device in use is refused; a reset brings the
+        accessory back as a new device; an unplug ends the link."""
+        log = self.root / "fake-usbdi.log"
+        self.enterContext(mock.patch.dict(os.environ, {
+            "NBT_TEST_USBDI_LIBRARY": str(BUILD / "libfake_usbdi.so"),
+            "NBT_FAKE_USBDI_LOG": str(log), "NBT_TEST_ACCESSORY_CLAIM": "1"}))
+        self.script_app(
+            "import socket, struct, threading, time\n"
+            "print('accessory=' + os.environ.get('NBT_ACCESSORY_FD', 'absent'), flush=True)\n"
+            "def beat():\n"
+            "    while True:\n"
+            "        os.write(3, b'R')\n"
+            "        time.sleep(0.5)\n"
+            "threading.Thread(target=beat, daemon=True).start()\n"
+            "link = socket.socket(fileno=16)\n"
+            "def put(kind, l=255, arg=0, value=0, body=b''):\n"
+            "    link.sendall(struct.pack('>I', 8 + len(body)) + bytes([1, kind, l, arg]) + struct.pack('>I', value) + body)\n"
+            "def take(n):\n"
+            "    data = b''\n"
+            "    while len(data) < n:\n"
+            "        data += link.recv(n - len(data))\n"
+            "    return data\n"
+            "early = []\n"
+            "def get(*kinds):\n"
+            "    for d in early:\n"
+            "        if not kinds or d[1] in kinds:\n"
+            "            early.remove(d)\n"
+            "            return d\n"
+            "    while True:\n"
+            "        d = take(struct.unpack('>I', take(4))[0])\n"
+            "        if not kinds or d[1] in kinds:\n"
+            "            return d\n"
+            "        early.append(d)\n"
+            "def show(step, *kinds):\n"
+            "    d = get(*kinds)\n"
+            "    print('%s: %02x link %d why %d value %08x %s' % (step, d[1], d[2], d[3], struct.unpack('>I', d[4:8])[0], d[8:].decode('latin-1')), flush=True)\n"
+            "    return d\n"
+            "put(2); show('before hello')\n"
+            "put(1, body=b'NBTFoundry|Android Auto|Android Auto|1.0|https://nbtfoundry.github.io|serial|'.replace(b'|', bytes(1))); show('ready')\n"
+            "put(2); show('switched', 0x82)\n"
+            "key = show('plugged', 0x89)[8:]\n"
+            "put(3, 0, body=key); show('opened', 0x83)\n"
+            "put(4, 0)\n"
+            "put(5, 0, body=b'hello'); show('written', 0x85); show('data', 0x8b)\n"
+            "put(5, 0, body=b'x' * 512); show('written 512', 0x85); d = get(0x8b); print('data 512: %d' % len(d[8:]), flush=True)\n"
+            "put(3, 1, body=key); show('open again', 0x83)\n"
+            "put(8, body=key); show('reset while open', 0x88)\n"
+            "put(7, 0); show('closed', 0x87)\n"
+            "put(8, body=key); show('reset', 0x88)\n"
+            "show('gone', 0x8a); key = show('back', 0x89)[8:]\n"
+            "put(3, 2, body=key); show('opened again', 0x83)\n"
+            "put(4, 2); put(5, 2, body=b'unplug'); show('unplugged', 0x8c)\n"
+            "print('done', flush=True)\n"
+            "os._exit(0)\n")
+        record = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE2\n")
+        record += "bridge=1.19\nbridge-uses=\nbridge-optional=accessory\n"
+        (self.root / "state/test/installed").write_text(record)
+        debug = self.root / "manager/debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        self.wait_for(lambda: "done" in self.app_log(), seconds=15)
+        out = self.app_log()
+        self.assertIn("accessory=16", out)
+        self.assertIn("before hello: 82 link 255 why 7 value 00000000 \n", out)
+        self.assertIn("ready: 81 link 255 why 0 value 00000001 \n", out)
+        self.assertIn("switched: 82 link 255 why 0 value 00000001 \n", out)
+        self.assertIn("plugged: 89 link 255 why 0 value 18d12d01 usb1.5.1\n", out)
+        self.assertIn("opened: 83 link 0 why 0 value 00000000 \n", out)
+        self.assertIn("written: 85 link 0 why 0 value 00000000 \n", out)
+        self.assertIn("data: 8b link 0 why 0 value 00000000 echo:hello\n", out)
+        self.assertIn("written 512: 85 link 0 why 0 value 00000000 \n", out)
+        self.assertIn("data 512: 517\n", out)
+        self.assertIn("open again: 83 link 1 why 4 value 00000000 \n", out)
+        self.assertIn("reset while open: 88 link 255 why 4 value 00000000 usb1.5.1\n", out)
+        self.assertIn("closed: 87 link 0 why 0 value 00000000 \n", out)
+        self.assertIn("reset: 88 link 255 why 0 value 00000000 usb1.5.1\n", out)
+        self.assertIn("gone: 8a link 255 why 0 value 00000000 usb1.5.1\n", out)
+        self.assertIn("back: 89 link 255 why 0 value 18d12d01 usb1.5.2\n", out)
+        self.assertIn("opened again: 83 link 2 why 0 value 00000000 \n", out)
+        self.assertIn("unplugged: 8c link 2 why 3 value 00000000 unplugged\n", out)
+        # The identity in AOA's order, the start, one zero-length transfer, the
+        # reset; the stick never asked.
+        self.assertEqual(log.read_text().splitlines(), [
+            "STRING 0 NBTFoundry", "STRING 1 Android Auto", "STRING 2 Android Auto", "STRING 3 1.0",
+            "STRING 4 https://nbtfoundry.github.io", "STRING 5 serial", "START", "ZLP", "RESET"])
+        self.wait_for(lambda: "host test: ended" in debug.read_text())
+        self.assertIn("accessory: USB usb1.3.1 0781:5567 class 08 plugged in", debug.read_text())
+
     def test_diag_finds_the_gateway_among_the_links_neighbours(self):
         """The usual gateway address does not answer on this car: the host
         tries who the head unit talks to on that link, takes the one that

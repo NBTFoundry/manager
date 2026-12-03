@@ -34,10 +34,10 @@ void removeRecord(const char *dir, const char *app, const char *suffix) {
 
 HostBridge::HostBridge()
     : fs_(NULL), app_(), dir_(NULL), holdFd_(-1), diagChild_(-1), companionFd_(-1),
-      someipChild_(-1), dsiChild_(-1), carData_(false), netOpen_(false), haveRequest_(false),
-      relayed_(false), wantSpeed_(false), onScreen_(false), cds_(), diag_(), someip_(), dsi_(),
-      net_(), requestSequence_(0), relayMs_(0), recordMs_(0), holdSinceMs_(0),
-      requestWord_(NBT_HOLD_RELEASE) {
+      someipChild_(-1), dsiChild_(-1), accessoryChild_(-1), carData_(false), netOpen_(false),
+      haveRequest_(false), relayed_(false), wantSpeed_(false), onScreen_(false), cds_(), diag_(),
+      someip_(), dsi_(), accessory_(), net_(), requestSequence_(0), relayMs_(0), recordMs_(0),
+      holdSinceMs_(0), requestWord_(NBT_HOLD_RELEASE) {
 }
 
 HostBridge::~HostBridge() {
@@ -84,6 +84,7 @@ void HostBridge::prepare(nbt_fs *fs, const char *app, const char *grantCaps,
     prepareDiag(need, grantCaps, environment);
     prepareSomeip(need, grantCaps, environment);
     prepareDsi(need, grantCaps, environment);
+    prepareAccessory(grantCaps, environment);
     nbt_net_policy policy;
     if (need.net[0] && nbt_bridge_cap_has(grantCaps, "net") &&
         !nbt_net_policy_parse(need.net, &policy)) {
@@ -266,6 +267,11 @@ void HostBridge::stop() {
     if (dsiChild_ >= 0) {
         close(dsiChild_);
         dsiChild_ = -1;
+    }
+    accessory_.stop(); // closes its links, gives iDrive its driver back
+    if (accessoryChild_ >= 0) {
+        close(accessoryChild_);
+        accessoryChild_ = -1;
     }
     if (carData_ || wantSpeed_) {
         removeRecord(dir_, app_, "want");

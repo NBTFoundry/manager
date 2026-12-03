@@ -151,7 +151,7 @@ int AppHostSupervisor::spawnChild() {
     const nbt_app_channels appChannels = {
         statusFd_,        channels_.most(),   channels_.gamepad(),   channels_.controller(),
         bridge_.holdFd(), bridge_.diagFd(),   bridge_.companionFd(), channels_.touch(),
-        channels_.mic(),  bridge_.someipFd(), bridge_.dsiFd(),       -1,
+        channels_.mic(),  bridge_.someipFd(), bridge_.dsiFd(),       bridge_.accessoryFd(),
         service_ ? 1 : 0};
     // An application that holds iDrive with no surface from the manager: its
     // own surfaces, composed by its host (`panel`, bridge 1.17).

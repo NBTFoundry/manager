@@ -175,7 +175,7 @@ $(BUILD_DIR)/liblvgl.a: $(patsubst $(LVGL_DIR)/src/%.c,$(BUILD_DIR)/lvgl/%.o,$(L
 
 HOST_BINS = phone-test most-monitor core-test bridge-test most-test target-test nbt-verify nbt-verify-release release-copy-probe manager-state-test manager-store-probe manager-stage-probe manager-setup-probe manager-plugin-probe manager-plugin-swap-probe manager-refresh-probe fs-probe transaction-probe frame-test ui-test hold-test controller-config-test log-test test-app-host session-test http-test process-probe manager-probe managerd-test client-probe ui-probe qr-probe most-input-probe manager-gui-host launcher-host
 HOST_BINS += touch-test app-log-test crash-report-test controller-feed-test gamepad-test usb-gamepad-test focus-test app-pause-test input-trace-test capture-test capture-shim-test capture-install-probe hmi-restart-test language-test theme-test redraw-test plugin-texts
-host: $(addprefix $(BUILD_DIR)/,$(HOST_BINS)) $(BUILD_DIR)/libfake_dsi.so $(BUILD_DIR)/libfake_dsi_services.so $(BUILD_DIR)/libfake_dsi_base.so $(BUILD_DIR)/libnbt-capture-observer.so $(BUILD_DIR)/libnbt-capture-active.so
+host: $(addprefix $(BUILD_DIR)/,$(HOST_BINS)) $(BUILD_DIR)/libfake_dsi.so $(BUILD_DIR)/libfake_dsi_services.so $(BUILD_DIR)/libfake_dsi_base.so $(BUILD_DIR)/libfake_usbdi.so $(BUILD_DIR)/libnbt-capture-observer.so $(BUILD_DIR)/libnbt-capture-active.so
 
 define HOST_LINK
 $(CXX) $(LDFLAGS) -o $@ $^ $(LDLIBS)
@@ -189,6 +189,12 @@ $(BUILD_DIR)/bridge-test: $(OBJ_DIR)/host/tests/test_bridge.o $(HOST_LIB)
 $(OBJ_DIR)/usb-shim/%.o: src/gamepad/%.cpp $(call stamp,host)
 	@mkdir -p $(dir $@)
 	$(CXX) $(CPPFLAGS) -Itests/fake_usb -D__QNX__ $(CXXFLAGS) $(NBT_CXXFLAGS) -MMD -MP -c $< -o $@
+$(OBJ_DIR)/usb-shim/%.o: src/usb/%.cpp $(call stamp,host)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CPPFLAGS) -Itests/fake_usb -D__QNX__ $(CXXFLAGS) $(NBT_CXXFLAGS) -MMD -MP -c $< -o $@
+# Desktop builds of the USB code (src/usb) run on tests/fake_usb: libusbdi
+# comes from NBT_TEST_USBDI_LIBRARY (tests/fake_usbdi.c) under NBT_TESTING.
+$(OBJ_DIR)/host/src/usb/%.o $(OBJ_DIR)/testing/src/usb/%.o: CPPFLAGS += -Itests/fake_usb -DNBT_USB_FAKE
 $(OBJ_DIR)/host/tests/test_usb_gamepad.o: tests/test_usb_gamepad.cpp $(call stamp,host)
 	@mkdir -p $(dir $@)
 	$(CXX) $(CPPFLAGS) -Itests/fake_usb $(CXXFLAGS) $(NBT_CXXFLAGS) -MMD -MP -c $< -o $@
@@ -296,6 +302,8 @@ $(BUILD_DIR)/libfake_dsi_services.so: tests/fake_dsi_services.c | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(NBT_CFLAGS) -fPIC $< $(LDFLAGS) -shared -pthread -o $@
 $(BUILD_DIR)/libfake_dsi_base.so: tests/fake_dsi_base.c | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(NBT_CFLAGS) -fPIC $< $(LDFLAGS) -shared -pthread -o $@
+$(BUILD_DIR)/libfake_usbdi.so: tests/fake_usbdi.cpp tests/fake_usb/sys/usbdi.h | $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) -Itests/fake_usb $(CXXFLAGS) $(NBT_CXXFLAGS) -fPIC $< $(LDFLAGS) -shared -pthread -o $@
 $(BUILD_DIR)/libnbt-capture-observer.so: src/capture/control.c src/capture/classifier.c src/capture/route.c src/capture/key.c src/capture/shim_env.c src/capture/shim_diag.c src/capture/back.c src/capture/shim_key.c src/capture/shim_back.c src/capture/shim.c | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(NBT_CFLAGS) -DNBT_TESTING -DNBT_CAPTURE_OBSERVER=1 -fPIC -fvisibility=hidden $^ $(LDFLAGS) -shared -Wl,-z,defs -pthread -ldl -o $@
 $(BUILD_DIR)/libnbt-capture-active.so: src/capture/control.c src/capture/classifier.c src/capture/route.c src/capture/key.c src/capture/shim_env.c src/capture/shim_diag.c src/capture/back.c src/capture/shim_key.c src/capture/shim_back.c src/capture/shim.c | $(BUILD_DIR)
@@ -369,7 +377,7 @@ tsan:
 
 FUZZ_BUILD_DIR ?= $(BUILD_DIR)/fuzz
 FUZZ_SECONDS ?= 1
-FUZZ_TARGETS = diag gamepad-wire gamepad-gip gamepad-sony http phone-signature phone-pair phone-context control package-header package-manifest release-manifest settings-schema settings-values controller-config installed-record journal most-codec most-joiner ccs most-policy files-policy bridge-requirement bridge-status wfd-most capture-control capture-stream starter-config language cds-policy net-policy bridge-hold zip-archive payload-note touch-frame most-tunnel zstd-stream
+FUZZ_TARGETS = diag gamepad-wire gamepad-gip gamepad-sony http phone-signature phone-pair phone-context control package-header package-manifest release-manifest settings-schema settings-values controller-config installed-record journal most-codec most-joiner ccs most-policy files-policy bridge-requirement bridge-status wfd-most capture-control capture-stream starter-config language cds-policy net-policy bridge-hold zip-archive payload-note touch-frame most-tunnel zstd-stream accessory-wire
 fuzz:
 	$(MAKE) BUILD_DIR=$(FUZZ_BUILD_DIR) \
 		CFLAGS='-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie' \

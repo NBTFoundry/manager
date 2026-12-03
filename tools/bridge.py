@@ -4,7 +4,7 @@ import re
 
 VERSION = re.compile(r"([1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\Z")
 NAME = re.compile(r"[a-z][a-z0-9-]{0,23}\Z")
-CURRENT = ("1.19|show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel,someip,dsi",)  # nbt_bridge_current
+CURRENT = ("1.19|show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel,someip,dsi,accessory",)  # nbt_bridge_current
 # One rule of a MOST policy (src/model/most_policy.cpp, docs/most-bridge.md).
 MOST_RULE = re.compile(r"(?:(?:rx|tx):\*\.\*\.\*|(?:rx|tx):[0-9A-F]{2}\.(?:\*|[0-9A-F]{2})\.(?:\*|[0-9A-F]{3})"
                        r"|ctl:[0-9A-F]{2}\.[0-9A-F]{2}|sub:[0-9A-F]{2}\.[0-9A-F]{2}\.[0-9A-F]{3})\Z")
@@ -248,6 +248,8 @@ def requirement(ver, uses, optional, most="", files="", cds="", net="", diag="",
         raise ValueError("a DSI policy (--bridge-dsi) is required exactly when dsi is declared")
     if dsi and major == 1 and minor < 19:
         raise ValueError("dsi requires bridge 1.19")
+    if "accessory" in required | wanted and major == 1 and minor < 19:
+        raise ValueError("accessory requires bridge 1.19")
     if "companion" in required | wanted and major == 1 and minor < 9:
         raise ValueError("companion requires bridge 1.9 (docs/companion-bridge.md)")
     # A module's or guest's page goes through the runner, from bridge 1.11.

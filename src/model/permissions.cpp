@@ -64,6 +64,8 @@ unsigned nbt_permissions(const nbt_bridge_requirement *bridge) {
     out |= declares(bridge, "someip") ? NBT_PERM_MOST_SEND : 0u;
     // Requests to iDrive's services and what they tell: as MOST sends and reads.
     out |= declares(bridge, "dsi") ? NBT_PERM_MOST_SEND | NBT_PERM_MOST_READ : 0u;
+    // A phone on USB, its data both ways: as the phone's network.
+    out |= declares(bridge, "accessory") ? NBT_PERM_PHONE_NET : 0u;
     out |= declares(bridge, "diag") ? diagPermissions(bridge->diag) : 0u;
     return out | (declares(bridge, "most") ? mostPermissions(bridge->most) : 0u);
 }
