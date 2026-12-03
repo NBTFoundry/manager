@@ -60,6 +60,8 @@ unsigned nbt_permissions(const nbt_bridge_requirement *bridge) {
     out |= declares(bridge, "net") ? NBT_PERM_PHONE_NET : 0u;
     out |= declares(bridge, "companion") ? NBT_PERM_COMPANION : 0u;
     out |= declares(bridge, "mic") ? NBT_PERM_MICROPHONE : 0u;
+    // Requests to the car's control units on its Ethernet: car commands, as MOST sends.
+    out |= declares(bridge, "someip") ? NBT_PERM_MOST_SEND : 0u;
     out |= declares(bridge, "diag") ? diagPermissions(bridge->diag) : 0u;
     return out | (declares(bridge, "most") ? mostPermissions(bridge->most) : 0u);
 }

@@ -454,4 +454,5 @@ then these rows. NBT-AAD's notes are the reference for what differs.
 | Self test | Every row passes or skips with a reason; the report shared from the phone |
 | Theme | Automatic shows the Supra theme (orange-red glow line): the log's `theme auto, car supra`. `car unknown`: record whether `/var/opt/conn/carplay/carplay.ini` exists |
 | Android Auto | Car make `auto` resolves to Toyota from `carplay.ini`; Cluster `j29` shows turns |
+| SOME/IP (bridge 1.18) | Debug log on, Android Auto navigating: `someip link <n> to kombi open`, turns on the cluster as before; no `refused` line; after stopping Android Auto the cluster's arrow clears |
 | Gauges and Diagnostics | The B58's readings and the fault-code units answer through the gateway |

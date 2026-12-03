@@ -187,6 +187,8 @@ def main():
                         help="network policy, required with capability net: tcp:<port>@uap0+wfd0,...")
     parser.add_argument("--bridge-diag", default="",
                         help="diagnostics policy, required with capability diag: 12:read+codes+clear,...")
+    parser.add_argument("--bridge-someip", default="",
+                        help="SOME/IP policy, required with capability someip: kombi:b006:0002-0004+0009,...")
     parser.add_argument("--property", action="append", default=[],
                         help="information shown before an install: label|value (at most 8)")
     parser.add_argument("--text", action="append", default=[],
@@ -205,7 +207,7 @@ def main():
     try:
         bridge_text = bridge.requirement(args.bridge, args.bridge_uses, args.bridge_optional, args.bridge_most,
                                          args.bridge_files, args.bridge_cds, args.bridge_net,
-                                         args.bridge_diag)
+                                         args.bridge_diag, args.bridge_someip)
     except ValueError as error:
         parser.error(str(error))
     keys = set()

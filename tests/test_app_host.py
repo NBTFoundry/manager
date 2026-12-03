@@ -82,6 +82,57 @@ def payload_with_note(mode=1, abi=(1, 1)):
     return bytes(header) + phdr + note + b"payload"
 
 
+class FakeKombi:
+    """The Supra's instrument cluster's SOME/IP services (TCP): records each
+    message and answers each request with a response of one byte."""
+
+    def __init__(self):
+        self.server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.server.bind(("127.0.0.1", 0))
+        self.server.listen(8)
+        self.port = self.server.getsockname()[1]
+        self.messages, self.connections, self.running = [], 0, True
+        self.thread = threading.Thread(target=self.serve, daemon=True)
+        self.thread.start()
+
+    def serve(self):
+        while self.running:
+            try:
+                connection, _ = self.server.accept()
+            except OSError:
+                return
+            self.connections += 1
+            threading.Thread(target=self.talk, args=(connection,), daemon=True).start()
+
+    def talk(self, connection):
+        buffer = b""
+        with connection:
+            while self.running:
+                try:
+                    data = connection.recv(4096)
+                except OSError:
+                    return
+                if not data:
+                    return
+                buffer += data
+                while len(buffer) >= 16:
+                    length = struct.unpack(">I", buffer[4:8])[0]
+                    if len(buffer) < 8 + length:
+                        break
+                    message, buffer = buffer[:8 + length], buffer[8 + length:]
+                    service, method = struct.unpack(">HH", message[:4])
+                    client, session = struct.unpack(">HH", message[8:12])
+                    self.messages.append((service, method, session, message[14], message[16:]))
+                    if message[14] == 0x00:
+                        connection.sendall(struct.pack(">HHIHHBBBB", service, method, 9, client, session,
+                                                       1, message[13], 0x80, 0) + b"\x2a")
+
+    def close(self):
+        self.running = False
+        self.server.close()
+
+
 class FakeHsfzGateway:
     """The car's central gateway on HSFZ (TCP): acknowledges each request,
     checks once that the tester is alive, and answers the DME (0x12)."""
@@ -594,7 +645,7 @@ while not stopping:
         self.wait_for(lambda: show_holder(self.host_lock))
         host, application = lock_holder(self.host_lock), lock_holder(self.lease)
         self.assertEqual(show_holder(self.host_lock), host)
-        self.assertIn("bridge=1.17", self.events())
+        self.assertIn("bridge=1.18", self.events())
         self.assertIn("caps=show", self.events())
         # The one application surface, held by this host for its life.
         self.assertIn("surface=1291", self.events())
@@ -1339,6 +1390,61 @@ event("exit")
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: command("STATUS").split("\t")[7] == "Application stopped")
         self.assertFalse(want.exists())
+        self.assertEqual(command("QUIT"), "OK")
+
+    def test_bridge_118_someip_relays_only_what_the_policy_allows(self):
+        """Bridge 1.18 `someip`: links to the KOMBI open as TCP connections;
+        requests its policy allows go out and their answers come back; any
+        other request closes the link before it leaves; what the application
+        sent just before it ended still goes out."""
+        kombi = FakeKombi()
+        self.addCleanup(kombi.close)
+        self.enterContext(mock.patch.dict(os.environ, {"NBT_SOMEIP_KOMBI": f"127.0.0.1:{kombi.port}"}))
+        self.script_app(
+            "import socket, struct\n"
+            "print('someip=' + os.environ.get('NBT_SOMEIP_FD', 'absent'), flush=True)\n"
+            "os.write(3, b'R')\n"
+            "link = socket.socket(fileno=14)\n"
+            "def put(kind, number, payload=b''):\n"
+            "    link.send(bytes([1, kind, number, 0]) + payload)\n"
+            "def message(service, method, session, kind=0, body=b''):\n"
+            "    return struct.pack('>HHIHHBBBB', service, method, 8 + len(body), 0x1234, session, 1, 1, kind, 0) + body\n"
+            "def show(step):\n"
+            "    d = link.recv(9000)\n"
+            "    print('%s: %02x link %d why %d %s' % (step, d[1], d[2], d[3], d[4:].hex()), flush=True)\n"
+            "put(1, 0, b'kombi'); show('open')\n"
+            "put(2, 0, message(0xb006, 0x0003, 1, body=b'\\x01')); show('answer')\n"
+            "put(1, 0, b'kombi'); show('again')\n"
+            "put(1, 1, b'cluster'); show('unknown')\n"
+            "put(2, 0, message(0xb006, 0x0001, 2)); show('refused')\n"
+            "put(2, 0, message(0xb006, 0x0003, 3)); show('closed')\n"
+            "put(1, 2, b'kombi'); put(2, 2, message(0xb00e, 0x0003, 4, kind=1))\n"
+            "print('last sent', flush=True)\n"
+            "os._exit(0)\n")
+        record = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE8\n")
+        record += ("bridge=1.18\nbridge-uses=\nbridge-optional=someip\n"
+                   "bridge-someip=kombi:b006:0002-0004,kombi:b00e:0003\n")
+        (self.root / "state/test/installed").write_text(record)
+        debug = self.root / "manager/debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        self.wait_for(lambda: "last sent" in self.app_log())
+        self.wait_for(lambda: len(kombi.messages) == 2)
+        log = self.app_log()
+        self.assertIn("someip=14", log)
+        self.assertIn("open: 81 link 0 why 0 \n", log)
+        self.assertIn("answer: 82 link 0 why 0 b00600030000000912340001010180002a\n", log)
+        self.assertIn("again: 81 link 0 why 3 \n", log)  # busy
+        self.assertIn("unknown: 81 link 1 why 1 \n", log)  # not in its policy
+        self.assertIn("refused: 83 link 0 why 5 \n", log)
+        self.assertIn("closed: 83 link 0 why 4 \n", log)  # sent on a closed link
+        # Only what the policy allows reached the KOMBI, the last one after the end.
+        self.assertEqual(kombi.messages, [(0xB006, 0x0003, 1, 0x00, b"\x01"), (0xB00E, 0x0003, 4, 0x01, b"")])
+        self.assertEqual(kombi.connections, 2)
+        self.wait_for(lambda: "host test: ended" in debug.read_text())
+        self.assertIn("someip link 0: kombi b006.0001 type 00 refused", debug.read_text())
         self.assertEqual(command("QUIT"), "OK")
 
     def test_diag_finds_the_gateway_among_the_links_neighbours(self):

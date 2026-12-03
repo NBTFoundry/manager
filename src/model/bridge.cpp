@@ -6,6 +6,7 @@
 #include "nbt/files_policy.h"
 #include "nbt/most_policy.h"
 #include "nbt/net_policy.h"
+#include "nbt/someip_policy.h"
 #include "nbt/util.h"
 
 #include <errno.h>
@@ -16,24 +17,6 @@
 namespace nbt {
 namespace model {
 namespace {
-
-bool parseVersionPart(const char *text, size_t n, uint16_t *out) {
-    if (!n || n > 5 || (n > 1 && text[0] == '0')) {
-        return false;
-    }
-    unsigned value = 0;
-    for (size_t i = 0; i < n; ++i) {
-        if (text[i] < '0' || text[i] > '9') {
-            return false;
-        }
-        value = value * 10 + static_cast<unsigned>(text[i] - '0');
-    }
-    if (value > 65535) {
-        return false;
-    }
-    *out = static_cast<uint16_t>(value);
-    return true;
-}
 
 const char *nextCapName(const char *p, char name[NBT_BRIDGE_NAME_MAX + 1]) {
     const char *end = strchr(p, ',');
@@ -66,12 +49,13 @@ bool validRequirement(const nbt_bridge_requirement *v) {
         !memchr(v->optional, 0, sizeof(v->optional)) || !nbt_bridge_caps_valid(v->uses) ||
         !nbt_bridge_caps_valid(v->optional) || !memchr(v->most, 0, sizeof(v->most)) ||
         !memchr(v->files, 0, sizeof(v->files)) || !memchr(v->cds, 0, sizeof(v->cds)) ||
-        !memchr(v->net, 0, sizeof(v->net)) || !memchr(v->diag, 0, sizeof(v->diag))) {
+        !memchr(v->net, 0, sizeof(v->net)) || !memchr(v->diag, 0, sizeof(v->diag)) ||
+        !memchr(v->someip, 0, sizeof(v->someip))) {
         return false;
     }
     if (!v->major) {
         return !v->minor && !v->uses[0] && !v->optional[0] && !v->most[0] && !v->files[0] &&
-               !v->cds[0] && !v->net[0] && !v->diag[0];
+               !v->cds[0] && !v->net[0] && !v->diag[0] && !v->someip[0];
     }
     const int minor = v->major == 1 ? v->minor : 0xFFFF; // a later major has every 1.x rule
     for (const char *p = v->optional; *p;) {
@@ -120,6 +104,14 @@ bool validRequirement(const nbt_bridge_requirement *v) {
         (declared(v, "panel") && (minor < 17 || !declared(v, "hold")))) {
         return false;
     }
+    // `someip` came with bridge 1.18.
+    if (declared(v, "someip")) {
+        if (!v->someip[0] || nbt_someip_policy_parse(v->someip, NULL) || minor < 18) {
+            return false;
+        }
+    } else if (v->someip[0]) {
+        return false;
+    }
     // `diag` came with bridge 1.8, its classes control and drive with 1.9.
     if (declared(v, "diag")) {
         nbt_diag_policy policy;
@@ -158,76 +150,6 @@ core::Result<size_t> BridgeRequirement::format(const char *prefix, core::Span<ch
 
 } // namespace model
 } // namespace nbt
-
-int nbt_bridge_version_parse(const char *text, uint16_t *major, uint16_t *minor) {
-    if (!text || !major || !minor) {
-        return -1;
-    }
-    const char *dot = strchr(text, '.');
-    uint16_t a = 0;
-    uint16_t b = 0;
-    if (!dot || !nbt::model::parseVersionPart(text, static_cast<size_t>(dot - text), &a) || !a ||
-        !nbt::model::parseVersionPart(dot + 1, strlen(dot + 1), &b)) {
-        return -1;
-    }
-    *major = a;
-    *minor = b;
-    return 0;
-}
-
-int nbt_bridge_cap_has(const char *list, const char *name) {
-    const size_t n = strlen(name);
-    const char *p = list;
-    while (*p) {
-        const char *end = strchr(p, ',');
-        const size_t len = end ? static_cast<size_t>(end - p) : strlen(p);
-        if (len == n && !memcmp(p, name, n)) {
-            return 1;
-        }
-        p += len;
-        if (*p) {
-            ++p;
-        }
-    }
-    return 0;
-}
-
-int nbt_bridge_caps_valid(const char *text) {
-    if (!text || strlen(text) > NBT_BRIDGE_CAPS_MAX) {
-        return 0;
-    }
-    const char *start = text;
-    const char *p = text;
-    while (*p) {
-        const char *end = strchr(p, ',');
-        const char *old = start;
-        const size_t n = end ? static_cast<size_t>(end - p) : strlen(p);
-        if (!n || n > NBT_BRIDGE_NAME_MAX || *p < 'a' || *p > 'z') {
-            return 0;
-        }
-        for (size_t i = 0; i < n; ++i) {
-            const char c = p[i];
-            if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) {
-                return 0;
-            }
-        }
-        while (old < p) {
-            const char *comma = strchr(old, ',');
-            if (!comma || (static_cast<size_t>(comma - old) == n && !memcmp(old, p, n))) {
-                return 0;
-            }
-            old = comma + 1;
-        }
-        if (!end) {
-            return 1;
-        }
-        p = end + 1;
-        if (!*p) {
-            return 0;
-        }
-    }
-    return 1;
-}
 
 int nbt_bridge_requirement_parse(char **text, const char *prefix, nbt_bridge_requirement *out) {
     char field[40];
@@ -284,9 +206,11 @@ int nbt_bridge_requirement_parse(char **text, const char *prefix, nbt_bridge_req
     static const struct {
         const char *name;
         size_t field, max;
-    } kLater[] = {{"bridge-cds=", offsetof(nbt_bridge_requirement, cds), NBT_BRIDGE_CDS_MAX},
-                  {"bridge-net=", offsetof(nbt_bridge_requirement, net), NBT_BRIDGE_NET_MAX},
-                  {"bridge-diag=", offsetof(nbt_bridge_requirement, diag), NBT_BRIDGE_DIAG_MAX}};
+    } kLater[] = {
+        {"bridge-cds=", offsetof(nbt_bridge_requirement, cds), NBT_BRIDGE_CDS_MAX},
+        {"bridge-net=", offsetof(nbt_bridge_requirement, net), NBT_BRIDGE_NET_MAX},
+        {"bridge-diag=", offsetof(nbt_bridge_requirement, diag), NBT_BRIDGE_DIAG_MAX},
+        {"bridge-someip=", offsetof(nbt_bridge_requirement, someip), NBT_BRIDGE_SOMEIP_MAX}};
     for (size_t i = 0; i < sizeof(kLater) / sizeof(kLater[0]); ++i) {
         n = snprintf(field, sizeof(field), "%s%s", prefix, kLater[i].name);
         if (n < 0 || n >= static_cast<int>(sizeof(field))) {
@@ -319,13 +243,14 @@ int nbt_bridge_requirement_format(const nbt_bridge_requirement *v, const char *p
     const int n = snprintf(
         out, size,
         "%sbridge=%u.%u\n%sbridge-uses=%s\n%sbridge-optional=%s\n"
-        "%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s",
+        "%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s",
         prefix, v->major, v->minor, prefix, v->uses, prefix, v->optional, v->most[0] ? prefix : "",
         v->most[0] ? "bridge-most=" : "", v->most, v->most[0] ? "\n" : "",
         v->files[0] ? prefix : "", v->files[0] ? "bridge-files=" : "", v->files,
         v->files[0] ? "\n" : "", v->cds[0] ? prefix : "", v->cds[0] ? "bridge-cds=" : "", v->cds,
         v->cds[0] ? "\n" : "", v->net[0] ? prefix : "", v->net[0] ? "bridge-net=" : "", v->net,
         v->net[0] ? "\n" : "", v->diag[0] ? prefix : "", v->diag[0] ? "bridge-diag=" : "", v->diag,
-        v->diag[0] ? "\n" : "");
+        v->diag[0] ? "\n" : "", v->someip[0] ? prefix : "", v->someip[0] ? "bridge-someip=" : "",
+        v->someip, v->someip[0] ? "\n" : "");
     return n < 0 || static_cast<size_t>(n) >= size ? -1 : n;
 }

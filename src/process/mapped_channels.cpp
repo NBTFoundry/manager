@@ -4,16 +4,16 @@
 namespace nbt {
 namespace process {
 MappedChannels::MappedChannels(int status, int most, int gamepad, int controller, int output,
-                               int hold, int diag, int companion, int touch, int mic)
+                               int hold, int diag, int companion, int touch, int mic, int someip)
     : fds_(), valid_(true) {
-    const int sources[] = {status, most, gamepad,   controller, output,
-                           hold,   diag, companion, touch,      mic};
-    // Above every descriptor the child gets (0-13).
+    const int sources[] = {status, most,      gamepad, controller, output, hold,
+                           diag,   companion, touch,   mic,        someip};
+    // Above every descriptor the child gets (0-14).
     for (unsigned i = 0; i < sizeof(sources) / sizeof(sources[0]); ++i) {
         if (sources[i] < 0) {
             continue;
         }
-        fds_[i].reset(fcntl(sources[i], F_DUPFD, 14));
+        fds_[i].reset(fcntl(sources[i], F_DUPFD, 15));
         if (!fds_[i].valid()) {
             valid_ = false;
             break;

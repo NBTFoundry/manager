@@ -19,7 +19,7 @@
 #define NBT_PERM_COMPANION 0x800u   /* `companion` */
 #define NBT_PERM_MICROPHONE 0x1000u /* `mic` */
 /* The dangerous ones, listed apart. */
-#define NBT_PERM_MOST_SEND 0x040u /* `most` tx */
+#define NBT_PERM_MOST_SEND 0x040u /* `most` tx, `someip` */
 #define NBT_PERM_MOST_ANY 0x080u  /* `tx:*.*.*`, or a reserved function */
 #define NBT_PERM_CLEAR 0x100u     /* `diag` clear */
 #define NBT_PERM_CONTROL 0x200u   /* `diag` control */

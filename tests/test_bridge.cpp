@@ -11,6 +11,8 @@
 #include "nbt/net_policy.h"
 #include "nbt/permissions.h"
 #include "nbt/process/companion_files.hpp"
+#include "nbt/someip_policy.h"
+#include "nbt/someip_wire.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -350,7 +352,7 @@ static void cds_net_declarations(void) {
     assert(strstr(text, "new_bridge-cds=driving.gear,sensors.PDCStatus\n"
                         "new_bridge-net=tcp:5277@uap0+wfd0\n"));
     nbt_bridge_current(&provider);
-    assert(provider.versions[0].minor == 17);
+    assert(provider.versions[0].minor == 18);
     assert(!nbt_bridge_check(&need, &provider, NULL, &grant, error, sizeof(error)) &&
            !strcmp(grant.caps, "status,hold,car-data,net"));
     memset(&old, 0, sizeof(old));
@@ -568,6 +570,121 @@ static void panel_declarations(void) {
     assert(nbt_bridge_requirement_parse(&p, "", &need)); /* the manager shows its surface */
 }
 
+/* SOME/IP (bridge 1.18): its policy, a requirement carrying it, its
+ * permission and the wire. */
+static void someip_declarations_and_wire(void) {
+    const char *good[] = {"kombi:b006:0002-0004+0009-000c+000e+0010,kombi:b00e:0001-0005+0007-000b",
+                          "kombi:b006:*", "kombi:0000:0000", "kombi:b006:0000-7fff"};
+    const char *bad[] = {"",
+                         "kombi:B006:*",
+                         "kombi:ffff:*",
+                         "kombi:b006:",
+                         "kombi:b006",
+                         "kombi:b06:*",
+                         "kombi:b006:0004+0002",
+                         "kombi:b006:0002+0003",
+                         "kombi:b006:0002-0004+0004",
+                         "kombi:b006:0003-0003",
+                         "kombi:b006:0004-0002",
+                         "kombi:b006:8000",
+                         "kombi:b006:2",
+                         "kombi:b006:**",
+                         "kombi:b006:*+0002",
+                         "other:b006:*",
+                         ":b006:*",
+                         "kombi:b00e:*,kombi:b006:*",
+                         "kombi:b006:*,kombi:b006:0002",
+                         "kombi:b006:*,",
+                         "kombi:0001:*,kombi:0002:*,kombi:0003:*,kombi:0004:*,kombi:0005:*,"
+                         "kombi:0006:*,kombi:0007:*,kombi:0008:*,kombi:0009:*",
+                         "kombi:b006:0001+0003+0005+0007+0009+000b+000d+000f+0011"};
+    nbt_someip_policy policy;
+    unsigned i;
+    for (i = 0; i < sizeof(good) / sizeof(good[0]); ++i) {
+        assert(!nbt_someip_policy_parse(good[i], &policy));
+    }
+    for (i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+        assert(nbt_someip_policy_parse(bad[i], NULL));
+    }
+    assert(!nbt_someip_policy_parse(good[0], &policy) && policy.count == 2);
+    assert(nbt_someip_policy_has_unit(&policy, NBT_SOMEIP_UNIT_KOMBI) &&
+           !nbt_someip_policy_has_unit(&policy, 1));
+    assert(nbt_someip_policy_allows(&policy, NBT_SOMEIP_UNIT_KOMBI, 0xB006, 0x0003) &&
+           nbt_someip_policy_allows(&policy, NBT_SOMEIP_UNIT_KOMBI, 0xB006, 0x0010) &&
+           !nbt_someip_policy_allows(&policy, NBT_SOMEIP_UNIT_KOMBI, 0xB006, 0x0001) &&
+           !nbt_someip_policy_allows(&policy, NBT_SOMEIP_UNIT_KOMBI, 0xB006, 0x000D) &&
+           nbt_someip_policy_allows(&policy, NBT_SOMEIP_UNIT_KOMBI, 0xB00E, 0x0001) &&
+           !nbt_someip_policy_allows(&policy, NBT_SOMEIP_UNIT_KOMBI, 0xB00E, 0x0006) &&
+           !nbt_someip_policy_allows(&policy, NBT_SOMEIP_UNIT_KOMBI, 0xB007, 0x0002) &&
+           !nbt_someip_policy_allows(&policy, 1, 0xB006, 0x0002));
+    assert(nbt_someip_unit_find("kombi", 5) == 0 && nbt_someip_unit_find("kombi", 4) < 0 &&
+           !strcmp(nbt_someip_unit_name(0), "kombi") && !nbt_someip_unit_name(1));
+
+    nbt_bridge_requirement need;
+    char text[NBT_BRIDGE_TEXT_MAX], *p;
+    strcpy(text, "bridge=1.18\nbridge-uses=\nbridge-optional=someip\nbridge-someip=kombi:b006:*\n");
+    p = text;
+    assert(!nbt_bridge_requirement_parse(&p, "", &need) && !*p &&
+           !strcmp(need.someip, "kombi:b006:*") && nbt_permissions(&need) == NBT_PERM_MOST_SEND);
+    char out[NBT_BRIDGE_TEXT_MAX];
+    assert(nbt_bridge_requirement_format(&need, "new_", out, sizeof(out)) > 0 &&
+           strstr(out, "new_bridge-someip=kombi:b006:*\n"));
+    const char *refused[] = {
+        "bridge=1.17\nbridge-uses=\nbridge-optional=someip\nbridge-someip=kombi:b006:*\n",
+        "bridge=1.18\nbridge-uses=\nbridge-optional=someip\n",
+        "bridge=1.18\nbridge-uses=\nbridge-optional=\nbridge-someip=kombi:b006:*\n",
+        "bridge=1.18\nbridge-uses=\nbridge-optional=someip\nbridge-someip=kombi:b006:8000\n",
+        /* after the diagnostics line, never before */
+        "bridge=1.18\nbridge-uses=\nbridge-optional=diag,someip\nbridge-someip=kombi:b006:*\n"
+        "bridge-diag=12:read\n",
+    };
+    for (i = 0; i < sizeof(refused) / sizeof(refused[0]); ++i) {
+        strcpy(text, refused[i]);
+        p = text;
+        assert(nbt_bridge_requirement_parse(&p, "", &need) || *p);
+    }
+
+    uint8_t message[NBT_SOMEIP_MESSAGE_HEADER + 2] = {0xB0, 0x06, 0x00, 0x02, 0, 0, 0, 10,   0x12,
+                                                      0x34, 0x00, 0x01, 1,    1, 0, 0, 0xAB, 0xCD};
+    nbt_someip_header header;
+    assert(nbt_someip_message_size(message, 8) == sizeof(message) &&
+           !nbt_someip_message_parse(message, sizeof(message), &header) &&
+           header.service == 0xB006 && header.method == 2 && header.length == 10 &&
+           header.client == 0x1234 && header.session == 1 && header.protocol == 1 &&
+           header.type == 0);
+    assert(nbt_someip_message_parse(message, sizeof(message) - 1, NULL)); /* cut short */
+    uint8_t datagram[NBT_SOMEIP_WIRE_MAX];
+    nbt_someip_datagram d;
+    int n = nbt_someip_wire_encode(NBT_SOMEIP_SEND, 3, 0, message, sizeof(message), datagram,
+                                   sizeof(datagram));
+    assert(n == 4 + (int)sizeof(message) && !nbt_someip_wire_decode(datagram, (size_t)n, &d) &&
+           d.kind == NBT_SOMEIP_SEND && d.link == 3 && d.size == sizeof(message) &&
+           !memcmp(d.payload, message, sizeof(message)));
+    assert(nbt_someip_wire_encode(NBT_SOMEIP_SEND, 8, 0, message, sizeof(message), datagram,
+                                  sizeof(datagram)) < 0); /* no link 8 */
+    assert(nbt_someip_wire_encode(NBT_SOMEIP_SEND, 0, 0, message, sizeof(message) - 1, datagram,
+                                  sizeof(datagram)) < 0);
+    assert(nbt_someip_wire_encode(NBT_SOMEIP_OPEN, 0, 0, (const uint8_t *)"kombi", 5, datagram,
+                                  sizeof(datagram)) == 9);
+    assert(nbt_someip_wire_encode(NBT_SOMEIP_OPEN, 0, 0, (const uint8_t *)"Kombi", 5, datagram,
+                                  sizeof(datagram)) < 0);
+    assert(nbt_someip_wire_encode(NBT_SOMEIP_OPEN, 0, 0, NULL, 0, datagram, sizeof(datagram)) < 0);
+    const uint8_t error[4] = {0, 0, 0, 111};
+    n = nbt_someip_wire_encode(NBT_SOMEIP_OPENED, 1, NBT_SOMEIP_UNREACHABLE, error, 4, datagram,
+                               sizeof(datagram));
+    assert(n == 8 && !nbt_someip_wire_decode(datagram, 8, &d) &&
+           d.argument == NBT_SOMEIP_UNREACHABLE);
+    assert(nbt_someip_wire_encode(NBT_SOMEIP_OPENED, 1, NBT_SOMEIP_OK, error, 4, datagram,
+                                  sizeof(datagram)) < 0);
+    assert(nbt_someip_wire_encode(NBT_SOMEIP_CLOSED, 1, NBT_SOMEIP_FULL + 1, NULL, 0, datagram,
+                                  sizeof(datagram)) < 0);
+    assert(nbt_someip_wire_encode(NBT_SOMEIP_CLOSE, 1, 0, NULL, 0, datagram, 3) < 0);
+    datagram[0] = 2;
+    assert(nbt_someip_wire_decode(datagram, 8, &d)); /* another version */
+    const uint8_t unknown[] = {1, 0x04, 0, 0};
+    assert(nbt_someip_wire_decode(unknown, sizeof(unknown), &d));
+}
+
 /* The microphone (bridge 1.16): for an application with a screen, shown as
  * a permission; its requests, states and samples. */
 static void mic_declarations_and_wire(void) {
@@ -714,6 +831,7 @@ int main(void) {
     status_lines();
     companion_declarations_and_files();
     mic_declarations_and_wire();
+    someip_declarations_and_wire();
     panel_declarations();
     diag_policy_and_wire();
     service_declarations();
@@ -743,11 +861,11 @@ int main(void) {
     assert(!nbt_bridge_caps_valid(text));
     nbt_bridge_current(&provider);
     assert(provider.count == 1 && provider.versions[0].major == 1 &&
-           provider.versions[0].minor == 17 &&
+           provider.versions[0].minor == 18 &&
            provider.versions[0].oldest == NBT_BRIDGE_OLDEST_MINOR &&
            !strcmp(provider.versions[0].caps, "show,status,live-settings,most,gamepad,controller,"
                                               "files,hold,car-data,net,runner,diag,service,"
-                                              "companion,touch,mic,panel"));
+                                              "companion,touch,mic,panel,someip"));
     /* Bridge 1.7: an application built without the QNX SDP requires runner. */
     memset(&need, 0, sizeof(need));
     need.major = 1;

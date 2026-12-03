@@ -20,9 +20,11 @@
 #define NBT_BRIDGE_NET_MAX 96
 /* Equal to NBT_DIAG_POLICY_MAX (include/nbt/diag_policy.h). */
 #define NBT_BRIDGE_DIAG_MAX 160
-/* Formatted requirement: three lines of at most 300 bytes, the MOST line, the
- * files line, the car-data line and the network line. */
-#define NBT_BRIDGE_TEXT_MAX 2400
+/* Equal to NBT_SOMEIP_POLICY_MAX (include/nbt/someip_policy.h). */
+#define NBT_BRIDGE_SOMEIP_MAX 160
+/* Formatted requirement: three lines of at most 300 bytes, then the MOST,
+ * files, car-data, network, diagnostics and SOME/IP lines. */
+#define NBT_BRIDGE_TEXT_MAX 2600
 
 typedef struct {
     uint16_t major, minor;
@@ -42,6 +44,9 @@ typedef struct {
     /* The control units and request classes it may use (capability `diag`,
      * bridge 1.8), or empty. Only with `diag` declared. */
     char diag[NBT_BRIDGE_DIAG_MAX + 1];
+    /* The SOME/IP services it may call (capability `someip`, bridge 1.18), or
+     * empty. Only with `someip` declared. */
+    char someip[NBT_BRIDGE_SOMEIP_MAX + 1];
 } nbt_bridge_requirement;
 
 /* The oldest bridge 1 minor this manager runs (nbt_bridge_current): an

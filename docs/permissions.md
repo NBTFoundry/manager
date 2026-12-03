@@ -22,7 +22,7 @@ any permission: the driver decides.
 | MOST bus | `most` `rx` | Uses |
 | clear fault codes | `diag` `clear` | Can |
 | control the car | `diag` `control`: writes, input/output control, routines | Can |
-| send car commands | `most` `tx` | Can |
+| send car commands | `most` `tx`; `someip` (requests to control units on the car's Ethernet) | Can |
 | send any car command | `most` `tx:*.*.*`, or a reserved function | Can |
 | (when parked) / (even while driving) | `diag` without / with `drive` | after Can |
 

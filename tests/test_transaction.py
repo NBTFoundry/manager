@@ -121,7 +121,7 @@ class TransactionTests(unittest.TestCase):
         return run(PROBE, self.root, "test", command, env=env)
 
     def test_bridge_dependency_rejection_precedes_executable_changes(self):
-        for args, reason in ((["--bridge", "1.18"], b"needs bridge 1.18"),
+        for args, reason in ((["--bridge", "1.19"], b"needs bridge 1.19"),
                              (["--bridge", "2.0"], b"does not serve"),
                              (["--bridge", "1.5", "--bridge-uses", "future"], b"not implemented"),
                              # older than this manager runs: an update must declare 1.5
@@ -148,7 +148,7 @@ class TransactionTests(unittest.TestCase):
         self.assertEqual(self.command("begin").returncode, 0)
         env = self.command("candidate-env")
         self.assertEqual(env.returncode, 0, env.stderr)
-        self.assertIn(b"NBT_BRIDGE=1.17\nNBT_BRIDGE_CAPS=show,status\n", env.stdout)
+        self.assertIn(b"NBT_BRIDGE=1.18\nNBT_BRIDGE_CAPS=show,status\n", env.stdout)
         self.assertNotIn(b"NBT_STATUS_FD=", env.stdout)  # candidate has no user status channel
         self.assertNotIn(b"NBT_BRIDGE=", self.command("env").stdout)  # previous executable's record
         self.assertEqual(self.command("confirm", fault="confirmed").returncode, 91)
@@ -156,7 +156,7 @@ class TransactionTests(unittest.TestCase):
         expected = (self.state / "installed").read_bytes()
         self.assertTrue(expected.startswith(b"NBTSTATE2\n"))
         self.assertIn(b"bridge-optional=show,status\n", expected)
-        self.assertIn(b"NBT_BRIDGE=1.17\n", self.command("env").stdout)
+        self.assertIn(b"NBT_BRIDGE=1.18\n", self.command("env").stdout)
         # A failed candidate without the bridge must restore the declaration
         # with the executable, including after a restart in recovery itself.
         self.make_upload(self.old, 3)
@@ -313,6 +313,36 @@ class TransactionTests(unittest.TestCase):
         self.assertTrue(record.endswith(f"bridge-diag={policy}\n".encode()))
         # The policy under level 5 is not a record (a manager before 1.8 refuses it).
         self.write_private(self.state / "installed", record.replace(b"NBTSTATE6\n", b"NBTSTATE5\n"))
+        self.assertNotEqual(self.command("env").returncode, 0)
+        self.write_private(self.state / "installed", record)
+
+    def test_someip_policy_is_signed_journaled_and_recorded(self):
+        policy = "kombi:b006:0002-0004+0009,kombi:b00e:*"
+        # Refused: a policy without its capability, the capability without a
+        # policy, a bad policy (methods out of order) and a bridge before 1.18.
+        for args in ((["--bridge", "1.18", "--bridge-someip", policy]),
+                     (["--bridge", "1.18", "--bridge-optional", "someip"]),
+                     (["--bridge", "1.18", "--bridge-optional", "someip", "--bridge-someip",
+                       "kombi:b006:0004+0002"]),
+                     (["--bridge", "1.17", "--bridge-optional", "someip", "--bridge-someip", policy])):
+            with self.subTest(args=args):
+                source = Path(self.tmp.name) / "source"
+                source.write_bytes(self.new)
+                result = run("python3", PACK, "--app", "test", "--version", "v9", "--sequence", 9, "--compat",
+                             "demo-1", "--key", self.key, "--output", Path(self.tmp.name) / "refused", *args, source)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse((Path(self.tmp.name) / "refused").exists())
+        self.make_upload(self.new, 2, "--bridge", "1.18", "--bridge-optional", "someip", "--bridge-someip", policy)
+        self.assertEqual(self.command("begin").returncode, 0)
+        journal = (self.state / "journal").read_bytes()
+        self.assertTrue(journal.startswith(b"NBTJ8\n"))
+        self.assertIn(f"new_bridge-someip={policy}\n".encode(), journal)
+        self.assertEqual(self.command("confirm").returncode, 0)
+        record = (self.state / "installed").read_bytes()
+        self.assertTrue(record.startswith(b"NBTSTATE8\n"))
+        self.assertTrue(record.endswith(f"bridge-someip={policy}\n".encode()))
+        # The policy under level 7 is not a record (a manager before 1.18 refuses it).
+        self.write_private(self.state / "installed", record.replace(b"NBTSTATE8\n", b"NBTSTATE7\n"))
         self.assertNotEqual(self.command("env").returncode, 0)
         self.write_private(self.state / "installed", record)
 

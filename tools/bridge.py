@@ -4,7 +4,7 @@ import re
 
 VERSION = re.compile(r"([1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\Z")
 NAME = re.compile(r"[a-z][a-z0-9-]{0,23}\Z")
-CURRENT = ("1.17|show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel",)  # nbt_bridge_current
+CURRENT = ("1.18|show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel,someip",)  # nbt_bridge_current
 # One rule of a MOST policy (src/model/most_policy.cpp, docs/most-bridge.md).
 MOST_RULE = re.compile(r"(?:(?:rx|tx):\*\.\*\.\*|(?:rx|tx):[0-9A-F]{2}\.(?:\*|[0-9A-F]{2})\.(?:\*|[0-9A-F]{3})"
                        r"|ctl:[0-9A-F]{2}\.[0-9A-F]{2}|sub:[0-9A-F]{2}\.[0-9A-F]{2}\.[0-9A-F]{3})\Z")
@@ -21,6 +21,10 @@ NET_MAX, NET_RULES = 96, 4
 # A diagnostics policy (src/model/diag_policy.cpp, docs/diag-bridge.md).
 DIAG_CLASSES = ("read", "codes", "clear", "control", "drive")
 DIAG_MAX, DIAG_RULES = 160, 8
+# A SOME/IP policy (src/model/someip_policy.cpp, docs/someip-bridge.md).
+SOMEIP_UNITS = ("kombi",)
+SOMEIP_METHOD = re.compile(r"([0-7][0-9a-f]{3})(?:-([0-7][0-9a-f]{3}))?\Z")
+SOMEIP_MAX, SOMEIP_RULES, SOMEIP_RANGES = 160, 8, 8
 
 
 def version(text):
@@ -117,9 +121,43 @@ def diag_policy(text):
     return text
 
 
-def requirement(ver, uses, optional, most="", files="", cds="", net="", diag=""):
+def someip_policy(text):
+    """Validates a SOME/IP policy as the C parser does; returns it unchanged."""
+    def methods(text):
+        if text == "*":
+            return True
+        ranges = []
+        for item in text.split("+"):
+            match = SOMEIP_METHOD.fullmatch(item)
+            if not match:
+                return False
+            first = int(match.group(1), 16)
+            last = int(match.group(2), 16) if match.group(2) else first
+            if match.group(2) and last <= first:
+                return False
+            if ranges and first <= ranges[-1][1] + 1:
+                return False
+            ranges.append((first, last))
+        return 0 < len(ranges) <= SOMEIP_RANGES
+
+    keys = []
+    rules = text.split(",") if text else []
+    for rule in rules:
+        parts = rule.split(":")
+        if (len(parts) != 3 or parts[0] not in SOMEIP_UNITS or not re.fullmatch(r"[0-9a-f]{4}", parts[1])
+                or parts[1] == "ffff" or not methods(parts[2])):
+            break
+        keys.append((SOMEIP_UNITS.index(parts[0]), int(parts[1], 16)))
+    if (not text or len(text) > SOMEIP_MAX or len(rules) > SOMEIP_RULES or len(keys) != len(rules)
+            or keys != sorted(set(keys))):
+        raise ValueError("invalid SOME/IP policy: <unit>:<service hex>:<methods>,... with methods * or "
+                         "<hex>[-<hex>]+..., ascending; units: " + ", ".join(SOMEIP_UNITS))
+    return text
+
+
+def requirement(ver, uses, optional, most="", files="", cds="", net="", diag="", someip=""):
     if ver is None:
-        if uses or optional or most or files or cds or net or diag:
+        if uses or optional or most or files or cds or net or diag or someip:
             raise ValueError("bridge capabilities require --bridge")
         return ""
     major, minor = version(ver)
@@ -161,6 +199,10 @@ def requirement(ver, uses, optional, most="", files="", cds="", net="", diag="")
         raise ValueError("mic requires bridge 1.16 and show or hold")
     if "panel" in required | wanted and ((major == 1 and minor < 17) or "hold" not in required | wanted):
         raise ValueError("panel requires bridge 1.17 and hold")
+    if ("someip" in required | wanted) != bool(someip):
+        raise ValueError("a SOME/IP policy (--bridge-someip) is required exactly when someip is declared")
+    if someip and major == 1 and minor < 18:
+        raise ValueError("someip requires bridge 1.18")
     if "companion" in required | wanted and major == 1 and minor < 9:
         raise ValueError("companion requires bridge 1.9 (docs/companion-bridge.md)")
     # A module's or guest's page goes through the runner, from bridge 1.11.
@@ -176,7 +218,8 @@ def requirement(ver, uses, optional, most="", files="", cds="", net="", diag="")
     text += f"bridge-files={files_policy(files)}\n" if files else ""
     text += f"bridge-cds={cds_policy(cds)}\n" if cds else ""
     text += f"bridge-net={net_policy(net)}\n" if net else ""
-    return text + (f"bridge-diag={diag_policy(diag)}\n" if diag else "")
+    text += f"bridge-diag={diag_policy(diag)}\n" if diag else ""
+    return text + (f"bridge-someip={someip_policy(someip)}\n" if someip else "")
 
 
 def provider(values):

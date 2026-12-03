@@ -33,10 +33,10 @@ void removeRecord(const char *dir, const char *app, const char *suffix) {
 } // namespace
 
 HostBridge::HostBridge()
-    : fs_(NULL), app_(), dir_(NULL), holdFd_(-1), diagChild_(-1), companionFd_(-1), carData_(false),
-      netOpen_(false), haveRequest_(false), relayed_(false), wantSpeed_(false), onScreen_(false),
-      cds_(), diag_(), net_(), requestSequence_(0), relayMs_(0), recordMs_(0), holdSinceMs_(0),
-      requestWord_(NBT_HOLD_RELEASE) {
+    : fs_(NULL), app_(), dir_(NULL), holdFd_(-1), diagChild_(-1), companionFd_(-1),
+      someipChild_(-1), carData_(false), netOpen_(false), haveRequest_(false), relayed_(false),
+      wantSpeed_(false), onScreen_(false), cds_(), diag_(), someip_(), net_(), requestSequence_(0),
+      relayMs_(0), recordMs_(0), holdSinceMs_(0), requestWord_(NBT_HOLD_RELEASE) {
 }
 
 HostBridge::~HostBridge() {
@@ -81,6 +81,7 @@ void HostBridge::prepare(nbt_fs *fs, const char *app, const char *grantCaps,
         memcpy(cds_, need.cds, sizeof(cds_));
     }
     prepareDiag(need, grantCaps, environment);
+    prepareSomeip(need, grantCaps, environment);
     nbt_net_policy policy;
     if (need.net[0] && nbt_bridge_cap_has(grantCaps, "net") &&
         !nbt_net_policy_parse(need.net, &policy)) {
@@ -108,6 +109,39 @@ void HostBridge::prepare(nbt_fs *fs, const char *app, const char *grantCaps,
             nbt_app_environment_remove(environment, entry);
         }
     }
+}
+
+void HostBridge::prepareSomeip(const nbt_bridge_requirement &need, const char *grantCaps,
+                               nbt_app_environment *environment) {
+    nbt_someip_policy policy;
+    int pair[2] = {-1, -1};
+    if (!need.someip[0] || !nbt_bridge_cap_has(grantCaps, "someip")) {
+        return;
+    }
+    if (nbt_someip_policy_parse(need.someip, &policy) || socketpair(AF_UNIX, SOCK_DGRAM, 0, pair)) {
+        nbt_logf("host %s: no someip channel (errno %d); started without", app_, errno);
+        if (pair[0] >= 0) {
+            close(pair[0]);
+            close(pair[1]);
+        }
+        nbt_app_environment_remove(environment, "NBT_SOMEIP_FD=14");
+        return;
+    }
+    // Room for several whole messages each way (8 KiB each at most).
+    const int room = 65536;
+    for (unsigned i = 0; i < 2; ++i) {
+        (void)setsockopt(pair[i], SOL_SOCKET, SO_SNDBUF, &room, sizeof(room));
+        (void)setsockopt(pair[i], SOL_SOCKET, SO_RCVBUF, &room, sizeof(room));
+    }
+    if (!someip_.start(app_, policy, pair[0])) {
+        nbt_logf("host %s: no someip channel (errno %d); started without", app_, errno);
+        close(pair[0]);
+        close(pair[1]);
+        nbt_app_environment_remove(environment, "NBT_SOMEIP_FD=14");
+        return;
+    }
+    someipChild_ = pair[1];
+    (void)fcntl(someipChild_, F_SETFD, FD_CLOEXEC);
 }
 
 void HostBridge::prepareDiag(const nbt_bridge_requirement &need, const char *grantCaps,
@@ -253,6 +287,11 @@ void HostBridge::stop() {
     if (diagChild_ >= 0) {
         close(diagChild_);
         diagChild_ = -1;
+    }
+    someip_.stop(); // what the application sent before it ended still goes out
+    if (someipChild_ >= 0) {
+        close(someipChild_);
+        someipChild_ = -1;
     }
     if (carData_ || wantSpeed_) {
         removeRecord(dir_, app_, "want");
