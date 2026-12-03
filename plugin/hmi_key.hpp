@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: MPL-2.0
-/* A phone's opening over iDrive's welcome screen (plugin/hmi_key.cpp). iDrive
+/* The plugin's requests to the capture shim, loaded into iDrive like it
+ * (plugin/hmi_key.cpp). A phone's opening over iDrive's welcome screen: iDrive
  * keeps that screen until it gets a key, and Bluetooth waits for it (car,
  * 0.19.0); the manager keeps every key while it is shown. So the capture shim,
  * loaded into iDrive like the plugin, hands iDrive one MENU press, as the
  * driver would: iDrive goes on to its menu under the manager. */
 #ifndef NBT_PLUGIN_HMI_KEY_HPP
 #define NBT_PLUGIN_HMI_KEY_HPP
+
+#include "nbt/capture/back.h"
+
+#include <stdint.h>
 
 namespace nbt {
 namespace plugin {
@@ -17,6 +22,15 @@ void shownOver(int screen);
  * knob_instance and knob_menu_slot when the file has the NBTCTL1 tag, else 03
  * and 0 (nbt/controller_config.h). For the host tests. */
 void menuKey(const char *text, unsigned long size, unsigned *instance, unsigned *slot);
+
+/* BACK kept from iDrive while an application holds it (nbt/capture/back.h):
+ * `keep` renews or ends the shim's keep, with the layout from
+ * manager/controller.conf when it begins. The shim's answer (1 BACK down, 0
+ * up, -1 none: an older or observing shim) and *upMs its last release. */
+int keepBack(bool keep, uint64_t *upMs);
+/* The knob's and the older controller's instances and BACK slots from
+ * manager/controller.conf (NBTCTL1), else 03, 01 and 1. For the host tests. */
+void backLayout(const char *text, unsigned long size, nbt_capture_back_layout *layout);
 
 } // namespace plugin
 } // namespace nbt

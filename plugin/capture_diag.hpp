@@ -3,6 +3,7 @@
 #ifndef NBT_PLUGIN_CAPTURE_DIAG_HPP
 #define NBT_PLUGIN_CAPTURE_DIAG_HPP
 
+#include "nbt/capture/back.h"
 #include "nbt/capture/diag.h"
 #include "nbt/log.h"
 
@@ -35,6 +36,8 @@ inline const char *captureDiagKind(unsigned kind) {
         return "audio connection hidden";
     case NBT_CAPTURE_DIAG_KEY:
         return "key for iDrive";
+    case NBT_CAPTURE_DIAG_BACK:
+        return "BACK kept from iDrive";
     default:
         return "?";
     }
@@ -60,6 +63,11 @@ inline void captureDiagSink(const nbt_capture_diag_slot *slot, void *user) {
                                             "not sent: no envelope in time"};
         snprintf(held, sizeof(held), " slot %u %s", static_cast<unsigned>(slot->flags),
                  kWhat[slot->detail < 5u ? slot->detail : 0u]);
+    } else if (slot->kind == NBT_CAPTURE_DIAG_BACK) {
+        snprintf(held, sizeof(held), " %s",
+                 slot->detail == NBT_CAPTURE_BACK_KEPT ? "press held"
+                 : slot->flags                         ? "release held"
+                                                       : "release let through");
     }
     nbt_logf("capture diag%s kind=%u (%s) fblock=0x%02x fkt=0x%04x inst=0x%02x op=0x%02x "
              "gen=%llu ts=%llu%s",

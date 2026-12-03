@@ -207,6 +207,34 @@ iDrive then goes on to its menu under the manager; the plugin takes that screen
 as the one to watch (`nbt/gui/phone_show.hpp`), so BACK from the manager shows
 iDrive's menu, not the welcome screen.
 
+## BACK while an application holds iDrive
+
+An application that holds iDrive (bridge `hold`) has the controller's keys
+from the manager (`controller`), and iDrive got them too: BACK took it off the
+blank state, and a long BACK opened its own bar over the application (car,
+0.23.0). So while an application holds, the shim keeps BACK from iDrive
+(`nbt/capture/back.h`, `src/capture/shim_back.c`, `plugin/hmi_key.cpp`):
+
+- The plugin renews the keep at each poll (each second) through
+  `nbt_capture_keep_back(keep, layout, &up_ms)`, found as the key above; a keep
+  not renewed within 3 s ends. The layout (the knob's and the older
+  controller's instances and BACK slots) comes from `manager/controller.conf`.
+- While the manager does not capture, a BACK press is held from iDrive (the
+  knob's 0xC47/0xC4F with BACK's byte set, the older controller's 0xC20 BACK
+  event), and so is the rest of that press after the keep ends. The knob's
+  release goes through: it is the whole key state, with BACK up as iDrive last
+  saw it. The older controller's release, an event of its own, is held. A press
+  whose release never came is let go after 30 s.
+- The call answers whether a kept press is down and when the last one was let
+  go. When the application releases its hold with BACK down, or up for at most
+  2.5 s, the plugin keeps iDrive on the blank state and opens the manager once
+  BACK is up, at most 5 s later (`application hold <app>: let go with BACK
+  down; the manager opens in its place`; `HeldBack`, `plugin/app_hold_poll.cpp`).
+- Diagnostics kind 10 (`BACK kept from iDrive`): a press held (1), its release
+  held or let through (3). The observer build keeps nothing, and an older
+  shim has no such symbol (`BACK goes on to iDrive` in the debug log): the new
+  one acts from iDrive's next start.
+
 ## Control record, watchdog and escape
 
 - The GUI writes a control record and a heartbeat in `/dev/shmem`, with the same

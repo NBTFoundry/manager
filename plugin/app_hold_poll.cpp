@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MPL-2.0
+#include "app_hold_poll.hpp"
+
+#include "hmi_key.hpp"
+#include "launcher_spawn.hpp"
+#include "nbt/log.h"
+
+#include <errno.h>
+
+namespace nbt {
+namespace plugin {
+namespace {
+
+uint64_t answerSequence = 0;
+gui::HeldBack heldBack; // zero-initialized, no constructor
+
+} // namespace
+
+void answerApp(const char *name, gui::AppAnswer answer) {
+    const uint64_t now = nowMs();
+    answerSequence = now > answerSequence ? now : answerSequence + 1;
+    if (gui::appHoldAnswerWrite(gui::kAppHoldAnswerDir, name, answerSequence, answer)) {
+        logError("cannot answer the application's hold", errno);
+    }
+    nbt_logf("application hold %s: %s", name, answer == gui::AnswerHeld ? "held" : "aside");
+}
+
+unsigned pollAppHold(gui::AppHold &hold, bool manager, uint64_t now, bool &open) {
+    gui::AppRequest request;
+    const bool fresh = gui::appHoldRelayRead(gui::kAppHoldRelayPath, now, request);
+    char name[NBT_HOLD_APP_MAX + 1];
+    gui::AppAnswer answer = gui::AnswerNone;
+    const bool was = hold.active();
+    const unsigned actions = hold.poll(now, fresh ? &request : NULL, manager, name, answer);
+    if (answer != gui::AnswerNone) {
+        answerApp(name, answer);
+    }
+    uint64_t upMs = 0;
+    const int back = keepBack(hold.active(), &upMs);
+    const bool released = was && !hold.active() && answer == gui::AnswerNone;
+    const gui::HeldBack::Step step = heldBack.poll(now, released, back, upMs);
+    open = step == gui::HeldBack::Open;
+    if (step == gui::HeldBack::Nothing) {
+        return actions;
+    }
+    if (released) {
+        nbt_logf("application hold %s: let go with BACK down; the manager opens in its place%s",
+                 hold.app(), step == gui::HeldBack::Wait ? " once BACK is up" : "");
+    }
+    // iDrive stays on the blank state for the manager: no release.
+    return (actions & ~static_cast<unsigned>(gui::HoldRelease)) |
+           (step == gui::HeldBack::Wait ? static_cast<unsigned>(gui::HoldPoll) : 0u);
+}
+
+void resetAppHoldPoll() {
+    heldBack.leaveMs = 0;
+}
+
+} // namespace plugin
+} // namespace nbt

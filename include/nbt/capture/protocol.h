@@ -91,7 +91,11 @@ typedef enum {
     /* A key handed to iDrive (nbt/capture/key.h): detail 1 or 2 the press (in
      * another FBlock's envelope or the controller's), 3 the release, 4 none
      * sent (no envelope in time); inst the knob's instance, flags the slot. */
-    NBT_CAPTURE_DIAG_KEY = 9
+    NBT_CAPTURE_DIAG_KEY = 9,
+    /* BACK kept from iDrive while an application holds its screen
+     * (nbt/capture/back.h): detail 1 a press held, 3 its release (flags 1
+     * held too, the older controller's event; 0 let through, the knob's). */
+    NBT_CAPTURE_DIAG_BACK = 10
 } nbt_capture_diag_kind;
 
 /* Versioned bounded control record written by GUI and read by shim. */

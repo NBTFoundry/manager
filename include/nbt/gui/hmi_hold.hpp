@@ -118,6 +118,26 @@ private:
     char asideApp_[NBT_HOLD_APP_MAX + 1];
 };
 
+/* BACK while an application holds iDrive (nbt/capture/back.h): the capture
+ * shim keeps it from iDrive. An application that lets go with BACK down, or
+ * up for at most kBackLeaveMs (its own way out: Android Auto's BACK hold),
+ * hands iDrive's place to the manager, which opens once BACK is up (at most
+ * kBackWaitMs later), so that neither iDrive nor the manager takes the press.
+ * Zero-initialized; poll() at each of the plugin's polls. */
+static const unsigned kBackLeaveMs = 2500;
+static const unsigned kBackWaitMs = 5000;
+
+struct HeldBack {
+    /* Nothing: as before; Wait: iDrive stays held (no release), poll again
+     * soon; Open: the manager opens in the application's place. */
+    enum Step { Nothing, Wait, Open };
+    /* `released`: the application let go at this poll; `back`: the shim's
+     * answer (1 down, 0 up, -1 none) and `upMs` the release it gave. */
+    Step poll(uint64_t nowMs, bool released, int back, uint64_t upMs);
+
+    uint64_t leaveMs; // the application let go on BACK, the manager not yet open
+};
+
 /* The relay's request, when its line parses and is at most NBT_HOLD_FRESH_MS
  * old by nowMs (the hosts and the plugin share the monotonic clock). */
 bool appHoldRelayRead(const char *path, uint64_t nowMs, AppRequest &out);

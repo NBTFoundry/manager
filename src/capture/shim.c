@@ -4,14 +4,17 @@
  * holds the controller's messages while the manager captures, and takes the
  * hidden audio connection out of the connection table iDrive reads
  * (docs/input-capture.md). It also hands iDrive one key when the plugin asks
- * (shim_key.c). */
+ * (shim_key.c), and keeps BACK from it while an application holds its screen
+ * (shim_back.c). */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
 
+#include "nbt/capture/back.h"
 #include "nbt/capture/classifier.h"
 #include "nbt/capture/control.h"
 #include "nbt/capture/route.h"
+#include "shim_back.h"
 #include "shim_diag.h"
 #include "shim_env.h"
 #include "shim_key.h"
@@ -115,6 +118,11 @@ __attribute__((visibility("default"))) int nbt_capture_selftest_begin(const char
         *observer = NBT_CAPTURE_OBSERVER ? 1 : 0;
     }
     return nbt_shim_diag_ready() ? 0 : -1;
+}
+
+int nbt_shim_acts(void) {
+    (void)pthread_once(&g_once, init_shim);
+    return g_process_ok;
 }
 
 /* The GUI that wrote the record still exists (a dead GUI never holds capture). */
@@ -265,6 +273,21 @@ static int hide_route(nbt_dsi_c_stream *stream, const nbt_capture_packet *pre) {
     return !NBT_CAPTURE_OBSERVER && found == NBT_CAPTURE_TABLE_ROW;
 }
 
+/* The manager does not capture: BACK kept from iDrive while an application
+ * holds its screen (shim_back.c). 1: hold the message. */
+static int back_kept(const nbt_dsi_c_stream *stream, uint64_t now_ms) {
+    nbt_capture_packet pkt;
+    int step = NBT_CAPTURE_BACK_PASS;
+    const int hold = nbt_shim_back_hold(stream, now_ms, &pkt, &step);
+    if (step == NBT_CAPTURE_BACK_KEPT || step == NBT_CAPTURE_BACK_RELEASED) {
+        pthread_mutex_lock(&g_state_lock);
+        nbt_shim_diag_record(NBT_CAPTURE_DIAG_BACK, pkt.fblock, pkt.fkt, pkt.inst, pkt.op, now_ms,
+                             0, (uint8_t)hold, (uint8_t)step);
+        pthread_mutex_unlock(&g_state_lock);
+    }
+    return hold;
+}
+
 static void hand_key(void *client, const nbt_dsi_c_stream *stream) {
     uint8_t inst = 0, slot = 0;
     const uint64_t now_ms = nbt_shim_monotonic_ms();
@@ -297,8 +320,11 @@ __attribute__((visibility("default"))) void DSIClientDataResponse(void *client, 
     if (nbt_capture_inspect_stream((const nbt_dsi_c_stream *)stream, NULL, &pre) == 0) {
         if (is_input_message(&pre)) {
             now_ms = nbt_shim_monotonic_ms();
-            (void)evaluate_call((const nbt_dsi_c_stream *)stream, now_ms, &dec, &gen, &diag_kind,
-                                &pkt);
+            if (!evaluate_call((const nbt_dsi_c_stream *)stream, now_ms, &dec, &gen, &diag_kind,
+                               &pkt) &&
+                back_kept((const nbt_dsi_c_stream *)stream, now_ms)) {
+                dec = NBT_CAP_DECISION_SUPPRESS;
+            }
         } else if (hide_route((nbt_dsi_c_stream *)stream, &pre)) {
             dec = NBT_CAP_DECISION_SUPPRESS;
         }

@@ -15,6 +15,7 @@
 #define RTLD_DEFAULT ((void *)-2) // QNX value
 #endif
 
+#include "app_hold_poll.hpp"
 #include "capture_diag.hpp"
 #include "car_data.hpp"
 #include "car_language.hpp"
@@ -47,7 +48,6 @@ uint64_t signalSequence = 0;
 // An application's hold (capability `hold`), next to the manager's own.
 uint64_t appHoldStorage[(sizeof(nbt::gui::AppHold) + sizeof(uint64_t) - 1) / sizeof(uint64_t)];
 nbt::gui::AppHold *appHold = NULL;
-uint64_t answerSequence = 0;
 
 struct PollRunnable {
     void **vptr;
@@ -93,15 +93,6 @@ void apply(bmw::PluginApp *app, unsigned actions) {
     sendFocus(app, actions);
 }
 
-void answerApp(const char *name, nbt::gui::AppAnswer answer) {
-    const uint64_t now = nowMs();
-    answerSequence = now > answerSequence ? now : answerSequence + 1;
-    if (nbt::gui::appHoldAnswerWrite(nbt::gui::kAppHoldAnswerDir, name, answerSequence, answer)) {
-        logError("cannot answer the application's hold", errno);
-    }
-    nbt_logf("application hold %s: %s", name, answer == nbt::gui::AnswerHeld ? "held" : "aside");
-}
-
 // Focus events for an application's hold; its answers are written by pollAppHold.
 void applyApp(bmw::PluginApp *app, unsigned actions) {
     if (actions & (nbt::gui::HoldReopen | nbt::gui::HoldToParent | nbt::gui::HoldFocus |
@@ -116,17 +107,12 @@ void applyApp(bmw::PluginApp *app, unsigned actions) {
 }
 
 void pollAppHold(bmw::PluginApp *app) {
-    nbt::gui::AppRequest request;
-    const uint64_t now = nowMs();
-    const bool fresh = nbt::gui::appHoldRelayRead(nbt::gui::kAppHoldRelayPath, now, request);
-    char name[NBT_HOLD_APP_MAX + 1];
-    nbt::gui::AppAnswer answer = nbt::gui::AnswerNone;
-    const unsigned actions = appHold->poll(now, fresh ? &request : NULL,
-                                           hold->phase != nbt::gui::HoldIdle, name, answer);
-    if (answer != nbt::gui::AnswerNone) {
-        answerApp(name, answer);
+    bool open = false;
+    applyApp(app,
+             nbt::plugin::pollAppHold(*appHold, hold->phase != nbt::gui::HoldIdle, nowMs(), open));
+    if (open && !requestOpen(app, false)) {
+        sendFocus(app, nbt::gui::HoldRelease); // iDrive back to a screen of its own
     }
-    applyApp(app, actions);
 }
 
 void runnableNoop(void *) {
@@ -143,9 +129,10 @@ void checkStuck() {
         hold->reset();
         signalGui(nbt::gui::SignalAside);
         if (appHold->active()) {
-            answerApp(appHold->app(), nbt::gui::AnswerAside);
+            nbt::plugin::answerApp(appHold->app(), nbt::gui::AnswerAside);
         }
         appHold->reset();
+        nbt::plugin::resetAppHoldPoll();
     }
 }
 

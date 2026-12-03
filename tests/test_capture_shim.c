@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 /* Host LD_PRELOAD harness exercising real preload interposition, caching,
  * clock expiry, reconnect reuse, concurrent initialization, and active suppression. */
+#include "nbt/capture/back.h"
 #include "nbt/capture/control.h"
 #include "nbt/capture/diag.h"
 #include "nbt/capture/key.h"
@@ -249,6 +250,48 @@ int main(int argc, char **argv) {
         DSIClientDataResponse(client_most, &os);
         write_clock(clock_path, 9300);
         DSIClientDataResponse(client_most, &os);
+    }
+
+    /* BACK kept from iDrive while an application holds it (nbt/capture/back.h),
+     * the manager not capturing: as the plugin asks for it (plugin/hmi_key.cpp). */
+    {
+        nbt_capture_keep_back_fn keep;
+        nbt_dsi_c_stream ks;
+        unsigned char kbuf[64];
+        uint64_t up = 7;
+        *(void **)&keep = dlsym(RTLD_DEFAULT, NBT_CAPTURE_BACK_SYMBOL);
+        if (!keep) {
+            return 19;
+        }
+        ctrl.state = NBT_CAPTURE_OFF;
+        if (nbt_capture_control_write(ctrl_path, &ctrl) != 0) {
+            return 20;
+        }
+        write_clock(clock_path, 10000);
+        const uint32_t base = nbt_fake_dsi_base_count();
+        make_hard_back_stream(kbuf, &ks, 1);
+        DSIClientDataResponse(client_most, &ks);
+        make_hard_back_stream(kbuf, &ks, 0);
+        DSIClientDataResponse(client_most, &ks);
+        if (nbt_fake_dsi_base_count() != base + 2u) {
+            return 21; /* no keep: to iDrive */
+        }
+        if (keep(1, NULL, &up) != (expect_active ? 0 : -1) || up != 0u) {
+            return 22;
+        }
+        make_hard_back_stream(kbuf, &ks, 1);
+        DSIClientDataResponse(client_most, &ks);
+        if (nbt_fake_dsi_base_count() != base + (expect_active ? 2u : 3u) ||
+            (expect_active && keep(0, NULL, &up) != 1)) {
+            return 23; /* the press held; down when the keep ends */
+        }
+        write_clock(clock_path, 10100);
+        make_hard_back_stream(kbuf, &ks, 0);
+        DSIClientDataResponse(client_most, &ks);
+        if (nbt_fake_dsi_base_count() != base + (expect_active ? 3u : 4u) ||
+            (expect_active && (keep(0, NULL, &up) != 0 || up != 10100u))) {
+            return 24; /* the knob's release goes through */
+        }
     }
 
     nbt_capture_diag_shm snap;

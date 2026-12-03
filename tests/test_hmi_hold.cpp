@@ -474,6 +474,26 @@ static void test_application_hold(void) {
           !strcmp(a.app(), "demo"));
 }
 
+/* BACK while an application holds iDrive: the manager opens when it lets go
+ * with BACK down, once BACK is up. */
+static void test_held_back(void) {
+    typedef nbt::gui::HeldBack H;
+    H back = H();
+    CHECK(back.poll(1000, false, 1, 0) == H::Nothing); /* still held */
+    CHECK(back.poll(1000, true, 0, 0) == H::Nothing);  /* let go, no BACK kept */
+    CHECK(back.poll(1000, true, -1, 0) == H::Nothing); /* an older shim */
+    CHECK(back.poll(5000, true, 0, 5000 - nbt::gui::kBackLeaveMs - 1) == H::Nothing);
+    CHECK(back.poll(6000, true, 1, 0) == H::Wait);
+    CHECK(back.poll(6250, false, 1, 0) == H::Wait);
+    CHECK(back.poll(6500, false, 0, 6400) == H::Open && !back.leaveMs);
+    CHECK(back.poll(6750, false, 0, 6400) == H::Nothing);
+    CHECK(back.poll(9000, true, 0, 9000 - nbt::gui::kBackLeaveMs) == H::Open); /* just up */
+    /* BACK never comes up: the manager opens all the same. */
+    CHECK(back.poll(10000, true, 1, 0) == H::Wait);
+    CHECK(back.poll(10000 + nbt::gui::kBackWaitMs - 1, false, 1, 0) == H::Wait);
+    CHECK(back.poll(10000 + nbt::gui::kBackWaitMs, false, 1, 0) == H::Open);
+}
+
 /* The wire lines and files of bridge 1.6. */
 static void test_bridge_files(void) {
     char line[NBT_HOLD_LINE_MAX + 1], app[NBT_HOLD_APP_MAX + 1], value[NBT_CDS_VALUE_MAX + 1];
@@ -591,6 +611,7 @@ int main(void) {
     test_liveness();
     test_shmem_hardening();
     test_application_hold();
+    test_held_back();
     test_bridge_files();
     return 0;
 }

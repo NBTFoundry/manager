@@ -498,6 +498,13 @@ underneath ([bridge-design.md](bridge-design.md)).
   closes once its hold begins, as when another surface takes the panel, and
   the plugin holds iDrive for it. Another application's hold waits until
   the manager closes.
+- **BACK.** While it holds, iDrive does not get BACK (the capture shim keeps
+  it): the application has it from the controller (`controller`), and iDrive
+  would leave the blank state, or open its own bar on a long press. When the
+  application releases with BACK down, or up for at most 2.5 s (its own way
+  out, a BACK hold), the manager opens in its place once BACK is up
+  ([input-capture.md](input-capture.md), "BACK while an application holds
+  iDrive"). The shim of a new release acts from iDrive's next start.
 
 ### 6. Car data (capability `car-data`, bridge 1.6)
 

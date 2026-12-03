@@ -84,6 +84,21 @@ unsigned AppHold::poll(uint64_t now, const AppRequest *request, bool manager,
     return hold_.entry(now, true) & ~static_cast<unsigned>(HoldSpawn);
 }
 
+HeldBack::Step HeldBack::poll(uint64_t now, bool released, int back, uint64_t upMs) {
+    if (released && !leaveMs &&
+        (back == 1 || (back == 0 && upMs && now >= upMs && now - upMs <= kBackLeaveMs))) {
+        leaveMs = now ? now : 1;
+    }
+    if (!leaveMs) {
+        return Nothing;
+    }
+    if (back == 1 && now >= leaveMs && now - leaveMs < kBackWaitMs) {
+        return Wait;
+    }
+    leaveMs = 0;
+    return Open;
+}
+
 bool appHoldRelayRead(const char *path, uint64_t now, AppRequest &out) {
     char text[NBT_HOLD_LINE_MAX + 1];
     const int count = shmemReadLine(path, text, sizeof(text));
