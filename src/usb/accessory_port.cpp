@@ -194,6 +194,18 @@ void AccessoryPort::removed(const void *instance) {
     signal();
 }
 
+void AccessoryPort::restart() {
+    for (unsigned link = 0; link < NBT_ACCESSORY_LINKS; ++link) {
+        close(link);
+    }
+    pthread_mutex_lock(&mutex_);
+    for (unsigned n = 0; devices_ && n < kDevicesMax; ++n) {
+        devices_[n].presentAtStart = devices_[n].used && devices_[n].accessory;
+    }
+    switchSent_ = false;
+    pthread_mutex_unlock(&mutex_);
+}
+
 size_t AccessoryPort::accessories(AccessoryInfo *out, size_t max) {
     size_t count = 0;
     pthread_mutex_lock(&mutex_);

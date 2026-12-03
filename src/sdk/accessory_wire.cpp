@@ -20,7 +20,7 @@ const Kind kKinds[] = {
     {NBT_ACCESSORY_OPEN, true, kBody},     {NBT_ACCESSORY_RECEIVE, true, kNoBody},
     {NBT_ACCESSORY_WRITE, true, kAnyBody}, {NBT_ACCESSORY_ABORT, true, kNoBody},
     {NBT_ACCESSORY_CLOSE, true, kNoBody},  {NBT_ACCESSORY_RESET, false, kBody},
-    {NBT_ACCESSORY_READY, false, kNoBody}, {NBT_ACCESSORY_SWITCHED, false, kNoBody},
+    {NBT_ACCESSORY_READY, false, kBody},   {NBT_ACCESSORY_SWITCHED, false, kNoBody},
     {NBT_ACCESSORY_OPENED, true, kNoBody}, {NBT_ACCESSORY_WRITTEN, true, kNoBody},
     {NBT_ACCESSORY_CLOSED, true, kNoBody}, {NBT_ACCESSORY_RESET_DONE, false, kBody},
     {NBT_ACCESSORY_PLUGGED, false, kBody}, {NBT_ACCESSORY_UNPLUGGED, false, kBody},

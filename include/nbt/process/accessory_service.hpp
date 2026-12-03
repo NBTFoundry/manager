@@ -47,13 +47,15 @@ private:
     pthread_t reader_, pump_;
     bool readerRunning_, pumpRunning_;
     volatile bool stopping_, ready_;
-    pthread_mutex_t send_;  // one frame at a time on fd_
-    pthread_mutex_t links_; // CLOSE waits while the pump passes a read on
+    volatile unsigned session_; // HELLOs answered: the pump tells the accessories again
+    pthread_mutex_t send_;      // one frame at a time on fd_
+    pthread_mutex_t links_;     // CLOSE waits while the pump passes a read on
     usb::AccessoryPort port_;
     char identity_[NBT_ACCESSORY_FIELDS][NBT_ACCESSORY_FIELD_MAX + 1];
     const char *fields_[NBT_ACCESSORY_FIELDS];
     usb::AccessoryInfo told_[8];
     size_t toldCount_;
+    unsigned toldSession_;
     uint8_t *frame_; // NBT_ACCESSORY_FRAME_MAX: the reader's
     uint8_t *out_;   // NBT_ACCESSORY_FRAME_MAX: under send_
 };

@@ -100,6 +100,10 @@ void AccessoryService::pumpLoop() {
             port_.tick();
             nextTick = now + kTickMs;
         }
+        if (toldSession_ != session_) {
+            toldSession_ = session_; // a new session: every accessory is told again
+            toldCount_ = 0;
+        }
         devices();
         links();
     }

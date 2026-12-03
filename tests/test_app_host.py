@@ -1529,7 +1529,9 @@ event("exit")
         accessory, opens its bulk pair as a link: writes go out (a zero-length
         transfer after a multiple of the packet size), reads come back in
         order; a link or a device in use is refused; a reset brings the
-        accessory back as a new device; an unplug ends the link."""
+        accessory back as a new device; a new session (a restarted process)
+        closes the earlier one's links and tells the accessories again, as
+        present at start; an unplug ends the link."""
         log = self.root / "fake-usbdi.log"
         self.enterContext(mock.patch.dict(os.environ, {
             "NBT_TEST_USBDI_LIBRARY": str(BUILD / "libfake_usbdi.so"),
@@ -1566,7 +1568,8 @@ event("exit")
             "    print('%s: %02x link %d why %d value %08x %s' % (step, d[1], d[2], d[3], struct.unpack('>I', d[4:8])[0], d[8:].decode('latin-1')), flush=True)\n"
             "    return d\n"
             "put(2); show('before hello')\n"
-            "put(1, body=b'NBTFoundry|Android Auto|Android Auto|1.0|https://nbtfoundry.github.io|serial|'.replace(b'|', bytes(1))); show('ready')\n"
+            "ident = b'NBTFoundry|Android Auto|Android Auto|1.0|https://nbtfoundry.github.io|serial|'.replace(b'|', bytes(1))\n"
+            "put(1, value=7, body=ident); show('ready')\n"
             "put(2); show('switched', 0x82)\n"
             "key = show('plugged', 0x89)[8:]\n"
             "put(3, 0, body=key); show('opened', 0x83)\n"
@@ -1579,7 +1582,9 @@ event("exit")
             "put(8, body=key); show('reset', 0x88)\n"
             "show('gone', 0x8a); key = show('back', 0x89)[8:]\n"
             "put(3, 2, body=key); show('opened again', 0x83)\n"
-            "put(4, 2); put(5, 2, body=b'unplug'); show('unplugged', 0x8c)\n"
+            "put(1, value=8, body=ident); show('new session', 0x81); show('told again', 0x89)\n"
+            "put(3, 1, body=key); show('link 2 closed', 0x83)\n"
+            "put(4, 1); put(5, 1, body=b'unplug'); show('unplugged', 0x8c)\n"
             "print('done', flush=True)\n"
             "os._exit(0)\n")
         record = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE2\n")
@@ -1594,7 +1599,7 @@ event("exit")
         out = self.app_log()
         self.assertIn("accessory=16", out)
         self.assertIn("before hello: 82 link 255 why 7 value 00000000 \n", out)
-        self.assertIn("ready: 81 link 255 why 0 value 00000001 \n", out)
+        self.assertIn("ready: 81 link 255 why 0 value 00000007 \x01\n", out)
         self.assertIn("switched: 82 link 255 why 0 value 00000001 \n", out)
         self.assertIn("plugged: 89 link 255 why 0 value 18d12d01 usb1.5.1\n", out)
         self.assertIn("opened: 83 link 0 why 0 value 00000000 \n", out)
@@ -1609,7 +1614,10 @@ event("exit")
         self.assertIn("gone: 8a link 255 why 0 value 00000000 usb1.5.1\n", out)
         self.assertIn("back: 89 link 255 why 0 value 18d12d01 usb1.5.2\n", out)
         self.assertIn("opened again: 83 link 2 why 0 value 00000000 \n", out)
-        self.assertIn("unplugged: 8c link 2 why 3 value 00000000 unplugged\n", out)
+        self.assertIn("new session: 81 link 255 why 0 value 00000008 \x01\n", out)
+        self.assertIn("told again: 89 link 255 why 1 value 18d12d01 usb1.5.2\n", out)
+        self.assertIn("link 2 closed: 83 link 1 why 0 value 00000000 \n", out)
+        self.assertIn("unplugged: 8c link 1 why 3 value 00000000 unplugged\n", out)
         # The identity in AOA's order, the start, one zero-length transfer, the
         # reset; the stick never asked.
         self.assertEqual(log.read_text().splitlines(), [

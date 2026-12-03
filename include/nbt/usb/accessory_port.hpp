@@ -39,6 +39,10 @@ public:
     bool start(const char *app, int wake);
     /* Closes the links first. */
     void stop();
+    /* The application starts over (a new session): its links are closed and
+     * the accessories plugged in now count as present at start, as a session
+     * of the earlier one may still run on them. */
+    void restart();
     bool driverClaimed() const {
         return claim_ != NULL;
     }

@@ -6,7 +6,12 @@
  * the NBT_ACCESSORY_FD stream between an application and its host. A frame is
  * a 4-byte big-endian size, then that many bytes: version 1, kind, link,
  * argument, a 4-byte big-endian value and the body. Copied verbatim into the
- * SDK (its check-readers). */
+ * SDK (its check-readers).
+ *
+ * A HELLO starts a session; another HELLO starts a new one (a restarted
+ * process on the same stream). Its READY echoes the session, so the
+ * application skips whatever came before it: the first 12 bytes of a READY
+ * frame with its session, the reason aside, mark where its session begins. */
 
 #include <stddef.h>
 #include <stdint.h>
@@ -26,7 +31,7 @@ extern "C" {
 #define NBT_ACCESSORY_FIELD_MAX 127
 
 /* Application to host. */
-#define NBT_ACCESSORY_HELLO 0x01   /* body: six NUL-ended strings (identity) */
+#define NBT_ACCESSORY_HELLO 0x01   /* value: session; body: six NUL-ended strings (identity) */
 #define NBT_ACCESSORY_SWITCH 0x02  /* value: time plugged in at least, ms */
 #define NBT_ACCESSORY_OPEN 0x03    /* link; body: key */
 #define NBT_ACCESSORY_RECEIVE 0x04 /* link */
@@ -35,7 +40,7 @@ extern "C" {
 #define NBT_ACCESSORY_CLOSE 0x07   /* link */
 #define NBT_ACCESSORY_RESET 0x08   /* body: key */
 /* Host to application. */
-#define NBT_ACCESSORY_READY 0x81      /* argument: reason; value bit 0: driver path claimed */
+#define NBT_ACCESSORY_READY 0x81      /* argument: reason; value: session; body: flags */
 #define NBT_ACCESSORY_SWITCHED 0x82   /* value: devices switched */
 #define NBT_ACCESSORY_OPENED 0x83     /* link; argument: reason */
 #define NBT_ACCESSORY_WRITTEN 0x85    /* link; argument: reason */
@@ -46,6 +51,9 @@ extern "C" {
 #define NBT_ACCESSORY_UNPLUGGED 0x8a /* body: key */
 #define NBT_ACCESSORY_DATA 0x8b      /* link; value: sequence; body: bytes */
 #define NBT_ACCESSORY_ENDED 0x8c     /* link; argument: reason; body: why (text) */
+
+/* READY's flags (its one body byte). */
+#define NBT_ACCESSORY_DRIVER_CLAIMED 0x01 /* iDrive's driver path claimed */
 
 /* Reasons. */
 #define NBT_ACCESSORY_OK 0

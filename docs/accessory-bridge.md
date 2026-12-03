@@ -20,7 +20,7 @@ kind, link, argument, 4-byte big-endian value, body (at most 64 KiB).
 
 | Application | Host's answer |
 | --- | --- |
-| `01` HELLO: six NUL-ended strings (manufacturer, model, description, version, URI, serial; 127 printable characters each) | `81` READY: reason; value bit 0: iDrive's driver path claimed. Then `89` for each accessory |
+| `01` HELLO: value, session; six NUL-ended strings (manufacturer, model, description, version, URI, serial; 127 printable characters each) | `81` READY: reason, value: the session, one byte of flags (bit 0: iDrive's driver path claimed). Then `89` for each accessory |
 | `02` SWITCH: value, ms plugged in at least | `82` SWITCHED: value, how many |
 | `03` OPEN: link 0-3, body: key | `83` OPENED: reason |
 | `04` RECEIVE: link | `8b` DATA: sequence, bytes, in order |
@@ -32,6 +32,12 @@ kind, link, argument, 4-byte big-endian value, body (at most 64 KiB).
 
 Reasons: 0 OK, 1 UNAVAILABLE (no USB host), 2 MALFORMED, 3 NO_DEVICE,
 4 BUSY, 5 IO, 6 NOT_OPEN, 7 NO_HELLO.
+
+Sessions: another HELLO starts over on the same stream (a process restarted
+with the descriptor): the earlier session's links close, the accessories are
+told again, all as present at start (a session of the earlier process may
+still run on them). The application skips what comes before its READY: the
+stream may hold the rest of a frame the earlier process had begun reading.
 
 ## Host
 

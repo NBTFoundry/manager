@@ -17,8 +17,8 @@ namespace nbt {
 namespace process {
 AccessoryService::AccessoryService()
     : app_(), fd_(-1), wake_(), reader_(), pump_(), readerRunning_(false), pumpRunning_(false),
-      stopping_(false), ready_(false), send_(), links_(), port_(), identity_(), fields_(), told_(),
-      toldCount_(0), frame_(NULL), out_(NULL) {
+      stopping_(false), ready_(false), session_(0), send_(), links_(), port_(), identity_(),
+      fields_(), told_(), toldCount_(0), toldSession_(0), frame_(NULL), out_(NULL) {
     wake_[0] = wake_[1] = -1;
     pthread_mutex_init(&send_, NULL);
     pthread_mutex_init(&links_, NULL);
@@ -148,22 +148,35 @@ void AccessoryService::readLoop() {
 
 void AccessoryService::hello(const nbt_accessory_frame &f) {
     const char *fields[NBT_ACCESSORY_FIELDS];
-    if (ready_ || nbt_accessory_identity_parse(f.body, f.size, fields)) {
-        tell(NBT_ACCESSORY_READY, NBT_ACCESSORY_NO_LINK, NBT_ACCESSORY_MALFORMED);
+    uint8_t flags = 0;
+    if (nbt_accessory_identity_parse(f.body, f.size, fields)) {
+        tell(NBT_ACCESSORY_READY, NBT_ACCESSORY_NO_LINK, NBT_ACCESSORY_MALFORMED, f.value, &flags,
+             1);
+        return;
+    }
+    const bool again = ready_;
+    if (again) {
+        // A new session on the same stream (the application's process was
+        // restarted): the earlier one's links go, the accessories are told again.
+        ready_ = false;
+        pthread_mutex_lock(&links_);
+        port_.restart();
+        pthread_mutex_unlock(&links_);
+    } else if (!port_.start(app_, wake_[1])) {
+        tell(NBT_ACCESSORY_READY, NBT_ACCESSORY_NO_LINK, NBT_ACCESSORY_UNAVAILABLE, f.value, &flags,
+             1);
         return;
     }
     for (unsigned i = 0; i < NBT_ACCESSORY_FIELDS; ++i) {
         memcpy(identity_[i], fields[i], strlen(fields[i]) + 1);
         fields_[i] = identity_[i];
     }
-    if (!port_.start(app_, wake_[1])) {
-        tell(NBT_ACCESSORY_READY, NBT_ACCESSORY_NO_LINK, NBT_ACCESSORY_UNAVAILABLE);
-        return;
-    }
-    nbt_logf("host %s: accessory: ready as '%s' / '%s'", app_, identity_[0], identity_[1]);
-    tell(NBT_ACCESSORY_READY, NBT_ACCESSORY_NO_LINK, NBT_ACCESSORY_OK,
-         port_.driverClaimed() ? 1u : 0u);
-    ready_ = true; // the pump tells the accessories from now on
+    nbt_logf("host %s: accessory: %s as '%s' / '%s'", app_, again ? "a new session" : "ready",
+             identity_[0], identity_[1]);
+    flags = port_.driverClaimed() ? NBT_ACCESSORY_DRIVER_CLAIMED : 0;
+    tell(NBT_ACCESSORY_READY, NBT_ACCESSORY_NO_LINK, NBT_ACCESSORY_OK, f.value, &flags, 1);
+    session_ = session_ + 1; // after READY: what the pump tells next belongs to this session
+    ready_ = true;
     const char byte = 0;
     (void)!write(wake_[1], &byte, 1);
 }
