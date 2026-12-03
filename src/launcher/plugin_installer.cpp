@@ -29,6 +29,10 @@ core::Status fail(char *error, unsigned size, const char *message) {
     return core::Status::error(errno ? errno : EINVAL, message);
 }
 
+core::Status failEntries(char *error, unsigned errorSize, const char *detail) {
+    return fail(error, errorSize, (detail && *detail) ? detail : "unsafe HMI plugin directory");
+}
+
 void fault(const char *step, unsigned index) {
 #ifdef NBT_TESTING
     char name[64];
@@ -127,10 +131,11 @@ core::Status PluginInstaller::preflight(nbt_hmi_fs &hmi, int releaseFd, int keyF
     if (nbt_hmi_space(&hmi, size)) {
         return fail(error, errorSize, "insufficient HMI storage");
     }
-    const int final = nbt_hmi_entries(&hmi, 0);
-    const int temporary = nbt_hmi_entries(&hmi, 1);
+    char detail[160];
+    const int final = nbt_hmi_entries_check(&hmi, 0, detail, sizeof(detail));
+    const int temporary = final < 0 ? -1 : nbt_hmi_entries_check(&hmi, 1, detail, sizeof(detail));
     if (final < 0 || temporary < 0) {
-        return fail(error, errorSize, "unsafe HMI plugin directory");
+        return failEntries(error, errorSize, detail);
     }
     if (final) { // ours: the texts may bear the App shortcut names, SETUP keeps them
         for (unsigned i = 0; i < NBT_HMI_FILES; ++i) {
@@ -157,9 +162,10 @@ core::Status PluginInstaller::install(nbt_hmi_fs &hmi, int releaseFd, int keyFd,
         !nbt_constant_equal(release.sha256, digest, 32)) {
         return fail(error, errorSize, "manager plugin release changed");
     }
-    const int final = nbt_hmi_entries(&hmi, 0);
+    char detail[160];
+    const int final = nbt_hmi_entries_check(&hmi, 0, detail, sizeof(detail));
     if (final < 0) {
-        return fail(error, errorSize, "unsafe HMI plugin directory");
+        return failEntries(error, errorSize, detail);
     }
     if (final) {
         if (nbt_hmi_sync(&hmi, 0)) {
@@ -199,9 +205,10 @@ core::Status PluginInstaller::refresh(nbt_hmi_fs &hmi, int releaseFd, int keyFd,
     if (nbt_hmi_entries(&hmi, 0) == 1 && nbt_hmi_drop_old(&hmi)) {
         return fail(error, errorSize, "cannot remove the replaced HMI plugin");
     }
-    const int live = nbt_hmi_entries(&hmi, 0);
-    if (live < 0 || nbt_hmi_entries(&hmi, 1) < 0) {
-        return fail(error, errorSize, "unsafe HMI plugin directory");
+    char detail[160];
+    const int live = nbt_hmi_entries_check(&hmi, 0, detail, sizeof(detail));
+    if (live < 0 || nbt_hmi_entries_check(&hmi, 1, detail, sizeof(detail)) < 0) {
+        return failEntries(error, errorSize, detail);
     }
     if (!live) { // none, or a replacement interrupted between its renames
         core::Status status = install(hmi, releaseFd, keyFd, compat, digest, error, errorSize);

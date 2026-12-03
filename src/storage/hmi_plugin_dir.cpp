@@ -4,7 +4,6 @@
 #include "nbt/core/fault.hpp"
 #include "nbt/storage/path_open.hpp"
 
-#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -159,42 +158,6 @@ int nbt_hmi_space(nbt_hmi_fs *h, uint64_t required) {
         return -1;
     }
     return 0;
-}
-
-int nbt_hmi_entries(nbt_hmi_fs *h, int temporary) {
-    char plugins[NBT_PATH_MAX], directory[NBT_PATH_MAX], file[NBT_PATH_MAX];
-    if (hmiPaths(h, temporary, 0, plugins, directory, file)) {
-        return -1;
-    }
-    if (hmiDir(h, plugins, false) || hmiDir(h, directory, false)) {
-        return errno == ENOENT ? 0 : -1;
-    }
-    DIR *dir = opendir(directory);
-    if (!dir) {
-        return -1;
-    }
-    errno = 0;
-    for (struct dirent *entry = NULL; (entry = readdir(dir)) != NULL; errno = 0) {
-        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) {
-            continue;
-        }
-        unsigned i = 0;
-        for (; i < NBT_HMI_FILES && strcmp(entry->d_name, kHmiNames[i]); ++i) {
-        }
-        if (i == NBT_HMI_FILES || hmiPaths(h, temporary, i, plugins, directory, file) ||
-            hmiFile(h, file)) {
-            closedir(dir);
-            errno = EPERM;
-            return -1;
-        }
-    }
-    if (errno) {
-        const int saved = errno;
-        closedir(dir);
-        errno = saved;
-        return -1;
-    }
-    return closedir(dir) ? -1 : 1;
 }
 
 int nbt_hmi_prepare(nbt_hmi_fs *h) {

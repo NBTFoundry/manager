@@ -483,9 +483,102 @@ class ManagerStageTests(unittest.TestCase):
         args = [LAUNCHER, "--bootstrap-manager", str(len(key)), str(len(release)), "demo-1", hashlib.sha256(release).hexdigest()]
         result = subprocess.run(args, input=key + release, capture_output=True,
                                 env=dict(os.environ, NBT_TEST_MANAGER_ROOT=str(self.root), NBT_TEST_HMI_ROOT=str(hmi)))
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((result.returncode, result.stderr),
+                         (1, b"HMI layout: Plugins is a symbolic link\n"))
         self.assertFalse(self.root.exists())
         self.assertEqual(self.victim.read_text(), "unchanged")
+
+    def test_bootstrap_names_unsafe_plugins_directory_reasons(self):
+        release = (self.path / "release-1").read_bytes()
+        key = (self.path / "manager.pub").read_bytes()
+        args = [LAUNCHER, "--bootstrap-manager", str(len(key)), str(len(release)), "demo-1",
+                hashlib.sha256(release).hexdigest()]
+        gid = os.getgid()
+
+        with self.subTest("world-writable Plugins"):
+            with tempfile.TemporaryDirectory() as directory:
+                self.root = Path(directory) / "managed"
+                hmi = Path(directory) / "hmi"
+                hmi.mkdir(mode=0o755)
+                (hmi / "Plugins").mkdir()
+                (hmi / "Plugins").chmod(0o777)
+                env = dict(os.environ, NBT_TEST_MANAGER_ROOT=str(self.root),
+                           NBT_TEST_HMI_ROOT=str(hmi), NBT_TEST_HMI_TRUSTED_GID=str(gid))
+                result = subprocess.run(args, input=key + release, capture_output=True, env=env)
+                self.assertEqual(
+                    (result.returncode, result.stderr),
+                    (1, f"HMI layout: Plugins writable by other users (mode 0777, gid {gid})\n".encode()),
+                )
+                self.assertFalse(self.root.exists())
+
+        with self.subTest("group-writable Plugins without trusted gid"):
+            with tempfile.TemporaryDirectory() as directory:
+                self.root = Path(directory) / "managed"
+                hmi = Path(directory) / "hmi"
+                hmi.mkdir(mode=0o755)
+                (hmi / "Plugins").mkdir()
+                (hmi / "Plugins").chmod(0o775)
+                env = dict(os.environ, NBT_TEST_MANAGER_ROOT=str(self.root),
+                           NBT_TEST_HMI_ROOT=str(hmi))
+                result = subprocess.run(args, input=key + release, capture_output=True, env=env)
+                self.assertEqual(
+                    (result.returncode, result.stderr),
+                    (1, f"HMI layout: Plugins writable by other users (mode 0775, gid {gid})\n".encode()),
+                )
+                self.assertFalse(self.root.exists())
+
+        with self.subTest("non-directory Plugins"):
+            with tempfile.TemporaryDirectory() as directory:
+                self.root = Path(directory) / "managed"
+                hmi = Path(directory) / "hmi"
+                hmi.mkdir(mode=0o755)
+                (hmi / "Plugins").write_text("not a dir")
+                (hmi / "Plugins").chmod(0o644)
+                env = dict(os.environ, NBT_TEST_MANAGER_ROOT=str(self.root),
+                           NBT_TEST_HMI_ROOT=str(hmi))
+                result = subprocess.run(args, input=key + release, capture_output=True, env=env)
+                self.assertEqual(
+                    (result.returncode, result.stderr),
+                    (1, b"HMI layout: Plugins is not a directory (mode 0644)\n"),
+                )
+                self.assertFalse(self.root.exists())
+
+        with self.subTest("unexpected file inside NbtManager"):
+            with tempfile.TemporaryDirectory() as directory:
+                self.root = Path(directory) / "managed"
+                hmi = Path(directory) / "hmi"
+                (hmi / "Plugins/NbtManager").mkdir(parents=True)
+                (hmi / "Plugins/NbtManager/extra.txt").write_text("x")
+                for p in (hmi, hmi / "Plugins", hmi / "Plugins/NbtManager"):
+                    p.chmod(0o755)
+                env = dict(os.environ, NBT_TEST_MANAGER_ROOT=str(self.root),
+                           NBT_TEST_HMI_ROOT=str(hmi))
+                result = subprocess.run(args, input=key + release, capture_output=True, env=env)
+                self.assertEqual(
+                    (result.returncode, result.stderr),
+                    (1, b"HMI layout: unexpected file in Plugins/NbtManager\n"),
+                )
+                self.assertFalse(self.root.exists())
+
+        with self.subTest("symlinked .NbtManager.setup"):
+            with tempfile.TemporaryDirectory() as directory:
+                self.root = Path(directory) / "managed"
+                hmi = Path(directory) / "hmi"
+                (hmi / "Plugins").mkdir(parents=True)
+                hmi.chmod(0o755)
+                (hmi / "Plugins").chmod(0o755)
+                (hmi / "Plugins/.NbtManager.setup").symlink_to(
+                    self.victim.parent, target_is_directory=True
+                )
+                env = dict(os.environ, NBT_TEST_MANAGER_ROOT=str(self.root),
+                           NBT_TEST_HMI_ROOT=str(hmi))
+                result = subprocess.run(args, input=key + release, capture_output=True, env=env)
+                self.assertEqual(
+                    (result.returncode, result.stderr),
+                    (1, b"HMI layout: Plugins/.NbtManager.setup is a symbolic link\n"),
+                )
+                self.assertFalse(self.root.exists())
+                self.assertEqual(self.victim.read_text(), "unchanged")
 
     def test_bootstrap_retries_interrupted_hmi_registration(self):
         self.root = Path(self.tmp.name) / "bootstrap-managed"

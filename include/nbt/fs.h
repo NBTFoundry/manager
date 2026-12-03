@@ -312,6 +312,9 @@ int nbt_hmi_init(nbt_hmi_fs *hmi, const char *root);
 int nbt_hmi_check(nbt_hmi_fs *hmi, const char *root, const char **reason);
 int nbt_hmi_space(nbt_hmi_fs *hmi, uint64_t required);
 int nbt_hmi_entries(nbt_hmi_fs *hmi, int temporary);
+/* As nbt_hmi_entries; on failure (-1), writes an "HMI layout: <reason>"
+ * description into `detail` when `detail` and `detail_size` are non-zero. */
+int nbt_hmi_entries_check(nbt_hmi_fs *hmi, int temporary, char *detail, size_t detail_size);
 int nbt_hmi_prepare(nbt_hmi_fs *hmi);
 int nbt_hmi_open(nbt_hmi_fs *hmi, int temporary, unsigned index, int create);
 int nbt_hmi_discard(nbt_hmi_fs *hmi, unsigned index);
