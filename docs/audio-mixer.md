@@ -127,8 +127,9 @@ clients keep the mixer running as holds do; they never open its output.
 
 - An application on an older SDK opens the output itself: while the mixer
   plays, that open may fail, or the two may not mix.
-- Android Auto's daemon plays through its own player, not the mixer, except
-  its voice prompts from bridge 1.16.
+- Android Auto plays through the mixer in its native audio mode (the SDK's
+  `nbt-asound.so`), with its voice prompts from bridge 1.16; its Bluetooth
+  and A2I modes play on their own.
 - A change of the native audio setting applies to applications started
   after it, once no other application or service plays (a release before
   0.5.3: 30 s after the last one stopped).
