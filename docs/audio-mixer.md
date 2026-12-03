@@ -112,7 +112,10 @@ meanwhile (80 ms down, 500 ms back). When the focus is refused or the input
 does not open, the prompt plays in the mix instead and the prompter is tried
 again 30 s later (`NBT_PROMPT_EP=0`: always in the mix). A prompt ends 2 s
 after its last audio or at the client's end record; the mixer answers where
-it played (`D`: on the prompter, in the mix, or dropped).
+it played (`D`: on the prompter, in the mix, or dropped). Before that it
+reports each change of the focus (`F`: asked, held, being given back, none),
+so that an application showing the car's volume can tell the steps the focus
+makes from the driver's and name the navigation volume while it is held.
 
 **The microphone** (`NBTMIXM`, for the manager's hosts: capability `mic`,
 [app-bridge.md](app-bridge.md#microphone)). The mixer records io-amp's
