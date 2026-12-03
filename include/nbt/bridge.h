@@ -22,9 +22,11 @@
 #define NBT_BRIDGE_DIAG_MAX 160
 /* Equal to NBT_SOMEIP_POLICY_MAX (include/nbt/someip_policy.h). */
 #define NBT_BRIDGE_SOMEIP_MAX 160
+/* Equal to NBT_DSI_POLICY_MAX (include/nbt/dsi_policy.h). */
+#define NBT_BRIDGE_DSI_MAX 320
 /* Formatted requirement: three lines of at most 300 bytes, then the MOST,
- * files, car-data, network, diagnostics and SOME/IP lines. */
-#define NBT_BRIDGE_TEXT_MAX 2600
+ * files, car-data, network, diagnostics, SOME/IP and DSI lines. */
+#define NBT_BRIDGE_TEXT_MAX 3000
 
 typedef struct {
     uint16_t major, minor;
@@ -47,6 +49,9 @@ typedef struct {
     /* The SOME/IP services it may call (capability `someip`, bridge 1.18), or
      * empty. Only with `someip` declared. */
     char someip[NBT_BRIDGE_SOMEIP_MAX + 1];
+    /* The iDrive DSI services it may use (capability `dsi`, bridge 1.19), or
+     * empty. Only with `dsi` declared. */
+    char dsi[NBT_BRIDGE_DSI_MAX + 1];
 } nbt_bridge_requirement;
 
 /* The oldest bridge 1 minor this manager runs (nbt_bridge_current): an

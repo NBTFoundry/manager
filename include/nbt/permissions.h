@@ -15,11 +15,11 @@
 #define NBT_PERM_ENGINE 0x004u      /* `diag` read or codes */
 #define NBT_PERM_FILES 0x008u       /* `files` */
 #define NBT_PERM_PHONE_NET 0x010u   /* `net` */
-#define NBT_PERM_MOST_READ 0x020u   /* `most` rx */
+#define NBT_PERM_MOST_READ 0x020u   /* `most` rx, `dsi` */
 #define NBT_PERM_COMPANION 0x800u   /* `companion` */
 #define NBT_PERM_MICROPHONE 0x1000u /* `mic` */
 /* The dangerous ones, listed apart. */
-#define NBT_PERM_MOST_SEND 0x040u /* `most` tx, `someip` */
+#define NBT_PERM_MOST_SEND 0x040u /* `most` tx, `someip`, `dsi` */
 #define NBT_PERM_MOST_ANY 0x080u  /* `tx:*.*.*`, or a reserved function */
 #define NBT_PERM_CLEAR 0x100u     /* `diag` clear */
 #define NBT_PERM_CONTROL 0x200u   /* `diag` control */

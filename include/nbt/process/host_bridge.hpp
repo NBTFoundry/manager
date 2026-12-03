@@ -17,7 +17,9 @@
  *  - `companion` (1.9): the page file it creates (the child's fd 11), and
  *    the phone's events, both removed at the start and the end;
  *  - `someip` (1.18): the application's socket (the child's fd 14) and the
- *    service relaying it (process/someip_service.hpp). */
+ *    service relaying it (process/someip_service.hpp);
+ *  - `dsi` (1.19): the application's socket (the child's fd 15) and the
+ *    service holding its DSI clients (process/dsi_service.hpp). */
 
 #include "nbt/app_settings.h"
 #include "nbt/bridge.h"
@@ -26,6 +28,7 @@
 #include "nbt/fs.h"
 #include "nbt/net_policy.h"
 #include "nbt/process/diag_service.hpp"
+#include "nbt/process/dsi_service.hpp"
 #include "nbt/process/someip_service.hpp"
 
 #include <stdint.h>
@@ -55,6 +58,10 @@ public:
     int someipFd() const {
         return someipChild_;
     }
+    /* The application's end of the DSI socket, or -1. */
+    int dsiFd() const {
+        return dsiChild_;
+    }
     void poll(uint64_t nowMs, bool ready);
     void stop();
     /* Whether iDrive is held for the application now: its request is `hold` or
@@ -72,15 +79,18 @@ private:
                      nbt_app_environment *environment);
     void prepareSomeip(const nbt_bridge_requirement &need, const char *grantCaps,
                        nbt_app_environment *environment);
+    void prepareDsi(const nbt_bridge_requirement &need, const char *grantCaps,
+                    nbt_app_environment *environment);
 
     nbt_fs *fs_;
     char app_[NBT_HOLD_APP_MAX + 1];
     const char *dir_;
-    int holdFd_, diagChild_, companionFd_, someipChild_;
+    int holdFd_, diagChild_, companionFd_, someipChild_, dsiChild_;
     bool carData_, netOpen_, haveRequest_, relayed_, wantSpeed_, onScreen_;
     char cds_[NBT_CDS_POLICY_MAX + 1];
     DiagService diag_;
     SomeipService someip_;
+    DsiService dsi_;
     char net_[NBT_NET_POLICY_MAX + 1];
     uint64_t requestSequence_, relayMs_, recordMs_, holdSinceMs_;
     nbt_hold_word requestWord_;

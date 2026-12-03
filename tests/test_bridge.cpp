@@ -5,6 +5,8 @@
 #include "nbt/diag/hsfz_tester.hpp"
 #include "nbt/diag_policy.h"
 #include "nbt/diag_wire.h"
+#include "nbt/dsi_policy.h"
+#include "nbt/dsi_wire.h"
 #include "nbt/files_policy.h"
 #include "nbt/mic/input.hpp"
 #include "nbt/mic_wire.h"
@@ -352,7 +354,7 @@ static void cds_net_declarations(void) {
     assert(strstr(text, "new_bridge-cds=driving.gear,sensors.PDCStatus\n"
                         "new_bridge-net=tcp:5277@uap0+wfd0\n"));
     nbt_bridge_current(&provider);
-    assert(provider.versions[0].minor == 18);
+    assert(provider.versions[0].minor == 19);
     assert(!nbt_bridge_check(&need, &provider, NULL, &grant, error, sizeof(error)) &&
            !strcmp(grant.caps, "status,hold,car-data,net"));
     memset(&old, 0, sizeof(old));
@@ -685,6 +687,162 @@ static void someip_declarations_and_wire(void) {
     assert(nbt_someip_wire_decode(unknown, sizeof(unknown), &d));
 }
 
+/* DSI services (bridge 1.19): the policy, a requirement carrying it, its
+ * permissions, and the datagrams. */
+static void dsi_declarations_and_wire(void) {
+    const char *good[] = {
+        "BSS_GAP.SGBluetoothGap:35.0:13+18+2e-2f:80000000-80000001+80000007-8000000b,"
+        "Nuance_ATP_Audio_Service.DSCPSpeechHandsfreeAudio:1.0:3-4:-",
+        "A.B:0.0:-:-", "a_1.B_2:255.255:0:ffffffff", "A.B:1.0:0-ffffffff:-",
+        "A.B:1.0:1+3+5+7+9+b+d+f:-"};
+    const char *bad[] = {"",
+                         "A.B",
+                         "A.B:1.0",
+                         "A.B:1.0:-",
+                         "A.B:1:-:-",
+                         "A.B:1.0.0:-:-",
+                         "A.B:01.0:-:-",
+                         "A.B:256.0:-:-",
+                         "A.B:1.0:13:",
+                         "A.B:1.0:013:-",
+                         "A.B:1.0:1A:-",
+                         "A.B:1.0:100000000:-",
+                         "A.B:1.0:4+2:-",
+                         "A.B:1.0:2+3:-",
+                         "A.B:1.0:2-4+4:-",
+                         "A.B:1.0:3-3:-",
+                         "A.B:1.0:+3:-",
+                         "A.B:1.0:3+:-",
+                         "A.B:1.0:1+3+5+7+9+b+d+f+11:-",
+                         "AB:1.0:-:-",
+                         ".B:1.0:-:-",
+                         "A.:1.0:-:-",
+                         "A.B.C:1.0:-:-",
+                         "A-B.C:1.0:-:-",
+                         "MOSTSubSystem.DSYSMOSTServer:4.5:2:-",
+                         "B.B:1.0:-:-,A.B:1.0:-:-",
+                         "A.B:1.0:-:-,A.B:2.0:-:-",
+                         "A.B:1.0:-:-,",
+                         "A.A:1.0:-:-,A.B:1.0:-:-,A.C:1.0:-:-,A.D:1.0:-:-,A.E:1.0:-:-,A.F:1.0:-:-,"
+                         "A.G:1.0:-:-",
+                         "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.B:1.0:-:-"};
+    nbt_dsi_policy policy;
+    unsigned i;
+    for (i = 0; i < sizeof(good) / sizeof(good[0]); ++i) {
+        assert(!nbt_dsi_policy_parse(good[i], &policy));
+    }
+    for (i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+        assert(nbt_dsi_policy_parse(bad[i], NULL));
+    }
+    assert(!nbt_dsi_policy_parse(good[0], &policy) && policy.count == 2);
+    const nbt_dsi_rule *gap = nbt_dsi_policy_find(&policy, "BSS_GAP.SGBluetoothGap", 22);
+    assert(gap && gap->major == 35 && gap->minor == 0 && gap->role_length == 7 &&
+           !nbt_dsi_policy_find(&policy, "BSS_GAP.SGBluetoothGa", 21) &&
+           !nbt_dsi_policy_find(&policy, "BSS_GAP.SGBluetoothGapX", 23));
+    assert(nbt_dsi_rule_allows_request(gap, 0x13) && nbt_dsi_rule_allows_request(gap, 0x2f) &&
+           !nbt_dsi_rule_allows_request(gap, 0x14) && !nbt_dsi_rule_allows_request(gap, 0x30) &&
+           nbt_dsi_rule_allows_notification(gap, 0x8000000a) &&
+           !nbt_dsi_rule_allows_notification(gap, 0x80000002) &&
+           !nbt_dsi_rule_allows_request(NULL, 0x13));
+    const nbt_dsi_rule *voice = &policy.rules[1];
+    assert(nbt_dsi_rule_allows_request(voice, 3) && !nbt_dsi_rule_allows_notification(voice, 3));
+    assert(!nbt_dsi_policy_parse(good[2], &policy) && policy.rules[0].major == 255 &&
+           nbt_dsi_rule_allows_notification(&policy.rules[0], 0xFFFFFFFFu) &&
+           nbt_dsi_rule_allows_request(&policy.rules[0], 0));
+
+    nbt_bridge_requirement need;
+    char text[NBT_BRIDGE_TEXT_MAX], *p;
+    strcpy(text, "bridge=1.19\nbridge-uses=\nbridge-optional=dsi\nbridge-dsi=A.B:1.0:3:-\n");
+    p = text;
+    assert(!nbt_bridge_requirement_parse(&p, "", &need) && !*p &&
+           !strcmp(need.dsi, "A.B:1.0:3:-") &&
+           nbt_permissions(&need) == (NBT_PERM_MOST_SEND | NBT_PERM_MOST_READ));
+    char out[NBT_BRIDGE_TEXT_MAX];
+    assert(nbt_bridge_requirement_format(&need, "new_", out, sizeof(out)) > 0 &&
+           strstr(out, "new_bridge-dsi=A.B:1.0:3:-\n"));
+    const char *refused[] = {
+        "bridge=1.18\nbridge-uses=\nbridge-optional=dsi\nbridge-dsi=A.B:1.0:3:-\n",
+        "bridge=1.19\nbridge-uses=\nbridge-optional=dsi\n",
+        "bridge=1.19\nbridge-uses=\nbridge-optional=\nbridge-dsi=A.B:1.0:3:-\n",
+        "bridge=1.19\nbridge-uses=\nbridge-optional=dsi\nbridge-dsi=A.B:1.0:03:-\n",
+        /* after the SOME/IP line, never before */
+        "bridge=1.19\nbridge-uses=\nbridge-optional=dsi,someip\nbridge-dsi=A.B:1.0:3:-\n"
+        "bridge-someip=kombi:b006:*\n",
+    };
+    for (i = 0; i < sizeof(refused) / sizeof(refused[0]); ++i) {
+        strcpy(text, refused[i]);
+        p = text;
+        assert(nbt_bridge_requirement_parse(&p, "", &need) || *p);
+    }
+
+    uint8_t datagram[NBT_DSI_WIRE_MAX];
+    nbt_dsi_datagram d;
+    const uint8_t name[] = "BSS_GAP.SGBluetoothGap";
+    int n = nbt_dsi_wire_encode(NBT_DSI_OPEN, 7, 0, 0, 0, 0, name, sizeof(name) - 1, datagram,
+                                sizeof(datagram));
+    assert(n == 4 + (int)sizeof(name) - 1 && !nbt_dsi_wire_decode(datagram, (size_t)n, &d) &&
+           d.kind == NBT_DSI_OPEN && d.client == 7 && d.size == sizeof(name) - 1 &&
+           !memcmp(d.body, name, d.size));
+    const char *names[] = {"A", "A.", ".B", "A.B.C", "A-B.C", "A.B "};
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {
+        assert(nbt_dsi_wire_encode(NBT_DSI_OPEN, 0, 0, 0, 0, 0, (const uint8_t *)names[i],
+                                   strlen(names[i]), datagram, sizeof(datagram)) < 0);
+    }
+    assert(nbt_dsi_wire_encode(NBT_DSI_OPEN, 8, 0, 0, 0, 0, name, 3, datagram, sizeof(datagram)) <
+           0); /* no client 8 */
+    const uint8_t body[3] = {1, 2, 3};
+    n = nbt_dsi_wire_encode(NBT_DSI_REQUEST, 1, 0, 0x2e, 0, 0, body, 3, datagram, sizeof(datagram));
+    assert(n == 11 && datagram[4] == 0 && datagram[7] == 0x2e &&
+           !nbt_dsi_wire_decode(datagram, (size_t)n, &d) && d.kind == NBT_DSI_REQUEST &&
+           d.id == 0x2e && d.size == 3 && !memcmp(d.body, body, 3));
+    assert(!nbt_dsi_wire_decode(datagram, 8, &d) && !d.size && !d.body); /* no bytes */
+    assert(nbt_dsi_wire_decode(datagram, 7, &d));                        /* no id */
+    n = nbt_dsi_wire_encode(NBT_DSI_NOTIFY, 1, 0, 0x80000001u, 0, 0, NULL, 0, datagram,
+                            sizeof(datagram));
+    assert(n == 8 && !nbt_dsi_wire_decode(datagram, 8, &d) && d.id == 0x80000001u);
+    assert(nbt_dsi_wire_encode(NBT_DSI_NOTIFY, 1, 0, 1, 0, 0, body, 3, datagram, sizeof(datagram)) <
+           0);
+    n = nbt_dsi_wire_encode(NBT_DSI_DATA, 2, 0, 0x80000028u, 0x101, 9, body, 3, datagram,
+                            sizeof(datagram));
+    assert(n == 19 && !nbt_dsi_wire_decode(datagram, (size_t)n, &d) && d.type == 0x101 &&
+           d.id == 0x80000028u && d.sequence == 9 && d.size == 3);
+    assert(nbt_dsi_wire_decode(datagram, 15, &d)); /* cut in its header */
+    static uint8_t large[NBT_DSI_WIRE_BODY_MAX + 1];
+    assert(nbt_dsi_wire_encode(NBT_DSI_DATA, 2, 0, 1, 1, 1, large, sizeof(large), datagram,
+                               sizeof(datagram)) < 0);
+    assert(nbt_dsi_wire_encode(NBT_DSI_DATA, 2, 0, 1, 1, 1, large, sizeof(large) - 1, datagram,
+                               sizeof(datagram)) == (int)NBT_DSI_WIRE_MAX);
+    assert(nbt_dsi_wire_encode(NBT_DSI_DATA, 2, 0, 1, 1, 1, large, 4, datagram, 19) < 0);
+    n = nbt_dsi_wire_encode(NBT_DSI_REFUSED, 3, NBT_DSI_NO_REQUEST, 0x14, 0, 0, NULL, 0, datagram,
+                            sizeof(datagram));
+    assert(n == 8 && !nbt_dsi_wire_decode(datagram, 8, &d) && d.argument == NBT_DSI_NO_REQUEST &&
+           d.id == 0x14);
+    assert(nbt_dsi_wire_decode(datagram, 4, &d)); /* refused without its id */
+    n = nbt_dsi_wire_encode(NBT_DSI_REFUSED, 0, NBT_DSI_MALFORMED, 0, 0, 0, NULL, 0, datagram,
+                            sizeof(datagram));
+    assert(n == 4 && !nbt_dsi_wire_decode(datagram, 4, &d) && d.argument == NBT_DSI_MALFORMED);
+    assert(nbt_dsi_wire_encode(NBT_DSI_REFUSED, 0, NBT_DSI_OK, 1, 0, 0, NULL, 0, datagram,
+                               sizeof(datagram)) < 0);
+    assert(nbt_dsi_wire_encode(NBT_DSI_OPENED, 0, NBT_DSI_BUSY, 0, 0, 0, NULL, 0, datagram,
+                               sizeof(datagram)) == 4);
+    assert(nbt_dsi_wire_encode(NBT_DSI_OPENED, 0, NBT_DSI_NO_REQUEST, 0, 0, 0, NULL, 0, datagram,
+                               sizeof(datagram)) < 0);
+    const uint8_t states[][4] = {
+        {1, NBT_DSI_ATTACHED, 0, 0}, {1, NBT_DSI_DETACHED, 5, 0}, {1, NBT_DSI_CLOSE, 5, 0}};
+    for (i = 0; i < 3; ++i) {
+        assert(!nbt_dsi_wire_decode(states[i], 4, &d) && d.kind == states[i][1]);
+    }
+    const uint8_t wrong[][5] = {{2, NBT_DSI_ATTACHED, 0, 0, 0},
+                                {1, NBT_DSI_ATTACHED, 0, 1, 0},
+                                {1, 0x05, 0, 0, 0},
+                                {1, NBT_DSI_CLOSE, 8, 0, 0}};
+    for (i = 0; i < 4; ++i) {
+        assert(nbt_dsi_wire_decode(wrong[i], 4, &d));
+    }
+    const uint8_t extra[] = {1, NBT_DSI_ATTACHED, 0, 0, 9};
+    assert(nbt_dsi_wire_decode(extra, sizeof(extra), &d));
+}
+
 /* The microphone (bridge 1.16): for an application with a screen, shown as
  * a permission; its requests, states and samples. */
 static void mic_declarations_and_wire(void) {
@@ -832,6 +990,7 @@ int main(void) {
     companion_declarations_and_files();
     mic_declarations_and_wire();
     someip_declarations_and_wire();
+    dsi_declarations_and_wire();
     panel_declarations();
     diag_policy_and_wire();
     service_declarations();
@@ -861,11 +1020,11 @@ int main(void) {
     assert(!nbt_bridge_caps_valid(text));
     nbt_bridge_current(&provider);
     assert(provider.count == 1 && provider.versions[0].major == 1 &&
-           provider.versions[0].minor == 18 &&
+           provider.versions[0].minor == 19 &&
            provider.versions[0].oldest == NBT_BRIDGE_OLDEST_MINOR &&
            !strcmp(provider.versions[0].caps, "show,status,live-settings,most,gamepad,controller,"
                                               "files,hold,car-data,net,runner,diag,service,"
-                                              "companion,touch,mic,panel,someip"));
+                                              "companion,touch,mic,panel,someip,dsi"));
     /* Bridge 1.7: an application built without the QNX SDP requires runner. */
     memset(&need, 0, sizeof(need));
     need.major = 1;

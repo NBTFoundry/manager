@@ -645,7 +645,7 @@ while not stopping:
         self.wait_for(lambda: show_holder(self.host_lock))
         host, application = lock_holder(self.host_lock), lock_holder(self.lease)
         self.assertEqual(show_holder(self.host_lock), host)
-        self.assertIn("bridge=1.18", self.events())
+        self.assertIn("bridge=1.19", self.events())
         self.assertIn("caps=show", self.events())
         # The one application surface, held by this host for its life.
         self.assertIn("surface=1291", self.events())
@@ -1446,6 +1446,82 @@ event("exit")
         self.wait_for(lambda: "host test: ended" in debug.read_text())
         self.assertIn("someip link 0: kombi b006.0001 type 00 refused", debug.read_text())
         self.assertEqual(command("QUIT"), "OK")
+
+    def test_bridge_119_dsi_passes_only_what_the_policy_allows(self):
+        """Bridge 1.19 `dsi`: the host opens a client of each service the
+        policy names, at its version; requests and notifications it allows go
+        out and the service's messages come back; others are refused before
+        they leave; a request sent just before the application ended still
+        goes out."""
+        log = self.root / "fake-dsi-services.log"
+        self.enterContext(mock.patch.dict(os.environ, {
+            "NBT_TEST_DSI_SERVICES_LIBRARY": str(BUILD / "libfake_dsi_services.so"),
+            "NBT_FAKE_DSI_SERVICES_LOG": str(log)}))
+        self.script_app(
+            "import socket, struct\n"
+            "print('dsi=' + os.environ.get('NBT_DSI_FD', 'absent'), flush=True)\n"
+            "os.write(3, b'R')\n"
+            "link = socket.socket(fileno=15)\n"
+            "def put(kind, client, payload=b''):\n"
+            "    link.send(bytes([1, kind, client, 0]) + payload)\n"
+            "def show(step):\n"
+            "    d = link.recv(9000)\n"
+            "    print('%s: %02x client %d why %d %s' % (step, d[1], d[2], d[3], d[4:].hex()), flush=True)\n"
+            "gap, voice = b'BSS_GAP.SGBluetoothGap', b'Nuance_ATP_Audio_Service.DSCPSpeechHandsfreeAudio'\n"
+            "put(2, 2, struct.pack('>I', 3)); show('not open')\n"
+            "put(1, 0, gap); show('open'); show('attached')\n"
+            "put(2, 0, struct.pack('>I', 0x13) + b'\\x01\\x02'); show('answer')\n"
+            "put(3, 0, struct.pack('>I', 0x80000001)); show('inform')\n"
+            "put(2, 0, struct.pack('>I', 0x14)); show('refused')\n"
+            "put(3, 0, struct.pack('>I', 0x80000002)); show('no notify')\n"
+            "put(1, 1, gap); show('busy')\n"
+            "put(1, 1, b'MOSTSubSystem.DSYSMOSTServer'); show('undeclared')\n"
+            "put(1, 2, voice); show('voice'); show('voice attached')\n"
+            "put(2, 0, struct.pack('>I', 0xdead)); show('detached'); show('attached again')\n"
+            "link.send(bytes([1, 2, 0, 0])); show('malformed')\n"
+            "put(4, 0); put(2, 0, struct.pack('>I', 0x13)); show('closed')\n"
+            "put(2, 2, struct.pack('>I', 4) + b'bye')\n"
+            "print('last sent', flush=True)\n"
+            "os._exit(0)\n")
+        record = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE9\n")
+        record += ("bridge=1.19\nbridge-uses=\nbridge-optional=dsi\n"
+                   "bridge-dsi=BSS_GAP.SGBluetoothGap:35.0:13+18+2e-2f+dead:80000000-80000001+80000007-8000000b,"
+                   "Nuance_ATP_Audio_Service.DSCPSpeechHandsfreeAudio:1.0:3-4:-\n")
+        (self.root / "state/test/installed").write_text(record)
+        debug = self.root / "manager/debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        self.wait_for(lambda: "last sent" in self.app_log())
+        self.wait_for(lambda: log.exists() and "DSCPSpeechHandsfreeAudio 4 627965" in log.read_text())
+        out = self.app_log()
+        self.assertIn("dsi=15", out)
+        self.assertIn("not open: 85 client 2 why 7 00000003\n", out)
+        self.assertIn("open: 81 client 0 why 0 \n", out)
+        self.assertIn("attached: 82 client 0 why 0 \n", out)
+        self.assertIn("answer: 84 client 0 why 0 0000010180000013000000010102\n", out)
+        self.assertIn("inform: 84 client 0 why 0 000001028000000100000002" + b"inform".hex() + "\n", out)
+        self.assertIn("refused: 85 client 0 why 5 00000014\n", out)
+        self.assertIn("no notify: 85 client 0 why 6 80000002\n", out)
+        self.assertIn("busy: 81 client 1 why 3 \n", out)
+        self.assertIn("undeclared: 81 client 1 why 1 \n", out)
+        self.assertIn("voice: 81 client 2 why 0 \n", out)
+        self.assertIn("voice attached: 82 client 2 why 0 \n", out)
+        self.assertIn("detached: 83 client 0 why 0 \n", out)
+        self.assertIn("attached again: 82 client 0 why 0 \n", out)
+        self.assertIn("malformed: 85 client 0 why 4 \n", out)
+        self.assertIn("closed: 85 client 0 why 7 00000013\n", out)
+        # Each service once at its policy's version; only what the policy allows reached it.
+        calls = [line for line in log.read_text().splitlines()]
+        self.assertEqual(calls, ["CLIENT BSS_GAP.SGBluetoothGap 35.0",
+                                 "REQUEST BSS_GAP.SGBluetoothGap 13 0102",
+                                 "NOTIFY BSS_GAP.SGBluetoothGap 80000001",
+                                 "CLIENT Nuance_ATP_Audio_Service.DSCPSpeechHandsfreeAudio 1.0",
+                                 "REQUEST BSS_GAP.SGBluetoothGap dead ",
+                                 "REQUEST Nuance_ATP_Audio_Service.DSCPSpeechHandsfreeAudio 4 627965"])
+        self.wait_for(lambda: "host test: ended" in debug.read_text())
+        self.assertIn("dsi: BSS_GAP.SGBluetoothGap request 0x14 refused", debug.read_text())
 
     def test_diag_finds_the_gateway_among_the_links_neighbours(self):
         """The usual gateway address does not answer on this car: the host

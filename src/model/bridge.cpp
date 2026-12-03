@@ -3,6 +3,7 @@
 
 #include "nbt/cds_policy.h"
 #include "nbt/diag_policy.h"
+#include "nbt/dsi_policy.h"
 #include "nbt/files_policy.h"
 #include "nbt/most_policy.h"
 #include "nbt/net_policy.h"
@@ -50,12 +51,12 @@ bool validRequirement(const nbt_bridge_requirement *v) {
         !nbt_bridge_caps_valid(v->optional) || !memchr(v->most, 0, sizeof(v->most)) ||
         !memchr(v->files, 0, sizeof(v->files)) || !memchr(v->cds, 0, sizeof(v->cds)) ||
         !memchr(v->net, 0, sizeof(v->net)) || !memchr(v->diag, 0, sizeof(v->diag)) ||
-        !memchr(v->someip, 0, sizeof(v->someip))) {
+        !memchr(v->someip, 0, sizeof(v->someip)) || !memchr(v->dsi, 0, sizeof(v->dsi))) {
         return false;
     }
     if (!v->major) {
         return !v->minor && !v->uses[0] && !v->optional[0] && !v->most[0] && !v->files[0] &&
-               !v->cds[0] && !v->net[0] && !v->diag[0] && !v->someip[0];
+               !v->cds[0] && !v->net[0] && !v->diag[0] && !v->someip[0] && !v->dsi[0];
     }
     const int minor = v->major == 1 ? v->minor : 0xFFFF; // a later major has every 1.x rule
     for (const char *p = v->optional; *p;) {
@@ -110,6 +111,14 @@ bool validRequirement(const nbt_bridge_requirement *v) {
             return false;
         }
     } else if (v->someip[0]) {
+        return false;
+    }
+    // `dsi` came with bridge 1.19.
+    if (declared(v, "dsi")) {
+        if (!v->dsi[0] || nbt_dsi_policy_parse(v->dsi, NULL) || minor < 19) {
+            return false;
+        }
+    } else if (v->dsi[0]) {
         return false;
     }
     // `diag` came with bridge 1.8, its classes control and drive with 1.9.
@@ -210,7 +219,8 @@ int nbt_bridge_requirement_parse(char **text, const char *prefix, nbt_bridge_req
         {"bridge-cds=", offsetof(nbt_bridge_requirement, cds), NBT_BRIDGE_CDS_MAX},
         {"bridge-net=", offsetof(nbt_bridge_requirement, net), NBT_BRIDGE_NET_MAX},
         {"bridge-diag=", offsetof(nbt_bridge_requirement, diag), NBT_BRIDGE_DIAG_MAX},
-        {"bridge-someip=", offsetof(nbt_bridge_requirement, someip), NBT_BRIDGE_SOMEIP_MAX}};
+        {"bridge-someip=", offsetof(nbt_bridge_requirement, someip), NBT_BRIDGE_SOMEIP_MAX},
+        {"bridge-dsi=", offsetof(nbt_bridge_requirement, dsi), NBT_BRIDGE_DSI_MAX}};
     for (size_t i = 0; i < sizeof(kLater) / sizeof(kLater[0]); ++i) {
         n = snprintf(field, sizeof(field), "%s%s", prefix, kLater[i].name);
         if (n < 0 || n >= static_cast<int>(sizeof(field))) {
@@ -243,7 +253,7 @@ int nbt_bridge_requirement_format(const nbt_bridge_requirement *v, const char *p
     const int n = snprintf(
         out, size,
         "%sbridge=%u.%u\n%sbridge-uses=%s\n%sbridge-optional=%s\n"
-        "%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s",
+        "%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s",
         prefix, v->major, v->minor, prefix, v->uses, prefix, v->optional, v->most[0] ? prefix : "",
         v->most[0] ? "bridge-most=" : "", v->most, v->most[0] ? "\n" : "",
         v->files[0] ? prefix : "", v->files[0] ? "bridge-files=" : "", v->files,
@@ -251,6 +261,7 @@ int nbt_bridge_requirement_format(const nbt_bridge_requirement *v, const char *p
         v->cds[0] ? "\n" : "", v->net[0] ? prefix : "", v->net[0] ? "bridge-net=" : "", v->net,
         v->net[0] ? "\n" : "", v->diag[0] ? prefix : "", v->diag[0] ? "bridge-diag=" : "", v->diag,
         v->diag[0] ? "\n" : "", v->someip[0] ? prefix : "", v->someip[0] ? "bridge-someip=" : "",
-        v->someip, v->someip[0] ? "\n" : "");
+        v->someip, v->someip[0] ? "\n" : "", v->dsi[0] ? prefix : "",
+        v->dsi[0] ? "bridge-dsi=" : "", v->dsi, v->dsi[0] ? "\n" : "");
     return n < 0 || static_cast<size_t>(n) >= size ? -1 : n;
 }

@@ -155,11 +155,12 @@ int InstalledRecord::formatAssets(const nbt_installed *record, const char *prefi
 
 // 1 no bridge, 2 bridge, 3 with a MOST policy, 4 with a files policy, 5 with
 // car data or network rules, 6 with a diagnostics policy, 7 with asset files, 8
-// with a SOME/IP policy (a release before bridge 1.5, 1.6 or 1.8, before
-// assets or before bridge 1.18, refuses level 4, 5, 6, 7 or 8, rather than drop
-// the policy or the files).
+// with a SOME/IP policy, 9 with a DSI policy (a release before bridge 1.5, 1.6
+// or 1.8, before assets or before bridge 1.18 or 1.19, refuses level 4, 5, 6,
+// 7, 8 or 9, rather than drop the policy or the files).
 unsigned InstalledRecord::recordLevel(const nbt_installed *record) {
-    return record->bridge.someip[0]                         ? 8
+    return record->bridge.dsi[0]                            ? 9
+           : record->bridge.someip[0]                       ? 8
            : record->assets[0]                              ? 7
            : record->bridge.diag[0]                         ? 6
            : record->bridge.cds[0] || record->bridge.net[0] ? 5
@@ -170,7 +171,7 @@ unsigned InstalledRecord::recordLevel(const nbt_installed *record) {
 
 int InstalledRecord::levelOf(const char *text, const char *magic) {
     const size_t n = strlen(magic);
-    if (strncmp(text, magic, n) || text[n] < '1' || text[n] > '8' || text[n + 1] != '\n') {
+    if (strncmp(text, magic, n) || text[n] < '1' || text[n] > '9' || text[n + 1] != '\n') {
         return -1;
     }
     return text[n] - '0';

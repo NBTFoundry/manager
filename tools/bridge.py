@@ -4,7 +4,7 @@ import re
 
 VERSION = re.compile(r"([1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\Z")
 NAME = re.compile(r"[a-z][a-z0-9-]{0,23}\Z")
-CURRENT = ("1.18|show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel,someip",)  # nbt_bridge_current
+CURRENT = ("1.19|show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel,someip,dsi",)  # nbt_bridge_current
 # One rule of a MOST policy (src/model/most_policy.cpp, docs/most-bridge.md).
 MOST_RULE = re.compile(r"(?:(?:rx|tx):\*\.\*\.\*|(?:rx|tx):[0-9A-F]{2}\.(?:\*|[0-9A-F]{2})\.(?:\*|[0-9A-F]{3})"
                        r"|ctl:[0-9A-F]{2}\.[0-9A-F]{2}|sub:[0-9A-F]{2}\.[0-9A-F]{2}\.[0-9A-F]{3})\Z")
@@ -25,6 +25,12 @@ DIAG_MAX, DIAG_RULES = 160, 8
 SOMEIP_UNITS = ("kombi",)
 SOMEIP_METHOD = re.compile(r"([0-7][0-9a-f]{3})(?:-([0-7][0-9a-f]{3}))?\Z")
 SOMEIP_MAX, SOMEIP_RULES, SOMEIP_RANGES = 160, 8, 8
+# A DSI policy (src/model/dsi_policy.cpp, docs/dsi-bridge.md).
+DSI_NAME = re.compile(r"[A-Za-z0-9_]{1,40}\.[A-Za-z0-9_]{1,40}\Z")
+DSI_VERSION = re.compile(r"(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\Z")
+DSI_ID = re.compile(r"(0|[1-9a-f][0-9a-f]{0,7})(?:-(0|[1-9a-f][0-9a-f]{0,7}))?\Z")
+DSI_MAX, DSI_RULES, DSI_RANGES = 320, 6, 8
+DSI_MOST = "MOSTSubSystem.DSYSMOSTServer"  # capability most has it
 
 
 def version(text):
@@ -155,9 +161,44 @@ def someip_policy(text):
     return text
 
 
-def requirement(ver, uses, optional, most="", files="", cds="", net="", diag="", someip=""):
+def dsi_policy(text):
+    """Validates a DSI policy as the C parser does; returns it unchanged."""
+    def ids(text):
+        if text == "-":
+            return True
+        ranges = []
+        for item in text.split("+"):
+            match = DSI_ID.fullmatch(item)
+            if not match:
+                return False
+            first = int(match.group(1), 16)
+            last = int(match.group(2), 16) if match.group(2) else first
+            if match.group(2) and last <= first:
+                return False
+            if ranges and first <= ranges[-1][1] + 1:
+                return False
+            ranges.append((first, last))
+        return 0 < len(ranges) <= DSI_RANGES
+
+    names = []
+    rules = text.split(",") if text else []
+    for rule in rules:
+        parts = rule.split(":")
+        version = DSI_VERSION.fullmatch(parts[1]) if len(parts) == 4 else None
+        if (not version or not DSI_NAME.fullmatch(parts[0]) or parts[0] == DSI_MOST
+                or any(int(v) > 255 for v in version.groups()) or not ids(parts[2]) or not ids(parts[3])):
+            break
+        names.append(parts[0].encode())
+    if (not text or len(text) > DSI_MAX or len(rules) > DSI_RULES or len(names) != len(rules)
+            or names != sorted(set(names))):
+        raise ValueError("invalid DSI policy: <role>.<interface>:<major>.<minor>:<requests>:<notifications>,... "
+                         "with ids - or <hex>[-<hex>]+..., ascending, names in byte order, not " + DSI_MOST)
+    return text
+
+
+def requirement(ver, uses, optional, most="", files="", cds="", net="", diag="", someip="", dsi=""):
     if ver is None:
-        if uses or optional or most or files or cds or net or diag or someip:
+        if uses or optional or most or files or cds or net or diag or someip or dsi:
             raise ValueError("bridge capabilities require --bridge")
         return ""
     major, minor = version(ver)
@@ -203,6 +244,10 @@ def requirement(ver, uses, optional, most="", files="", cds="", net="", diag="",
         raise ValueError("a SOME/IP policy (--bridge-someip) is required exactly when someip is declared")
     if someip and major == 1 and minor < 18:
         raise ValueError("someip requires bridge 1.18")
+    if ("dsi" in required | wanted) != bool(dsi):
+        raise ValueError("a DSI policy (--bridge-dsi) is required exactly when dsi is declared")
+    if dsi and major == 1 and minor < 19:
+        raise ValueError("dsi requires bridge 1.19")
     if "companion" in required | wanted and major == 1 and minor < 9:
         raise ValueError("companion requires bridge 1.9 (docs/companion-bridge.md)")
     # A module's or guest's page goes through the runner, from bridge 1.11.
@@ -219,7 +264,8 @@ def requirement(ver, uses, optional, most="", files="", cds="", net="", diag="",
     text += f"bridge-cds={cds_policy(cds)}\n" if cds else ""
     text += f"bridge-net={net_policy(net)}\n" if net else ""
     text += f"bridge-diag={diag_policy(diag)}\n" if diag else ""
-    return text + (f"bridge-someip={someip_policy(someip)}\n" if someip else "")
+    text += f"bridge-someip={someip_policy(someip)}\n" if someip else ""
+    return text + (f"bridge-dsi={dsi_policy(dsi)}\n" if dsi else "")
 
 
 def provider(values):

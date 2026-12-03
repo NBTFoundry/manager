@@ -11,15 +11,26 @@
 namespace nbt {
 namespace most {
 
+/* A client of one iDrive DSI interface on its own connection and thread.
+ * Several may run in one process (the MOST one and those of capability `dsi`);
+ * each lives as long as the process. */
 class DsiClient {
 public:
     DsiClient();
 
+    /* The MOST interface (NBT_MOST_INTERFACE, nbt_dsi_start). */
     int start(const char *library, const nbt_dsi_handlers *handlers);
+    /* `role`.`interface` at version major.minor. 0, or -1 (no library, no
+     * memory, started already, or 16 clients in this process). */
+    int start(const char *library, const char *interface, const char *role, int major, int minor,
+              const nbt_dsi_handlers *handlers);
+    bool attached();
     int request(unsigned request, const unsigned char *payload, size_t length);
     int notify(uint32_t attribute);
 
     static DsiClient *shared();
+    /* The started client whose CDSIClient object is `self`, or NULL. */
+    static DsiClient *find(void *self);
     void onAttached(void *self);
     void onDetached(void *self);
     void onData(void *self, void *stream);
@@ -36,7 +47,7 @@ private:
     typedef int (*StreamSend)(void *, int);
     typedef void (*StreamDtor)(void *);
 
-    static void *run(void *unused);
+    static void *run(void *self);
     bool load(const char *library);
     bool resolveSymbols();
 

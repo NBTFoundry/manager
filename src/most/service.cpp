@@ -221,7 +221,7 @@ int MostService::start(const char *library, const char *app, const nbt_most_poli
     if (nbt_most_wire_encode_state(&state, out, sizeof(out)) > 0) {
         deliver(out, sizeof(out));
     }
-    nbt_dsi_handlers handlers = {attached, detached, data, NULL};
+    nbt_dsi_handlers handlers = {attached, detached, data, NULL, NULL};
     if (nbt_dsi_start(library, &handlers)) {
         hostFd_ = -1;
         tunnel_ = false;

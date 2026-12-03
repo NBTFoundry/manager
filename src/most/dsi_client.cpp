@@ -22,6 +22,8 @@ using nbt::platform::dsi_abi::kConnectionBytes;
 using nbt::platform::dsi_abi::kInputStreamId;
 using nbt::platform::dsi_abi::kInputStreamLength;
 using nbt::platform::dsi_abi::kInputStreamPayload;
+using nbt::platform::dsi_abi::kInputStreamSequence;
+using nbt::platform::dsi_abi::kInputStreamType;
 using nbt::platform::dsi_abi::kServerParty;
 using nbt::platform::dsi_abi::kSlotAttached;
 using nbt::platform::dsi_abi::kSlotData;
@@ -38,24 +40,32 @@ nbt::core::StaticMutex startLock = NBT_STATIC_MUTEX_INITIALIZER;
 std::aligned_storage<sizeof(DsiClient), alignof(DsiClient)>::type clientStorage;
 DsiClient *clientInstance = NULL;
 
+/* Every started client, for the library's callbacks, which name only the
+ * CDSIClient object: entries are added before their connection starts and
+ * never removed. */
+const unsigned kClientsMax = 16;
+DsiClient *volatile startedClients[kClientsMax];
+volatile unsigned startedCount = 0;
+nbt::core::StaticMutex registerLock = NBT_STATIC_MUTEX_INITIALIZER;
+
 extern "C" {
 
 void dsiAttached(void *self) {
-    DsiClient *client = DsiClient::shared();
+    DsiClient *client = DsiClient::find(self);
     if (client) {
         client->onAttached(self);
     }
 }
 
 void dsiDetached(void *self) {
-    DsiClient *client = DsiClient::shared();
+    DsiClient *client = DsiClient::find(self);
     if (client) {
         client->onDetached(self);
     }
 }
 
 void dsiData(void *self, void *stream) {
-    DsiClient *client = DsiClient::shared();
+    DsiClient *client = DsiClient::find(self);
     if (client) {
         client->onData(self, stream);
     }
@@ -78,6 +88,22 @@ DsiClient::DsiClient()
 
 DsiClient *DsiClient::shared() {
     return clientInstance;
+}
+
+DsiClient *DsiClient::find(void *self) {
+    const unsigned count = __sync_fetch_and_add(&startedCount, 0);
+    for (unsigned i = 0; i < count && i < kClientsMax; ++i) {
+        DsiClient *client = startedClients[i];
+        if (client && client->client_.get() == self) {
+            return client;
+        }
+    }
+    return NULL;
+}
+
+bool DsiClient::attached() {
+    core::LockGuard lock(sendLock_);
+    return attached_;
 }
 
 bool DsiClient::load(const char *path) {
@@ -112,8 +138,20 @@ bool DsiClient::resolveSymbols() {
 }
 
 int DsiClient::start(const char *path, const nbt_dsi_handlers *handlers) {
-    if (started_ || !handlers) {
+    return start(path, NBT_MOST_INTERFACE, NBT_MOST_ROLE, NBT_MOST_MAJOR, NBT_MOST_MINOR, handlers);
+}
+
+int DsiClient::start(const char *path, const char *interface, const char *role, int major,
+                     int minor, const nbt_dsi_handlers *handlers) {
+    if (started_ || !handlers || !interface || !role) {
         return -1;
+    }
+    {
+        core::LockGuard lock(registerLock);
+        if (startedCount >= kClientsMax) {
+            nbt_logf("DSI: %s.%s not started: %u clients already", role, interface, kClientsMax);
+            return -1;
+        }
     }
     if (!load(path) || !resolveSymbols()) {
         return -1;
@@ -129,7 +167,7 @@ int DsiClient::start(const char *path, const nbt_dsi_handlers *handlers) {
     memset(client_.get(), 0, kClientBytes);
     handlers_ = *handlers;
     connectionCtor_(connection_.get());
-    clientCtor_(client_.get(), NBT_MOST_INTERFACE, NBT_MOST_ROLE, NBT_MOST_MAJOR, NBT_MOST_MINOR);
+    clientCtor_(client_.get(), interface, role, major, minor);
     memcpy(slots_, (unsigned char *)vtable_ + 2 * sizeof(void *), sizeof(slots_));
     slots_[kSlotAttached] = (void *)(uintptr_t)&dsiAttached;
     slots_[kSlotDetached] = (void *)(uintptr_t)&dsiDetached;
@@ -150,9 +188,21 @@ int DsiClient::start(const char *path, const nbt_dsi_handlers *handlers) {
         return -1;
     }
     (void)connectionAdd_(connection_.get(), client_.get());
+    {
+        core::LockGuard lock(registerLock);
+        if (startedCount >= kClientsMax) {
+            pthread_attr_destroy(&attributes);
+            started_ = true; // constructed: never started again, never freed
+            (void)connection_.release();
+            (void)client_.release();
+            return -1;
+        }
+        startedClients[startedCount] = this;
+        __sync_fetch_and_add(&startedCount, 1);
+    }
     pthread_t thread;
     if (pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED) ||
-        pthread_create(&thread, &attributes, run, NULL)) {
+        pthread_create(&thread, &attributes, run, this)) {
         pthread_attr_destroy(&attributes);
         started_ = true;
         (void)connection_.release();
@@ -196,9 +246,8 @@ int DsiClient::notify(uint32_t attribute) {
     return 0;
 }
 
-void *DsiClient::run(void *unused) {
-    (void)unused;
-    DsiClient *client = shared();
+void *DsiClient::run(void *self) {
+    DsiClient *client = static_cast<DsiClient *>(self);
     if (client && client->connectionStart_ && client->connection_) {
         client->connectionStart_(client->connection_.get());
     }
@@ -233,17 +282,21 @@ void DsiClient::onDetached(void *self) {
 
 void DsiClient::onData(void *self, void *stream) {
     const unsigned char *data;
-    uint32_t id, length;
+    uint32_t type, id, sequence, length;
     if (self != client_.get() || !stream) {
         return;
     }
+    memcpy(&type, (const unsigned char *)stream + kInputStreamType, sizeof(type));
+    memcpy(&sequence, (const unsigned char *)stream + kInputStreamSequence, sizeof(sequence));
     memcpy(&id, (const unsigned char *)stream + kInputStreamId, sizeof(id));
     memcpy(&length, (const unsigned char *)stream + kInputStreamLength, sizeof(length));
     memcpy(&data, (const unsigned char *)stream + kInputStreamPayload, sizeof(data));
     if (!data || length > NBT_DSI_PAYLOAD_MAX) {
         return;
     }
-    if (handlers_.data) {
+    if (handlers_.message) {
+        handlers_.message(type, id, sequence, data, length, handlers_.user);
+    } else if (handlers_.data) {
         handlers_.data(id, data, length, handlers_.user);
     }
 }
