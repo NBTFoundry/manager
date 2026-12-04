@@ -309,6 +309,7 @@ stc_units = centraline
 stc_swipe = scorrimento
 stc_firmware = versione software
 stc_wifi = Wi-Fi
+stc_headunit = parti dell'unità principale
 
 # Settings > Status and the gamepad test
 gamepad_test = Test del gamepad

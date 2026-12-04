@@ -85,6 +85,7 @@ SELFTEST1	<form>
 | `obd` | the engine computer answered OBD mode 01 (`01 00`, bridge 1.12; native program) | as `diag`, no answer, no route |
 | `codes` | it answered a fault code read (`19 02 0D`: failed, pending or confirmed); the detail is their count (native program) | as `diag`, no answer, no route |
 | `units` | at least one other unit of the policy (`13 18 19 29 10 40 60`) answered `22 F150`; the detail lists who did and who did not (native program) | none answered |
+| `headunit` | the head unit (`63`) answered `22 F101` (its software and hardware parts; a negative answer passes too); the detail is the answer's size and path, the answer itself goes to the application's log (native program, bridge 1.20) | no answer, no route |
 | `phone` | its phone page published (all three forms: a module's and a guest's through the runner); `published, the phone answered` once the phone app pressed the page's button | |
 | `controller` | a turn and a push within 15 s each (module) | BACK pushed |
 | `touch` | a screen tap within 15 s (module) | no touch in 15 s, BACK pushed |

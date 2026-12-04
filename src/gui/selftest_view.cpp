@@ -47,7 +47,8 @@ TextId checkLabel(const char *check) {
                    {"policy", T_STC_POLICY},     {"obd", T_STC_OBD},
                    {"codes", T_STC_CODES},       {"units", T_STC_UNITS},
                    {"swipe", T_STC_SWIPE},       {"shim", T_STC_SHIM},
-                   {"firmware", T_STC_FIRMWARE}, {"wifi", T_STC_WIFI}};
+                   {"firmware", T_STC_FIRMWARE}, {"wifi", T_STC_WIFI},
+                   {"headunit", T_STC_HEADUNIT}};
     for (size_t i = 0; i < sizeof(kChecks) / sizeof(kChecks[0]); ++i) {
         if (!strcmp(check, kChecks[i].name)) {
             return kChecks[i].id;

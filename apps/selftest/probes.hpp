@@ -49,11 +49,15 @@ void checkDenied(const nbt::app::Lifecycle &lifecycle, const char *declared, Rep
  *             which path (the gateway or the head unit's MOST tunnel);
  *   `obd`     it answers OBD mode 01 (01 00, bridge 1.12);
  *   `codes`   it answers a fault code read (19 02 0D), the count only;
- *   `units`   which of the other units in the policy answer 22 F150.
+ *   `units`   which of the other units in the policy answer 22 F150;
+ *   `headunit` the head unit (0x63) answers 22 F101, its software and
+ *             hardware parts (BMW's standard identifier, not yet seen
+ *             answered by this unit): the answer's size, and the answer
+ *             itself in the log.
  * `obd` and `codes` are skipped when the engine computer did not answer. */
 class DiagProbe {
 public:
-    enum { kUnits = 7 };
+    enum { kUnits = 7, kIdentMax = 512 };
     DiagProbe();
     ~DiagProbe();
     void start(Report &report);
@@ -64,7 +68,7 @@ public:
         return static_cast<unsigned>(__atomic_load_n(&step_, __ATOMIC_ACQUIRE));
     }
     static unsigned steps() {
-        return 4 + kUnits;
+        return 5 + kUnits;
     }
 
 private:
@@ -76,14 +80,17 @@ private:
     DiagProbe &operator=(const DiagProbe &);
     static void *run(void *self);
     void ask();
+    void reportHeadUnit(Report &report);
     nbt::app::Diag diag_;
     pthread_t thread_;
     bool running_, reported_;
     volatile int finished_, step_;
-    Outcome policy_, engine_, obd_, codes_;
-    nbt::app::Diag::Via via_;
+    Outcome policy_, engine_, obd_, codes_, headUnit_;
+    nbt::app::Diag::Via via_, headUnitVia_;
     unsigned codeCount_;
     bool answered_[kUnits];
+    uint8_t ident_[kIdentMax];
+    size_t identSize_;
 };
 
 /* `touch`: a screen tap within `limitMs`, then `swipe`: a drag to the right

@@ -2,6 +2,8 @@
 // The native program's diagnostics checks (probes.hpp, DiagProbe).
 #include "probes.hpp"
 
+#include "nbt/app/log.hpp"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -13,7 +15,9 @@ const uint16_t kActiveSession = 0xf186;
 // The other units of the policy (native.args), and one outside it.
 const uint8_t kOthers[selftest::DiagProbe::kUnits] = {0x13, 0x18, 0x19, 0x29, 0x10, 0x40, 0x60};
 const uint8_t kOutside = 0x5f;
-const uint8_t kFaults = 0x0d; // test failed, pending, confirmed
+const uint8_t kHeadUnit = 0x63;
+const uint16_t kIdentification = 0xf101; // the parts' list (SVK)
+const uint8_t kFaults = 0x0d;            // test failed, pending, confirmed
 
 const char *viaText(nbt::app::Diag::Via via) {
     return via == nbt::app::Diag::kViaMost ? "MOST tunnel" : "gateway";
@@ -45,8 +49,10 @@ void unanswered(selftest::Report &report, const char *check, nbt::app::Diag::Sta
 
 DiagProbe::DiagProbe()
     : thread_(), running_(false), reported_(false), finished_(0), step_(0), policy_(), engine_(),
-      obd_(), codes_(), via_(nbt::app::Diag::kViaNone), codeCount_(0), answered_() {
-    policy_.status = engine_.status = obd_.status = codes_.status = nbt::app::Diag::kNoChannel;
+      obd_(), codes_(), headUnit_(), via_(nbt::app::Diag::kViaNone),
+      headUnitVia_(nbt::app::Diag::kViaNone), codeCount_(0), answered_(), ident_(), identSize_(0) {
+    policy_.status = engine_.status = obd_.status = codes_.status = headUnit_.status =
+        nbt::app::Diag::kNoChannel;
 }
 
 DiagProbe::~DiagProbe() {
@@ -99,6 +105,32 @@ void DiagProbe::ask() {
         answered_[i] = diag_.request(kOthers[i], index, sizeof(index), answer, sizeof(answer),
                                      &size, 1000) == D::kOk;
         __atomic_store_n(&step_, static_cast<int>(5 + i), __ATOMIC_RELEASE);
+    }
+    headUnit_.status =
+        diag_.read(kHeadUnit, kIdentification, ident_, sizeof(ident_), &identSize_, &headUnit_.nrc);
+    headUnitVia_ = diag_.last_via();
+    __atomic_store_n(&step_, static_cast<int>(5 + kUnits), __ATOMIC_RELEASE);
+}
+
+void DiagProbe::reportHeadUnit(Report &report) {
+    typedef nbt::app::Diag D;
+    if (headUnit_.status != D::kOk) {
+        unanswered(report, "headunit", headUnit_.status);
+    } else if (headUnit_.nrc) {
+        report.set("headunit", kPass, "negative 0x%02x, %s", headUnit_.nrc, viaText(headUnitVia_));
+    } else {
+        report.set("headunit", kPass, "%u bytes, %s", static_cast<unsigned>(identSize_),
+                   viaText(headUnitVia_));
+        // The answer as it came, 32 bytes a line, to match against the
+        // software tables (hu-research).
+        for (size_t at = 0; at < identSize_; at += 32) {
+            char hex[65];
+            const size_t end = at + 32 < identSize_ ? at + 32 : identSize_;
+            for (size_t i = at; i < end; ++i) {
+                snprintf(hex + 2 * (i - at), 3, "%02x", ident_[i]);
+            }
+            nbt::app::log_info("head unit F101 +%u: %s", static_cast<unsigned>(at), hex);
+        }
     }
 }
 
@@ -187,6 +219,7 @@ bool DiagProbe::poll(Report &report) {
     }
     report.set("units", count ? kPass : kSkip, "yes%s; no%s", count ? yes : " -",
                count == kUnits ? " -" : no);
+    reportHeadUnit(report);
     return true;
 }
 

@@ -293,6 +293,7 @@ enum TextId {
     T_STC_SWIPE,
     T_STC_FIRMWARE,
     T_STC_WIFI,
+    T_STC_HEADUNIT,
     T_GAMEPAD_TEST,
     T_PLUG_PAD,
     T_PRESSED,

@@ -310,6 +310,7 @@ stc_units = コントロールユニット
 stc_swipe = スワイプ
 stc_firmware = ソフトバージョン
 stc_wifi = Wi-Fi
+stc_headunit = ヘッドユニットのパーツ
 
 # Settings > Status and the gamepad test
 gamepad_test = ゲームパッドのテスト

@@ -309,6 +309,7 @@ stc_units = Steuergeräte
 stc_swipe = Wischen
 stc_firmware = Softwarestand
 stc_wifi = WLAN
+stc_headunit = Headunit-Teile
 
 # Settings > Status and the gamepad test
 gamepad_test = Gamepad-Test

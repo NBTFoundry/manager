@@ -9,14 +9,11 @@
  *
  *   <ecu>:<class>[+<class>...][,<ecu>:...]
  *
- * 1-8 rules, ECU addresses as two lowercase hex digits in ascending order,
- * each with its classes in this order:
- *   read     0x01 OBD current data (1.12), 0x22 read data,
- *            0x2C 01/02/03 dynamic identifiers, 0x3E 00 tester present
- *   codes    0x19 read fault codes, OBD 0x03/0x07/0x0A stored, pending and
- *            permanent fault codes (1.13)
- *   clear    0x14 clear fault codes, parked only
- *   control  0x2E write data, 0x2F input/output control, 0x31 01/02/03 routines,
+ * 1-12 rules (more than 8 from bridge 1.20), ECU addresses as two lowercase hex digits in ascending
+ * order, each with its classes in this order: read     0x01 OBD current data (1.12), 0x22 read
+ * data, 0x2C 01/02/03 dynamic identifiers, 0x3E 00 tester present codes    0x19 read fault codes,
+ * OBD 0x03/0x07/0x0A stored, pending and permanent fault codes (1.13) clear    0x14 clear fault
+ * codes, parked only control  0x2E write data, 0x2F input/output control, 0x31 01/02/03 routines,
  *            parked only
  *   drive    clear and control also while the car moves (with one of them)
  * clear and control allow 0x10 01/03 (default and extended session). Every
@@ -27,7 +24,7 @@
 #include <stdint.h>
 
 #define NBT_DIAG_POLICY_MAX 160 /* text bytes, without the terminator */
-#define NBT_DIAG_RULES 8
+#define NBT_DIAG_RULES 12
 
 #define NBT_DIAG_READ 1u
 #define NBT_DIAG_CODES 2u

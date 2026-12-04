@@ -309,6 +309,7 @@ stc_units = unidades de control
 stc_swipe = deslizamiento
 stc_firmware = versión de software
 stc_wifi = Wi-Fi
+stc_headunit = piezas de la unidad principal
 
 # Settings > Status and the gamepad test
 gamepad_test = Prueba del mando

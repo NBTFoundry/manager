@@ -355,7 +355,7 @@ static void cds_net_declarations(void) {
     assert(strstr(text, "new_bridge-cds=driving.gear,sensors.PDCStatus\n"
                         "new_bridge-net=tcp:5277@uap0+wfd0\n"));
     nbt_bridge_current(&provider);
-    assert(provider.versions[0].minor == 19);
+    assert(provider.versions[0].minor == 20);
     assert(!nbt_bridge_check(&need, &provider, NULL, &grant, error, sizeof(error)) &&
            !strcmp(grant.caps, "status,hold,car-data,net"));
     memset(&old, 0, sizeof(old));
@@ -416,6 +416,15 @@ static void diag_policy_and_wire(void) {
     for (i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
         assert(nbt_diag_policy_parse(bad[i], NULL));
     }
+    // Twelve rules at most (bridge 1.20; eight before).
+    assert(!nbt_diag_policy_parse(
+        "60:read,61:read,62:read,63:read,64:read,65:read,66:read,67:read,68:read,69:read,6a:read,"
+        "6b:read",
+        &policy));
+    assert(policy.count == 12 && policy.rules[11].ecu == 0x6b);
+    assert(nbt_diag_policy_parse("60:read,61:read,62:read,63:read,64:read,65:read,66:read,67:read,"
+                                 "68:read,69:read,6a:read,6b:read,6c:read",
+                                 NULL));
     assert(!nbt_diag_policy_parse("12:read+codes+clear,40:read,60:codes", &policy));
     assert(policy.count == 3 && policy.rules[0].ecu == 0x12 && policy.rules[0].classes == 7 &&
            policy.rules[1].ecu == 0x40 && policy.rules[1].classes == NBT_DIAG_READ &&
@@ -1079,7 +1088,7 @@ int main(void) {
     assert(!nbt_bridge_caps_valid(text));
     nbt_bridge_current(&provider);
     assert(provider.count == 1 && provider.versions[0].major == 1 &&
-           provider.versions[0].minor == 19 &&
+           provider.versions[0].minor == 20 &&
            provider.versions[0].oldest == NBT_BRIDGE_OLDEST_MINOR &&
            !strcmp(provider.versions[0].caps, "show,status,live-settings,most,gamepad,controller,"
                                               "files,hold,car-data,net,runner,diag,service,"

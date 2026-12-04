@@ -8,7 +8,7 @@ gateway ([engine-diagnostics.md](engine-diagnostics.md)).
 ## Policy
 
 `bridge-diag=<ecu>:<class>[+<class>...][,<ecu>:...]` in the signed package
-(`tools/package.py --bridge-diag`): 1-8 rules, ECU addresses as two lowercase
+(`tools/package.py --bridge-diag`): 1-12 rules (more than 8 from bridge 1.20), ECU addresses as two lowercase
 hex digits in ascending order, classes in this order.
 
 | Class | Requests | |

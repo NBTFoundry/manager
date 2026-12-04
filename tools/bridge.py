@@ -4,7 +4,7 @@ import re
 
 VERSION = re.compile(r"([1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\Z")
 NAME = re.compile(r"[a-z][a-z0-9-]{0,23}\Z")
-CURRENT = ("1.19|show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel,someip,dsi,accessory",)  # nbt_bridge_current
+CURRENT = ("1.20|show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel,someip,dsi,accessory",)  # nbt_bridge_current
 # One rule of a MOST policy (src/model/most_policy.cpp, docs/most-bridge.md).
 MOST_RULE = re.compile(r"(?:(?:rx|tx):\*\.\*\.\*|(?:rx|tx):[0-9A-F]{2}\.(?:\*|[0-9A-F]{2})\.(?:\*|[0-9A-F]{3})"
                        r"|ctl:[0-9A-F]{2}\.[0-9A-F]{2}|sub:[0-9A-F]{2}\.[0-9A-F]{2}\.[0-9A-F]{3})\Z")
@@ -20,7 +20,7 @@ NET_RULE = re.compile(r"tcp:([1-9][0-9]{0,4})@((?:uap0|wfd0)(?:\+(?:uap0|wfd0))?
 NET_MAX, NET_RULES = 96, 4
 # A diagnostics policy (src/model/diag_policy.cpp, docs/diag-bridge.md).
 DIAG_CLASSES = ("read", "codes", "clear", "control", "drive")
-DIAG_MAX, DIAG_RULES = 160, 8
+DIAG_MAX, DIAG_RULES = 160, 12
 # A SOME/IP policy (src/model/someip_policy.cpp, docs/someip-bridge.md).
 SOMEIP_UNITS = ("kombi",)
 SOMEIP_METHOD = re.compile(r"([0-7][0-9a-f]{3})(?:-([0-7][0-9a-f]{3}))?\Z")
@@ -123,7 +123,7 @@ def diag_policy(text):
     if (not text or len(text) > DIAG_MAX or len(rules) > DIAG_RULES or len(ecus) != len(rules) or
             ecus != sorted(set(ecus))):
         raise ValueError("invalid diagnostics policy: <ecu hex>:read[+codes][+clear][+control]"
-                         "[+drive],... ECUs ascending, at most 8; drive with clear or control")
+                         "[+drive],... ECUs ascending, at most 12; drive with clear or control")
     return text
 
 
@@ -227,6 +227,8 @@ def requirement(ver, uses, optional, most="", files="", cds="", net="", diag="",
         raise ValueError("a diagnostics policy (--bridge-diag) is required exactly when diag is declared")
     if diag and major == 1 and minor < 8:
         raise ValueError("diag requires bridge 1.8")
+    if diag.count(",") >= 8 and major == 1 and minor < 20:
+        raise ValueError("more than 8 diagnostics rules require bridge 1.20")
     if re.search(r"[:+](control|drive)\b", diag) and major == 1 and minor < 9:
         raise ValueError("diag control and drive require bridge 1.9")
     if "service" in required | wanted and ((major == 1 and minor < 9) or "show" not in required | wanted):

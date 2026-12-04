@@ -312,6 +312,7 @@ stc_units = control units
 stc_swipe = swipe
 stc_firmware = software build
 stc_wifi = Wi-Fi
+stc_headunit = head unit parts
 
 # Settings > Status and the gamepad test
 gamepad_test = Gamepad test

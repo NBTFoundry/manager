@@ -35,5 +35,19 @@ class MostPolicyToolTests(unittest.TestCase):
             bridge.requirement("1.1", "most", "", policy)
 
 
+class DiagPolicyToolTests(unittest.TestCase):
+    def test_twelve_rules_from_bridge_1_20(self):
+        nine = ",".join("%02x:read" % ecu for ecu in (0x01, 0x10, 0x12, 0x13, 0x18, 0x19, 0x29, 0x40, 0x63))
+        self.assertEqual(bridge.diag_policy(nine), nine)
+        bridge.requirement("1.20", "", "diag", diag=nine)
+        with self.assertRaisesRegex(ValueError, "bridge 1.20"):
+            bridge.requirement("1.19", "", "diag", diag=nine)
+        bridge.requirement("1.8", "", "diag", diag=nine[:nine.rindex(",")])
+        twelve = ",".join("%02x:read" % ecu for ecu in range(0x60, 0x6c))
+        bridge.diag_policy(twelve)
+        with self.assertRaises(ValueError):
+            bridge.diag_policy(twelve + ",6c:read")
+
+
 if __name__ == "__main__":
     unittest.main()
