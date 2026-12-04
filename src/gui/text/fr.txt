@@ -278,6 +278,7 @@ st_failed_row = Échec : {1} ({2})
 st_skipped_row = Ignoré : {1} ({2})
 st_join = {1}, {2}
 stg_manager = NBT Manager
+stg_unit = unité centrale
 stg_native = programme natif
 stg_guest = invité
 stg_module = module
@@ -306,6 +307,8 @@ stc_obd = valeurs OBD
 stc_codes = codes défaut
 stc_units = calculateurs
 stc_swipe = balayage
+stc_firmware = version du logiciel
+stc_wifi = Wi-Fi
 
 # Settings > Status and the gamepad test
 gamepad_test = Test de la manette

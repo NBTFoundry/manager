@@ -998,6 +998,7 @@ Process: 412
 Ran: 73.4 s
 Ended: ended by signal 11 (SIGSEGV, invalid memory access)
 NBT Manager: 0.3.1 (sequence 3001)
+Firmware: NBTevo_Y21432J
 Car ID: 5f0c9a3e71d24b86a0e1f3c27d9b4e58
 
 Its output and its host's notes, the end of this run:
@@ -1014,7 +1015,9 @@ Nov 22 14:03:11 ... run fault pid 412 tid 1 why 11 what 1 ip 0x8104 ...
 `Time` is the car's local clock; `Started` is `by hand`, `autostart` or
 `install check`; `Sequence`, `Started`, `Process` and `Ran` are left out when
 unknown, and `NBT Manager` from the manager's own reports. `Ended` is the note
-the application log has. `Car ID` is a random number the first report picks and
+the application log has. `Firmware` is the head unit's software build, the
+first line of `/opt/sys/etc/nbt_version.txt` (`docs/head-unit-builds.md`; left
+out when it cannot be read). `Car ID` is a random number the first report picks and
 keeps in `state/manager/car-id` (32 hex digits; a damaged one is replaced), the
 same in every report of this car and nothing about the car itself: a phone
 sends a hash of it, never the number, so crash reports of one car can be told

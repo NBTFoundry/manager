@@ -133,7 +133,14 @@ guest since bridge 1.11, so all three check it.
 A missing report is `start fail` ("no report"). The worker adds
 `manager.release` (verified, version), `manager.runner`, `manager.files`
 (the hard disk's files root), `manager.space` (free space), `manager.audio`,
-`manager.plugin`, `manager.shim` and the answers `you.screen`, `you.sound`.
+`manager.plugin`, `manager.shim`, `unit.firmware`, `unit.wifi` and the
+answers `you.screen`, `you.sound`.
+
+`unit.firmware` is the head unit's build (`head-unit-builds.md`): an NBT Evo
+build passes, an original NBT's or an unknown one fails, none readable is
+skipped. `unit.wifi` passes when the unit has Wi-Fi Direct (the detail says
+whether it has CarPlay too) and is skipped when it has none: the phone cannot
+join that car's Wi-Fi.
 
 `manager.plugin` is what the installer asks the launcher on Connect
 (`--plugin-status`, `install-flow.md`): `loaded` passes. This GUI was started
@@ -158,5 +165,5 @@ shown, and passed. It is skipped when no mixer has run (`no mixer`).
 
 `SELFTEST\t<passed>\t<failed>\t<skipped>`, then for each check that did not
 pass, at most 16, `\t<group>.<check>|<f|s>|<detail>` (groups `manager`,
-`native`, `guest`, `module`, `you`). The GUI names groups and checks in the
+`unit`, `native`, `guest`, `module`, `you`). The GUI names groups and checks in the
 car's language; details stay as written.

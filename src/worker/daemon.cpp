@@ -11,6 +11,7 @@
 #include "nbt/fs.h"
 #include "nbt/gui/phone_wake.hpp"
 #include "nbt/log.h"
+#include "nbt/log/head_unit.hpp"
 #include "nbt/manager_store.h"
 #include "nbt/process/runner_path.hpp"
 #include "nbt/process/sandbox_limits.hpp"
@@ -84,6 +85,7 @@ core::Status Daemon::initialize(const char *root, const char *self) {
     clearLeftovers(root_.legacy());
     if (logging) {
         logStorage(root);
+        log::logHeadUnit();
     }
     const int removed = nbt_firewall_close();
     if (removed > 0) {

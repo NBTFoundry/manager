@@ -7,6 +7,7 @@
 #include "nbt/launcher/plugin_status.hpp"
 #include "nbt/launcher/shim_trial.hpp"
 #include "nbt/log/crash_report.hpp"
+#include "nbt/log/head_unit.hpp"
 #include "nbt/process/audio_mixer.hpp"
 #include "nbt/process/runner_path.hpp"
 #include "nbt/storage/files_root.hpp"
@@ -116,6 +117,20 @@ void selfTestManagerChecks(nbt_fs *fs, const SelfTestPrepared &prepared, SelfTes
           : shim == launcher::ShimStatusFailed    ? 'f'
                                                   : 's',
           launcher::shimStatusText(shim));
+    // The head unit itself (docs/head-unit-builds.md): its build, the first
+    // thing to know about a report from an unknown car, and whether it has
+    // the Wi-Fi Direct the phone joins.
+    char build[log::kFirmwareMax + 1];
+    if (!log::firmwareVersion(build)) {
+        r.add("unit", "firmware", 's', "build unknown");
+    } else {
+        r.add("unit", "firmware", log::firmwarePlatform(build) == log::Platform::Evo ? 'p' : 'f',
+              build);
+    }
+    const log::WifiParts wifi = log::wifiParts();
+    r.add("unit", "wifi", wifi.wifiDirect ? 'p' : 's',
+          wifi.wifiDirect ? (wifi.carplay ? "Wi-Fi Direct, CarPlay" : "Wi-Fi Direct, no CarPlay")
+                          : "no Wi-Fi Direct");
 }
 
 void selfTestCrashCheck(nbt_fs *fs, const nbt_bundled_app &bundled, SelfTestRows &r) {

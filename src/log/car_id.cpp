@@ -3,6 +3,7 @@
 
 #include "nbt/log.h"
 #include "nbt/log/crash_report.hpp"
+#include "nbt/log/head_unit.hpp"
 #include "nbt/manager_store.h"
 #include "nbt/util.h"
 
@@ -71,6 +72,12 @@ const char *headerTail(nbt_fs *fs, const char *app, char *out, size_t size) {
         const int n = snprintf(out, size, "NBT Manager: %s (sequence %llu)\n", version,
                                static_cast<unsigned long long>(state.active.sequence));
         used = n > 0 && static_cast<size_t>(n) < size ? static_cast<size_t>(n) : 0;
+        out[used] = 0;
+    }
+    char firmware[kFirmwareMax + 1];
+    if (firmwareVersion(firmware)) {
+        const int n = snprintf(out + used, size - used, "Firmware: %s\n", firmware);
+        used = n > 0 && static_cast<size_t>(n) < size - used ? used + static_cast<size_t>(n) : used;
         out[used] = 0;
     }
     char car[33];

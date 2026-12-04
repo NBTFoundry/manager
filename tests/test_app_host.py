@@ -2654,7 +2654,11 @@ event("exit")
                         "sys.stderr.write('[test] FATAL sig=11 pc=0x8104\\n')\n"
                         "sys.stderr.flush()\n"
                         "os.kill(os.getpid(), signal.SIGSEGV)\n")
-        with mock.patch.dict(os.environ, {"NBT_TEST_SLOGINFO": str(sloginfo)}):
+        car = self.root.parent / "car"  # the head unit's build (nbt/log/head_unit.hpp)
+        (car / "opt/sys/etc").mkdir(parents=True)
+        (car / "opt/sys/etc/nbt_version.txt").write_bytes(b"NBTevo_Y21432J\r\n")
+        with mock.patch.dict(os.environ, {"NBT_TEST_SLOGINFO": str(sloginfo),
+                                          "NBT_TEST_CAR_ROOT": str(car)}):
             _, command = self.worker()
         report = self.root / "state/test/crash.0"
         self.assertEqual(command("START test"), "OK")
@@ -2672,8 +2676,9 @@ event("exit")
         # The car's random id, kept for the next reports (PROTOCOL.md, "Crash reports").
         car_id = (self.root / "state/manager/car-id").read_text()
         self.assertRegex(car_id, r"^[0-9a-f]{32}\n$")
-        self.assertEqual(fields[10], "Car ID: " + car_id.strip())
-        self.assertEqual(len(fields), 11, fields)
+        self.assertEqual(fields[10], "Firmware: NBTevo_Y21432J")
+        self.assertEqual(fields[11], "Car ID: " + car_id.strip())
+        self.assertEqual(len(fields), 12, fields)
         output, _, system = body.partition("\n\n")
         self.assertIn("before the crash", output.splitlines())
         self.assertIn("[test] FATAL sig=11 pc=0x8104", output.splitlines())

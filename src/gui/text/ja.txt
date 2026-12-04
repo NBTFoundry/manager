@@ -279,6 +279,7 @@ st_failed_row = 失敗：{1}（{2}）
 st_skipped_row = スキップ：{1}（{2}）
 st_join = {1}・{2}
 stg_manager = NBT Manager
+stg_unit = ヘッドユニット
 stg_native = ネイティブプログラム
 stg_guest = ゲスト
 stg_module = モジュール
@@ -307,6 +308,8 @@ stc_obd = OBD データ
 stc_codes = 故障コード
 stc_units = コントロールユニット
 stc_swipe = スワイプ
+stc_firmware = ソフトバージョン
+stc_wifi = Wi-Fi
 
 # Settings > Status and the gamepad test
 gamepad_test = ゲームパッドのテスト

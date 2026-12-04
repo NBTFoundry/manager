@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 // Crash reports (nbt/log/crash_report.hpp): slots, numbering, listing, clearing,
-// the run's output kept in memory, and the endings that count as crashes.
+// the run's output kept in memory, the endings that count as crashes, and
+// the head unit's build their headers name (nbt/log/head_unit.hpp).
 #include "nbt/fs.h"
 #include "nbt/log/app_log.hpp"
 #include "nbt/log/crash_report.hpp"
+#include "nbt/log/head_unit.hpp"
 #include "nbt/process.h"
 
 #include <signal.h>
@@ -201,6 +203,63 @@ static void runTail() {
     CHECK(firstSize == 0 && secondSize == 0);
 }
 
+static void writeFile(const char *relative, const char *text, size_t size) {
+    char path[512];
+    snprintf(path, sizeof(path), "%s/%s", root, relative);
+    FILE *f = fopen(path, "wb");
+    CHECK(f && fwrite(text, 1, size, f) == size && fclose(f) == 0);
+}
+
+static void headUnit() {
+    using namespace nbt::log;
+    char path[300];
+    snprintf(path, sizeof(path), "%s/car", root);
+    CHECK(setenv("NBT_TEST_CAR_ROOT", path, 1) == 0);
+    char build[kFirmwareMax + 1];
+    CHECK(!firmwareVersion(build) && !build[0]); // no file
+    WifiParts parts = wifiParts();
+    CHECK(!parts.wifiDirect && !parts.carplay);
+    char print[128];
+    wifiFingerprint(print, sizeof(print));
+    CHECK(!strcmp(print, "wifidir_app -, wpa_supplicant -, libwfdcfg -, mdnsd -"));
+    const char *dirs[] = {"car",          "car/opt",         "car/opt/sys", "car/opt/sys/etc",
+                          "car/opt/conn", "car/opt/conn/bin"};
+    for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); ++i) {
+        makeDir(dirs[i]);
+    }
+    const char *const file = "car/opt/sys/etc/nbt_version.txt";
+    static const struct {
+        const char *text;
+        const char *build; // NULL: refused
+    } kCases[] = {{"NBTevo_Y21432J\r\n", "NBTevo_Y21432J"},
+                  {"NBTevo_S19221I\n", "NBTevo_S19221I"},
+                  {"NBT_I13072A", "NBT_I13072A"},
+                  {"", NULL},
+                  {"\n", NULL},
+                  {"NBTevo Y21432J\n", NULL},
+                  {"NBTevo_Y21432J\r", NULL},
+                  {"NBTevo_Y21432J\nmore", "NBTevo_Y21432J"},
+                  {"0123456789012345678901234567890123456789012345\n",
+                   "0123456789012345678901234567890123456789012345"},
+                  {"01234567890123456789012345678901234567890123456789\n", NULL}};
+    for (size_t i = 0; i < sizeof(kCases) / sizeof(kCases[0]); ++i) {
+        writeFile(file, kCases[i].text, strlen(kCases[i].text));
+        const bool read = firmwareVersion(build);
+        CHECK(read == (kCases[i].build != NULL));
+        CHECK(!strcmp(build, kCases[i].build ? kCases[i].build : ""));
+    }
+    CHECK(firmwarePlatform("NBTevo_Y21432J") == Platform::Evo);
+    CHECK(firmwarePlatform("NBT_I13072A") == Platform::OriginalNbt);
+    CHECK(firmwarePlatform("NBTevo_") == Platform::Unknown);
+    CHECK(firmwarePlatform("EntryNav2_X") == Platform::Unknown);
+    writeFile("car/opt/conn/bin/wifidir_app", "abc", 3); // SHA-1 a9993e364706...
+    parts = wifiParts();
+    CHECK(parts.wifiDirect && !parts.carplay);
+    wifiFingerprint(print, sizeof(print));
+    CHECK(!strcmp(print, "wifidir_app a9993e364706, wpa_supplicant -, libwfdcfg -, mdnsd -"));
+    CHECK(unsetenv("NBT_TEST_CAR_ROOT") == 0);
+}
+
 int main() {
     snprintf(root, sizeof(root), "/tmp/nbt-crash-report-test.%ld", static_cast<long>(getpid()));
     CHECK(mkdir(root, 0700) == 0);
@@ -214,6 +273,7 @@ int main() {
     carId(&fs);
     endings();
     runTail();
+    headUnit();
     char command[400];
     snprintf(command, sizeof(command), "rm -rf '%s'", root);
     CHECK(system(command) == 0);

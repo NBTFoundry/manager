@@ -20,11 +20,9 @@ TextId groupLabel(const char *key) {
     static const struct {
         const char *group;
         TextId id;
-    } kGroups[] = {{"manager.", T_STG_MANAGER},
-                   {"native.", T_STG_NATIVE},
-                   {"guest.", T_STG_GUEST},
-                   {"module.", T_STG_MODULE},
-                   {"you.", T_STG_YOU}};
+    } kGroups[] = {{"manager.", T_STG_MANAGER}, {"unit.", T_STG_UNIT},
+                   {"native.", T_STG_NATIVE},   {"guest.", T_STG_GUEST},
+                   {"module.", T_STG_MODULE},   {"you.", T_STG_YOU}};
     for (size_t i = 0; i < sizeof(kGroups) / sizeof(kGroups[0]); ++i) {
         if (!strncmp(key, kGroups[i].group, strlen(kGroups[i].group))) {
             return kGroups[i].id;
@@ -37,18 +35,19 @@ TextId checkLabel(const char *check) {
     static const struct {
         const char *name;
         TextId id;
-    } kChecks[] = {{"release", T_STC_RELEASE}, {"runner", T_STC_RUNNER},
-                   {"files", T_STC_FILES},     {"space", T_STC_SPACE},
-                   {"audio", T_STC_AUDIO},     {"start", T_STC_START},
-                   {"bridge", T_STC_BRIDGE},   {"screen", T_STC_SCREEN},
-                   {"sound", T_STC_SOUND},     {"status", T_STC_STATUS},
-                   {"cardata", T_STC_CARDATA}, {"diag", T_STC_DIAG},
-                   {"phone", T_STC_PHONE},     {"controller", T_STC_CONTROLLER},
-                   {"touch", T_STC_TOUCH},     {"plugin", T_STC_PLUGIN},
-                   {"crash", T_STC_CRASH},     {"denied", T_STC_DENIED},
-                   {"policy", T_STC_POLICY},   {"obd", T_STC_OBD},
-                   {"codes", T_STC_CODES},     {"units", T_STC_UNITS},
-                   {"swipe", T_STC_SWIPE},     {"shim", T_STC_SHIM}};
+    } kChecks[] = {{"release", T_STC_RELEASE},   {"runner", T_STC_RUNNER},
+                   {"files", T_STC_FILES},       {"space", T_STC_SPACE},
+                   {"audio", T_STC_AUDIO},       {"start", T_STC_START},
+                   {"bridge", T_STC_BRIDGE},     {"screen", T_STC_SCREEN},
+                   {"sound", T_STC_SOUND},       {"status", T_STC_STATUS},
+                   {"cardata", T_STC_CARDATA},   {"diag", T_STC_DIAG},
+                   {"phone", T_STC_PHONE},       {"controller", T_STC_CONTROLLER},
+                   {"touch", T_STC_TOUCH},       {"plugin", T_STC_PLUGIN},
+                   {"crash", T_STC_CRASH},       {"denied", T_STC_DENIED},
+                   {"policy", T_STC_POLICY},     {"obd", T_STC_OBD},
+                   {"codes", T_STC_CODES},       {"units", T_STC_UNITS},
+                   {"swipe", T_STC_SWIPE},       {"shim", T_STC_SHIM},
+                   {"firmware", T_STC_FIRMWARE}, {"wifi", T_STC_WIFI}};
     for (size_t i = 0; i < sizeof(kChecks) / sizeof(kChecks[0]); ++i) {
         if (!strcmp(check, kChecks[i].name)) {
             return kChecks[i].id;

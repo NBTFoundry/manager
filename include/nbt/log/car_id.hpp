@@ -21,8 +21,9 @@ namespace log {
 bool carId(nbt_fs *fs, char out[33]);
 
 /* A report header's last lines into `out` (returned): "NBT Manager: <version>
- * (sequence <n>)" in an application's report, then "Car ID: <id>"; each left
- * out when unknown or when it does not fit. */
+ * (sequence <n>)" in an application's report, "Firmware: <head unit build>"
+ * (nbt/log/head_unit.hpp), then "Car ID: <id>"; each left out when unknown or
+ * when it does not fit. */
 const char *headerTail(nbt_fs *fs, const char *app, char *out, size_t size);
 
 } // namespace log

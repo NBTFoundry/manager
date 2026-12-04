@@ -281,6 +281,7 @@ st_failed_row = Failed: {1} ({2})
 st_skipped_row = Skipped: {1} ({2})
 st_join = {1}, {2}
 stg_manager = NBT Manager
+stg_unit = head unit
 stg_native = native program
 stg_guest = guest
 stg_module = module
@@ -309,6 +310,8 @@ stc_obd = OBD values
 stc_codes = fault codes
 stc_units = control units
 stc_swipe = swipe
+stc_firmware = software build
+stc_wifi = Wi-Fi
 
 # Settings > Status and the gamepad test
 gamepad_test = Gamepad test

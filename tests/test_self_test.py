@@ -107,9 +107,10 @@ class SelfTestTests(unittest.TestCase):
         self.parent.settimeout(10)
         self.mixer_state = Path(self.tmp.name) / 'mixer-state'  # absent: no mixer has run
         self.mixer_route = Path(self.tmp.name) / 'mixer-route'  # absent: none noted
+        self.car = Path(self.tmp.name) / 'car'  # the head unit's files, none yet
         env = dict(os.environ, NBT_TEST_APPS_KEY=str(self.path / 'apps.pub'),
                    NBT_TEST_FILES_ROOT=str(files), NBT_TEST_MIXER_STATE=str(self.mixer_state),
-                   NBT_TEST_MIXER_ROUTE=str(self.mixer_route))
+                   NBT_TEST_MIXER_ROUTE=str(self.mixer_route), NBT_TEST_CAR_ROOT=str(self.car))
         env.pop('NBT_TEST_HMI_ROOT', None)
         self.worker = subprocess.Popen([BUILD / 'managerd-test', '--control-fd', str(child.fileno()),
                                         '--root', self.root], pass_fds=[child.fileno()], env=env,
@@ -204,6 +205,8 @@ class SelfTestTests(unittest.TestCase):
         self.assertIn('you.sound|f|no', rows)
         self.assertIn('native.diag|s|no gateway', rows)
         self.assertIn('manager.runner|f|missing', rows)  # no nbt-runner beside the test worker
+        self.assertIn('unit.firmware|s|build unknown', rows)  # no head unit files here
+        self.assertIn('unit.wifi|s|no Wi-Fi Direct', rows)
         failures = [row for row in rows if row.split('|')[1] == 'f']
         self.assertEqual(rows[:len(failures)], failures)  # failures first
         passed = int(reply[1])
@@ -235,6 +238,12 @@ class SelfTestTests(unittest.TestCase):
         # Queues made longer since this second start, and no gap: the mixer
         # settled, the sound check passes and says how many.
         self.mixer_state.write_text('1 5 3\n')
+        # Now an NBT Evo with Wi-Fi Direct and CarPlay: both unit rows pass.
+        for name, text in (('opt/sys/etc/nbt_version.txt', 'NBTevo_Y21432J\r\n'),
+                           ('opt/conn/bin/wifidir_app', 'x'),
+                           ('opt/conn/data/carplay/carplay.ini', 'x')):
+            (self.car / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.car / name).write_text(text)
         self.mixer_route.write_text('0x1d0\n')  # Native audio on Media source
         # The guest ended as asked and its host wrote the crash report; the
         # native program crashed for real.
@@ -248,6 +257,8 @@ class SelfTestTests(unittest.TestCase):
         kept = (self.root / 'state/manager/selftest.txt').read_text().splitlines()
         self.assertIn('manager.audio\tp\tmedia, level 1, 0 gaps, 2 grown', kept)
         self.assertIn('guest.crash\tp\treport 4 written', kept)
+        self.assertIn('unit.firmware\tp\tNBTevo_Y21432J', kept)
+        self.assertIn('unit.wifi\tp\tWi-Fi Direct, CarPlay', kept)
 
     def test_release_without_them_reports_so(self):
         self.start('release-plain')

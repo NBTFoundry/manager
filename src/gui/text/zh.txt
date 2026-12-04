@@ -279,6 +279,7 @@ st_failed_row = 失败：{1}（{2}）
 st_skipped_row = 跳过：{1}（{2}）
 st_join = {1}，{2}
 stg_manager = NBT Manager
+stg_unit = 主机
 stg_native = 原生程序
 stg_guest = 客体
 stg_module = 模块
@@ -307,6 +308,8 @@ stc_obd = OBD 数据
 stc_codes = 故障码
 stc_units = 控制单元
 stc_swipe = 滑动
+stc_firmware = 软件版本
+stc_wifi = Wi-Fi
 
 # Settings > Status and the gamepad test
 gamepad_test = 手柄测试

@@ -198,7 +198,7 @@ bool writeHeader(nbt_fs *fs, int fd, const CrashFacts &facts, unsigned long numb
                  static_cast<unsigned long long>(facts.ranMs % 1000 / 100));
     }
     text.add("Ended: %s\n", facts.ending && facts.ending[0] ? facts.ending : "unknown");
-    char tail[160];
+    char tail[224];
     text.add("%s", headerTail(fs, facts.app, tail, sizeof(tail)));
     text.add("\n");
     return writeAll(fd, text.data, text.used);
