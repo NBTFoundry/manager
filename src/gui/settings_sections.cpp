@@ -94,6 +94,9 @@ bool sectionsPress(UiController &ui, Key key) {
             ui.leaveSettings();
         } else if (key == KeySelect && ui.focus < kSettingsSections) {
             openSection(ui, static_cast<int>(ui.focus));
+        } else if (key == KeySelect && ui.appMenu.enabled() && ui.focus == kSettingsSections) {
+            textf(ui.message, sizeof(ui.message),
+                  ui.appMenu.reset(ui) ? T_APP_ORDER_RESET : T_CANNOT_SAVE_SETTING);
         }
         return true;
     }
@@ -123,13 +126,20 @@ bool sectionsPress(UiController &ui, Key key) {
     return true;
 }
 
-void sectionsView(const UiController &, UiView &v) {
+void sectionsView(const UiController &ui, UiView &v) {
     textf(v.title, sizeof(v.title), T_SETTINGS);
     for (int i = 0; i < kSettingsSections; ++i) {
         if (v.itemCount < kItems) {
             v.itemStyle[v.itemCount] = ItemAction;
             textf(v.items[v.itemCount++], sizeof(v.items[0]), kNames[i]);
         }
+    }
+    if (ui.appMenu.enabled()) {
+        v.itemStyle[v.itemCount] = ItemAction;
+        textf(v.items[v.itemCount++], sizeof(v.items[0]), T_RESET_APP_ORDER);
+    }
+    if (ui.message[0]) {
+        ViewBuilder::formatText(v.lines[v.lineCount++], sizeof(v.lines[0]), "%s", ui.message);
     }
 }
 

@@ -113,7 +113,8 @@ void GuiSession::serviceTouch() {
         const int count = touchFrames_.feed(datagram, size, samples, 4);
         for (int i = 0; i < count; ++i) {
             if (mine) {
-                applyTouch(touchTracker_.feed(samples[i]));
+                applyTouch(
+                    touchTracker_.feed(samples[i], nowMs_, ui_.screen == Apps ? kHoldMs : 0));
             } else if (touchApp_.valid() && !touchResetPending_) {
                 forwardTouch(samples[i]);
             }
@@ -143,7 +144,7 @@ void GuiSession::applyTouch(const TouchGesture &gesture) {
         return;
     }
     if (now.modal.shown) { // a dialog: a tap anywhere is its one answer
-        if (now.modal.itemCount) {
+        if (gesture.kind == TouchGesture::Tap && now.modal.itemCount) {
             nbt_logf("touch: tap, the dialog's answer");
             ui_.press(KeySelect);
             ui_.release(KeySelect);
@@ -155,6 +156,15 @@ void GuiSession::applyTouch(const TouchGesture &gesture) {
         static_cast<int>(static_cast<size_t>(gesture.x) * frame.width / screen_.targetWidth()),
         static_cast<int>(static_cast<size_t>(gesture.y) * frame.height / screen_.targetHeight()));
     if (item < 0) {
+        return;
+    }
+    if (ui_.screen == Apps &&
+        ui_.appMenu.tap(ui_, static_cast<size_t>(item), gesture.kind == TouchGesture::Hold)) {
+        nbt_logf("touch: %s, item %d", gesture.kind == TouchGesture::Hold ? "hold" : "tap",
+                 item + 1);
+        return;
+    }
+    if (gesture.kind == TouchGesture::Hold) {
         return;
     }
     // As the controller would: turn to the item, then push. Every screen keeps

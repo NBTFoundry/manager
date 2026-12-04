@@ -368,3 +368,12 @@ w_recovered = Aplicación recuperada tras confirmar
 w_update_failed_restored = Error en la actualización; aplicación anterior restaurada
 w_stopped_unexpectedly = la aplicación se detuvo inesperadamente
 w_manager_busy = NBT Manager está ocupado
+
+app_icons = Iconos
+app_list = Lista
+app_hold_hint = Mantén el mando para mover u OPTION para detener
+app_move_hint = Gira: mueve · Pulsa: coloca · BACK: cancela
+app_moving = Moviendo {1}
+app_with_status = {1} · {2}
+reset_app_order = Restablecer orden de apps
+app_order_reset = Apps ordenadas de la A a la Z

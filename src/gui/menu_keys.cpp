@@ -9,11 +9,15 @@ namespace gui {
 
 void advanceHold(UiController &ui, uint64_t nowMs) {
     if (!ui.holding || ui.holdFired || ui.screen != Apps || ui.holdIndex >= ui.appCount ||
-        ui.queued || ui.outstanding || nowMs < ui.holdMs || nowMs - ui.holdMs < kHoldMs) {
+        ui.inputBusy() || nowMs < ui.holdMs || nowMs - ui.holdMs < kHoldMs) {
         return;
     }
     ui.holdFired = 1;
     ui.holding = 0;
+    if (ui.appMenu.enabled() && ui.holdKey == KeySelect) {
+        (void)ui.appMenu.pick(ui);
+        return;
+    }
     if (!ui.runs(ui.holdIndex) || ui.stopping) {
         return;
     }
@@ -67,8 +71,9 @@ void menuDialog(const UiController &ui, UiView &v) {
         textf(v.modal.text, sizeof(v.modal.text), T_CHECKING_MANAGER, ui.version);
         v.modal.progress =
             spent >= kAppHealthMs ? 99 : static_cast<int>(spent * 100u / kAppHealthMs);
-    } else if (ui.holding && ui.holdIndex < ui.appCount && ui.runs(ui.holdIndex) &&
-               ui.clockMs >= ui.holdMs && ui.clockMs - ui.holdMs >= kHoldShowMs) {
+    } else if (ui.holding && (!ui.appMenu.enabled() || ui.holdKey == KeyOption) &&
+               ui.holdIndex < ui.appCount && ui.runs(ui.holdIndex) && ui.clockMs >= ui.holdMs &&
+               ui.clockMs - ui.holdMs >= kHoldShowMs) {
         // Holding stops a running application (ui_input.cpp); nothing to show otherwise.
         const uint64_t held = ui.clockMs - ui.holdMs;
         v.modal.shown = 1;
@@ -100,7 +105,8 @@ int optionKey(UiController &ui) {
     }
     ui.holding = 0;
     ui.message[0] = 0;
-    strcpy(ui.settingsApp, ui.focus < ui.appCount ? ui.apps[ui.focus] : "manager");
+    const size_t app = ui.appMenu.appAt(ui.focus, ui.appCount);
+    strcpy(ui.settingsApp, app < ui.appCount ? ui.apps[app] : "manager");
     ui.queued = R_SETTINGS;
     return 1;
 }

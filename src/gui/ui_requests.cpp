@@ -40,6 +40,7 @@ int UiController::reply(const char *replyText, uint64_t nowMs) {
         if (ReplyParser::parseApps(*this, replyText)) {
             break;
         }
+        appMenu.reconcile(*this);
         queued = R_RUNNING;
         return 0;
     case R_RUNNING:

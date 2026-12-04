@@ -114,7 +114,7 @@ void TouchTracker::reset() {
     down_ = dragging_ = swiped_ = false;
 }
 
-TouchGesture TouchTracker::feed(const TouchSample &sample) {
+TouchGesture TouchTracker::feed(const TouchSample &sample, uint64_t nowMs, unsigned holdMs) {
     TouchGesture gesture = {TouchGesture::None, 0, 0, 0};
     const TouchContact *lead = NULL;
     for (size_t i = 0; i < sample.count && !lead; ++i) {
@@ -128,6 +128,7 @@ TouchGesture TouchTracker::feed(const TouchSample &sample) {
             down_ = true;
             dragging_ = swiped_ = false;
             id_ = lead->id;
+            startMs_ = nowMs;
             startX_ = lastX_ = lead->x;
             startY_ = lastY_ = stepY_ = lead->y;
         }
@@ -141,7 +142,9 @@ TouchGesture TouchTracker::feed(const TouchSample &sample) {
         down_ = false;
         if (!dragging_ && !swiped_ && distance(lastX_, startX_) <= slopPx_ &&
             distance(lastY_, startY_) <= slopPx_) {
-            gesture.kind = TouchGesture::Tap;
+            gesture.kind = holdMs && nowMs >= startMs_ && nowMs - startMs_ >= holdMs
+                               ? TouchGesture::Hold
+                               : TouchGesture::Tap;
             gesture.x = startX_;
             gesture.y = startY_;
         }

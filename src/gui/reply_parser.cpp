@@ -222,6 +222,7 @@ int ReplyParser::parseApps(UiController &ui, const char *reply) {
         strcpy(ui.apps[ui.appCount++], f[i + 2]);
     }
     memset(ui.running, 0, sizeof(ui.running));
+    memset(ui.service, 0, sizeof(ui.service));
     memset(ui.appStatus, 0, sizeof(ui.appStatus));
     return 0;
 }

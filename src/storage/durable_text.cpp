@@ -27,6 +27,22 @@ void textFault(nbt_fs_path_kind kind, const char *step) {
 #endif
 }
 
+int textBarrier(nbt_fs *fs, nbt_fs_path_kind kind, const char *app) {
+    if (kind != NBT_FS_MANAGER_APP_MENU) {
+        return nbt_fs_barrier(fs, app, NULL);
+    }
+    const int fd = nbt_fs_open(fs, NBT_FS_SYNC, app, NULL, NBT_FS_OPEN_LOCK);
+    if (fd < 0 || SafePathOpen::syncWritableFd(fd)) {
+        return -1;
+    }
+#ifndef __QNX__
+    const nbt_fs_path_kind dir = NBT_FS_SETUP_MANAGER_DIR;
+    return SafePathOpen::syncDirKinds(fs, app, NULL, &dir, 1);
+#else
+    return 0;
+#endif
+}
+
 } // namespace
 
 core::Status DurableText::replace(const ManagedRoot &root, PathKind next, PathKind target,
@@ -126,6 +142,7 @@ int nbt_fs_replace_text(nbt_fs *fs, nbt_fs_path_kind next, nbt_fs_path_kind kind
           (next == NBT_FS_AUTOSTART_GUARD_NEXT && kind == NBT_FS_AUTOSTART_GUARD) ||
           (next == NBT_FS_FAULT_GUARD_NEXT && kind == NBT_FS_FAULT_GUARD) ||
           (next == NBT_FS_MANAGER_SELFTEST_NEXT && kind == NBT_FS_MANAGER_SELFTEST) ||
+          (next == NBT_FS_MANAGER_APP_MENU_NEXT && kind == NBT_FS_MANAGER_APP_MENU) ||
           (next == NBT_FS_DIAG_GATEWAY_NEXT && kind == NBT_FS_DIAG_GATEWAY) ||
           (next == NBT_FS_CAR_ID_NEXT && kind == NBT_FS_CAR_ID))) {
         errno = EINVAL;
@@ -172,7 +189,7 @@ int nbt_fs_replace_text(nbt_fs *fs, nbt_fs_path_kind next, nbt_fs_path_kind kind
         nbt::storage::textFault(kind, "renamed");
     }
     if (!result) {
-        result = nbt_fs_barrier(fs, app, NULL);
+        result = nbt::storage::textBarrier(fs, kind, app);
     }
     if (result) {
         const int saved = errno;

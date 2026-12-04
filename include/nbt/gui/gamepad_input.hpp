@@ -50,6 +50,7 @@ private:
     gamepad::Input reader_;
     gamepad::Navigation navigation_;
     bool active_, selecting_;
+    bool optioning_ = false;
     bool pending_ = false;
 };
 } // namespace gui

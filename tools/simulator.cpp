@@ -443,13 +443,10 @@ static void phone(void) {
     }
 }
 
-static int render(const nbt::gui::UiController &ui, nbt::gui::Frame &frame) {
-    nbt::gui::UiView view;
+static int render(const nbt::gui::UiController &ui, nbt::gui::Frame &frame,
+                  const nbt::gui::UiView &view) {
     nbt::gui::QrCode qr;
     char link[160] = {0};
-    if (!ui.view(view).ok()) {
-        return -1;
-    }
     const bool withQr =
         view.screen == nbt::gui::Pairing &&
         ui.pairingLink(nbt::core::Span<char>(link, sizeof(link))).ok() &&
@@ -487,6 +484,7 @@ int main(int argc, char **argv) {
     nbt::gui::Frame frame = {pixels, pixelBytes, static_cast<size_t>(W), static_cast<size_t>(H),
                              static_cast<size_t>(W) * 4u};
     int scale = argc > 1 ? atoi(argv[1]) : 1, screen, dirty = 1, running = 1, select_down = 0;
+    bool optionDown = false;
     int showing = -1; /* the application on screen instead of the manager */
     Display *display;
     Window window;
@@ -535,12 +533,13 @@ int main(int argc, char **argv) {
     if (!image || !image->data || !ui.init("uap0", 8080).ok()) {
         return 1;
     }
+    ui.appMenu.start(NULL);
     declare();
     ui.setVersion(sim_version());
     sim_language(ui);
     sim_theme(NULL);
-    puts("Up/Down or wheel: move   Enter/click: select (hold: settings)   Backspace/Esc: back   M: "
-         "MENU\n"
+    puts("Up/Down or wheel: move   Enter/click: select (hold: reorder)   O: app settings (hold: "
+         "stop)\nBackspace/Esc: back   M: MENU\n"
          "U: phone requests pairing, or uploads a package   Q/Ctrl+C: quit");
     while (running && !interrupted) {
         nbt::gui::Request request;
@@ -584,7 +583,20 @@ int main(int argc, char **argv) {
                 } else if (event.xbutton.button == Button5) {
                     ui.press(nbt::gui::KeyDown);
                 } else if (event.xbutton.button == Button1) {
-                    ui.press(nbt::gui::KeySelect);
+                    if (ui.screen == nbt::gui::Apps && !view.modal.shown) {
+                        const int item = nbt::gui::UiRenderer::itemAt(event.xbutton.x / scale,
+                                                                      event.xbutton.y / scale);
+                        if (item >= 0) {
+                            if (ui.appMenu.picked()) {
+                                (void)ui.appMenu.tap(ui, static_cast<size_t>(item), false);
+                            } else {
+                                ui.focus = static_cast<size_t>(item);
+                                ui.press(nbt::gui::KeySelect);
+                            }
+                        }
+                    } else {
+                        ui.press(nbt::gui::KeySelect);
+                    }
                 } else if (event.xbutton.button == Button3) {
                     ui.press(nbt::gui::KeyBack);
                 }
@@ -599,6 +611,10 @@ int main(int argc, char **argv) {
                 if ((key == XK_Return || key == XK_KP_Enter || key == XK_space) && select_down) {
                     select_down = 0;
                     ui.release(nbt::gui::KeySelect);
+                }
+                if (key == XK_o && optionDown) {
+                    optionDown = false;
+                    ui.release(nbt::gui::KeyOption);
                 }
                 dirty = 1;
             } else if (event.type == KeyPress) {
@@ -617,7 +633,10 @@ int main(int argc, char **argv) {
                 } else if (key == XK_m && !(event.xkey.state & ControlMask)) {
                     ui.home();
                 } else if (key == XK_o) { /* the controller's OPTION */
-                    ui.press(nbt::gui::KeyOption);
+                    if (!optionDown) {
+                        ui.press(nbt::gui::KeyOption);
+                        optionDown = true;
+                    }
                 } else if (key == XK_u) {
                     phone();
                 } else if (key == XK_q || (key == XK_c && (event.xkey.state & ControlMask))) {
@@ -676,12 +695,13 @@ int main(int argc, char **argv) {
         if (!ui.view(view).ok()) {
             break;
         }
+        nbt::gui::UiRenderer::prepare(view, now);
         if (view != shown) {
             shown = view;
             dirty = 1;
         }
         if (dirty) {
-            if (render(ui, frame)) {
+            if (render(ui, frame, view)) {
                 fprintf(stderr, "render failed\n");
                 break;
             }

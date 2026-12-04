@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/ui_redraw.hpp"
 
+#include "nbt/gui/text.hpp"
 #include "nbt/gui/ui_draw.hpp"
 #include "nbt/util.h"
 
@@ -82,7 +83,16 @@ uint32_t rowKey(const UiView &v, size_t i) {
     uint32_t h = hashText(kSeed, v.items[i]);
     h = hashValue(h, v.itemStyle[i]);
     h = hashValue(h, static_cast<unsigned char>(i == v.focus));
-    return hashValue(h, static_cast<unsigned char>(i + 1 == v.focus)); // its rule hidden
+    h = hashValue(h, static_cast<unsigned char>(i + 1 == v.focus)); // its rule hidden
+    if (v.appViewSelector && i < v.appTiles) {
+        h = hashValue(h, v.appActive[i]);
+        h = hashValue(h, v.appIcons[i]);
+        if (i == v.focus) {
+            h = hashValue(h, v.appPicked);
+            h = hashValue(h, v.appNameTick);
+        }
+    }
+    return h;
 }
 
 } // namespace
@@ -164,6 +174,8 @@ uint32_t layoutKey(const UiView &v, const Frame &frame, const UiFonts &fonts, co
     h = hashValue(h, static_cast<unsigned char>(v.stepLabel[0] != 0));
     h = hashValue(h, v.spinner);
     h = hashValue(h, v.itemCount);
+    h = hashValue(h, v.appViewSelector);
+    h = hashValue(h, v.appGrid);
     h = hashValue(h, v.modal.shown);
     if (v.modal.shown) {
         h = hashText(h, v.modal.title);
@@ -190,7 +202,12 @@ uint32_t layoutKey(const UiView &v, const Frame &frame, const UiFonts &fonts, co
 }
 
 uint32_t headerKey(const UiView &v) {
-    return hashText(hashValue(kSeed, v.busy), v.title);
+    uint32_t h = hashText(hashValue(kSeed, v.busy), v.title);
+    if (v.appViewSelector) {
+        h = hashValue(h, currentLanguage());
+        h = hashValue(h, v.focus >= v.appTiles ? v.focus : kItems);
+    }
+    return h;
 }
 
 uint32_t linesKey(const UiView &v) {
@@ -198,7 +215,7 @@ uint32_t linesKey(const UiView &v) {
     for (size_t i = 0; i < v.lineCount; ++i) {
         h = hashText(h, v.lines[i]);
     }
-    return h;
+    return hashText(h, v.appControls);
 }
 
 uint32_t barKey(const UiView &v) {
@@ -211,14 +228,19 @@ void setList(Drawn &d, const UiView &v, int32_t y, int32_t width, int32_t rowHei
     // The scroll bar's track is inside the box: it moves with the scroll.
     d.list = area(0, y, width, static_cast<int32_t>(rows) * rowHeight);
     d.scroll = scroll;
-    d.rows = v.itemCount;
-    for (size_t i = 0; i < v.itemCount; ++i) {
+    d.rows = v.appViewSelector ? v.appTiles : v.itemCount;
+    for (size_t i = 0; i < d.rows; ++i) {
         d.row[i].area = area(0, y + static_cast<int32_t>(i) * rowHeight - scroll, width, rowHeight);
         if (!clip(d.row[i].area, d.list)) {
             d.row[i].area = none();
         }
         d.row[i].key = rowKey(v, i);
     }
+}
+
+void setAppTile(Drawn &d, const UiView &v, size_t i, int32_t x, int32_t y, int32_t w, int32_t h) {
+    d.row[i].area = area(x, y, w, h);
+    d.row[i].key = rowKey(v, i);
 }
 
 void invalidate(lv_obj_t *screen, const Drawn &last, const Drawn &next, bool whole) {

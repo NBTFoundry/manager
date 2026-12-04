@@ -55,7 +55,7 @@ private:
  * where it went down and up, a drag in steps as it moves up or down, a swipe
  * to the right for BACK. The first finger down leads; others are ignored. */
 struct TouchGesture {
-    enum Kind { None, Tap, Step, Back };
+    enum Kind { None, Tap, Step, Back, Hold };
     Kind kind;
     int x, y;  // Tap: where, panel pixels
     int steps; // Step: rows, positive when the finger moved up (the list goes on)
@@ -68,13 +68,14 @@ public:
     TouchTracker(int stepPx, int slopPx, int backPx);
     void configure(int stepPx, int slopPx, int backPx);
     /* At most one gesture per sample. */
-    TouchGesture feed(const TouchSample &sample);
+    TouchGesture feed(const TouchSample &sample, uint64_t nowMs = 0, unsigned holdMs = 0);
     void reset();
 
 private:
     int stepPx_, slopPx_, backPx_;
     bool down_, dragging_, swiped_;
     uint8_t id_;
+    uint64_t startMs_ = 0;
     int startX_, startY_, lastX_, lastY_, stepY_;
 };
 

@@ -532,9 +532,8 @@ open(root + "/stopped", "w").close()
         return out
 
     def test_touch_taps_choose_and_a_swipe_goes_back(self):
-        """The touch screen while the manager is shown: a tap on a row is a
-        turn to it and a push, a swipe to the right is BACK; the port is free
-        again once the manager is gone (iDrive's touches)."""
+        """The header cog opens Settings on a tap. A swipe to the right is
+        BACK, and the touch port is released when the Manager closes."""
         try:
             left, right = socket.socketpair()
         except PermissionError:
@@ -568,16 +567,17 @@ open(root + "/stopped", "w").close()
                           == len(self.processes))
             return process
 
-        # Down the panel until a tap lands on the menu's one row (Settings): the
-        # GUI asks the worker for the settings (this test's worker has none).
+        # The cog is in the top-right of the 1440x540 panel. The test worker
+        # has no settings, so this tap closes the GUI on the worker error.
         first = shown()
-        for y in range(60, 520, 24):
-            touch(300, y, 1)
-            touch(300, y, 3)
+        for _ in range(12):
+            touch(1400, 40, 1)
+            touch(1400, 40, 3)
             time.sleep(0.1)
-            if "touch: tap, item 1" in debug.read_text():
+            if "worker request SETTINGS failed" in debug.read_text():
                 break
         self.wait_for(lambda: "worker request SETTINGS failed" in debug.read_text())
+        self.assertIn("touch: tap, item 1", debug.read_text())
         first.wait(timeout=5)
         (self.root / "started").unlink()
         # A drag moves the focus and is no tap; a swipe to the right is BACK,

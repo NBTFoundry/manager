@@ -40,6 +40,7 @@ void UiController::clearSecrets() {
 }
 
 void UiController::go(Screen nextScreen) {
+    appMenu.leave(focus);
     if ((screen == Pairing || screen == Waiting) && nextScreen != Pairing &&
         nextScreen != Waiting) {
         clearSecrets();
@@ -65,7 +66,7 @@ void UiController::go(Screen nextScreen) {
 
 void UiController::mainMenu(size_t index) {
     go(Apps);
-    focus = index;
+    focus = appMenu.positionOf(index, appCount);
     app[0] = 0;
     memset(&review, 0, sizeof(review));
     if (!queued) {
@@ -130,7 +131,7 @@ void UiController::fail(int isFatal, const char *msg) {
 size_t UiController::itemCount() const {
     switch (screen) {
     case Apps:
-        return appCount + 1;
+        return appMenu.items(appCount);
     case Settings: {
         const size_t n = managerSettings() ? managerEntry(kManagerEntries) : uninstallItem() + 1;
         return n ? n : 1;
@@ -156,7 +157,7 @@ size_t UiController::itemCount() const {
     case Phones:
         return phoneCount + 1;
     case SettingsSections:
-        return kSettingsSections;
+        return kSettingsSections + (appMenu.enabled() ? 1u : 0u);
     case Shortcuts:
     case ShortcutPick:
         return shortcutItemCount(*this);
@@ -281,7 +282,7 @@ int UiController::readInputFd(int fd, bool apply) {
     } kNames[] = {{NBT_INPUT_UP, "up"},         {NBT_INPUT_DOWN, "down"},
                   {NBT_INPUT_SELECT, "select"}, {NBT_INPUT_BACK, "back"},
                   {NBT_INPUT_HOME, "menu"},     {NBT_INPUT_RELEASE, "release"},
-                  {NBT_INPUT_OPTION, "option"}};
+                  {NBT_INPUT_OPTION, "option"}, {NBT_INPUT_OPTION_RELEASE, "option release"}};
     unsigned char byte = 0;
     ssize_t n = 0;
     int count = 0;
@@ -308,6 +309,8 @@ int UiController::readInputFd(int fd, bool apply) {
             home();
         } else if (byte == NBT_INPUT_RELEASE) {
             release(KeySelect);
+        } else if (byte == NBT_INPUT_OPTION_RELEASE) {
+            release(KeyOption);
         }
     }
     return n == 0 ? -1 : count;

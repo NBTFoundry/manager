@@ -24,7 +24,7 @@ static const size_t kItemTextMax =
 static const size_t kWrapColumns = 52;
 static const size_t kLines = 6;
 static const size_t kAppsMax = 16;
-static const size_t kItems = kAppsMax + 2;
+static const size_t kItems = kAppsMax + 3;
 static const size_t kModalItems = 2;
 
 enum Screen {
@@ -98,7 +98,15 @@ struct UiView {
      * the lines centred, a spinner under them turned to `spinAngle` degrees. */
     int spinner;
     int spinAngle;
-    int theme; // a model::Theme: the palette (theme.hpp)
+    int theme;            // a model::Theme: the palette (theme.hpp)
+    bool appViewSelector; // last two logical items: Settings and the view selector
+    bool appGrid;
+    bool appPicked;
+    size_t appTiles;
+    unsigned char appIcons[kAppsMax]; // zero is the letter fallback
+    bool appActive[kAppsMax];
+    char appControls[kTextMax + 1]; // right of a focused app's status
+    unsigned appNameTick;           // only advances when the focused label overflows
     Modal modal;
 
     bool valid() const;

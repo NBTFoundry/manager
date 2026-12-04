@@ -63,21 +63,6 @@ void addWrapped(UiView *v, const char *reason) {
     }
 }
 
-void buildMainMenu(const UiController &ui, UiView *v) {
-    ViewBuilder::formatText(v->title, sizeof(v->title), "NBT App Manager %s", ui.version);
-    for (size_t i = 0; i < ui.appCount; ++i) {
-        char label[kItemTextMax + 1];
-        const char *note = rowNote(ui, i);
-        if (note) {
-            ViewBuilder::formatText(label, sizeof(label), "%s  (%s)", ui.apps[i], note);
-        }
-        addItem(v, note ? label : ui.apps[i]);
-    }
-    addAction(v, text(T_SETTINGS)); // a paired phone sends packages while this menu shows
-    addText(v, ui.appCount ? T_MENU_HINT : T_NO_APPS); // the one line: messages are dialogs
-    menuDialog(ui, *v);                                // menu_keys.hpp
-}
-
 void buildSettings(const UiController &ui, UiView *v) {
     const bool manager = ui.managerSettings();
     if (manager) {
@@ -209,7 +194,7 @@ core::Status ViewBuilder::build(const UiController &ui, UiView &v) {
         break;
     case Apps:
     case Restarting: // the list behind the restart's dialog (restart_ui.hpp)
-        buildMainMenu(ui, &v);
+        appMenuView(ui, v);
         break;
     case Settings:
         buildSettings(ui, &v);

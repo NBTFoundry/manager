@@ -66,6 +66,8 @@ const KindPath kManagerPaths[] = {
     {NBT_FS_MANAGER_NATIVE_AUDIO_NEXT, "manager/native-audio.next"},
     {NBT_FS_MANAGER_THEME, "manager/theme"},
     {NBT_FS_MANAGER_THEME_NEXT, "manager/theme.next"},
+    {NBT_FS_MANAGER_APP_MENU, "manager/app-menu"},
+    {NBT_FS_MANAGER_APP_MENU_NEXT, "manager/app-menu.next"},
     {NBT_FS_MANAGER_LOG, "manager/debug.log"},
     {NBT_FS_MANAGER_LOG_OLD, "manager/debug.log.1"},
     {NBT_FS_MANAGER_CRASH, "manager/crash.gui"},

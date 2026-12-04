@@ -369,3 +369,12 @@ w_recovered = コミット後にアプリを復旧しました
 w_update_failed_restored = アップデートに失敗しました。以前のアプリを復元しました
 w_stopped_unexpectedly = アプリが予期せず停止しました
 w_manager_busy = NBT Manager は処理中です
+
+app_icons = アイコン
+app_list = 一覧
+app_hold_hint = ノブ長押しで移動、OPTION 長押しで停止
+app_move_hint = 回して移動、押して配置、BACK で取消
+app_moving = {1} を移動中
+app_with_status = {1}：{2}
+reset_app_order = アプリの順序をリセット
+app_order_reset = アプリを A–Z 順に並べ替えました

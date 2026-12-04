@@ -7,9 +7,11 @@
 #include "nbt/gui/ui_renderer.hpp"
 
 #include "lvgl/lvgl.h"
+#include "nbt/gui/app_menu_draw.hpp"
 #include "nbt/gui/text.hpp"
 #include "nbt/gui/ui_draw.hpp"
 #include "nbt/gui/ui_fonts.hpp"
+#include "nbt/gui/ui_list.hpp"
 #include "nbt/gui/ui_redraw.hpp"
 
 #include <errno.h>
@@ -21,7 +23,6 @@ namespace {
 
 const Palette *colors; // the view's theme in pixels, set by render()
 Palette scaled;
-const int32_t kScrollbarWidth = 6, kScrollbarGap = 6;
 using draw::box;
 using draw::kBarHeight;
 using draw::kMargin;
@@ -35,86 +36,6 @@ using redraw::Drawn;
 lv_display_t *display;
 bool forget = true; // draw the whole frame next time
 Drawn last, next;
-int32_t listScroll;
-size_t listCount, listRows;
-char listTitle[kTextMax + 1];
-// Where the last frame drew its list, for touches (UiRenderer::itemAt).
-int32_t hitTop, hitRow, hitHeight, hitRight;
-
-int renderList(lv_obj_t *screen, const UiView *v, const lv_font_t *itemFont, int32_t textRight,
-               int32_t y, size_t frameHeight) {
-    const int32_t rowHeight = lv_font_get_line_height(itemFont) + px(8);
-    const int32_t margin = px(kMargin), bar = px(kScrollbarWidth), barGap = px(kScrollbarGap);
-    size_t rows = y < static_cast<int32_t>(frameHeight)
-                      ? (frameHeight - static_cast<size_t>(y)) / static_cast<size_t>(rowHeight)
-                      : 0;
-    rows = rows > v->itemCount ? v->itemCount : rows;
-    if (!rows || textRight <= margin / 2 + 2 * margin + bar + barGap) {
-        return 0;
-    }
-    const bool overflow = rows < v->itemCount;
-    const int32_t gutter = draw::gutter(*colors); // left of the rows: the focused one's mark
-    const int32_t listWidth = textRight;
-    const int32_t rowWidth = listWidth - gutter - (overflow ? bar + barGap : 0);
-    const int32_t listHeight = static_cast<int32_t>(rows) * rowHeight;
-    lv_obj_t *focused = NULL;
-    if (overflow && !box(screen, textRight - bar, y, bar, listHeight, colors->track, LV_OPA_COVER,
-                         draw::corner(*colors, bar))) {
-        return -1;
-    }
-    lv_obj_t *list = box(screen, 0, y, listWidth, listHeight, 0, LV_OPA_TRANSP, 0);
-    if (!list) {
-        return -1;
-    }
-    lv_obj_set_scroll_dir(list, LV_DIR_VER);
-    lv_obj_set_scrollbar_mode(list, overflow ? LV_SCROLLBAR_MODE_ON : LV_SCROLLBAR_MODE_OFF);
-    lv_obj_set_style_width(list, bar, LV_PART_SCROLLBAR);
-    lv_obj_set_style_pad_right(list, 0, LV_PART_SCROLLBAR);
-    lv_obj_set_style_pad_ver(list, 0, LV_PART_SCROLLBAR);
-    lv_obj_set_style_bg_color(list, lv_color_hex(colors->muted), LV_PART_SCROLLBAR);
-    lv_obj_set_style_bg_opa(list, LV_OPA_COVER, LV_PART_SCROLLBAR);
-    lv_obj_set_style_radius(list, draw::corner(*colors, bar), LV_PART_SCROLLBAR);
-    for (size_t i = 0; i < v->itemCount; ++i) {
-        const bool isAction = v->itemStyle[i] == ItemAction;
-        const bool isFocus = i == v->focus;
-        lv_obj_t *row = box(list, 0, static_cast<int32_t>(i) * rowHeight, gutter + rowWidth,
-                            rowHeight, 0, LV_OPA_TRANSP, 0);
-        lv_obj_t *body =
-            row ? draw::row(*colors, row, gutter, 0, rowWidth, rowHeight - px(2), isFocus, isAction)
-                : NULL;
-        if (!body || (isFocus ? draw::mark(*colors, row, body, rowWidth, rowHeight - px(2))
-                              : (i + 1 != v->focus &&
-                                 draw::rule(*colors, row, gutter + margin / 2, rowHeight - px(1),
-                                            rowWidth - margin, true)))) {
-            return -1;
-        }
-        lv_obj_set_scrollable(row, false);
-        if (isFocus) {
-            focused = row;
-        }
-        label(body, v->items[i], itemFont,
-              (!isFocus && isAction) ? colors->action : colors->foreground, draw::inset(*colors),
-              px(3), rowWidth - margin / 2 - 2 * draw::inset(*colors));
-    }
-    lv_obj_update_layout(list);
-    if (overflow && !strcmp(listTitle, v->title) && listCount == v->itemCount && listRows == rows) {
-        lv_obj_scroll_to_y(list, listScroll, LV_ANIM_OFF);
-    }
-    if (focused) {
-        lv_obj_scroll_to_view(focused, LV_ANIM_OFF);
-    }
-    listScroll = lv_obj_get_scroll_y(list);
-    hitTop = y;
-    hitRow = rowHeight;
-    hitHeight = listHeight;
-    hitRight = listWidth;
-    memcpy(listTitle, v->title, sizeof(listTitle));
-    listCount = v->itemCount;
-    listRows = rows;
-    redraw::setList(next, *v, y, listWidth, rowHeight, rows, listScroll);
-    return 0;
-}
-
 /* A wait's lines and spinner, centred below the header (top `y`): where the
  * page goes on, or -1. */
 int32_t renderSpinner(lv_obj_t *screen, const UiView *v, const lv_font_t *font, int32_t textRight,
@@ -149,21 +70,23 @@ void UiRenderer::invalidate() {
 }
 
 int UiRenderer::itemAt(int x, int y) {
-    if (hitRow <= 0 || x < 0 || x >= hitRight || y < hitTop || y >= hitTop + hitHeight) {
-        return -1;
-    }
-    const int32_t item = (y - hitTop + listScroll) / hitRow;
-    return item >= 0 && static_cast<size_t>(item) < listCount ? static_cast<int>(item) : -1;
+    const int appItem = draw::appItemAt(x, y);
+    return appItem >= 0 ? appItem : draw::listItemAt(x, y);
 }
 
 int UiRenderer::rowHeight() {
-    return hitRow > 0 ? static_cast<int>(hitRow) : static_cast<int>(px(30));
+    return draw::listRowHeight();
+}
+
+void UiRenderer::prepare(UiView &view, uint64_t now) {
+    draw::appNameTime(view, now);
 }
 
 core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &frameRef,
                                 Area *changed) {
     const UiView *v = &viewRef;
-    hitRow = 0; // no list in this frame until one is drawn
+    draw::resetListHit();
+    draw::resetAppHits();
     Frame *frame = &frameRef;
     size_t qrScale = 0, qx = 0, qy = 0;
     if (changed) {
@@ -229,10 +152,17 @@ core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &
         forget = true;
         return core::Status::error(EINVAL, "cannot render UI");
     }
+    const int32_t controls =
+        v->appViewSelector ? draw::appMenuHeader(screen, *colors, *v, lineFont, textRight, top) : 0;
+    if (controls < 0) {
+        forget = true;
+        return core::Status::error(EINVAL, "cannot render app controls");
+    }
+    const int32_t titleRight = textRight - controls;
     label(screen, v->title, titleFont, colors->foreground, titleX, top,
-          textRight - titleX - (v->busy ? px(40) : 0));
+          titleRight - titleX - (v->busy ? px(40) : 0));
     if (v->busy) {
-        label(screen, "...", titleFont, colors->muted, textRight - px(32), top, px(32));
+        label(screen, "...", titleFont, colors->muted, titleRight - px(32), top, px(32));
     }
     next.header.area = area(titleX, top, textRight - titleX, lv_font_get_line_height(titleFont));
     next.header.key = redraw::headerKey(*v);
@@ -249,8 +179,18 @@ core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &
             area(margin, y, textRight - margin, static_cast<int32_t>(v->lineCount) * lineHeight);
     }
     next.lines.key = redraw::linesKey(*v);
+    int32_t statusRight = textRight;
+    if (v->appControls[0]) {
+        lv_point_t size;
+        lv_text_get_size(&size, v->appControls, lineFont, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        const int32_t limit = (textRight - margin) * 2 / 3;
+        const int32_t width = size.x + px(2) < limit ? size.x + px(2) : limit;
+        statusRight -= width + px(10);
+        label(screen, v->appControls, lineFont, colors->muted, textRight - width, y, width);
+    }
     for (size_t i = 0; i < v->lineCount && !v->spinner; ++i, y += lineHeight) {
-        label(screen, v->lines[i], lineFont, colors->muted, margin, y, textRight - margin);
+        label(screen, v->lines[i], lineFont, v->appControls[0] ? colors->foreground : colors->muted,
+              margin, y, statusRight - margin);
     }
     if (v->code[0]) { // the pairing code, large on a highlighted panel, as on the phone
         const lv_font_t *codeFont = fonts.code;
@@ -287,7 +227,12 @@ core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &
         next.bar.area = area(margin, barTop, textRight - margin, barBottom - barTop);
         next.bar.key = redraw::barKey(*v);
     }
-    if (v->itemCount && renderList(screen, v, itemFont, textRight, y + px(6), frame->height)) {
+    const int listError = v->appGrid
+                              ? draw::appGrid(screen, *colors, *v, fonts, textRight, y + px(6),
+                                              static_cast<int32_t>(frame->height) - margin, next)
+                              : draw::renderList(screen, v, itemFont, textRight, y + px(6),
+                                                 frame->height, *colors, next);
+    if (listError) {
         forget = true;
         return core::Status::error(EINVAL, "cannot render UI");
     }

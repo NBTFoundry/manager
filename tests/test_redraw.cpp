@@ -6,6 +6,7 @@
  * what Screen shows must equal the frame. The QNX build (make vm-test) runs
  * the renderer's part in the QNX 6.5 VM: LVGL with NEON, as on the car,
  * where a misaligned access ends the program. */
+#include "nbt/gui/app_icons.hpp"
 #include "nbt/gui/frame.hpp"
 #include "nbt/gui/qr_code.hpp"
 #include "nbt/gui/screen_window.hpp"
@@ -53,6 +54,47 @@ UiView menu(int theme, size_t items) {
     }
     v.itemCount = items;
     return v;
+}
+
+void appMenuSteps(int theme, std::vector<Step> &steps) {
+    UiView v = menu(theme, 4);
+    v.appViewSelector = v.appGrid = true;
+    v.appTiles = 2;
+    v.appIcons[0] = appIcon("android-auto");
+    v.appActive[0] = true;
+    snprintf(v.items[0], sizeof(v.items[0]), "Android Auto");
+    snprintf(v.items[1], sizeof(v.items[1]), "Test");
+    snprintf(v.lines[0], sizeof(v.lines[0]), "Android Auto · Connecting");
+    snprintf(v.appControls, sizeof(v.appControls), "Hold knob to move · Hold OPTION to stop");
+    steps.push_back(Step{"two full-height app tiles", v, false});
+    v.appPicked = true;
+    steps.push_back(Step{"running app picked up", v, false});
+    v.appPicked = false;
+    v.focus = v.appTiles;
+    steps.push_back(Step{"settings cog focused", v, false});
+    v.focus = v.appTiles + 1;
+    steps.push_back(Step{"list switch focused", v, false});
+    v.appGrid = false;
+    steps.push_back(Step{"list view", v, false});
+    v.appPicked = true;
+    v.focus = 0;
+    steps.push_back(Step{"list reorder", v, false});
+
+    v = menu(theme, 11);
+    v.appViewSelector = v.appGrid = true;
+    v.appTiles = 9;
+    v.appIcons[7] = appIcon("pcsx");
+    snprintf(v.items[7], sizeof(v.items[7]), "PlayStation ReARMed with a long app name");
+    v.focus = 7;
+    steps.push_back(Step{"grid with an empty tile", v, false});
+    v.appNameTick = 40;
+    steps.push_back(Step{"grid label scrolling", v, false});
+    v = menu(theme, 18);
+    v.appViewSelector = v.appGrid = true;
+    v.appTiles = 16;
+    v.appIcons[15] = appIcon("snes9x");
+    v.focus = 15;
+    steps.push_back(Step{"grid scrolls at sixteen apps", v, false});
 }
 
 std::vector<Step> steps(int theme) {
@@ -180,6 +222,7 @@ std::vector<Step> steps(int theme) {
     step.view = v;
     step.qr = false;
     s.push_back(step);
+    appMenuSteps(theme, s);
     return s;
 }
 
@@ -334,7 +377,10 @@ void print_digests() {
                       .ok());
             const std::vector<Step> all = steps(theme);
             UiRenderer renderer;
-            for (size_t k = 0; k < all.size(); k += 6) {
+            for (size_t k = 0; k < all.size(); ++k) {
+                if (!all[k].view.appViewSelector && k % 6) {
+                    continue;
+                }
                 UiRenderer::invalidate();
                 CHECK(renderer.render(all[k].view, all[k].qr ? &qr : NULL, frame).ok());
                 uint32_t h = 2166136261u;

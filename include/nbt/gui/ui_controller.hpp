@@ -5,6 +5,7 @@
 #include "nbt/core/secure.hpp"
 #include "nbt/core/span.hpp"
 #include "nbt/core/status.hpp"
+#include "nbt/gui/app_menu.hpp"
 #include "nbt/gui/files_state.hpp"
 #include "nbt/gui/restart_ui.hpp"
 #include "nbt/gui/selftest_ui.hpp"
@@ -237,6 +238,7 @@ public:
     char version[kVersionMax + 1];
     char apps[kAppsMax][kIdMax + 1];
     size_t appCount;
+    AppMenu appMenu;
     char appStatus[kAppsMax][kAppStatusMax + 1];
     unsigned char running[kAppsMax];
     unsigned char service[kAppsMax] = {}; // only its service runs (SERVICES)
@@ -254,6 +256,7 @@ public:
     size_t settingIndex;
     char settingValue[NBT_SETTING_CHOICE_MAX + 1];
     int holding;
+    Key holdKey = KeySelect;
     size_t holdIndex;
     uint64_t holdMs;
     int holdFired;

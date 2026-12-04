@@ -369,3 +369,12 @@ w_recovered = 提交后已恢复应用
 w_update_failed_restored = 更新失败；已恢复之前的应用
 w_stopped_unexpectedly = 应用意外停止
 w_manager_busy = NBT Manager 正忙
+
+app_icons = 图标
+app_list = 列表
+app_hold_hint = 长按旋钮移动，长按 OPTION 停止
+app_move_hint = 旋转移动，按下放置，BACK 取消
+app_moving = 正在移动 {1}
+app_with_status = {1}：{2}
+reset_app_order = 重置应用顺序
+app_order_reset = 已按 A–Z 排序

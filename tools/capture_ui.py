@@ -145,7 +145,7 @@ def capture_languages(out):
         # media-player's files: its list, a USB stick's files, an import.
         s = Session(NBT_LANGUAGE=code, NBT_SIM_CAR_LANGUAGE="1")
         try:
-            s.key("Return", hold=1.9, after=1.2)                       # media-player's settings
+            s.key("o", after=1.2)                                      # media-player's settings
             s.key("Down"); s.key("Return", after=0.8)                  # Files
             s.still(out / f"{code}-files.png")
             s.key("Return", after=3.0)                                 # Import from a USB stick

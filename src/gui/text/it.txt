@@ -368,3 +368,12 @@ w_recovered = Applicazione ripristinata dopo la conferma
 w_update_failed_restored = Aggiornamento non riuscito; applicazione precedente ripristinata
 w_stopped_unexpectedly = l'applicazione si è arrestata inaspettatamente
 w_manager_busy = NBT Manager è occupato
+
+app_icons = Icone
+app_list = Elenco
+app_hold_hint = Tieni premuta la manopola per spostare o OPTION per arrestare
+app_move_hint = Ruota: sposta · Premi: posiziona · BACK: annulla
+app_moving = Spostamento di {1}
+app_with_status = {1} · {2}
+reset_app_order = Ripristina ordine app
+app_order_reset = App ordinate dalla A alla Z

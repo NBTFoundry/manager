@@ -42,10 +42,10 @@ bool GamepadInput::poll(UiController &ui, uint64_t now, bool active) {
         reader_.reset();
         navigation_.reset();
         active_ = active;
-        if (selecting_) {
+        if ((selecting_ && ui.holdKey == KeySelect) || (optioning_ && ui.holdKey == KeyOption)) {
             ui.holding = 0;
         }
-        selecting_ = false;
+        selecting_ = optioning_ = false;
     }
     const bool wasConnected = reader_.state().connected != 0;
     Delivery delivery = {this, &ui, now, false};
@@ -64,12 +64,14 @@ void GamepadInput::receive(void *opaque, const nbt_gamepad_wire_state &state) {
 bool GamepadInput::apply(UiController &ui, const nbt_gamepad_wire_state &state, uint64_t now) {
     const gamepad::NavigationEvent e = navigation_.update(state, now);
     if (ui.screen == GamepadTest) { // shown there, not acted on (status_page.hpp)
-        selecting_ = false;
+        selecting_ = optioning_ = false;
         return e.pressed || e.released;
     }
-    if (!state.connected && selecting_) {
-        ui.holding = 0;
-        selecting_ = false;
+    if (!state.connected) {
+        if ((selecting_ && ui.holdKey == KeySelect) || (optioning_ && ui.holdKey == KeyOption)) {
+            ui.holding = 0;
+        }
+        selecting_ = optioning_ = false;
     }
     const uint32_t pressed = e.pressed | e.repeated;
     if (pressed & NBT_GAMEPAD_UP) {
@@ -85,11 +87,14 @@ bool GamepadInput::apply(UiController &ui, const nbt_gamepad_wire_state &state, 
         (void)ui.home();
     }
     if (e.pressed & NBT_GAMEPAD_NORTH) { // Y / Triangle: the controller's OPTION
-        (void)ui.press(KeyOption);
+        optioning_ = ui.press(KeyOption) > 0;
+    }
+    if ((e.released & NBT_GAMEPAD_NORTH) && optioning_) {
+        (void)ui.release(KeyOption);
+        optioning_ = false;
     }
     if (e.pressed & NBT_GAMEPAD_SOUTH) {
-        (void)ui.press(KeySelect);
-        selecting_ = true;
+        selecting_ = ui.press(KeySelect) > 0;
     }
     if ((e.released & NBT_GAMEPAD_SOUTH) && selecting_) {
         (void)ui.release(KeySelect);

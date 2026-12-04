@@ -104,10 +104,11 @@ class MostInputTests(unittest.TestCase):
             ccs_button(1, tilt=2, cluster=0x1D, sensor=0),
             ccs_button(1, cluster=0, sensor=2), ccs_button(0, cluster=0, sensor=2),
             ccs_button(3, cluster=0, sensor=2),
+            ccs_button(1, cluster=0, sensor=4), ccs_button(0, cluster=0, sensor=4),
         ]
         output, log = self.run_script(lines)
-        # A push reports its release (R) too, so a hold can be told from a tap.
-        self.assertEqual(output, "DDU" "SR" "D" "BU" "BH" "O" "DD" "UU" "D" "U" "SR" "B" "B")
+        # Both controller formats deliver release for the push (R) and OPTION (o).
+        self.assertEqual(output, "DDU" "SR" "D" "BU" "BH" "Oo" "DD" "UU" "D" "U" "SR" "B" "B" "Oo")
         self.assertEqual(log[-1], "DONE")
 
     def test_registry_is_logged_once_per_content(self):

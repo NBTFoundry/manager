@@ -67,7 +67,10 @@ bool UiView::valid() const {
     return lineCount <= kLines && itemCount <= kItems && progress >= -1 && progress <= 100 &&
            stepProgress >= -1 && stepProgress <= 100 &&
            (!stepLabel[0] || (progress >= 0 && stepProgress >= 0)) &&
-           (!itemCount || focus < itemCount) && spinAngle >= 0 && spinAngle < 360 && modal.valid();
+           (!appViewSelector || (appTiles <= kAppsMax && appTiles + 2 == itemCount)) &&
+           (!appGrid || appViewSelector) && (!appPicked || (appViewSelector && focus < appTiles)) &&
+           appNameTick <= 40 && (!itemCount || focus < itemCount) && spinAngle >= 0 &&
+           spinAngle < 360 && modal.valid();
 }
 
 bool UiView::operator==(const UiView &other) const {
@@ -79,7 +82,12 @@ bool UiView::operator==(const UiView &other) const {
            itemCount == other.itemCount && !memcmp(title, other.title, sizeof(title)) &&
            !memcmp(code, other.code, sizeof(code)) && !memcmp(lines, other.lines, sizeof(lines)) &&
            !memcmp(items, other.items, sizeof(items)) &&
-           !memcmp(itemStyle, other.itemStyle, sizeof(itemStyle)) && modal == other.modal;
+           !memcmp(itemStyle, other.itemStyle, sizeof(itemStyle)) &&
+           appViewSelector == other.appViewSelector && appGrid == other.appGrid &&
+           appPicked == other.appPicked && appTiles == other.appTiles &&
+           appNameTick == other.appNameTick && !strcmp(appControls, other.appControls) &&
+           !memcmp(appActive, other.appActive, sizeof(appActive)) &&
+           !memcmp(appIcons, other.appIcons, sizeof(appIcons)) && modal == other.modal;
 }
 
 } // namespace gui

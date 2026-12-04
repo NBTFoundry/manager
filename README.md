@@ -84,7 +84,7 @@ NBT are trademarks of BMW AG; QNX is a trademark of BlackBerry Limited.
 <table>
   <tr>
     <td width="50%"><img src="docs/assets/manager-menu.png" alt="The manager's menu: installed applications and Settings"><br>
-      <sub>The menu, opened from iDrive: push to start, hold to stop, OPTION for settings</sub></td>
+      <sub>The app menu, opened from iDrive</sub></td>
     <td width="50%"><img src="docs/assets/manager-settings.gif" alt="An application's settings, opened from the menu"><br>
       <sub>An application's settings: OPTION on it in the menu</sub></td>
   </tr>
@@ -104,6 +104,12 @@ NBT are trademarks of BMW AG; QNX is a trademark of BlackBerry Limited.
 
 Screens come from the GUI simulator, framed as the head unit's 1440×540 panel;
 `make simulator && python3 tools/capture_ui.py` renders them again.
+
+The app menu opens in Icons view. The header switches between Icons and List
+and opens Manager settings. Push the controller to open the focused app. Hold
+the push to pick it up, turn to move it, and push again to place it. BACK
+cancels a move. A short OPTION press opens the app's settings. Holding OPTION
+stops it. **Reset apps order** in Settings sorts both views alphabetically.
 
 ## How it fits together
 

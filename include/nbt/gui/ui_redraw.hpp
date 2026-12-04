@@ -60,6 +60,7 @@ uint32_t barKey(const UiView &v);
  * scrolled by `scroll`: its box and each item's row in `d`. */
 void setList(Drawn &d, const UiView &v, int32_t y, int32_t width, int32_t rowHeight, size_t rows,
              int32_t scroll);
+void setAppTile(Drawn &d, const UiView &v, size_t i, int32_t x, int32_t y, int32_t w, int32_t h);
 
 /* Invalidates on `screen` what differs from `last` to `next`: all of it when
  * `whole`, `last` is not valid or the layout changed. */

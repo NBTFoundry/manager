@@ -26,7 +26,8 @@ typedef enum {
     NBT_INPUT_BACK,
     NBT_INPUT_HOME,
     NBT_INPUT_RELEASE,
-    NBT_INPUT_OPTION
+    NBT_INPUT_OPTION,
+    NBT_INPUT_OPTION_RELEASE
 } nbt_input;
 
 /* Hard key slots: the byte index in CCS35up 0xC47/0xC4F, the sensor bit in
@@ -67,7 +68,7 @@ void nbt_ccs_init(nbt_ccs *ccs, const nbt_ccs_config *config);
 /* Feeds one message and writes at most `max` inputs; returns how many. Each
  * input is one action, taken on press: a clockwise detent moves down, a push
  * selects (and its release is reported), up/down tilts move, BACK or a left
- * tilt goes back, MENU goes home and OPTION is reported. A right tilt and
+ * tilt goes back, MENU goes home and both OPTION edges are reported. A right tilt and
  * other hard keys are ignored. */
 size_t nbt_ccs_feed(nbt_ccs *ccs, unsigned fblock, unsigned inst, unsigned fkt, unsigned op,
                     const unsigned char *data, size_t length, nbt_input *out, size_t max);

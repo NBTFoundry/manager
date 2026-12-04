@@ -72,6 +72,9 @@ Reset between runs with `rm debug.log debug.log.1; touch debug.log; chmod 600 de
 | (same opening) | The FBlocks present in the car are logged once; keep these lines, they tell which MOST functions in `docs/most-functions.tsv` this car can answer | `gui ... MOST registry: <n> entries, FBlock key/first word in hex`, then `MOST registry 1-16: E501/xxxx ...` lines. None at all means the Registry attribute did not arrive (note it) |
 | Rotate one detent each way | Focus moves down (clockwise) and up | `input down`, `input up` |
 | Push, tilt up/down, tilt left, BACK | Select, up/down, back, back | `input select`, `input up`/`down`, `input back` |
+| Hold the push on an app in Icons and List, turn, then push again | The picked entry uses amber, and both views show the saved order on reopening. BACK during a move restores its starting position. | `input select`, `input release` |
+| Press and release OPTION, then try holding OPTION on a running app | A short press opens its settings. A hold stops the focused app. | `input option`, `input option release` |
+| Choose **Reset apps order** in Settings | Both views show the installed apps in A–Z order | — |
 | MENU | The manager closes; iDrive's main menu opens | `input menu`, `gui ... exit (closed by the user), status 0` |
 | Older CCS controller (if present) | Same mapping | same |
 | Wrong controller or keys | Find the instance and key slots (NBT-AAD's `NBT_MOST_LOG` capture shows them) and set them in `manager/controller.conf` (see `config/controller.conf.example`) | `controller config applied` |

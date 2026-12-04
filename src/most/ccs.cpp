@@ -46,6 +46,9 @@ void slotKey(unsigned char *slots, size_t slot, unsigned menu, unsigned back, in
                             : slot == menu   ? NBT_INPUT_HOME
                             : slot == option ? NBT_INPUT_OPTION
                                              : NBT_INPUT_NONE;
+    if (input == NBT_INPUT_OPTION && !pressed && slots[slot]) {
+        emit(out, max, count, NBT_INPUT_OPTION_RELEASE, 1);
+    }
     key(&slots[slot], pressed, input, out, max, count);
 }
 

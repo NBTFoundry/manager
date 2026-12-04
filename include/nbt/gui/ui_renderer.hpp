@@ -16,6 +16,7 @@ namespace gui {
  * the theme or the language did, or the frame is another one). */
 class UiRenderer {
 public:
+    static void prepare(UiView &view, uint64_t now);
     /* `changed`, when given: the part of the frame drawn (empty: none). */
     core::Status render(const UiView &view, const QrCode *qr, Frame &frame, Area *changed = NULL);
     /* The next render draws the whole frame: its pixels were changed

@@ -41,10 +41,13 @@ int UiController::press(Key key) {
         holding = 0;
         return 1;
     }
-    if (key == KeyOption) {
+    if (screen == Apps && appMenu.press(*this, key)) {
+        return 1;
+    }
+    if (key == KeyOption && (screen != Apps || !appMenu.enabled() || focus >= appCount)) {
         return optionKey(*this);
     }
-    if (key != KeyUp && key != KeyDown && key != KeySelect && key != KeyBack) {
+    if (key != KeyUp && key != KeyDown && key != KeySelect && key != KeyBack && key != KeyOption) {
         return -1;
     }
     if ((screen == SettingsSections || (screen == Settings && managerSettings())) &&
@@ -81,8 +84,12 @@ int UiController::press(Key key) {
         }
         message[0] = 0;
         if (focus < appCount) {
+            if (holding) {
+                return 0;
+            }
             holding = 1;
-            holdIndex = focus;
+            holdKey = key;
+            holdIndex = appMenu.appAt(focus, appCount);
             holdMs = clockMs;
             holdFired = 0;
             return 1;
@@ -200,12 +207,19 @@ int UiController::press(Key key) {
 }
 
 int UiController::release(Key key) {
-    if (key != KeySelect || !holding) {
+    if (!holding || key != holdKey) {
         return 0;
+    }
+    advanceHold(*this, clockMs);
+    if (!holding) {
+        return 1;
     }
     holding = 0;
     if (holdFired || screen != Apps || holdIndex >= appCount || inputBusy()) {
         return 0;
+    }
+    if (key == KeyOption) {
+        return optionKey(*this);
     }
     strcpy(target, apps[holdIndex]);
     queued = R_START;

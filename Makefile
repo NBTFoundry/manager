@@ -175,6 +175,7 @@ $(BUILD_DIR)/liblvgl.a: $(patsubst $(LVGL_DIR)/src/%.c,$(BUILD_DIR)/lvgl/%.o,$(L
 
 HOST_BINS = phone-test most-monitor core-test bridge-test most-test target-test nbt-verify nbt-verify-release release-copy-probe manager-state-test manager-store-probe manager-stage-probe manager-setup-probe manager-plugin-probe manager-plugin-swap-probe manager-refresh-probe fs-probe transaction-probe frame-test ui-test hold-test controller-config-test log-test test-app-host session-test http-test process-probe manager-probe managerd-test client-probe ui-probe qr-probe most-input-probe manager-gui-host launcher-host
 HOST_BINS += touch-test app-log-test crash-report-test controller-feed-test gamepad-test usb-gamepad-test focus-test app-pause-test input-trace-test capture-test capture-shim-test capture-install-probe hmi-restart-test language-test theme-test redraw-test plugin-texts
+HOST_BINS += app-menu-test
 host: $(addprefix $(BUILD_DIR)/,$(HOST_BINS)) $(BUILD_DIR)/libfake_dsi.so $(BUILD_DIR)/libfake_dsi_services.so $(BUILD_DIR)/libfake_dsi_base.so $(BUILD_DIR)/libfake_usbdi.so $(BUILD_DIR)/libnbt-capture-observer.so $(BUILD_DIR)/libnbt-capture-active.so
 
 define HOST_LINK
@@ -249,6 +250,8 @@ $(BUILD_DIR)/nbt-simulator: $(OBJ_DIR)/host/tools/simulator.o $(HOST_LIB) $(BUIL
 	$(HOST_LINK) -lX11 -lm
 
 $(BUILD_DIR)/ui-test: $(OBJ_DIR)/host/tests/test_ui.o $(HOST_LIB) $(BUILD_DIR)/liblvgl.a
+	$(HOST_LINK) -lm
+$(BUILD_DIR)/app-menu-test: $(OBJ_DIR)/testing/tests/test_app_menu.o $(TESTING_LIB) $(BUILD_DIR)/liblvgl.a
 	$(HOST_LINK) -lm
 $(BUILD_DIR)/language-test: $(OBJ_DIR)/host/tests/test_language.o $(HOST_LIB) $(BUILD_DIR)/liblvgl.a
 	$(HOST_LINK) -lm
@@ -334,6 +337,7 @@ test: host check-cxx
 	$(BUILD_DIR)/manager-state-test
 	$(BUILD_DIR)/frame-test
 	$(BUILD_DIR)/ui-test
+	$(BUILD_DIR)/app-menu-test
 	$(BUILD_DIR)/language-test
 	$(BUILD_DIR)/theme-test
 	$(BUILD_DIR)/redraw-test

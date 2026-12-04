@@ -105,6 +105,7 @@ int GuiSession::start(bool &workerStarted) {
     const core::Result<uint64_t> startMs = core::monotonicMs();
     language_.start(config_.root, config_.languagePath, ui_); // before any text is shown
     theme_.start(config_.root, config_.makePath);
+    ui_.appMenu.start(config_.root);
     if (config_.recovered) {
         ui_.setNotice(text(T_RECOVERED));
     }
@@ -153,12 +154,17 @@ int GuiSession::stepWorkerAndUi() {
         return -1;
     }
     const bool live = panel_.onPanel(display::kManagerSurface);
+    if (!live) {
+        ui_.holding = 0;
+    }
+    ui_.clockMs = nowMs_;
     ui_.managerPlacing = panel_.active(display::kManagerSurface) && !live; // the self test waits
     if (inputFd_ >= 0) {
         const int inputs = ui_.readInputFd(inputFd_, live);
         if (inputs < 0) {
             close(inputFd_);
             inputFd_ = -1;
+            ui_.holding = 0;
         } else if (inputs > 0 && live) {
             deadlineMs_ = nowMs_ + kIdleMs;
         }
@@ -180,6 +186,7 @@ int GuiSession::stepWorkerAndUi() {
     if (!ui_.view(view_).ok()) {
         return -1;
     }
+    UiRenderer::prepare(view_, nowMs_);
     // A change waits for the next frame slot (waitInput wakes for it).
     if (!hidden_ && view_ != shown_ && pacer_.due(nowMs_)) {
         if (drawFrame(view_)) {
