@@ -4,7 +4,7 @@
  * look and navigation. It installs nothing and opens no network session.
  *
  * Keys: Up/Down or mouse wheel to move, Enter/Space or click to select (hold
- * on an application for its settings), Backspace/Escape/Left to go back, M
+ * on an application to move it), O for OPTION (its settings), Backspace/Escape/Left to go back, M
  * for the iDrive MENU key, Q or Ctrl+C to quit. On the pairing screen, U
  * simulates the phone: the first press opens the upload page, the second
  * uploads a package for "test". Starting an application closes the manager.
@@ -18,6 +18,10 @@
  * Themes: NBT_THEME is the Theme setting (auto|bmw|mini|supra, default auto);
  * NBT_SIM_CAR_MAKE is the car's make (bmw|mini|supra), unset as on a car that
  * reports none. Settings > Theme changes it.
+ * Applications: NBT_SIM_APPS lists the installed ones instead of media-player
+ * and test, comma-separated, for captures: `id` or `id|status`, which runs it
+ * with that status line (android-auto|Connected,gauges,doom). NBT_SIM_UPLOAD
+ * names the application U uploads (default test).
  * Usage: nbt-simulator [scale] */
 #include "nbt/core/system.hpp"
 #include "nbt/gui/frame.hpp"
@@ -53,27 +57,29 @@ static void on_signal(int number) {
 
 /* Simulated worker: U opens the page and then uploads a package; an approved
  * installation completes after a short health check. */
-/* Two applications; the first is running, to try stopping it from its settings. */
-#define APPS 2
-static const char *const apps[APPS] = {"media-player", "test"};
+/* Two applications by default; the first is running, to try stopping it from
+ * its settings. NBT_SIM_APPS replaces them (sim_apps). */
+#define APPS_MAX 16
+static int app_count = 2;
+static char apps[APPS_MAX][49] = {"media-player", "test"};
+static char statuses[APPS_MAX][48];
 static struct {
     int state; /* STATUS state number, see PROTOCOL.md */
     char app[48];
     unsigned installed; /* installed version number */
     uint64_t since_ms;
     char digest[65];
-    int running[APPS];
+    int running[APPS_MAX];
     int stopping; /* index being stopped, or -1 */
     uint64_t stop_ms;
     int started; /* 1 + the application a START started: the manager closes */
     char message[64];
-    int autostart[APPS]; /* Start with the car: 0 off, 1 on, 2 on but paused (media-player) */
+    int autostart[APPS_MAX]; /* Start with the car: 0 off, 1 on, 2 on but paused (media-player) */
 } w = {0, "", 1, 0, "", {1, 0}, -1, 0, 0, "-", {2, 0}};
 
-/* What each application declares in its package. */
-static const char *const declared[APPS] = {NULL,
-                                           "background|Background color|blue|blue,red,green,black"};
-static nbt_settings settings[APPS];
+/* What the test application declares in its package. */
+static const char kTestDeclared[] = "background|Background color|blue|blue,red,green,black";
+static nbt_settings settings[APPS_MAX];
 /* The manager's own (src/lifecycle/manager_settings.cpp), kept in memory here. */
 static const char *const manager_declared[] = {
     "debug_log|Debug log|off|off,on", "invert|Invert knob|off|off,on",
@@ -84,8 +90,8 @@ static bool pairing = false, phonePending = false;
 
 static void declare(void) {
     size_t i;
-    for (i = 0; i < APPS; ++i) {
-        if (declared[i] && nbt_settings_add(&settings[i], declared[i])) {
+    for (i = 0; i < (size_t)app_count; ++i) {
+        if (!strcmp(apps[i], "test") && nbt_settings_add(&settings[i], kTestDeclared)) {
             abort();
         }
     }
@@ -96,9 +102,36 @@ static void declare(void) {
     }
 }
 
+/* NBT_SIM_APPS: the installed applications, `id` or `id|status` (running). */
+static void sim_apps(void) {
+    const char *list = getenv("NBT_SIM_APPS");
+    char copy[APPS_MAX * 100];
+    char *next, *entry, *bar;
+    if (!list || !*list || strlen(list) >= sizeof(copy)) {
+        snprintf(statuses[1], sizeof(statuses[1]), "Hello v1");
+        return;
+    }
+    strcpy(copy, list);
+    app_count = 0;
+    for (next = copy; (entry = strsep(&next, ",")) && app_count < APPS_MAX;) {
+        if (!*entry) {
+            continue;
+        }
+        bar = strchr(entry, '|');
+        if (bar) {
+            *bar = 0;
+            snprintf(statuses[app_count], sizeof(statuses[app_count]), "%s", bar + 1);
+        }
+        snprintf(apps[app_count], sizeof(apps[app_count]), "%s", entry);
+        w.running[app_count] = bar != NULL;
+        w.autostart[app_count] = 0;
+        ++app_count;
+    }
+}
+
 static int app_index(const char *name) {
     int i;
-    for (i = 0; i < APPS; ++i) {
+    for (i = 0; i < app_count; ++i) {
         if (!strcmp(apps[i], name)) {
             return i;
         }
@@ -259,20 +292,23 @@ static void worker(const char *command, char *reply, size_t size, uint64_t now) 
         snprintf(w.message, sizeof(w.message), "Application stopped");
     }
     if (!strcmp(command, "LIST")) {
-        snprintf(reply, size, "APPS\t%d\t%s\t%s", APPS, apps[0], apps[1]);
+        size_t used = (size_t)snprintf(reply, size, "APPS\t%d", app_count);
+        for (int i = 0; i < app_count && used < size; ++i) {
+            used += (size_t)snprintf(reply + used, size - used, "\t%s", apps[i]);
+        }
     } else if (!strcmp(command, "SERVICES")) {
         snprintf(reply, size, "SERVICES\t0");
     } else if (!strcmp(command, "RUNNING status")) {
         int i, count = 0;
         size_t used;
-        for (i = 0; i < APPS; ++i) {
+        for (i = 0; i < app_count; ++i) {
             count += w.running[i];
         }
         used = (size_t)snprintf(reply, size, "RUNNING\t%d", count);
-        for (i = 0; i < APPS && used < size; ++i) {
+        for (i = 0; i < app_count && used < size; ++i) {
             if (w.running[i]) {
-                used += (size_t)snprintf(reply + used, size - used, "\t%s%s", apps[i],
-                                         i == 1 ? "|Hello v1" : "");
+                used += (size_t)snprintf(reply + used, size - used, "\t%s%s%s", apps[i],
+                                         statuses[i][0] ? "|" : "", statuses[i]);
             }
         }
     } else if (!strncmp(command, "SESSION ", 8)) {
@@ -399,7 +435,7 @@ static void worker(const char *command, char *reply, size_t size, uint64_t now) 
         if (w.autostart[index] == 2) {
             w.autostart[index] = 1; /* a start by hand resumes automatic starts */
         }
-        if (w.running[index] && index == 0) {
+        if (w.running[index] && !strcmp(apps[index], "media-player")) {
             snprintf(reply, size, "ERR running");
         } else {
             w.running[index] = 1;
@@ -439,7 +475,8 @@ static void phone(void) {
         if (!fixed_digest(w.digest)) {
             random_hex(w.digest, 32);
         }
-        snprintf(w.app, sizeof(w.app), "test");
+        const char *upload = getenv("NBT_SIM_UPLOAD");
+        snprintf(w.app, sizeof(w.app), "%s", upload && *upload ? upload : "test");
     }
 }
 
@@ -534,6 +571,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     ui.appMenu.start(NULL);
+    sim_apps();
     declare();
     ui.setVersion(sim_version());
     sim_language(ui);
@@ -645,7 +683,7 @@ int main(int argc, char **argv) {
                 dirty = 1;
             }
         }
-        if (ui.wantsExit()) {
+        if (ui.wantsExit() || w.started) {
             /* A started application takes the screen and the manager closes;
              * here the manager simply opens again. */
             if (!w.started) {

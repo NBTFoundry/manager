@@ -6,11 +6,16 @@
 
     make simulator && python3 tools/capture_ui.py [--out docs/assets]
     make simulator && python3 tools/capture_ui.py --languages --out /tmp/languages
+    make simulator && python3 tools/capture_ui.py --site --out /tmp/site
 
-Needs Xvfb, python-xlib, ffmpeg and ImageMagick (`magick`); pngquant is used
-when present. The simulator's worker is simulated: nothing is installed.
---languages captures the main screens in each language instead, to review
-translations on the panel (not for the documentation).
+Needs Xvfb, python-xlib, ffmpeg (with libwebp) and ImageMagick (`magick`);
+pngquant is used when present. The simulator's worker is simulated: nothing is
+installed. --languages captures the main screens in each language instead, to
+review translations on the panel (not for the documentation). --site captures
+the website's (NBTFoundry.github.io): the menu in each theme
+(<theme>-apps.png, for its tools/phone_car.py themes), the hero's clip
+(apps-live.webp and its still apps.webp, for site/screens) and the install
+clip (install.webp, for tools/phone_car.py install).
 """
 
 import argparse
@@ -30,6 +35,11 @@ SIM = ROOT / "build" / "nbt-simulator"
 WIDTH, HEIGHT = 1440, 540          # the GUI's frame, the panel's own size as on the car
 PANEL_W, PANEL_H = 1440, 540       # the head unit's panel, which the GUI fills
 DIGEST = "3f9a6c1e8b2d47f0a5c3e9d1b7f2a4c6e8d0b3f5a7c9e1d3b5f7a9c1e3d5b7f9"
+# The catalog's applications, each with its icon; Android Auto runs. The
+# install clips add media-player, the application the phone app's clip installs.
+CATALOG = "android-auto|Connected,diagnostics,doom,fbneo,gauges,pcsx,picodrive,snes9x"
+INSTALL = dict(NBT_SIM_APPS="android-auto|Connected,diagnostics,doom,gauges,media-player,snes9x",
+               NBT_SIM_UPLOAD="media-player")
 
 
 class Session:
@@ -49,8 +59,8 @@ class Session:
             number += chunk
         os.close(r)
         self.name = ":" + number.decode().strip()
-        env = dict(os.environ, DISPLAY=self.name, NBT_SIM_VERSION="v1", NBT_SIM_DIGEST=DIGEST,
-                   **environment)
+        env = dict(os.environ, DISPLAY=self.name, NBT_SIM_VERSION="v1", NBT_SIM_DIGEST=DIGEST)
+        env.update(environment)
         self.sim = subprocess.Popen([str(SIM), "1"], env=env, stdout=subprocess.DEVNULL,
                                     stderr=subprocess.DEVNULL)
         self.d = xdisplay.Display(self.name)
@@ -102,15 +112,100 @@ def frame_still(src, dst):
         subprocess.run(["pngquant", "--force", "--skip-if-larger", "--output", str(dst), "--", str(dst)])
 
 
-def frame_gif(src, dst, width=960, fps=12):
+def frame_gif(src, dst, width=960, fps=12, colors=96):
     """The recording, padded to the panel and scaled for a README."""
     pad = f"pad={PANEL_W}:{PANEL_H}:(ow-iw)/2:(oh-ih)/2:black"
     chain = f"fps={fps},{pad},scale={width}:-1:flags=lanczos"
     subprocess.run([
         "ffmpeg", "-loglevel", "error", "-y", "-i", str(src), "-filter_complex",
-        f"[0:v]{chain},split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];"
+        f"[0:v]{chain},split[a][b];[a]palettegen=max_colors={colors}:stats_mode=diff[p];"
         f"[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle",
         "-loop", "0", str(dst)], check=True)
+
+
+def webp(src, dst, width=960, fps=12, quality=None):
+    """The recording as an animated WebP for the website: lossy at `quality`, else lossless.
+    Repeated frames are merged into one shown longer, so the still screens cost nothing."""
+    from PIL import Image, ImageChops  # Pillow, only for the website's captures
+
+    with tempfile.TemporaryDirectory(prefix="nbt-frames-") as folder:
+        subprocess.run([
+            "ffmpeg", "-loglevel", "error", "-y", "-i", str(src), "-vf",
+            f"fps={fps},scale={width}:-1:flags=lanczos", str(Path(folder) / "%04d.png")], check=True)
+        frames, durations = [], []
+        for path in sorted(Path(folder).iterdir()):
+            frame = Image.open(path).convert("RGB")
+            if frames and not ImageChops.difference(frame, frames[-1]).getbbox():
+                durations[-1] += 1000 // fps
+                continue
+            frames.append(frame)
+            durations.append(1000 // fps)
+    options = dict(lossless=True) if quality is None else dict(quality=quality)
+    frames[0].save(dst, save_all=True, append_images=frames[1:], duration=durations, loop=0,
+                   method=6, minimize_size=True, allow_mixed=quality is not None, **options)
+
+
+def release():
+    """The newest release, as a car's title shows it."""
+    tag = subprocess.run(["git", "-C", str(ROOT), "describe", "--tags", "--abbrev=0", "--match", "v*"],
+                         capture_output=True, text=True).stdout.strip()
+    return tag[1:] if tag else "v1"
+
+
+def record_apps(path, list_view=False, **environment):
+    """The catalog in Icons view: turn to Gauges, pick it up, move it first and
+    place it; with `list_view`, then switch to List."""
+    s = Session(NBT_SIM_APPS=CATALOG, **environment)
+    try:
+        rec = s.record(path, 12 if list_view else 9.5)
+        time.sleep(0.9)
+        for _ in range(4):
+            s.key("Down", after=0.45)                                  # to Gauges
+        s.key("Return", hold=1.7, after=0.4)                           # hold: picked up
+        for _ in range(4):
+            s.key("Up", after=0.45)                                    # turn: moved first
+        s.key("Return", after=0.4)                                     # push: placed
+        if list_view:
+            s.key("Up", after=0.6)                                     # Icons | List
+            s.key("Return", after=0.3)                                 # List
+        rec.wait()
+    finally:
+        s.close()
+
+
+def record_install(path, **environment):
+    """A phone sends an update; the driver reviews and installs it."""
+    s = Session(**INSTALL, **environment)
+    try:
+        rec = s.record(path, 11)
+        time.sleep(1.0)
+        s.key("u", after=1.6)                                          # upload arrives: review
+        s.key("Down", after=0.9)                                       # Install
+        s.key("Return", after=2.4)                                     # the one confirmation
+        rec.wait()
+    finally:
+        s.close()
+
+
+def capture_site(out):
+    """The website's captures, named in the module's description."""
+    version = release()
+    for theme in ("bmw", "mini", "supra"):
+        s = Session(NBT_SIM_APPS=CATALOG, NBT_SIM_VERSION=version, NBT_THEME=theme)
+        try:
+            s.key("Down"); s.key("Down", after=0.6)                    # Doom: the theme's focus
+            s.still(out / f"{theme}-apps.png")
+        finally:
+            s.close()
+    with tempfile.TemporaryDirectory(prefix="nbt-capture-") as temporary:
+        tmp = Path(temporary)
+        record_apps(tmp / "apps.mkv", NBT_SIM_VERSION=version)
+        webp(tmp / "apps.mkv", out / "apps-live.webp", quality=80)
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", "0.6", "-i", str(tmp / "apps.mkv"),
+                        "-frames:v", "1", "-vf", "scale=960:-1:flags=lanczos", "-c:v", "libwebp",
+                        "-q:v", "86", str(out / "apps.webp")], check=True)
+        record_install(tmp / "install.mkv", NBT_SIM_VERSION=version)
+        webp(tmp / "install.mkv", out / "install.webp")
 
 
 def capture_languages(out):
@@ -160,6 +255,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, default=ROOT / "docs" / "assets")
     parser.add_argument("--languages", action="store_true", help="each language's screens, for review")
+    parser.add_argument("--site", action="store_true", help="the website's captures")
     args = parser.parse_args()
     if not SIM.is_file():
         sys.exit(f"{SIM} is missing: run make simulator")
@@ -167,22 +263,28 @@ def main():
         if not shutil.which(tool):
             sys.exit(f"{tool} is required")
     args.out.mkdir(parents=True, exist_ok=True)
-    if args.languages:
-        capture_languages(args.out)
+    if args.languages or args.site:
+        (capture_languages if args.languages else capture_site)(args.out)
         print(f"captures in {args.out}")
         return
     with tempfile.TemporaryDirectory(prefix="nbt-capture-") as temporary:
         tmp = Path(temporary)
 
-        # Stills: the menu, the manager's settings, pairing (Wi-Fi code, then the
-        # six digits). MENU would close the manager and end the simulator.
-        s = Session()
+        # Stills: the menu (the catalog's applications), the manager's settings,
+        # pairing (Wi-Fi code, then the six digits). MENU would close the
+        # manager and end the simulator.
+        s = Session(NBT_SIM_APPS=CATALOG)
         try:
             s.still(tmp / "menu.png")
+        finally:
+            s.close()
+        s = Session()
+        try:
             s.key("Down"); s.key("Down"); s.key("Return", after=0.8)   # Settings
             s.still(tmp / "settings.png")
-            for _ in range(6):
+            for _ in range(3):
                 s.key("Down")
+            s.key("Return", after=0.8)                                 # Phone
             s.key("Return", after=1.5)                                 # Pair a phone
             s.still(tmp / "pair-qr.png")
             s.key("u", after=1.5)                                      # a phone asks to pair
@@ -198,19 +300,12 @@ def main():
         finally:
             s.close()
 
-        # Animation: a phone sends an update; the driver reviews and installs it.
-        s = Session()
-        try:
-            video = tmp / "install.mkv"
-            rec = s.record(video, 11)
-            time.sleep(1.0)
-            s.key("u", after=1.6)                                      # upload arrives: review
-            s.key("Down", after=0.9)                                   # Install
-            s.key("Return", after=2.4)                                 # the one confirmation
-            rec.wait()
-        finally:
-            s.close()
-        frame_gif(video, args.out / "manager-install.gif")
+        # Animations: moving an application, then List; a phone sends an
+        # update and the driver reviews and installs it.
+        record_apps(tmp / "apps.mkv", list_view=True)
+        frame_gif(tmp / "apps.mkv", args.out / "manager-apps.gif", colors=160)
+        record_install(tmp / "install.mkv")
+        frame_gif(tmp / "install.mkv", args.out / "manager-install.gif", colors=128)
 
         # Animation: OPTION on an application opens its settings.
         s = Session()

@@ -83,10 +83,16 @@ NBT are trademarks of BMW AG; QNX is a trademark of BlackBerry Limited.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/assets/manager-menu.png" alt="The manager's menu: installed applications and Settings"><br>
+    <td width="50%"><img src="docs/assets/manager-menu.png" alt="The manager's menu: the installed applications as icons, Android Auto running"><br>
       <sub>The app menu, opened from iDrive</sub></td>
-    <td width="50%"><img src="docs/assets/manager-settings.gif" alt="An application's settings, opened from the menu"><br>
+    <td width="50%"><img src="docs/assets/manager-apps.gif" alt="Gauges picked up with a held push, turned to the first place and placed; then the List view"><br>
+      <sub>Hold the push to move an app; List is the other view</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/manager-settings.gif" alt="An application's settings, opened from the menu"><br>
       <sub>An application's settings: OPTION on it in the menu</sub></td>
+    <td><img src="docs/assets/manager-settings.png" alt="The manager's settings: its sections"><br>
+      <sub>The manager's own settings</sub></td>
   </tr>
   <tr>
     <td><img src="docs/assets/manager-pair-qr.png" alt="Pair a phone: a Wi-Fi QR code for the phone app"><br>
@@ -95,15 +101,15 @@ NBT are trademarks of BMW AG; QNX is a trademark of BlackBerry Limited.
       <sub>…and the driver confirms the six digits the phone shows</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/assets/manager-settings.png" alt="The manager's settings list"><br>
-      <sub>The manager's own settings</sub></td>
     <td><img src="docs/assets/manager-app.png" alt="The test application: HELLO WORLD on a blue background"><br>
       <sub>An application on the panel (the test application)</sub></td>
+    <td></td>
   </tr>
 </table>
 
 Screens come from the GUI simulator, framed as the head unit's 1440×540 panel;
-`make simulator && python3 tools/capture_ui.py` renders them again.
+`make simulator && python3 tools/capture_ui.py` renders them again (`--site`:
+the website's).
 
 The app menu opens in Icons view. The header switches between Icons and List
 and opens Manager settings. Push the controller to open the focused app. Hold
@@ -174,9 +180,11 @@ runs the format, line-limit, C++ rule and static-initializer checks.
 
 **Simulator.** `make run-simulator` (`SCALE=3` to enlarge) opens an X11 preview
 of the manager's GUI: the real GUI controller and LVGL renderer against a
-simulated worker with two applications. Up/Down to move, Enter to select (hold it
-on an application for its settings), Backspace or Escape to go back, M for MENU,
-U to simulate a phone's pairing request or upload, Q to quit. It installs nothing
+simulated worker with two applications (`NBT_SIM_APPS=android-auto|Connected,doom`
+lists others; `|` runs one). Up/Down to move, Enter to select (hold it on an
+application to move it), O for OPTION (its settings), Backspace or Escape to go
+back, M for MENU, U to simulate a phone's pairing request or upload
+(`NBT_SIM_UPLOAD` names its application), Q to quit. It installs nothing
 and opens no network session. `NBT_LANGUAGE=fr` (or `auto`, `en`, `de`, `it`,
 `es`, `zh`, `ja`) sets the language and `NBT_SIM_CAR_LANGUAGE=13` iDrive's;
 `python3 tools/capture_ui.py --languages --out <dir>` renders the main screens
