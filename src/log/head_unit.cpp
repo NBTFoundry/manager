@@ -150,11 +150,12 @@ WifiParts wifiParts() {
 }
 
 void wifiFingerprint(char *out, size_t size) {
-    // libwfdcfg's folder is not known for every unit: the first one found.
-    static const char *const kWfdcfg[] = {"/usr/lib/graphics/omap5430_ES2_0/libwfdcfg.so",
-                                          "/lib/graphics/omap5430_ES2_0/libwfdcfg.so",
-                                          "/fs/sda0/repository/istep/lib/graphics/"
-                                          "omap5430_ES2_0/libwfdcfg.so"};
+    // libwfdcfg's folder (the package's, or the path iDrive loads from): the
+    // first one found.
+    static const char *const kWfdcfg[] = {
+        "/lib/graphics/omap5430/libwfdcfg.so", // the HMI's library path (car inventory)
+        "/lib/graphics/omap5430_ES2_0/libwfdcfg.so",
+        "/fs/sda0/repository/istep/lib/graphics/omap5430_ES2_0/libwfdcfg.so"};
     char direct[13], supplicant[13], wfdcfg[13], mdns[13];
     shortSha1(kWifiDirect, direct);
     shortSha1("/opt/conn/bin/wpa_supplicant", supplicant);
