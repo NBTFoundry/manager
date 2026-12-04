@@ -128,6 +128,39 @@ static int test_frames(void) {
     return 0;
 }
 
+/* A 1440x540 F-series unit touched in its four corners, as a capture
+ * there recorded it: each message over 2 to 4 datagrams of 24 to 64 bytes
+ * (1 to 6 records), the record numbers running on across messages. */
+static int test_four_corners(void) {
+    uint8_t dg[4][112];
+    size_t sizes[4];
+    TouchSample samples[4];
+    TouchFrames frames;
+    const int corners[4][2] = {{0, 0}, {1439, 0}, {0, 539}, {1439, 539}};
+    const size_t splits[4][5] = {{1, 5, 6, 0}, {6, 6, 0}, {2, 4, 6, 0}, {1, 3, 6, 2, 0}};
+    uint8_t record = 0;
+    for (int c = 0; c < 4; ++c) {
+        for (uint8_t state = 1; state <= 3; state = static_cast<uint8_t>(state + 2)) {
+            const TouchContact finger[] = {{0, state, static_cast<uint16_t>(corners[c][0]),
+                                            static_cast<uint16_t>(corners[c][1])}};
+            const size_t *split = splits[(c + state) % 4];
+            const size_t n = build(finger, 1, record, split, dg, sizes);
+            record = static_cast<uint8_t>(record + 12);
+            CHECK(n >= 2 && n <= 4);
+            int got = 0;
+            for (size_t i = 0; i < n; ++i) {
+                CHECK(sizes[i] >= 24 && sizes[i] <= 64);
+                got = frames.feed(dg[i], sizes[i], samples, 4);
+                CHECK(i + 1 == n ? got == 1 : got == 0);
+            }
+            CHECK(samples[0].count == 1 && samples[0].contacts[0].state == state &&
+                  samples[0].contacts[0].x == corners[c][0] &&
+                  samples[0].contacts[0].y == corners[c][1]);
+        }
+    }
+    return 0;
+}
+
 static TouchSample at(uint8_t state, int x, int y, uint8_t id = 0) {
     TouchSample s;
     memset(&s, 0, sizeof(s));
@@ -235,7 +268,7 @@ static int app_pointer() {
 }
 
 int main(void) {
-    if (test_frames() || test_gestures() || app_pointer()) {
+    if (test_frames() || test_four_corners() || test_gestures() || app_pointer()) {
         return 1;
     }
     puts("touch-test: OK");
