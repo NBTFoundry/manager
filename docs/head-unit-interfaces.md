@@ -577,6 +577,9 @@ apps.
   MINI keeps `Manufacturer=BMW`; the Supra has `Manufacturer=Toyota`. The
   file exists only on a car coded for CarPlay. The manager's Automatic theme
   uses it (`src/model/theme.cpp`); MINI and Supra are not car-verified.
+  Makes to themes: BMW, BMW i (`OEM_BMWi.png`) and BMW M → BMW; MINI → MINI;
+  Toyota → Supra; Rolls-Royce (`OEM_RR.png`) and no `carplay.ini` → BMW,
+  the fallback (`tests/test_theme.cpp`).
 - **iDrive's own choice.** `HmiMain3D` takes `-brand=bmw|mini|bmwi|rr`
   (default `bmw`) and loads that skin from `/opt/hmi/ID5/data/ro/<brand>/`;
   `pidin` shows no `-brand` on the G31. This firmware holds `bmw`, `bmwm` and
