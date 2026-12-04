@@ -180,6 +180,7 @@ int nbt_manager_bootstrap(const char *root, int input, uint64_t key_size, uint64
             fail(error, error_size, text);
             goto done;
         }
+        (void)nbt_hmi_tighten_plugins(&hmi);
     }
     if (nbt_manager_plugin_preflight(&hmi, fileno(release), fileno(key), compat, digest, error,
                                      error_size)) {

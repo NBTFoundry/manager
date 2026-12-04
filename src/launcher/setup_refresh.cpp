@@ -165,6 +165,7 @@ int refreshPlugin(const char *hmiRoot, int releaseFd, int keyFd, const char *com
         snprintf(text, sizeof(text), "HMI layout: %s", reason ? reason : "unsupported");
         return fail(error, errorSize, text);
     }
+    (void)nbt_hmi_tighten_plugins(&hmi);
     nbt::launcher::RealReleaseVerifier verifier;
     nbt::launcher::PluginInstaller installer(verifier);
     if (texts.size) {

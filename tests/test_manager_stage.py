@@ -488,6 +488,31 @@ class ManagerStageTests(unittest.TestCase):
         self.assertFalse(self.root.exists())
         self.assertEqual(self.victim.read_text(), "unchanged")
 
+    def test_bootstrap_tightens_permissive_plugins_directory(self):
+        release = (self.path / "release-1").read_bytes()
+        key = (self.path / "manager.pub").read_bytes()
+        args = [LAUNCHER, "--bootstrap-manager", str(len(key)), str(len(release)), "demo-1",
+                hashlib.sha256(release).hexdigest()]
+        gid = os.getgid()
+
+        for label, mode, trusted in (("world-writable Plugins", 0o777, True),
+                                     ("group-writable Plugins without trusted gid", 0o775, False)):
+            with self.subTest(label), tempfile.TemporaryDirectory() as directory:
+                self.root = Path(directory) / "managed"
+                hmi = Path(directory) / "hmi"
+                hmi.mkdir(mode=0o755)
+                (hmi / "Plugins/NbtAad").mkdir(parents=True)
+                (hmi / "Plugins/NbtAad/keep.txt").write_text("aad")
+                (hmi / "Plugins").chmod(mode)
+                env = dict(os.environ, NBT_TEST_MANAGER_ROOT=str(self.root),
+                           NBT_TEST_HMI_ROOT=str(hmi))
+                if trusted:
+                    env["NBT_TEST_HMI_TRUSTED_GID"] = str(gid)
+                result = subprocess.run(args, input=key + release, capture_output=True, env=env)
+                self.assertEqual((result.returncode, result.stdout), (0, b"INSTALLED\n"), result.stderr)
+                self.assertEqual((hmi / "Plugins").stat().st_mode & 0o777, 0o755)
+                self.assertEqual((hmi / "Plugins/NbtAad/keep.txt").read_text(), "aad")
+
     def test_bootstrap_names_unsafe_plugins_directory_reasons(self):
         release = (self.path / "release-1").read_bytes()
         key = (self.path / "manager.pub").read_bytes()
@@ -495,35 +520,37 @@ class ManagerStageTests(unittest.TestCase):
                 hashlib.sha256(release).hexdigest()]
         gid = os.getgid()
 
-        with self.subTest("world-writable Plugins"):
+        with self.subTest("world-writable Plugins/NbtManager"):
             with tempfile.TemporaryDirectory() as directory:
                 self.root = Path(directory) / "managed"
                 hmi = Path(directory) / "hmi"
-                hmi.mkdir(mode=0o755)
-                (hmi / "Plugins").mkdir()
-                (hmi / "Plugins").chmod(0o777)
+                (hmi / "Plugins/NbtManager").mkdir(parents=True)
+                hmi.chmod(0o755)
+                (hmi / "Plugins").chmod(0o755)
+                (hmi / "Plugins/NbtManager").chmod(0o777)
                 env = dict(os.environ, NBT_TEST_MANAGER_ROOT=str(self.root),
                            NBT_TEST_HMI_ROOT=str(hmi), NBT_TEST_HMI_TRUSTED_GID=str(gid))
                 result = subprocess.run(args, input=key + release, capture_output=True, env=env)
                 self.assertEqual(
                     (result.returncode, result.stderr),
-                    (1, f"HMI layout: Plugins writable by other users (mode 0777, gid {gid})\n".encode()),
+                    (1, f"HMI layout: Plugins/NbtManager writable by other users (mode 0777, gid {gid})\n".encode()),
                 )
                 self.assertFalse(self.root.exists())
 
-        with self.subTest("group-writable Plugins without trusted gid"):
+        with self.subTest("group-writable Plugins/NbtManager without trusted gid"):
             with tempfile.TemporaryDirectory() as directory:
                 self.root = Path(directory) / "managed"
                 hmi = Path(directory) / "hmi"
-                hmi.mkdir(mode=0o755)
-                (hmi / "Plugins").mkdir()
-                (hmi / "Plugins").chmod(0o775)
+                (hmi / "Plugins/NbtManager").mkdir(parents=True)
+                hmi.chmod(0o755)
+                (hmi / "Plugins").chmod(0o755)
+                (hmi / "Plugins/NbtManager").chmod(0o775)
                 env = dict(os.environ, NBT_TEST_MANAGER_ROOT=str(self.root),
                            NBT_TEST_HMI_ROOT=str(hmi))
                 result = subprocess.run(args, input=key + release, capture_output=True, env=env)
                 self.assertEqual(
                     (result.returncode, result.stderr),
-                    (1, f"HMI layout: Plugins writable by other users (mode 0775, gid {gid})\n".encode()),
+                    (1, f"HMI layout: Plugins/NbtManager writable by other users (mode 0775, gid {gid})\n".encode()),
                 )
                 self.assertFalse(self.root.exists())
 

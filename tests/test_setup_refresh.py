@@ -225,6 +225,16 @@ class SetupRefreshTests(unittest.TestCase):
         self.assertEqual(result.stdout, b"remount rw\n")
         self.assertEqual(self.plugin(), self.expected_plugin(1))
 
+    def test_refresh_tightens_world_writable_plugins_directory(self):
+        self.install(4, plugin_from=1)
+        plugins = self.hmi / "Plugins"
+        plugins.chmod(0o777)
+        result = self.refresh()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, b"remount rw\nremount ro\nchanged=2\n")
+        self.assertEqual(plugins.stat().st_mode & 0o777, 0o755)
+        self.assertEqual(self.plugin(), self.expected_plugin(4))
+
     def test_partition_goes_back_read_only_after_a_failure(self):
         self.install(4, plugin_from=1)
         self.hmi.chmod(0o757)  # an unsafe plugin folder: the swap is refused

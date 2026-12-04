@@ -310,6 +310,13 @@ int nbt_hmi_init(nbt_hmi_fs *hmi, const char *root);
  * must be a directory of the installing user on a writable qnx6 filesystem,
  * writable by nobody else except root's group (the car's folder is 0775). */
 int nbt_hmi_check(nbt_hmi_fs *hmi, const char *root, const char **reason);
+/* When `<root>/Plugins` is an existing real directory (not a symbolic link) on
+ * `hmi->device` owned by `hmi->owner` with overly permissive mode (such as
+ * `0777` created by third-party installers), tighten it to `0755` and verify
+ * the inode did not change. Returns 0 when absent, already safe, non-directory
+ * or unowned (leaving those refusals for `nbt_hmi_entries_check`), or -1 on a
+ * chmod/verification failure. */
+int nbt_hmi_tighten_plugins(nbt_hmi_fs *hmi);
 int nbt_hmi_space(nbt_hmi_fs *hmi, uint64_t required);
 int nbt_hmi_entries(nbt_hmi_fs *hmi, int temporary);
 /* As nbt_hmi_entries; on failure (-1), writes an "HMI layout: <reason>"

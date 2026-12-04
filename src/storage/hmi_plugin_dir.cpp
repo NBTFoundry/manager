@@ -142,6 +142,36 @@ int nbt_hmi_check(nbt_hmi_fs *h, const char *root, const char **reason) {
                : 0;
 }
 
+int nbt_hmi_tighten_plugins(nbt_hmi_fs *h) {
+    char plugins[NBT_PATH_MAX];
+    struct stat st, after;
+    if (!h || hmiDir(h, h->root, true) ||
+        snprintf(plugins, sizeof(plugins), "%s/Plugins", h->root) >= (int)sizeof(plugins)) {
+        errno = EPERM;
+        return -1;
+    }
+    if (lstat(plugins, &st)) {
+        return errno == ENOENT ? 0 : -1;
+    }
+    if (!S_ISDIR(st.st_mode) || st.st_dev != h->device || st.st_uid != h->owner ||
+        SafePathOpen::carModeSafe(&st)) {
+        return 0;
+    }
+    if (chmod(plugins, 0755) || lstat(plugins, &after)) {
+        return -1;
+    }
+    if (!S_ISDIR(after.st_mode) || after.st_dev != st.st_dev || after.st_ino != st.st_ino ||
+        after.st_uid != h->owner || !SafePathOpen::carModeSafe(&after)) {
+        errno = EPERM;
+        return -1;
+    }
+#ifndef __QNX__
+    return SafePathOpen::syncDirPath(h->root);
+#else
+    return 0;
+#endif
+}
+
 const char *nbt_hmi_name(unsigned index) {
     return index < NBT_HMI_FILES ? kHmiNames[index] : NULL;
 }
