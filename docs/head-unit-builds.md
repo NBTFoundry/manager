@@ -33,6 +33,11 @@ Where it shows:
   the SHA-1 of `wifidir_app`, `wpa_supplicant`, `libwfdcfg.so` and
   `carplay/mdnsd` (`-` when missing). These files changed in steps (builds
   X20511I, Y21432J, Y22292I); the hashes place a Wi-Fi report on one step.
+- The Wi-Fi Direct settings files are the same in every NBT Evo build; only
+  the programs change.
+- CarPlay: builds before X20511I offer the phone no wide screen (largest
+  900x540), so CarPlay shows pillarboxed on a 1440x540 screen; X20511I and
+  later add 1440x540, 1280x480 and 1180x480.
 
 ## Host tests
 
