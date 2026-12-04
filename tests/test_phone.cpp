@@ -165,6 +165,7 @@ static bool run() {
     TEST_CHECK(
         !phoneContextSafe("{\"graphicalContext\":{\"visibleContext\":1023,\"focusIndex\":0}}"));
     TEST_CHECK(!phoneContextSafe("{\"graphicalContext\":{\"visibleContext\":692}}"));
+    TEST_CHECK(!phoneContextSafe("{\"graphicalContext\":{\"visibleContext\":1013}}"));
     // Every screen without a focused widget reports GFXIDENTIFIER_INVALID (car
     // 0.15.0: 1171 and Media/Radio refused the phone).
     TEST_CHECK(phoneContextSafe("{\"graphicalContext\":{\"visibleContext\":1171,"

@@ -311,16 +311,18 @@ bool phoneContextRead(const char *json, int &context) {
     return true;
 }
 bool phoneContextSafe(const char *json) {
-    // Any screen of iDrive's but a camera view: 1023 (F-series NBTevo_Y24073J)
-    // and 692 (Supra Top View) are cameras (docs/bridge-design.md), reverse
-    // and park assist are phoneParking's. Not GFXIDENTIFIER_INVALID: every
-    // screen without a focused widget reports it (car 0.15.0: screen 1171,
-    // Media/Radio). The opening itself is iDrive's own (back to the entry's
-    // list, then the entry), and the manager covers iDrive only once iDrive
-    // holds on its blank state.
+    // Not over cameras 1023 and 692 or 1013, a pairing's phone-name screen
+    // (docs/bridge-design.md); reverse and park assist are phoneParking's.
+    // GFXIDENTIFIER_INVALID is any screen without a focused widget (car
+    // 0.15.0: 1171, Media/Radio): allowed.
+    static const int kKept[] = {692, 1013, 1023};
     int context = 0;
-    return phoneContextRead(json, context) && context >= 0 && context != 692 && context != 1023 &&
-           !strstr(json, "Camera") && !strstr(json, "camera");
+    bool safe = phoneContextRead(json, context) && context >= 0 && !strstr(json, "Camera") &&
+                !strstr(json, "camera");
+    for (size_t i = 0; i < sizeof(kKept) / sizeof(kKept[0]); ++i) {
+        safe = safe && context != kKept[i];
+    }
+    return safe;
 }
 
 } // namespace gui

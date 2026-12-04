@@ -461,4 +461,5 @@ then these rows. NBT-AAD's notes are the reference for what differs.
 | DSI (bridge 1.19) | Debug log on, Android Auto: `dsi: BSS_GAP.SGBluetoothGap 35.0 started`, no `refused` line; the phone starts Android Auto wirelessly as before |
 | SOME/IP (bridge 1.18) | Debug log on, Android Auto navigating: `someip link <n> to kombi open`, turns on the cluster as before; no `refused` line; after stopping Android Auto the cluster's arrow clears |
 | Gauges and Diagnostics | The B58's readings and the fault-code units answer through the gateway |
+| Screens kept (692, 1013, 1023) | Phone open refused while a camera view or a Bluetooth pairing's phone-name screen shows; the manager's window is not hidden by either when already up |
 | Head unit (bridge 1.20) | Self test: `unit.firmware` names the build, `unit.wifi` the Wi-Fi parts, `native.headunit` an answer size (its `head unit F101` lines in the self test's log); the debug log's `head unit:` lines at the worker's start |

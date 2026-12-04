@@ -93,7 +93,10 @@ framework calls NBT-AAD uses; they need the car.
   `GFXIDENTIFIER_INVALID`. Re-holding focus then covers the camera within about
   two seconds. Contexts 1023 (F-series NBTevo_Y24073J) and 692 (Supra Top View)
   are camera views: step aside until another context appears and do not re-hold
-  meanwhile. These ids are firmware-specific, not a universal catalogue. For
+  meanwhile. Context 1013 is the Bluetooth phone-name screen of a pairing
+  (K17052I: iDrive treated a window over it as an external screen and hid
+  it). The phone never opens the manager over any of the three
+  (`phoneContextSafe`, one list in `src/gui/phone_wake.cpp`). These ids are firmware-specific, not a universal catalogue. For
   components 4 and 5, gear and PDC alone are not enough: use the graphical
   context too, and keep a camera's step-aside distinct from going to iDrive's
   main menu.

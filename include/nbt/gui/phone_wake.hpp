@@ -102,7 +102,8 @@ bool phoneParking(int gear, int pdc);
 bool phoneCarText(const unsigned short *value, char *out, size_t size);
 /* The visible context number of an `hmi.graphicalContext` value. */
 bool phoneContextRead(const char *json, int &context);
-/* A screen the phone may open the manager over: any but a camera view. */
+/* A screen the phone may open the manager over: any but a camera view or a
+ * Bluetooth pairing's phone-name screen (the list in phone_wake.cpp). */
 bool phoneContextSafe(const char *json);
 } // namespace gui
 } // namespace nbt
