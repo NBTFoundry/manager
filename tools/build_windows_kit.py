@@ -186,7 +186,18 @@ def build_phone(options, kit, sequence, env):
         shutil.rmtree(staging)
     # The app embeds the installer core from this repository, with the same signed
     # release and test application as the Windows installer.
-    run(script, sequence, staging, env=env)
+    installer = Path(env["NBT_INSTALLER_SOURCE"])
+    actions = BUILD / "phone-actions.js"
+    package = BUILD / "phone-actions.nbtc"
+    core_key = Path(os.environ.get("NBT_INSTALLER_CORE_KEY", KEYS / "installer-core-private.pem"))
+    if not core_key.is_file():
+        raise ValueError("missing dedicated installer core signing key (NBT_INSTALLER_CORE_KEY)")
+    import tomllib
+    core_version = tomllib.loads((installer / "Cargo.toml").read_text())["package"]["version"]
+    run("node", installer / "js/build.mjs", actions)
+    run(sys.executable, installer / "tools/core_package.py", actions, package,
+        "--version", core_version, "--key", core_key)
+    run(script, sequence, staging, env=dict(env, NBT_INSTALLER_ACTIONS_FILE=str(package)))
     output = kit / f"phone/NBT-Manager-{version}.apk"
     shutil.copy2(staging / f"NBT-Manager-{version}-{sequence}.apk", output)
     signer = os.environ.get("APKSIGNER") or shutil.which("apksigner") or str(
@@ -287,7 +298,10 @@ def main():
     # No line of either private key may appear in any kit file. (The installer
     # contains PEM labels such as "PRIVATE KEY" from its libraries, so search
     # for the keys' own base64 lines rather than for labels.)
-    secrets = [line for key in (manager_private, app_private) for line in key.read_bytes().splitlines()
+    private_keys = [manager_private, app_private]
+    if not options.without_phone_app:
+        private_keys.append(Path(os.environ.get("NBT_INSTALLER_CORE_KEY", KEYS / "installer-core-private.pem")))
+    secrets = [line for key in private_keys for line in key.read_bytes().splitlines()
                if len(line) >= 40 and not line.startswith(b"-----")]
     sums = []
     for path in sorted(p for p in kit.rglob("*") if p.is_file()):
