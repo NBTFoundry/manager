@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+#include "nbt/app_settings.h"
 #include "nbt/core/system.hpp"
 #include "nbt/usb/ownership.hpp"
 #include "nbt/worker/phone_channel.hpp"
@@ -72,6 +73,30 @@ int main(int argc, char **argv) {
                 if (!strcmp(input, "RECONNECT")) {
                     channel.attach(core::UniqueFd(replacement), target, now.value());
                     strcpy(reply, "OK\n");
+                } else if (!strcmp(input, "WIFI COUNT")) {
+                    snprintf(reply, sizeof(reply), "%d\n", storage::PhoneStore(root).wifiCount());
+                } else if (!strncmp(input, "FORGET ", 7)) {
+                    strcpy(reply, storage::PhoneStore(root).remove(input + 7) ? "OK\n" : "ERR\n");
+                } else if (!strncmp(input, "WIFI REMEMBER ", 14)) {
+                    strcpy(reply,
+                           storage::PhoneStore(root).rememberWifi(input + 14) ? "OK\n" : "ERR\n");
+                } else if (!strcmp(input, "WIFI ENV")) {
+                    nbt_bridge_requirement bridge = {};
+                    bridge.major = 1;
+                    bridge.minor = 21;
+                    strcpy(bridge.optional, "wifi");
+                    nbt_app_environment env;
+                    if (nbt_app_environment_build(root.legacy(), "test", "user", &bridge, NULL,
+                                                  &env)) {
+                        strcpy(reply, "ERR\n");
+                    } else {
+                        strcpy(reply, "NONE\n");
+                        for (unsigned i = 0; env.list[i]; ++i) {
+                            if (!strncmp(env.list[i], "NBT_WIFI_PHONE_COUNT=", 21)) {
+                                snprintf(reply, sizeof(reply), "%s\n", env.list[i]);
+                            }
+                        }
+                    }
                 } else if (!strcmp(input, "OWNER")) {
                     strcpy(reply, owner.acquire() ? "OK\n" : "BUSY\n");
                 } else if (!strcmp(input, "RELEASE")) {

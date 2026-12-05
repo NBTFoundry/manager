@@ -7,14 +7,27 @@ Android accessory prompt; answer Yes on the car to pair that phone. USB pairing
 uses no QR or comparison digits. Installation and removal keep their car-side
 approvals. Wi-Fi remains a separate choice in Add Phone.
 
-Each saved phone-app car keeps its selected USB/Wi-Fi method. USB cars prompt for
-the cable and never join Wi-Fi or fall back to it. One phone can retain both kinds
-of car. To change a method, explicitly pair that method as a new record; existing
-records and keys are retained. The head unit remembers USB enabled locally and
-tries to acquire its lease when App Manager opens again. Release USB on the Add
-Phone menu disables it and frees the accessory owner. USB access runs only while
-App Manager is open and the phone app is in the foreground. USB does not install
-Manager on a bare head unit; use the existing installer for that first step.
+App Manager listens for paired phones over both Wi-Fi and USB whenever the
+interfaces and accessory ownership are available. Choosing a pairing method
+opens that method's approval window; it does not turn off the other listener.
+USB starts whenever App Manager opens, and retries a temporarily busy owner.
+Release USB frees the accessory owner for this opening; Add Phone → USB or
+reopening App Manager enables it again. Wi-Fi can be absent or not ready without
+blocking USB; missing interfaces are retried, rather than treated as proof of a
+missing module or antenna.
+
+On the phone, Your cars → Manage → Connection chooses USB or Wi-Fi for that saved
+car. The first switch to Wi-Fi scans the car's Wi-Fi code; the first switch to USB
+reads the connected Manager's USB identity. A signed inventory request must accept
+the existing pairing key before the preference is saved. The car name, history,
+key and the other connection's details stay intact. Subsequent switches reuse
+those saved details. A failed or cancelled check keeps the previous preference.
+Each operation uses the selected method without automatic fallback. A Wi-Fi
+failure offers a short availability/USB hint.
+
+USB access runs only while App Manager is open and the phone app is in the
+foreground. USB does not install Manager on a bare head unit; use the existing
+installer for that first step.
 
 The car shows unlock/open-app/reconnect guidance while waiting. A silent phone
 cannot reveal its lock state conclusively. The initial wait is five minutes;
@@ -27,8 +40,9 @@ After an uncertain transfer, refresh status before retrying a mutation. Approved
 installation work runs on the car independently of the phone connection.
 
 Wired Android Auto and Manager USB have one cooperating cross-process lease.
-Stop the active accessory app explicitly or release Manager USB before starting
-the other. An app's host refuses startup if it cannot prepare its declared
+When starting an accessory application through Manager, Manager yields USB to
+its host and resumes listening once ownership is free. Stop the active accessory
+app or use Release USB when switching outside that flow. An app's host refuses startup if it cannot prepare its declared
 accessory channel. A phone already in an earlier AOA identity needs unplug/replug;
 Manager does not reset or take over that identity. Old accessory hosts predating
 the lease must be stopped before using this candidate.

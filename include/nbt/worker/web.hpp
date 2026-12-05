@@ -81,6 +81,8 @@ public:
     explicit WebServer(Worker &worker);
     bool startUsb();
     void stopUsb();
+    void yieldUsbForApp(const char *app, uint64_t nowMs);
+    void yieldUsbForAutostart(uint64_t nowMs);
     bool usbReady() const {
         return channel_.ready();
     }
@@ -137,6 +139,8 @@ private:
     PhoneUsb usb_;
     PhoneChannel channel_;
     bool usbEnabled_;
+    bool usbPaused_;
+    uint64_t nextUsbMs_;
     char usbTarget_[64];
     PhoneApi api_;
     Listener listeners_[kWebListeners];

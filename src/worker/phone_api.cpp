@@ -175,6 +175,9 @@ int PhoneApi::execute(const http::Request &request, const char *body, uint64_t n
         snprintf(out.data(), out.size(), "%s\n", usb_ ? "NBT-REQ-USB-1" : "NBT-REQ-1");
         return 200;
     case http::Apps:
+        if (!usb_) {
+            (void)phones_.rememberWifi(request.keyId);
+        }
         return phoneApplications(worker_, out);
     case http::SettingsRead:
     case http::SettingsSet:

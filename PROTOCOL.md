@@ -1220,8 +1220,22 @@ can report `PHONE\tusb-wait` when enabled without a ready channel: the screen
 asks to plug in/unlock the phone; silence is recovery guidance, not a measured
 lock diagnosis. These local commands never travel on the phone stream.
 
-A phone saves either Wi-Fi credentials/address or USB car identity per car, with
-its existing opaque key reference. Legacy records migrate to Wi-Fi. USB cars
-make no Wi-Fi join, permission, retry or fallback calls. Switching cars releases
-the previous connection. Native USB requires a new Android store build; older
-builds and iOS continue to offer their supported Wi-Fi pairing.
+A phone keeps its selected Wi-Fi credentials/address or USB car identity plus
+an optional saved alternate connection. Legacy records migrate to Wi-Fi. Switching
+uses the existing signing key and a successful signed inventory read on the target
+transport, without creating another pairing. The phone commits the preference
+only after verification; failures and cancellation preserve the previous method.
+The Manager continues serving both transports independently of that preference.
+USB starts with App Manager; Release USB pauses it until Add Phone USB or reopening.
+An absent/unready Wi-Fi interface does not prevent USB access.
+
+For automatic application defaults, `state/manager/phone-usb-only` is an advisory,
+private atomic file: `NBTUSBONLY1\n`, then at most four lowercase key ids with a
+newline each. An initially USB-paired phone is listed until a verified Wi-Fi
+inventory request succeeds. Legacy pairings count as Wi-Fi. Only current trusted
+keys are counted; removed or stale entries cannot authorize anything. Unreadable
+metadata omits the launch hint. NBTPHONE1 trust records stay unchanged for rollback.
+Applications granted `wifi` receive `NBT_WIFI_PHONE_COUNT=0..4` at user launch,
+counting pairings known to support Wi-Fi, without names or identifiers. The count
+is a launch snapshot. Older managers omit it; applications retain their historical
+default then. Listening availability never depends on this count.

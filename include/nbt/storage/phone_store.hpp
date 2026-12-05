@@ -17,7 +17,9 @@ public:
     bool initialize();
     int list(Phone output[4]);
     bool find(const char *id, Phone &output);
-    bool add(const Phone &phone);
+    bool add(const Phone &phone, bool usb = false);
+    int wifiCount(); // legacy pairings count as Wi-Fi; -1 when metadata cannot be read
+    bool rememberWifi(const char *id);
     bool remove(const char *id);
     bool usbEnabled();
     bool setUsbEnabled(bool enabled);
@@ -27,6 +29,8 @@ public:
 
 private:
     bool read(const char *id, Phone &output);
+    int usbOnly(char ids[4][65]);
+    bool setWifi(const char *id, bool wifi); // caller holds phones lock
     bool sync();
     bool replace(PathKind next, PathKind target, const char *id, const char *text);
     ManagedRoot &root_;

@@ -120,6 +120,46 @@ class UsbTests(unittest.TestCase):
         self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/status'),
             (200, f'STATUS\tpaired\tPhone paired\nUSB\t{TARGET}\n'.encode()))
 
+    def test_transport_hints_preserve_trust_and_count_only_known_wifi_phones(self):
+        for directory in ('data/test', 'state/test', 'apps/test'):
+            (self.root / directory).mkdir(mode=0o700)
+        self.assertEqual(self.command('WIFI COUNT'), '0')
+        self.assertEqual(self.command('WIFI ENV'), 'NBT_WIFI_PHONE_COUNT=0')
+        self.pair()
+        profile = self.root / 'trust/phones' / (self.phone.id + '.conf')
+        original = profile.read_bytes()
+        self.assertTrue(original.startswith(b'NBTPHONE1\n'))
+        self.assertEqual(self.command('WIFI COUNT'), '0')
+        self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/apps')[0], 200)
+        self.assertEqual(self.command('WIFI COUNT'), '0')
+        # The same operation made by a verified Wi-Fi request changes only the hint.
+        self.assertEqual(self.command('WIFI REMEMBER ' + self.phone.id), 'OK')
+        self.assertEqual(self.command('WIFI COUNT'), '1')
+        self.assertEqual(self.command('WIFI ENV'), 'NBT_WIFI_PHONE_COUNT=1')
+        self.assertEqual(profile.read_bytes(), original)
+        self.assertEqual(self.command('FORGET ' + self.phone.id), 'OK')
+        self.assertEqual(self.command('WIFI COUNT'), '0')
+
+    def test_legacy_and_corrupt_transport_hints_never_revoke_pairing(self):
+        for directory in ('data/test', 'state/test', 'apps/test'):
+            (self.root / directory).mkdir(mode=0o700)
+        self.pair()
+        hints = self.root / 'state/manager/phone-usb-only'
+        hints.unlink()
+        self.assertEqual(self.command('WIFI COUNT'), '1')  # older versions paired over Wi-Fi
+        self.assertEqual(self.command('WIFI ENV'), 'NBT_WIFI_PHONE_COUNT=1')
+        for text in ('broken', 'NBTUSBONLY1\n' + self.phone.id + '\n' + self.phone.id + '\n',
+                     'NBTUSBONLY1\n' + 'x'*64 + '\n', 'x'*400):
+            hints.write_text(text)
+            hints.chmod(0o600)
+            self.assertEqual(self.command('WIFI COUNT'), '-1')
+            self.assertEqual(self.command('WIFI ENV'), 'NONE')
+            self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/apps')[0], 200)
+        hints.unlink()
+        hints.symlink_to(self.root / 'trust/phones' / (self.phone.id + '.conf'))
+        self.assertEqual(self.command('WIFI COUNT'), '-1')
+        self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/apps')[0], 200)
+
     def test_pairing_and_all_requests_share_worker_authentication(self):
         self.assertEqual(self.phone.pair_request(TARGET)[0], 403)
         self.assertEqual(self.command('PHONE OPEN'), 'OK')

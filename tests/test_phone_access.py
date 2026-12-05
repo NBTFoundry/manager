@@ -81,6 +81,17 @@ class PhoneAccessTests(unittest.TestCase):
         self.assertEqual(self.phone.request(self.host, 'GET', '/v1/apps')[0], 403)
         self.assertEqual(self.phone.request(self.host, 'GET', '/v1/status')[0], 403)
 
+    def test_only_verified_wifi_inventory_marks_a_usb_pairing_wifi_capable(self):
+        self.phone.pair(self.command, self.host)
+        hints = self.root / 'state/manager/phone-usb-only'
+        content = 'NBTUSBONLY1\n' + self.phone.id + '\n'
+        hints.write_text(content)
+        hints.chmod(0o600)
+        self.assertEqual(self.phone.request(self.host, 'GET', '/v1/apps', bad_signature=True)[0], 403)
+        self.assertEqual(hints.read_text(), content)
+        self.assertEqual(self.phone.request(self.host, 'GET', '/v1/apps')[0], 200)
+        self.assertEqual(hints.read_text(), 'NBTUSBONLY1\n')
+
     def test_phone_store_limit_rejection_and_symlink_policy(self):
         for i in range(4):
             phone = SoftwarePhone(self.tmp.name, f'Phone {i}')

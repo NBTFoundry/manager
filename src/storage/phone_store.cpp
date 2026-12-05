@@ -163,7 +163,7 @@ bool PhoneStore::replace(PathKind next, PathKind target, const char *id, const c
     return !fsync(fd.value().get()) && fd.value().close().ok() &&
            !nbt_fs_rename(root_.legacy(), next, target, "manager", id) && sync();
 }
-bool PhoneStore::add(const Phone &phone) {
+bool PhoneStore::add(const Phone &phone, bool usb) {
     core::UniqueFd lock(
         SafePathOpen::lockNonBlocking(root_.legacy(), NBT_FS_PHONES_LOCK, "manager"));
     Phone existing[4];
@@ -181,6 +181,7 @@ bool PhoneStore::add(const Phone &phone) {
     }
     const int n = snprintf(text, sizeof(text), "NBTPHONE1\nname=%s\nkey=%s\npaired=%llu\n",
                            phone.name, hex, static_cast<unsigned long long>(phone.paired));
+    (void)setWifi(id, !usb); // advisory only; unreadable hints fall back to Wi-Fi
     return n > 0 && static_cast<size_t>(n) < sizeof(text) &&
            replace(NBT_FS_PHONE_NEXT, NBT_FS_PHONE, id, text);
 }

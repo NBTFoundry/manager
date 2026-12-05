@@ -36,3 +36,13 @@ Direct), argument.
 
 `tests/test_app_host.py` (`wifi`); `tests/test_bridge.cpp`; fuzz target
 `wifi-wire`.
+
+## Paired-phone hint
+
+At user launch Manager 0.30.0 and later also supplies `NBT_WIFI_PHONE_COUNT=0..4`
+to applications granted `wifi`. It counts Manager pairings known to use Wi-Fi,
+including legacy pairings. A USB-only pairing starts at zero and is counted after
+its first verified Wi-Fi inventory read. It contains no phone identifiers.
+The value is a launch snapshot; older managers and unreadable metadata omit it.
+Applications should preserve their historical default when absent. This hint
+chooses application defaults only: Manager listens over both available transports.

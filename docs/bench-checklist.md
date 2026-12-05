@@ -479,3 +479,13 @@ method selection, large transfers/cancellation and approved-work recovery after
 detach. Release USB and unplug/replug before testing wired Android Auto; verify
 both ownership directions and OEM driver restoration. Host/VM checks are separate
 from these physical acceptance checks.
+
+- Open Manager without opening a pairing menu: an existing phone can use both
+  Wi-Fi and USB. With no Wi-Fi hardware, cable access still works. Release USB
+  frees wired Android Auto; reopening Manager restores USB when ownership allows.
+- Switch a saved phone-app car between USB and Wi-Fi, then back: same key, name,
+  history and cached apps; wrong car, missing cable and cancellation retain the
+  previous choice. A Wi-Fi failure shows the availability/USB hint.
+- Android Auto Connection=auto starts on USB with zero Manager Wi-Fi pairings,
+  and Wi-Fi Direct with one; explicit choices survive pairing changes. Check after
+  restarting Android Auto so its launch snapshot is refreshed.

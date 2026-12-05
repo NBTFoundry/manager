@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
+#include "nbt/autostart.h"
 #include "nbt/storage/car_identity.hpp"
+#include "nbt/transaction.h"
 #include "nbt/worker/web.hpp"
 #include <stdio.h>
 #include <utility>
 namespace nbt {
 namespace worker {
 bool WebServer::startUsb() {
+    usbPaused_ = false;
     char id[33];
     if (api_.door() || !storage::carIdentity(worker_.root().legacy(), id) || !usb_.start(id)) {
         return false;
@@ -20,10 +23,33 @@ bool WebServer::startUsb() {
     return true;
 }
 void WebServer::stopUsb() {
+    usbPaused_ = true; // Release USB applies until Add Phone USB or the next opening
     usbDetached(0);
     channel_.close();
     usb_.stop();
     usbEnabled_ = false;
+}
+void WebServer::yieldUsbForApp(const char *app, uint64_t now) {
+    nbt_installed record;
+    if (!usbEnabled_ || nbt_tx_installed(worker_.root().legacy(), app, &record) ||
+        (!nbt_bridge_cap_has(record.bridge.uses, "accessory") &&
+         !nbt_bridge_cap_has(record.bridge.optional, "accessory"))) {
+        return;
+    }
+    stopUsb();
+    usbPaused_ = false;
+    nextUsbMs_ = now + 30000; // let the application's host acquire ownership first
+}
+void WebServer::yieldUsbForAutostart(uint64_t now) {
+    char apps[NBT_APP_LIST_MAX][NBT_APP_NAME_MAX + 1];
+    const int count = nbt_fs_list_apps(worker_.root().legacy(), apps);
+    for (int i = 0; i < count; ++i) {
+        nbt_autostart state;
+        if (!nbt_autostart_load(worker_.root().legacy(), apps[i], &state) && state.enabled &&
+            state.failures < NBT_AUTOSTART_FAILURE_LIMIT) {
+            yieldUsbForApp(apps[i], now);
+        }
+    }
 }
 void WebServer::usbDetached(uint64_t now) {
     // Buffered bytes on an old socket must never finish a proposal after re-handshake.
@@ -35,6 +61,10 @@ void WebServer::usbDetached(uint64_t now) {
     api_.usbDetached(now);
 }
 void WebServer::pollUsb(uint64_t now) {
+    if (!api_.door() && !usbEnabled_ && !usbPaused_ && now >= nextUsbMs_) {
+        (void)startUsb();
+        nextUsbMs_ = now + 30000;
+    }
     if (usb_.takeLost()) {
         channel_.close();
         usbDetached(now);

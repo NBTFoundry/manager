@@ -18,6 +18,7 @@ core::Status IpcDispatcher::handleStart(char *cursor, uint64_t nowMs) {
         nbt_autostart_clear(root_.legacy(), app)) {
         return control_.respond("ERR settings\n");
     }
+    web_.yieldUsbForApp(app, nowMs);
     core::Result<StartResult> result = worker_.start(app, nowMs);
     if (!result.get()) {
         return control_.respond("ERR start\n");

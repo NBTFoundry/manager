@@ -165,7 +165,7 @@ bool PhoneActions::confirm(const char *id, bool yes, uint64_t now) {
         strcpy(result_, removed ? "key-removed" : "failed");
         strcpy(resultMessage_, removed ? "Developer key removed" : "Cannot remove the key");
     } else if (candidate_.id[0]) {
-        if (!phones_.add(candidate_)) {
+        if (!phones_.add(candidate_, pairUsb_)) {
             strcpy(result_, "failed");
             strcpy(resultMessage_, "Cannot save phone on the car");
             clearPending();

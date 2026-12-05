@@ -55,6 +55,8 @@ const KindPath kManagerPaths[] = {
     {NBT_FS_PHONE_OPEN_NEXT, "state/manager/phone-open.next"},
     {NBT_FS_PHONE_USB, "state/manager/phone-usb"},
     {NBT_FS_PHONE_USB_NEXT, "state/manager/phone-usb.next"},
+    {NBT_FS_PHONE_USB_ONLY, "state/manager/phone-usb-only"},
+    {NBT_FS_PHONE_USB_ONLY_NEXT, "state/manager/phone-usb-only.next"},
     {NBT_FS_MANAGER_CONTROLLER_CONFIG, "manager/controller.conf"},
     {NBT_FS_MANAGER_CONTROLLER_CONFIG_NEXT, "manager/controller.conf.next"},
     {NBT_FS_MANAGER_LANGUAGE, "manager/language"},

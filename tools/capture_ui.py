@@ -184,7 +184,7 @@ def record_install(path, **environment):
         rec = s.record(path, 11)
         time.sleep(1.0)
         s.key("u", after=1.6)                                          # upload arrives: review
-        s.key("Down", after=0.9)                                       # Install
+        s.key("Up", after=0.9)                                         # Install (left of Cancel)
         s.key("Return", after=2.4)                                     # the one confirmation
         rec.wait()
     finally:

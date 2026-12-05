@@ -10,6 +10,7 @@
 #include "nbt/model/theme.hpp"
 #include "nbt/process/companion_files.hpp"
 #include "nbt/storage/files_root.hpp"
+#include "nbt/storage/phone_store.hpp"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -80,6 +81,17 @@ size_t bridgeEnvironment(nbt_app_environment *out, size_t count, const nbt_bridg
             strcpy(out->text[count], channels[i][1]);
             out->list[count] = out->text[count];
             ++count;
+        }
+    }
+    if (user && fs && nbt_bridge_cap_has(grant.caps, "wifi")) {
+        storage::ManagedRoot root;
+        if (root.initialize(fs->root).ok()) {
+            const int phones = storage::PhoneStore(root).wifiCount();
+            if (phones >= 0) {
+                snprintf(out->text[count], sizeof(out->text[0]), "NBT_WIFI_PHONE_COUNT=%d", phones);
+                out->list[count] = out->text[count];
+                ++count;
+            }
         }
     }
     // Capability `service`: which of the application's two processes this is

@@ -68,9 +68,7 @@ core::Status Daemon::initialize(const char *root, const char *self) {
         return core::Status::error(ENOMEM, "worker job setup failed");
     }
     wfdJob_.initialize();
-    if (storage::PhoneStore(root_).usbEnabled()) {
-        (void)web_.startUsb();
-    }
+    (void)web_.startUsb(); // both transports whenever their hardware and ownership allow
     // No manager lock of its own: the launcher, the worker's only parent,
     // holds the manager operation lock for the worker's whole life (setup,
     // staging and provisioning stay out) and must itself write the manager
@@ -143,6 +141,7 @@ int Daemon::run() {
             if (autostartWaits && !work.updateLock.valid() && work.state != State::Installing &&
                 !managerOnTrial(root_.legacy())) {
                 autostartWaits = false;
+                web_.yieldUsbForAutostart(now.value());
                 (void)autostartDispatch(root_.legacy());
             }
             const char slot = gui::flagRecordTakeValue(gui::shortcutHandoverPath());
@@ -153,8 +152,12 @@ int Daemon::run() {
         phoneGroup_.poll(now.value(), "wfd0",
                          !dispatcher_.replyPending() && worker_.state().state == State::Idle);
         // Not while SESSION waits for Wi-Fi Direct: it listens on its own interface after.
-        if (!web_.listening() && !dispatcher_.replyPending() && now.value() >= nextListen) {
-            (void)web_.listen("wfd0", 8080);
+        if (!web_.listeningOn("wfd0") && !dispatcher_.replyPending() && now.value() >= nextListen) {
+            if (web_.listening()) {
+                (void)web_.listenAlso("wfd0", 8080);
+            } else {
+                (void)web_.listen("wfd0", 8080);
+            }
             nextListen = now.value() + 1000;
         }
         // The CarPlay hotspot too, once up: a phone wireless projection keeps on it.

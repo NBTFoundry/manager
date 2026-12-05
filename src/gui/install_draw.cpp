@@ -27,7 +27,12 @@ bool symbol(lv_obj_t *parent, uint32_t color, int32_t x, int32_t y, bool cancel)
     // Draw the marks as short solid bars, without depending on font glyphs.
     for (int32_t i = -4; i <= 4; ++i) {
         const int32_t sy = cancel ? i : (i < -1 ? i + 4 : -i + 2);
-        if (!box(circle, center + px(i), center + px(sy), px(2), px(2), color, LV_OPA_COVER, 0) ||
+        // The check is 10 x 7 units. Center its bounds on the circle itself;
+        // children of the bordered circle inherit an extra border inset.
+        lv_obj_t *markParent = cancel ? circle : parent;
+        const int32_t markX = cancel ? center + px(i) : x + (side - px(10)) / 2 + px(i + 4);
+        const int32_t markY = cancel ? center + px(sy) : y + (side - px(7)) / 2 + px(sy + 2);
+        if (!box(markParent, markX, markY, px(2), px(2), color, LV_OPA_COVER, 0) ||
             (cancel &&
              !box(circle, center + px(i), center - px(i), px(2), px(2), color, LV_OPA_COVER, 0))) {
             return false;
