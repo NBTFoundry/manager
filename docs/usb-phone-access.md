@@ -47,6 +47,13 @@ screen. Physical failures retry with a two-second backoff. An application's
 detached host handles USB preparation and waits briefly for a prior owner's
 background cleanup; the Manager control loop does not wait for that handoff.
 
+Descriptor setup treats every nonnegative `fcntl` result as success. QNX's
+`F_SETFD` returns the previous descriptor flags: setting `FD_CLOEXEC` again can
+return 1. Both the USB pump and the established phone channel set this flag;
+rejecting the repeated successful call closes a newly opened USB stream.
+`make vm-usb-test` checks this against the real QNX kernel as well as ownership
+and nonblocking adapter lifetime.
+
 On QNX the shared USB owner is a local process-owned name claim. It releases on
 normal shutdown and process death; it does not depend on file locks in shared
 memory. `make vm-usb-test` exercises exclusion, handoff and crash recovery on the

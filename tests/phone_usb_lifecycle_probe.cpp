@@ -4,6 +4,7 @@
 #include "nbt/util.h"
 #include "nbt/worker/phone_usb.hpp"
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -31,6 +32,20 @@ int main(int argc, char **argv) {
         service.stop();
         return 0;
     }
+#ifdef __QNX__
+    int descriptors[2];
+    if (pipe(descriptors)) {
+        return 11;
+    }
+    const int first = fcntl(descriptors[0], F_SETFD, FD_CLOEXEC);
+    const int repeated = fcntl(descriptors[0], F_SETFD, FD_CLOEXEC);
+    close(descriptors[0]);
+    close(descriptors[1]);
+    printf("QNX close-on-exec setup: first=%d repeated=%d\n", first, repeated);
+    if (first < 0 || repeated < 0) {
+        return 12;
+    }
+#endif
     const uint64_t began = now();
     uint64_t stopped = 0;
     {
