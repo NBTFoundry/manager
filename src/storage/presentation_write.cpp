@@ -11,12 +11,16 @@ bool savePresentation(nbt_fs *fs, int fd, const nbt_package &verified) {
     if (!package::readPresentation(fd, verified, presentation).ok()) {
         return false;
     }
-    std::vector<uint8_t> bytes(kHeader + presentation.icon.size(), 0);
+    const size_t iconSize = presentation.icon.size();
+    if (iconSize > package::kIconMax) {
+        return false;
+    }
+    std::vector<uint8_t> bytes(kHeader + iconSize, 0);
     memcpy(bytes.data(), "NBTPRES1", 8);
     memcpy(bytes.data() + 8, verified.package_hash, 32);
     memcpy(bytes.data() + 40, presentation.name, sizeof(presentation.name));
-    if (!presentation.icon.empty()) {
-        memcpy(bytes.data() + kHeader, presentation.icon.data(), presentation.icon.size());
+    if (iconSize) {
+        memcpy(bytes.data() + kHeader, presentation.icon.data(), iconSize);
     }
     return !nbt_fs_replace_text(fs, NBT_FS_REVIEW_PRESENTATION_NEXT, NBT_FS_REVIEW_PRESENTATION,
                                 "manager", reinterpret_cast<const char *>(bytes.data()),
