@@ -35,10 +35,10 @@ void removeRecord(const char *dir, const char *app, const char *suffix) {
 HostBridge::HostBridge()
     : fs_(NULL), app_(), dir_(NULL), holdFd_(-1), diagChild_(-1), companionFd_(-1),
       someipChild_(-1), dsiChild_(-1), accessoryChild_(-1), wifiChild_(-1), sppChild_(-1),
-      tapChild_(-1), carData_(false), netOpen_(false), haveRequest_(false), relayed_(false),
-      wantSpeed_(false), onScreen_(false), cds_(), diag_(), someip_(), dsi_(), accessory_(),
-      wifi_(), spp_(), tap_(), net_(), requestSequence_(0), relayMs_(0), recordMs_(0),
-      holdSinceMs_(0), requestWord_(NBT_HOLD_RELEASE) {
+      tapChild_(-1), captureChild_(-1), carData_(false), netOpen_(false), haveRequest_(false),
+      relayed_(false), wantSpeed_(false), onScreen_(false), cds_(), diag_(), someip_(), dsi_(),
+      accessory_(), wifi_(), spp_(), tap_(), capture_(), net_(), requestSequence_(0), relayMs_(0),
+      recordMs_(0), holdSinceMs_(0), requestWord_(NBT_HOLD_RELEASE) {
 }
 
 HostBridge::~HostBridge() {
@@ -278,8 +278,9 @@ void HostBridge::stop() {
     wifi_.stop();
     spp_.stop(); // the links it opened are the application's, gone with it
     tap_.stop();
-    int *const links[] = {&wifiChild_, &sppChild_, &tapChild_};
-    for (unsigned i = 0; i < 3; ++i) {
+    capture_.stop(); // its bar hidden
+    int *const links[] = {&wifiChild_, &sppChild_, &tapChild_, &captureChild_};
+    for (unsigned i = 0; i < 4; ++i) {
         if (*links[i] >= 0) {
             close(*links[i]);
             *links[i] = -1;

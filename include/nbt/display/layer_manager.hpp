@@ -79,6 +79,15 @@ bool restore();
  * (at most `max` kept in `ids`), or -1 when LayerManager gave none. */
 int renderOrder(long *ids, int max);
 
+/* The panel's bar surface (kPanelBar) shown or hidden, for capability
+ * `capture` (bridge 1.22): its source and destination the whole panel first
+ * whenever a new window is bound to it (`*native`, the window they were set
+ * for, kept by the caller; 0 at first). 0 done, -1 no window on the bar or no
+ * panel size, 1 LayerManager refused. */
+int panelBar(bool visible, long long *native);
+/* LayerManager's copy of iDrive's surface 256 written to `path` (a BMP). */
+bool dumpHmi(const char *path);
+
 /* Composes the panel surfaces as the focus-hold request of the application
  * they are granted to says (docs/app-bridge.md, "Panel"):
  *   kShown    overlay, picture; surface 256 hidden

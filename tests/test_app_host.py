@@ -645,7 +645,7 @@ while not stopping:
         self.wait_for(lambda: show_holder(self.host_lock))
         host, application = lock_holder(self.host_lock), lock_holder(self.lease)
         self.assertEqual(show_holder(self.host_lock), host)
-        self.assertIn("bridge=1.21", self.events())
+        self.assertIn("bridge=1.22", self.events())
         self.assertIn("caps=show", self.events())
         # The one application surface, held by this host for its life.
         self.assertIn("surface=1291", self.events())
@@ -2257,6 +2257,91 @@ event("exit")
         self.wait_for(lambda: self.events()[-1] == "state 16 0 00000000 2")
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: "exit" in self.events())
+        self.assertEqual(command("QUIT"), "OK")
+
+    def test_bridge_122_capture_copies_the_favourites_bar_band(self):
+        """Bridge 1.22: `capture` with the panel. COPY hands over a read-only
+        copy of LayerManager's dump of surface 256 with only the favourites
+        bar's band (64 of 540 rows) kept, the dump itself gone; BAR sets the
+        bar surface's regions once, then its visibility; the bar is hidden
+        when the application ends."""
+        shm = self.root / "shm"
+        shm.mkdir()
+        self.enterContext(mock.patch.dict(os.environ, dict(self.lm_environment(),
+                                                           NBT_TEST_CAPTURE_DIR=str(shm))))
+        self.script_app(
+            "import socket, struct\n"
+            "print('fd=' + os.environ.get('NBT_CAPTURE_FD', '-') + ' panel=' + os.environ.get('NBT_PANEL', '-'), flush=True)\n"
+            "os.write(3, b'R')\n"
+            "c = socket.socket(fileno=20)\n"
+            "c.send(bytes([1, 2, 1, 0])); d = c.recv(16); print('bar on: %02x %d' % (d[1], d[2]), flush=True)\n"
+            "c.send(bytes([1, 1, 0, 0]))\n"
+            "d, anc, _, _ = c.recvmsg(16, socket.CMSG_LEN(4))\n"
+            "fds = [struct.unpack('i', a[2][:4])[0] for a in anc if a[1] == socket.SCM_RIGHTS]\n"
+            "f = os.fdopen(fds[0], 'rb'); data = f.read()\n"
+            "try:\n    os.write(fds[0], b'x'); writable = 1\n"
+            "except OSError:\n    writable = 0\n"
+            "w, h = struct.unpack('<ii', data[18:26]); row = w * 4\n"
+            "bad = [r for r in range(h) if data[54 + row * r] != ((539 - r) % 200 + 1 if 539 - r < 64 else 0)]\n"
+            "print('copied: %02x %d %dx%d bad %d writable %d' % (d[1], d[2], w, h, len(bad), writable), flush=True)\n"
+            "c.send(bytes([1, 2, 0, 0])); d = c.recv(16); print('bar off: %02x %d' % (d[1], d[2]), flush=True)\n"
+            "c.send(bytes([1, 2, 1, 0])); d = c.recv(16); print('bar on again: %02x %d' % (d[1], d[2]), flush=True)\n"
+            "c.send(b'\\x01'); d = c.recv(16); print('malformed: %02x %d' % (d[1], d[2]), flush=True)\n"
+            "print('done', flush=True)\n"
+            "while True:\n    os.write(3, b'R'); time.sleep(0.05)\n")
+        record = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE2\n")
+        (self.root / "state/test/installed").write_text(
+            record + "bridge=1.22\nbridge-uses=\nbridge-optional=hold,panel,capture\n")
+        self.write_lm({"order": [256], "visible": {}, "windows": [1281, 1282, 1283]})
+        debug = self.debug_log()
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        self.wait_for(lambda: "done" in self.app_log(), seconds=15)
+        out = self.app_log()
+        self.assertIn("fd=20 panel=1282,1281,1283", out)
+        self.assertIn("bar on: 82 0\n", out)
+        self.assertIn("copied: 81 0 1440x540 bad 0 writable 0\n", out)
+        self.assertIn("bar off: 82 0\n", out)
+        self.assertIn("bar on again: 82 0\n", out)
+        self.assertIn("malformed: 81 3\n", out)
+        self.assertEqual(list(shm.iterdir()), [])  # the dump and the copy are gone
+        calls = [line.split(" ", 1)[1] for line in (self.root / "lm.log").read_text().splitlines()]
+        self.assertEqual(calls.count("set surface 1283 source region 0 0 1440 540"), 1)
+        self.assertEqual(calls.count("set surface 1283 destination region 0 0 1440 540"), 1)
+        self.assertEqual(self.lm()["visible"].get("1283"), 1)
+        self.assertIn("host test: iDrive's favourites bar copied (64 of 540 rows)", debug.read_text())
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: self.lm()["visible"].get("1283") == 0)
+        self.assertEqual(command("QUIT"), "OK")
+
+    def test_bridge_122_capture_needs_the_panel(self):
+        """Without the panel (another application holds it), `capture` copies
+        nothing and shows nothing."""
+        claim = self.enterContext(open(self.surface_lock, "a+b"))
+        fcntl.lockf(claim, fcntl.LOCK_EX | fcntl.LOCK_NB, 1, 1)
+        self.enterContext(mock.patch.dict(os.environ, self.lm_environment()))
+        self.script_app(
+            "import socket\n"
+            "print('panel=' + os.environ.get('NBT_PANEL', '-'), flush=True)\n"
+            "os.write(3, b'R')\n"
+            "c = socket.socket(fileno=20)\n"
+            "c.send(bytes([1, 1, 0, 0])); d = c.recv(16); print('copy: %02x %d' % (d[1], d[2]), flush=True)\n"
+            "c.send(bytes([1, 2, 1, 0])); d = c.recv(16); print('bar: %02x %d' % (d[1], d[2]), flush=True)\n"
+            "os._exit(0)\n")
+        record = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE2\n")
+        (self.root / "state/test/installed").write_text(
+            record + "bridge=1.22\nbridge-uses=\nbridge-optional=hold,panel,capture\n")
+        self.write_lm({"order": [256], "visible": {}, "windows": [1281, 1282, 1283]})
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        self.wait_for(lambda: "bar:" in self.app_log(), seconds=15)
+        out = self.app_log()
+        self.assertIn("panel=-", out)
+        self.assertIn("copy: 81 1\n", out)
+        self.assertIn("bar: 82 1\n", out)
+        calls = (self.root / "lm.log").read_text() if (self.root / "lm.log").exists() else ""
+        self.assertNotIn("dump", calls)
+        self.assertNotIn("1283", calls)
         self.assertEqual(command("QUIT"), "OK")
 
     def panel_app(self, lm):

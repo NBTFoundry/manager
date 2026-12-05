@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // The sockets of the services a host runs for its application: `someip`
-// (bridge 1.18), `dsi` and `accessory` (1.19), `wifi`, `spp` and `tap` (1.21).
+// (bridge 1.18), `dsi` and `accessory` (1.19), `wifi`, `spp` and `tap` (1.21), `capture` (1.22).
 #include "nbt/process/host_bridge.hpp"
 
 #include "nbt/app_host.h"
@@ -106,10 +106,11 @@ void HostBridge::prepareAccessory(const char *grantCaps, nbt_app_environment *en
 
 void HostBridge::prepareCarLinks(const nbt_bridge_requirement &need, const char *grantCaps,
                                  nbt_app_environment *environment) {
-    static const char *const kNames[] = {"wifi", "spp", "tap"};
-    static const char *const kVars[] = {"NBT_WIFI_FD=17", "NBT_SPP_FD=18", "NBT_TAP_FD=19"};
-    int *const children[] = {&wifiChild_, &sppChild_, &tapChild_};
-    for (unsigned i = 0; i < 3; ++i) {
+    static const char *const kNames[] = {"wifi", "spp", "tap", "capture"};
+    static const char *const kVars[] = {"NBT_WIFI_FD=17", "NBT_SPP_FD=18", "NBT_TAP_FD=19",
+                                        "NBT_CAPTURE_FD=20"};
+    int *const children[] = {&wifiChild_, &sppChild_, &tapChild_, &captureChild_};
+    for (unsigned i = 0; i < 4; ++i) {
         if (!nbt_bridge_cap_has(grantCaps, kNames[i])) {
             continue;
         }
@@ -122,7 +123,8 @@ void HostBridge::prepareCarLinks(const nbt_bridge_requirement &need, const char 
             pair[0] = -1;
             ok = i == 0   ? wifi_.start(app_, mine)
                  : i == 1 ? spp_.start(app_, mine)
-                          : tap_.start(app_, tap, mine);
+                 : i == 2 ? tap_.start(app_, tap, mine)
+                          : capture_.start(app_, mine);
         }
         if (!ok) {
             nbt_logf("host %s: no %s channel (errno %d); started without", app_, kNames[i], errno);

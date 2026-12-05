@@ -50,35 +50,7 @@ void SppService::answer(uint8_t kind, uint8_t node, uint8_t argument, int descri
         return;
     }
     // The open link goes with the answer; the host keeps no copy.
-    struct iovec part = {data, sizeof(data)};
-    // QNX computes CMSG_SPACE at run time (__cmsg_alignbytes()): a fixed room, its use checked.
-    union {
-        struct cmsghdr header;
-        char room[64];
-    } control;
-    memset(&control, 0, sizeof(control));
-    const size_t space = CMSG_SPACE(sizeof(int));
-    if (space > sizeof(control.room)) {
-        nbt_logf("host %s: SPP link %u not handed over (control %u bytes)", app_,
-                 static_cast<unsigned>(node), static_cast<unsigned>(space));
-        return;
-    }
-    struct msghdr message;
-    memset(&message, 0, sizeof(message));
-    message.msg_iov = &part;
-    message.msg_iovlen = 1;
-    message.msg_control = control.room;
-    message.msg_controllen = space;
-    struct cmsghdr *c = CMSG_FIRSTHDR(&message);
-    c->cmsg_level = SOL_SOCKET;
-    c->cmsg_type = SCM_RIGHTS;
-    c->cmsg_len = CMSG_LEN(sizeof(int));
-    memcpy(CMSG_DATA(c), &descriptor, sizeof(int));
-    ssize_t sent;
-    do {
-        sent = sendmsg(fd_, &message, 0);
-    } while (sent < 0 && errno == EINTR);
-    if (sent != static_cast<ssize_t>(sizeof(data))) {
+    if (!hand(data, sizeof(data), descriptor)) {
         nbt_logf("host %s: SPP link %u not handed over (errno %d)", app_,
                  static_cast<unsigned>(node), errno);
     }

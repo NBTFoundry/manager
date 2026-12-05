@@ -13,7 +13,7 @@ any permission: the driver decides.
 | Permission | From | Shown |
 | --- | --- | --- |
 | background | `service` | Uses |
-| car data | `car-data` | Uses |
+| car data | `car-data`; `capture` (what iDrive's favourites bar shows) | Uses |
 | engine data | `diag` `read` or `codes` | Uses |
 | your files | `files` | Uses |
 | phone network | `net`; `accessory` (a phone on USB); `wifi` (the car's Wi-Fi passphrases); `spp` (Bluetooth serial links) | Uses |

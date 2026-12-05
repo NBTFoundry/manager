@@ -44,11 +44,11 @@ int nbt_process_start_host(nbt_fs *fs, const char *app, char *const *environment
 /* The bridge descriptors a host passes to its application, each -1 for none
  * and kept by the caller: status fd 5, most fd 6, gamepad fd 7, controller
  * fd 8, hold fd 9, diag fd 10 companion fd 11, touch fd 12, mic fd 13,
- * someip fd 14, dsi fd 15, accessory fd 16, wifi fd 17, spp fd 18 and tap
- * fd 19 (docs/app-bridge.md). */
+ * someip fd 14, dsi fd 15, accessory fd 16, wifi fd 17, spp fd 18, tap
+ * fd 19 and capture fd 20 (docs/app-bridge.md). */
 typedef struct {
     int status, most, gamepad, controller, hold, diag, companion, touch, mic, someip, dsi,
-        accessory, wifi, spp, tap;
+        accessory, wifi, spp, tap, capture;
     int service; /* 1: the application's service, holding service.lease instead of lease */
 } nbt_app_channels;
 int nbt_process_start_host_channels(nbt_fs *fs, const char *app, char *const *environment,

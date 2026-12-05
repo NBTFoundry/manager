@@ -8,6 +8,7 @@
 #include "nbt/capture/classifier.h"
 #include "nbt/capture/control.h"
 #include "nbt/capture/route.h"
+#include "nbt/capture_wire.h"
 #include "nbt/ccs.h"
 #include "nbt/cds_policy.h"
 #include "nbt/controller_config.h"
@@ -37,6 +38,7 @@
 #include "nbt/package/payload_note.hpp"
 #include "nbt/package/release_verifier.hpp"
 #include "nbt/package/tar_extractor.hpp"
+#include "nbt/process/capture_service.hpp"
 #include "nbt/process/car_link_services.hpp"
 #include "nbt/settings.h"
 #include "nbt/spp_wire.h"
@@ -112,7 +114,9 @@ enum Target {
     SppWire,
     TapWire,
     TapPolicy,
-    TapFrame
+    TapFrame,
+    CaptureWire,
+    CaptureBand
 };
 
 struct TargetName {
@@ -162,7 +166,9 @@ const TargetName kTargets[] = {{"gamepad-wire", GamepadWire},
                                {"spp-wire", SppWire},
                                {"tap-wire", TapWire},
                                {"tap-policy", TapPolicy},
-                               {"tap-frame", TapFrame}};
+                               {"tap-frame", TapFrame},
+                               {"capture-wire", CaptureWire},
+                               {"capture-band", CaptureBand}};
 
 class Mutator {
 public:
@@ -569,6 +575,27 @@ std::vector<std::vector<uint8_t>> seeds(Target target) {
                               0x44, 0x55, 192, 168, 9,   1,   4,   'u', 'a',  'p',  '0'};
         out.push_back(std::vector<uint8_t>(ask, ask + sizeof(ask)));
         out.push_back(std::vector<uint8_t>(ap, ap + sizeof(ap)));
+        break;
+    }
+    case CaptureWire: {
+        const uint8_t bar[] = {1, 2, 1, 0}, copied[] = {1, 0x81, 0, 0};
+        out.push_back(std::vector<uint8_t>(bar, bar + sizeof(bar)));
+        out.push_back(std::vector<uint8_t>(copied, copied + sizeof(copied)));
+        break;
+    }
+    case CaptureBand: {
+        // A 2x3 32-bit BMP, bottom row first.
+        std::vector<uint8_t> bmp(54 + 2 * 4 * 3, 0x11);
+        memset(&bmp[0], 0, 54);
+        bmp[0] = 'B';
+        bmp[1] = 'M';
+        bmp[10] = 54;
+        bmp[14] = 40;
+        bmp[18] = 2;
+        bmp[22] = 3;
+        bmp[26] = 1;
+        bmp[28] = 32;
+        out.push_back(bmp);
         break;
     }
     case SppWire: {
@@ -1036,6 +1063,28 @@ void runOne(Target target, const std::vector<uint8_t> &input, FILE *scratch,
             if (n != static_cast<int>(input.size()) || memcmp(again, &input[0], input.size())) {
                 abort();
             }
+        }
+        break;
+    }
+    case CaptureWire: {
+        nbt_capture_datagram d;
+        if (!input.empty() && !nbt_capture_wire_decode(&input[0], input.size(), &d)) {
+            uint8_t again[NBT_CAPTURE_WIRE_SIZE];
+            if (nbt_capture_wire_encode(d.kind, d.argument, again, sizeof(again)) !=
+                    static_cast<int>(input.size()) ||
+                memcmp(again, &input[0], input.size())) {
+                abort();
+            }
+        }
+        break;
+    }
+    case CaptureBand: {
+        std::vector<uint8_t> copy(input);
+        size_t used = 0;
+        int height = 0;
+        if (!copy.empty() && nbt::process::captureKeepBand(&copy[0], copy.size(), &used, &height) &&
+            (used > copy.size() || height <= 0 || height > 4096)) {
+            abort();
         }
         break;
     }

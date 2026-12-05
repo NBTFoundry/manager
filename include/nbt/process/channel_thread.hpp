@@ -5,7 +5,7 @@
 /* The thread a host runs for one application channel (an AF_UNIX datagram
  * socket): it waits on the channel and on descriptors of the service's own,
  * and hands each datagram the application sent to the service. Used by the
- * bridge 1.21 services (`wifi`, `spp`, `tap`). A service stops the thread in
+ * bridge 1.21 services (`wifi`, `spp`, `tap`) and 1.22's `capture`. A service stops the thread in
  * its own destructor, before its members go. */
 
 #include <poll.h>
@@ -45,6 +45,9 @@ protected:
     /* Sends one datagram to the application; false when it is gone or, with
      * `drop`, too slow to take it now. */
     bool tell(const uint8_t *data, size_t size, bool drop = false);
+    /* The same with `descriptor` passed along (SCM_RIGHTS; the caller keeps
+     * its own and closes it). */
+    bool hand(const uint8_t *data, size_t size, int descriptor);
 
     char app_[49];
     int fd_;

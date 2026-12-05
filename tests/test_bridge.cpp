@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/accessory_wire.h"
 #include "nbt/bridge.h"
+#include "nbt/capture_wire.h"
 #include "nbt/cds_policy.h"
 #include "nbt/companion_wire.h"
 #include "nbt/diag/hsfz_tester.hpp"
@@ -13,6 +14,7 @@
 #include "nbt/mic_wire.h"
 #include "nbt/net_policy.h"
 #include "nbt/permissions.h"
+#include "nbt/process/capture_service.hpp"
 #include "nbt/process/car_link_services.hpp"
 #include "nbt/process/companion_files.hpp"
 #include "nbt/someip_policy.h"
@@ -361,7 +363,7 @@ static void cds_net_declarations(void) {
     assert(strstr(text, "new_bridge-cds=driving.gear,sensors.PDCStatus\n"
                         "new_bridge-net=tcp:5277@uap0+wfd0\n"));
     nbt_bridge_current(&provider);
-    assert(provider.versions[0].minor == 21);
+    assert(provider.versions[0].minor == 22);
     assert(!nbt_bridge_check(&need, &provider, NULL, &grant, error, sizeof(error)) &&
            !strcmp(grant.caps, "status,hold,car-data,net"));
     memset(&old, 0, sizeof(old));
@@ -586,6 +588,99 @@ static void panel_declarations(void) {
     char shown[] = "bridge=1.17\nbridge-uses=show,panel\nbridge-optional=\n";
     p = shown;
     assert(nbt_bridge_requirement_parse(&p, "", &need)); /* the manager shows its surface */
+}
+
+/* A BMP as LayerManager writes it: `height` rows (negative: top-down), each
+ * row's pixels the row's number from the top plus one. */
+static size_t capture_bmp(uint8_t *out, int width, int height, unsigned bits) {
+    const int tall = height < 0 ? -height : height;
+    const size_t rowBytes = (static_cast<size_t>(width) * (bits / 8) + 3) / 4 * 4;
+    memset(out, 0, 54);
+    out[0] = 'B';
+    out[1] = 'M';
+    out[10] = 54;
+    out[14] = 40;
+    for (int i = 0; i < 4; ++i) {
+        out[18 + i] = static_cast<uint8_t>(static_cast<uint32_t>(width) >> (8 * i));
+        out[22 + i] = static_cast<uint8_t>(static_cast<uint32_t>(height) >> (8 * i));
+    }
+    out[26] = 1;
+    out[28] = static_cast<uint8_t>(bits);
+    for (int r = 0; r < tall; ++r) {
+        const int top = height < 0 ? r : tall - 1 - r; // the row's place on the panel
+        memset(out + 54 + rowBytes * static_cast<size_t>(r), top + 1, rowBytes);
+    }
+    return 54 + rowBytes * static_cast<size_t>(tall);
+}
+
+/* Capture (bridge 1.22): the declaration, the wire, the band kept. */
+static void capture_declarations_and_wire(void) {
+    nbt_bridge_requirement need;
+    char *p;
+    char good[] = "bridge=1.22\nbridge-uses=\nbridge-optional=hold,panel,capture\n";
+    p = good;
+    assert(!nbt_bridge_requirement_parse(&p, "", &need) &&
+           nbt_permissions(&need) == NBT_PERM_CAR_DATA);
+    char old[] = "bridge=1.21\nbridge-uses=\nbridge-optional=hold,panel,capture\n";
+    p = old;
+    assert(nbt_bridge_requirement_parse(&p, "", &need)); /* came with 1.22 */
+    char noPanel[] = "bridge=1.22\nbridge-uses=\nbridge-optional=hold,capture\n";
+    p = noPanel;
+    assert(nbt_bridge_requirement_parse(&p, "", &need)); /* only for the panel's holder */
+
+    uint8_t d4[NBT_CAPTURE_WIRE_SIZE];
+    nbt_capture_datagram c;
+    assert(nbt_capture_wire_encode(NBT_CAPTURE_COPY, 0, d4, sizeof(d4)) == 4 &&
+           !nbt_capture_wire_decode(d4, 4, &c) && c.kind == NBT_CAPTURE_COPY);
+    assert(nbt_capture_wire_encode(NBT_CAPTURE_COPY, 1, d4, sizeof(d4)) < 0);
+    assert(nbt_capture_wire_encode(NBT_CAPTURE_BAR, 1, d4, sizeof(d4)) == 4 &&
+           !nbt_capture_wire_decode(d4, 4, &c) && c.argument == 1);
+    assert(nbt_capture_wire_encode(NBT_CAPTURE_BAR, 2, d4, sizeof(d4)) < 0);
+    assert(nbt_capture_wire_encode(NBT_CAPTURE_COPIED, NBT_CAPTURE_MALFORMED, d4, 4) == 4);
+    assert(nbt_capture_wire_encode(NBT_CAPTURE_BAR_SET, NBT_CAPTURE_MALFORMED + 1, d4, 4) < 0);
+    assert(nbt_capture_wire_encode(0x03, 0, d4, sizeof(d4)) < 0);
+    assert(nbt_capture_wire_encode(NBT_CAPTURE_COPY, 0, d4, 3) < 0);
+    assert(nbt_capture_wire_encode(NBT_CAPTURE_COPY, 0, d4, sizeof(d4)) == 4);
+    assert(nbt_capture_wire_decode(d4, 3, &c) && nbt_capture_wire_decode(d4, 5, &c));
+    d4[3] = 1;
+    assert(nbt_capture_wire_decode(d4, 4, &c)); /* the last byte is 0 */
+    assert(nbt_capture_band_rows(540) == 64 && nbt_capture_band_rows(480) == 57 &&
+           nbt_capture_band_rows(720) == 85 && nbt_capture_band_rows(2) == 1 &&
+           nbt_capture_band_rows(0) == 0);
+
+    /* Only the band's rows are left, whichever way the rows are stored. */
+    static uint8_t bmp[54 + 1440 * 4 * 540];
+    const int heights[] = {540, -540};
+    for (unsigned h = 0; h < 2; ++h) {
+        for (unsigned bits = 24; bits <= 32; bits += 8) {
+            const size_t size = capture_bmp(bmp, 1440, heights[h], bits);
+            size_t used = 0;
+            int height = 0;
+            assert(nbt::process::captureKeepBand(bmp, size, &used, &height) && used == size &&
+                   height == 540);
+            const size_t rowBytes = 1440 * (bits / 8);
+            for (int r = 0; r < 540; ++r) {
+                const int top = heights[h] < 0 ? r : 539 - r;
+                const uint8_t want = top < 64 ? static_cast<uint8_t>(top + 1) : 0;
+                const uint8_t *row = bmp + 54 + rowBytes * static_cast<size_t>(r);
+                assert(row[0] == want && row[rowBytes - 1] == want);
+            }
+        }
+    }
+    size_t used = 0;
+    int height = 0;
+    size_t size = capture_bmp(bmp, 1440, 540, 32);
+    assert(!nbt::process::captureKeepBand(bmp, size - 1, &used, &height)); /* rows cut short */
+    bmp[28] = 16;
+    assert(!nbt::process::captureKeepBand(bmp, size, &used, &height));
+    size = capture_bmp(bmp, 1440, 540, 32);
+    bmp[30] = 3; /* compressed */
+    assert(!nbt::process::captureKeepBand(bmp, size, &used, &height));
+    size = capture_bmp(bmp, 1440, 540, 32);
+    bmp[0] = 'P';
+    assert(!nbt::process::captureKeepBand(bmp, size, &used, &height));
+    size = capture_bmp(bmp, 5000, 2, 32);
+    assert(!nbt::process::captureKeepBand(bmp, size, &used, &height)); /* too wide */
 }
 
 /* SOME/IP (bridge 1.18): its policy, a requirement carrying it, its
@@ -1440,6 +1535,7 @@ int main(void) {
     service_declarations();
     gateway_file();
     car_link_declarations_and_wire();
+    capture_declarations_and_wire();
     nbt_bridge_provider provider;
     nbt_bridge_requirement need;
     nbt_bridge_version grant;
@@ -1465,12 +1561,12 @@ int main(void) {
     assert(!nbt_bridge_caps_valid(text));
     nbt_bridge_current(&provider);
     assert(provider.count == 1 && provider.versions[0].major == 1 &&
-           provider.versions[0].minor == 21 &&
+           provider.versions[0].minor == 22 &&
            provider.versions[0].oldest == NBT_BRIDGE_OLDEST_MINOR &&
            !strcmp(provider.versions[0].caps, "show,status,live-settings,most,gamepad,controller,"
                                               "files,hold,car-data,net,runner,diag,service,"
                                               "companion,touch,mic,panel,someip,dsi,accessory,wifi,"
-                                              "spp,tap"));
+                                              "spp,tap,capture"));
     /* Bridge 1.7: an application built without the QNX SDP requires runner. */
     memset(&need, 0, sizeof(need));
     need.major = 1;

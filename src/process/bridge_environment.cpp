@@ -72,7 +72,8 @@ size_t bridgeEnvironment(nbt_app_environment *out, size_t count, const nbt_bridg
                                               {"accessory", "NBT_ACCESSORY_FD=16"},
                                               {"wifi", "NBT_WIFI_FD=17"},
                                               {"spp", "NBT_SPP_FD=18"},
-                                              {"tap", "NBT_TAP_FD=19"}};
+                                              {"tap", "NBT_TAP_FD=19"},
+                                              {"capture", "NBT_CAPTURE_FD=20"}};
     const bool user = launch && !strcmp(launch, "user");
     for (unsigned i = 0; user && i < sizeof(channels) / sizeof(channels[0]); ++i) {
         if (nbt_bridge_cap_has(grant.caps, channels[i][0])) {

@@ -23,7 +23,9 @@
  *  - `accessory` (1.19): the application's stream (the child's fd 16) and
  *    the service holding its phones on USB (process/accessory_service.hpp);
  *  - `wifi`, `spp` and `tap` (1.21): the application's sockets (the child's
- *    fds 17, 18 and 19) and their services (process/car_link_services.hpp). */
+ *    fds 17, 18 and 19) and their services (process/car_link_services.hpp);
+ *  - `capture` (1.22): the application's socket (fd 20) and its service
+ *    (process/capture_service.hpp), allowed once the panel is granted. */
 
 #include "nbt/app_settings.h"
 #include "nbt/bridge.h"
@@ -32,6 +34,7 @@
 #include "nbt/fs.h"
 #include "nbt/net_policy.h"
 #include "nbt/process/accessory_service.hpp"
+#include "nbt/process/capture_service.hpp"
 #include "nbt/process/car_link_services.hpp"
 #include "nbt/process/diag_service.hpp"
 #include "nbt/process/dsi_service.hpp"
@@ -82,6 +85,14 @@ public:
     int tapFd() const {
         return tapChild_;
     }
+    /* The application's end of the `capture` socket, or -1. */
+    int captureFd() const {
+        return captureChild_;
+    }
+    /* Whether the application got the panel (NBT_PANEL): `capture` acts only then. */
+    void allowCapture(bool panel) {
+        capture_.allow(panel);
+    }
     void poll(uint64_t nowMs, bool ready);
     void stop();
     /* Whether iDrive is held for the application now: its request is `hold` or
@@ -109,7 +120,7 @@ private:
     char app_[NBT_HOLD_APP_MAX + 1];
     const char *dir_;
     int holdFd_, diagChild_, companionFd_, someipChild_, dsiChild_, accessoryChild_, wifiChild_,
-        sppChild_, tapChild_;
+        sppChild_, tapChild_, captureChild_;
     bool carData_, netOpen_, haveRequest_, relayed_, wantSpeed_, onScreen_;
     char cds_[NBT_CDS_POLICY_MAX + 1];
     DiagService diag_;
@@ -119,6 +130,7 @@ private:
     WifiService wifi_;
     SppService spp_;
     TapService tap_;
+    CaptureService capture_;
     char net_[NBT_NET_POLICY_MAX + 1];
     uint64_t requestSequence_, relayMs_, recordMs_, holdSinceMs_;
     nbt_hold_word requestWord_;

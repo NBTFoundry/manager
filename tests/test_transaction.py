@@ -121,7 +121,7 @@ class TransactionTests(unittest.TestCase):
         return run(PROBE, self.root, "test", command, env=env)
 
     def test_bridge_dependency_rejection_precedes_executable_changes(self):
-        for args, reason in ((["--bridge", "1.22"], b"needs bridge 1.22"),
+        for args, reason in ((["--bridge", "1.23"], b"needs bridge 1.23"),
                              (["--bridge", "2.0"], b"does not serve"),
                              (["--bridge", "1.5", "--bridge-uses", "future"], b"not implemented"),
                              # older than this manager runs: an update must declare 1.5
@@ -148,7 +148,7 @@ class TransactionTests(unittest.TestCase):
         self.assertEqual(self.command("begin").returncode, 0)
         env = self.command("candidate-env")
         self.assertEqual(env.returncode, 0, env.stderr)
-        self.assertIn(b"NBT_BRIDGE=1.21\nNBT_BRIDGE_CAPS=show,status\n", env.stdout)
+        self.assertIn(b"NBT_BRIDGE=1.22\nNBT_BRIDGE_CAPS=show,status\n", env.stdout)
         self.assertNotIn(b"NBT_STATUS_FD=", env.stdout)  # candidate has no user status channel
         self.assertNotIn(b"NBT_BRIDGE=", self.command("env").stdout)  # previous executable's record
         self.assertEqual(self.command("confirm", fault="confirmed").returncode, 91)
@@ -156,7 +156,7 @@ class TransactionTests(unittest.TestCase):
         expected = (self.state / "installed").read_bytes()
         self.assertTrue(expected.startswith(b"NBTSTATE2\n"))
         self.assertIn(b"bridge-optional=show,status\n", expected)
-        self.assertIn(b"NBT_BRIDGE=1.21\n", self.command("env").stdout)
+        self.assertIn(b"NBT_BRIDGE=1.22\n", self.command("env").stdout)
         # A failed candidate without the bridge must restore the declaration
         # with the executable, including after a restart in recovery itself.
         self.make_upload(self.old, 3)
@@ -383,13 +383,15 @@ class TransactionTests(unittest.TestCase):
         policy = "udp:30567@vlan73,udp:30568@vlan73"
         # Refused: a policy without its capability, the capability without a
         # policy, a bad policy and a bridge before 1.21; `wifi` and `spp`
-        # before 1.21 too.
+        # before 1.21 too, `capture` before 1.22 or without `panel`.
         for args in ((["--bridge", "1.21", "--bridge-tap", policy]),
                      (["--bridge", "1.21", "--bridge-optional", "tap"]),
                      (["--bridge", "1.21", "--bridge-optional", "tap", "--bridge-tap", "udp:0@vlan73"]),
                      (["--bridge", "1.20", "--bridge-optional", "tap", "--bridge-tap", policy]),
                      (["--bridge", "1.20", "--bridge-optional", "wifi"]),
-                     (["--bridge", "1.20", "--bridge-optional", "spp"])):
+                     (["--bridge", "1.20", "--bridge-optional", "spp"]),
+                     (["--bridge", "1.21", "--bridge-optional", "hold,panel,capture"]),
+                     (["--bridge", "1.22", "--bridge-optional", "hold,capture"])):
             with self.subTest(args=args):
                 source = Path(self.tmp.name) / "source"
                 source.write_bytes(self.new)

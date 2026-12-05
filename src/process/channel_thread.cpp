@@ -6,6 +6,7 @@
 #include <signal.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/uio.h>
 #include <unistd.h>
 
 namespace nbt {
@@ -80,6 +81,37 @@ bool ChannelThread::tell(const uint8_t *data, size_t size, bool drop) {
         }
         return false;
     }
+}
+
+bool ChannelThread::hand(const uint8_t *data, size_t size, int descriptor) {
+    struct iovec part = {const_cast<uint8_t *>(data), size};
+    // QNX computes CMSG_SPACE at run time (__cmsg_alignbytes()): a fixed room, its use checked.
+    union {
+        struct cmsghdr header;
+        char room[64];
+    } control;
+    memset(&control, 0, sizeof(control));
+    const size_t space = CMSG_SPACE(sizeof(int));
+    if (space > sizeof(control.room)) {
+        errno = EMSGSIZE;
+        return false;
+    }
+    struct msghdr message;
+    memset(&message, 0, sizeof(message));
+    message.msg_iov = &part;
+    message.msg_iovlen = 1;
+    message.msg_control = control.room;
+    message.msg_controllen = space;
+    struct cmsghdr *c = CMSG_FIRSTHDR(&message);
+    c->cmsg_level = SOL_SOCKET;
+    c->cmsg_type = SCM_RIGHTS;
+    c->cmsg_len = CMSG_LEN(sizeof(int));
+    memcpy(CMSG_DATA(c), &descriptor, sizeof(int));
+    ssize_t sent;
+    do {
+        sent = sendmsg(fd_, &message, 0);
+    } while (sent < 0 && errno == EINTR);
+    return sent == static_cast<ssize_t>(size);
 }
 
 void *ChannelThread::main(void *self) {
