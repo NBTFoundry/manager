@@ -39,6 +39,11 @@ returning native app re-handshakes even if USB never re-enumerated.
 After an uncertain transfer, refresh status before retrying a mutation. Approved
 installation work runs on the car independently of the phone connection.
 
+On QNX the shared USB owner is a local process-owned name claim. It releases on
+normal shutdown and process death; it does not depend on file locks in shared
+memory. `make vm-usb-test` exercises exclusion, handoff and crash recovery on the
+QNX 6.5 kernel, alongside the host ownership regression in `make test`.
+
 Wired Android Auto and Manager USB have one cooperating cross-process lease.
 When starting an accessory application through Manager, Manager yields USB to
 its host and resumes listening once ownership is free. Stop the active accessory

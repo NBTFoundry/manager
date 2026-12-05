@@ -4,9 +4,11 @@
 #include "nbt/core/unique_fd.hpp"
 namespace nbt {
 namespace usb {
-/* One cooperating AOA owner across processes. Never unlink the locked inode. */
+/* One cooperating USB owner across processes. QNX uses a local name claim
+ * (released by the kernel on exit); host tests use a locked regular file. */
 class Ownership {
 public:
+    Ownership();
     bool acquire();
     void release();
     ~Ownership() {
@@ -15,6 +17,7 @@ public:
 
 private:
     core::UniqueFd fd_;
+    void *claim_; // QNX name_attach_t, hidden from host/consumer headers
 };
 } // namespace usb
 } // namespace nbt
