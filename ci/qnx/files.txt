@@ -227,6 +227,7 @@ sdk/target/qnx6/usr/include/limits.h
 sdk/target/qnx6/usr/include/locale.h
 sdk/target/qnx6/usr/include/malloc.h
 sdk/target/qnx6/usr/include/math.h
+sdk/target/qnx6/usr/include/net/bpf.h
 sdk/target/qnx6/usr/include/net/cacheline.h
 sdk/target/qnx6/usr/include/net/dlt.h
 sdk/target/qnx6/usr/include/net/if.h
