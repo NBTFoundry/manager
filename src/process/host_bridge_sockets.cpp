@@ -82,7 +82,8 @@ void HostBridge::prepareDsi(const nbt_bridge_requirement &need, const char *gran
     (void)fcntl(dsiChild_, F_SETFD, FD_CLOEXEC);
 }
 
-bool HostBridge::prepareAccessory(const char *grantCaps, nbt_app_environment *environment) {
+bool HostBridge::prepareAccessory(const nbt_bridge_requirement &need, const char *grantCaps,
+                                  nbt_app_environment *environment) {
     int pair[2] = {-1, -1};
     if (!nbt_bridge_cap_has(grantCaps, "accessory")) {
         return true;
@@ -95,10 +96,14 @@ bool HostBridge::prepareAccessory(const char *grantCaps, nbt_app_environment *en
         (void)setsockopt(pair[i], SOL_SOCKET, SO_RCVBUF, &room, sizeof(room));
     }
     if (!ok || !accessory_.start(app_, pair[0])) {
-        nbt_logf("host %s: no accessory channel (errno %d); start refused", app_, errno);
+        // Only an application that requires USB is refused: one that merely
+        // can use it (Android Auto, wireless too) starts without, as before.
+        const bool required = nbt_bridge_cap_has(need.uses, "accessory");
+        nbt_logf("host %s: no accessory channel (errno %d); %s", app_, errno,
+                 required ? "start refused" : "started without");
         closePair(pair);
         nbt_app_environment_remove(environment, "NBT_ACCESSORY_FD=16");
-        return false;
+        return !required;
     }
     accessoryChild_ = pair[1];
     (void)fcntl(accessoryChild_, F_SETFD, FD_CLOEXEC);

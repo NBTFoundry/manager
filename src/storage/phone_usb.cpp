@@ -11,6 +11,9 @@ bool PhoneStore::usbEnabled() {
     return fd.ok() && ::read(fd.value().get(), text, sizeof(text)) == 3 && !memcmp(text, "on\n", 3);
 }
 bool PhoneStore::setUsbEnabled(bool on) {
+    if (usbEnabled() == on) {
+        return true; // every opening asks: the flash is written only on a change
+    }
     core::UniqueFd lock(
         SafePathOpen::lockNonBlocking(root_.legacy(), NBT_FS_PHONES_LOCK, "manager"));
     return lock.valid() &&

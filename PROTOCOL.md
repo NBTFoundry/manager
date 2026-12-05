@@ -1126,8 +1126,9 @@ head unit hosts Android Open Accessory with manufacturer `NBTFoundry`, model
 `Manager`, version `1`, and its random `state/manager/car-id` as the serial hint.
 App Manager must be open; USB phone access holds the cooperating AOA ownership
 lease until Release USB or manager exit. Wired Android Auto uses that same lease.
-An accessory already present at start needs unplug/replug rather than a reset or
-a takeover of its previous Android Auto identity. An old bridge host that predates
+A Manager phone already in accessory mode when the listener starts is used as it
+is. A phone left in another application's accessory mode (wired Android Auto)
+needs unplug/replug: Manager neither resets it nor takes over that identity. An old bridge host that predates
 the common lease must be stopped before testing this transport.
 
 The platform adapter supplies an established bidirectional byte stream. Stream
@@ -1173,7 +1174,11 @@ this closes the worker-side request and discards incomplete staging. Detach
 invalidates an unapproved USB pairing action. It preserves the remaining initial
 pairing window and already approved transactions; reconnect queries results
 instead of automatically retrying mutations. Invalid kinds, reserved bits,
-lengths, IDs or lifecycle transitions close the stream. The phone sends an empty HEARTBEAT with ID zero every two seconds while its
+lengths, IDs or lifecycle transitions close the stream. Before HELLO nothing is
+served: the car side may have ended a session the phone still holds (App Manager
+reopened, USB lent to an application), so well-formed records are passed over,
+and OPEN is answered with RESET for its ID so that the phone starts over at once
+instead of waiting for a reply. The phone sends an empty HEARTBEAT with ID zero every two seconds while its
 foreground channel is held. Ten seconds without phone bytes closes the stream,
 so a locked/background/dead app returns the car to unlock/reconnect guidance
 even when closing Android's descriptor does not re-enumerate USB. The HTTP handler

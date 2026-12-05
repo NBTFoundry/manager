@@ -36,6 +36,9 @@ an unapproved proposal while preserving the initial wait. Unlock without detach
 can resume; detach/reconnect may require retrying Pair via USB on the phone.
 A foreground heartbeat detects a silent/background app within ten seconds; a
 returning native app re-handshakes even if USB never re-enumerated.
+The phone cannot see App Manager close: a session it still holds when App
+Manager reopens is refused with RESET on its next request, and the phone
+handshakes again on the retry.
 After an uncertain transfer, refresh status before retrying a mutation. Approved
 installation work runs on the car independently of the phone connection.
 
@@ -62,8 +65,12 @@ QNX 6.5 kernel, alongside the host ownership regression in `make test`.
 Wired Android Auto and Manager USB have one cooperating cross-process lease.
 When starting an accessory application through Manager, Manager yields USB to
 its host and resumes listening once ownership is free. Stop the active accessory
-app or use Release USB when switching outside that flow. An app's host refuses startup if it cannot prepare its declared
-accessory channel. A Manager phone already in accessory mode is discovered when
+app or use Release USB when switching outside that flow. Every start of an
+application's host hands USB over, the restart after its update included. When
+USB still cannot be had, an application that requires `accessory` is refused; one
+that lists it as optional (Android Auto, wireless too) starts without it. A phone
+left in wired Android Auto's accessory mode needs unplug/replug before Manager
+can use it. A Manager phone already in accessory mode is discovered when
 the listener starts, so opening either app after plugging in does not require
 unplug/replug. An active accessory application's lease is respected; Manager
 retries in the background after the owner releases it. Old accessory hosts

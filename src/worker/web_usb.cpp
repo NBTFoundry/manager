@@ -2,6 +2,7 @@
 #include "nbt/autostart.h"
 #include "nbt/storage/car_identity.hpp"
 #include "nbt/transaction.h"
+#include "nbt/util.h"
 #include "nbt/worker/web.hpp"
 #include <stdio.h>
 #include <utility>
@@ -30,15 +31,29 @@ void WebServer::stopUsb() {
     usbEnabled_ = false;
 }
 void WebServer::yieldUsbForApp(const char *app, uint64_t now) {
-    nbt_installed record;
-    if (!usbEnabled_ || nbt_tx_installed(worker_.root().legacy(), app, &record) ||
-        (!nbt_bridge_cap_has(record.bridge.uses, "accessory") &&
-         !nbt_bridge_cap_has(record.bridge.optional, "accessory"))) {
+    if (!usbEnabled_ || !usesAccessory(app)) {
         return;
     }
     stopUsb();
     usbPaused_ = false;
     nextUsbMs_ = now + 30000; // let the application's host acquire ownership first
+}
+bool WebServer::usesAccessory(const char *app) {
+    nbt_installed record;
+    return !nbt_tx_installed(worker_.root().legacy(), app, &record) &&
+           (nbt_bridge_cap_has(record.bridge.uses, "accessory") ||
+            nbt_bridge_cap_has(record.bridge.optional, "accessory"));
+}
+void WebServer::hostStarting(void *self, const char *app) {
+    WebServer &web = *static_cast<WebServer *>(self);
+    uint64_t now = 0;
+    if (!web.usbEnabled_ || nbt_monotonic_ms(&now) || !web.usesAccessory(app)) {
+        return;
+    }
+    web.usb_.stop(); // reported as lost: the next pollUsb() closes the channel and its requests
+    web.usbEnabled_ = false;
+    web.usbPaused_ = false;
+    web.nextUsbMs_ = now + 30000;
 }
 void WebServer::yieldUsbForAutostart(uint64_t now) {
     char apps[NBT_APP_LIST_MAX][NBT_APP_NAME_MAX + 1];

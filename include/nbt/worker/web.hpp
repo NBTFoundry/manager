@@ -83,6 +83,9 @@ public:
     void stopUsb();
     void yieldUsbForApp(const char *app, uint64_t nowMs);
     void yieldUsbForAutostart(uint64_t nowMs);
+    /* Worker's host-start hook: frees USB for an accessory application without
+     * touching requests (it may run inside the worker); pollUsb() tidies up. */
+    static void hostStarting(void *self, const char *app);
     bool usbReady() const {
         return channel_.ready();
     }
@@ -134,6 +137,8 @@ private:
     core::Status open(unsigned index, const char *interfaceName, unsigned port);
     void openFirewall(Listener &listener);
     void accept(unsigned index, uint64_t nowMs);
+
+    bool usesAccessory(const char *app);
 
     Worker &worker_;
     PhoneUsb usb_;

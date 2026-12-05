@@ -29,15 +29,15 @@ bool configure(int fd) {
 } // namespace
 PhoneChannel::PhoneChannel()
     : target_(), rx_(), tx_(), body_(), rxSize_(0), txSize_(0), txSent_(0), bodySize_(0),
-      bodySent_(0), id_(0), lastMs_(0), peerMs_(0), inputClosed_(false), hello_(false),
-      helloReply_(false), ack_(false), waitingAck_(false), requestEnd_(false), replyEnd_(false),
-      endSent_(false) {
+      bodySent_(0), id_(0), refusedId_(0), lastMs_(0), peerMs_(0), inputClosed_(false),
+      hello_(false), helloReply_(false), ack_(false), waitingAck_(false), requestEnd_(false),
+      replyEnd_(false), endSent_(false) {
 }
 void PhoneChannel::close() {
     stream_.reset();
     request_.reset();
     rxSize_ = txSize_ = txSent_ = bodySize_ = bodySent_ = 0;
-    id_ = 0;
+    id_ = refusedId_ = 0;
     inputClosed_ = false;
     hello_ = helloReply_ = ack_ = waitingAck_ = false;
     requestEnd_ = replyEnd_ = endSent_ = false;
@@ -58,7 +58,7 @@ void PhoneChannel::attach(core::UniqueFd fd, const char *target, uint64_t now) {
 }
 void PhoneChannel::sets(fd_set *r, fd_set *w, int *high) {
     watch(stream_.get(), r, high);
-    if (txSize_ || helloReply_ || ack_ || (replyEnd_ && !endSent_ && !waitingAck_)) {
+    if (txSize_ || helloReply_ || refusedId_ || ack_ || (replyEnd_ && !endSent_ && !waitingAck_)) {
         watch(stream_.get(), w, high);
     }
     if (request_.valid()) {
@@ -88,10 +88,19 @@ bool PhoneChannel::frame(WebServer &web, const phonewire::Frame &f, uint64_t now
             inputClosed_ = ack_ = waitingAck_ = requestEnd_ = replyEnd_ = endSent_ = false;
         }
         hello_ = helloReply_ = true;
+        refusedId_ = 0;
         return true;
     }
     if (!hello_) {
-        return false;
+        // The phone still holds a session this side ended (App Manager was
+        // reopened, USB was lent to an application): its heartbeats and the
+        // rest of its request are passed over, and a new request is answered
+        // RESET at once, so that the phone starts over instead of waiting for
+        // a reply that never comes. Nothing is served before HELLO.
+        if (f.kind == Open) {
+            refusedId_ = f.id;
+        }
+        return true;
     }
     if (f.kind == Heartbeat) {
         return true;
@@ -204,6 +213,10 @@ void PhoneChannel::poll(WebServer &web, uint64_t now) {
         if (helloReply_) {
             queue(phonewire::Hello, reinterpret_cast<const uint8_t *>(target_), strlen(target_));
             helloReply_ = false;
+        } else if (refusedId_) {
+            txSize_ = phonewire::encode(tx_, phonewire::Reset, refusedId_, NULL, 0);
+            txSent_ = 0;
+            refusedId_ = 0;
         } else if (ack_) {
             queue(phonewire::Ack);
             ack_ = false;

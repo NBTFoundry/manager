@@ -50,6 +50,7 @@ bool allowedInterface(const char *interfaceName) {
 WebServer::WebServer(Worker &worker)
     : worker_(worker), usbEnabled_(false), usbPaused_(false), nextUsbMs_(0), usbTarget_(),
       api_(worker), listeners_(), firewallMs_(0), via_(), targets_() {
+    worker_.setHostStartHook(&WebServer::hostStarting, this);
     for (unsigned i = 0; i < kWebListeners; ++i) {
         listeners_[i].firewall = false;
         listeners_[i].interface[0] = listeners_[i].host[0] = listeners_[i].bssid[0] = 0;

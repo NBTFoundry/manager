@@ -85,7 +85,7 @@ bool HostBridge::prepare(nbt_fs *fs, const char *app, const char *grantCaps,
     prepareDiag(need, grantCaps, environment);
     prepareSomeip(need, grantCaps, environment);
     prepareDsi(need, grantCaps, environment);
-    if (!prepareAccessory(grantCaps, environment)) {
+    if (!prepareAccessory(need, grantCaps, environment)) {
         return false;
     }
     prepareCarLinks(need, grantCaps, environment);

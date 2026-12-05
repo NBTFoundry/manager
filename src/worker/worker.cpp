@@ -150,6 +150,9 @@ core::Status Worker::beginHostStop(const char *app, Operation op, uint64_t nowMs
 }
 
 core::Status Worker::hostStart() {
+    if (hostStartHook_) {
+        hostStartHook_(hostStartContext_, state_.app);
+    }
     return hosts_.start(root_, state_.app, false);
 }
 

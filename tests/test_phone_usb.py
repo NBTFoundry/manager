@@ -224,6 +224,29 @@ class UsbTests(unittest.TestCase):
         self.assertEqual(self.phone.request(TARGET, 'POST', '/v1/upload', b'x' * 65536)[0], 400)
         self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/apps')[0], 200)
 
+    def test_stale_phone_session_is_reset_at_once_and_handshakes_again(self):
+        # App Manager reopened while the phone kept its session: nothing was served
+        # before HELLO, the phone's request is refused at once, the stream stays usable.
+        self.pair()
+        self.raw.shutdown(socket.SHUT_RDWR)
+        self.raw.close()
+        import time
+        time.sleep(0.05)
+        self.assertEqual(self.command('RECONNECT'), 'OK')
+        stale = Peer.__new__(Peer)
+        stale.stream = self.next_raw
+        stale.stream.settimeout(3)
+        stale.send(7, 0)
+        stale.send(2, 9)
+        self.assertEqual(stale.read(), (5, 9, b''))
+        stale.send(3, 9, b'GET /v1/apps HTTP/1.1\r\n\r\n')
+        stale.send(4, 9)
+        stale.send(7, 0)
+        self.peer = Peer(self.next_raw)
+        self.phone.http = self.peer.http
+        self.phone.nonces.clear()
+        self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/apps')[0], 200)
+
     def test_malformed_record_closes_channel_without_local_approval(self):
         self.raw.sendall(b'BAD!' + bytes(8))
         self.assertEqual(self.raw.recv(1), b'')

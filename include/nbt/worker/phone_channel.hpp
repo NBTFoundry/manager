@@ -31,7 +31,7 @@ private:
     char target_[64];
     uint8_t rx_[phonewire::kFrame], tx_[phonewire::kFrame], body_[phonewire::kPayload];
     size_t rxSize_, txSize_, txSent_, bodySize_, bodySent_;
-    uint32_t id_;
+    uint32_t id_, refusedId_;
     uint64_t lastMs_, peerMs_;
     bool inputClosed_;
     bool hello_, helloReply_, ack_, waitingAck_, requestEnd_, replyEnd_, endSent_;

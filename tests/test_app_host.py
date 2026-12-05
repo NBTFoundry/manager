@@ -1626,6 +1626,40 @@ event("exit")
         self.wait_for(lambda: "host test: ended" in debug.read_text())
         self.assertIn("accessory: USB usb1.3.1 0781:5567 class 08 plugged in", debug.read_text())
 
+    def test_usb_in_use_refuses_only_an_application_that_requires_it(self):
+        """USB held by another owner: an application that merely can use
+        `accessory` (Android Auto, wireless too) starts without it; one that
+        requires it is refused."""
+        owner = os.open(f"/tmp/nbt-manager.aoa-owner.{os.geteuid()}", os.O_RDWR | os.O_CREAT, 0o600)
+        self.addCleanup(os.close, owner)
+        fcntl.lockf(owner, fcntl.LOCK_EX | fcntl.LOCK_NB, 1, 0)
+        self.enterContext(mock.patch.dict(os.environ, {
+            "NBT_TEST_USBDI_LIBRARY": str(BUILD / "libfake_usbdi.so"),
+            "NBT_FAKE_USBDI_LOG": str(self.root / "fake-usbdi.log")}))
+        self.script_app(
+            "print('accessory=' + os.environ.get('NBT_ACCESSORY_FD', 'absent'), flush=True)\n"
+            "os.write(3, b'R')\n"
+            "while True:\n    time.sleep(0.5)\n    os.write(3, b'R')\n")
+        base = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE2\n")
+        debug = self.root / "manager/debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        (self.root / "state/test/installed").write_text(
+            base + "bridge=1.19\nbridge-uses=\nbridge-optional=accessory\n")
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        self.wait_for(lambda: "accessory=absent" in self.app_log(), seconds=15)
+        self.assertIn("no accessory channel", debug.read_text())
+        self.assertIn("started without", debug.read_text())
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: "host test: ended" in debug.read_text())
+        (self.root / "state/test/installed").write_text(
+            base + "bridge=1.19\nbridge-uses=accessory\nbridge-optional=\n")
+        (self.root / "state/test/output.log").write_text("")
+        self.wait_for(lambda: command("START test") == "OK")  # once the stop is over
+        self.wait_for(lambda: "start refused" in debug.read_text(), seconds=15)
+        self.assertNotIn("accessory=", self.app_log())
+
     def test_bridge_121_wifi_spp_and_tap(self):
         """Bridge 1.21: `wifi` answers what a phone needs to join the hotspot
         (iap2.cfg first, iap2_Wifi.cfg's older passphrase second) and the Wi-Fi

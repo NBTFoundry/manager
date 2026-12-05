@@ -85,6 +85,13 @@ public:
     storage::ManagedRoot &root() {
         return root_;
     }
+    /* Called before an application's host starts, whatever asked for it (the
+     * menu, the restart after an update): what the host needs is freed there. */
+    typedef void (*HostStartHook)(void *context, const char *app);
+    void setHostStartHook(HostStartHook hook, void *context) {
+        hostStartHook_ = hook;
+        hostStartContext_ = context;
+    }
     WorkerState &state() {
         return state_;
     }
@@ -182,6 +189,8 @@ private:
     bool setupReady_ = false;
     bool selfTestReady_ = false;
     Ended cancelAfterTask_ = Ended::None; // a CANCEL during a verification
+    HostStartHook hostStartHook_ = nullptr;
+    void *hostStartContext_ = nullptr;
 };
 
 } // namespace worker

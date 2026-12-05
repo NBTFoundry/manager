@@ -6,7 +6,7 @@
 
     make simulator && python3 tools/capture_ui.py [--out docs/assets]
     make simulator && python3 tools/capture_ui.py --languages --out /tmp/languages
-    make simulator && python3 tools/capture_ui.py --site --out /tmp/site
+    make simulator && python3 tools/capture_ui.py --site [--version 1.2.3] --out /tmp/site
 
 Needs Xvfb, python-xlib, ffmpeg (with libwebp) and ImageMagick (`magick`);
 pngquant is used when present. The simulator's worker is simulated: nothing is
@@ -191,9 +191,9 @@ def record_install(path, **environment):
         s.close()
 
 
-def capture_site(out):
+def capture_site(out, version=None):
     """The website's captures, named in the module's description."""
-    version = release()
+    version = version or release()
     for theme in ("bmw", "mini", "supra"):
         s = Session(NBT_SIM_APPS=CATALOG, NBT_SIM_VERSION=version, NBT_THEME=theme)
         try:
@@ -260,6 +260,7 @@ def main():
     parser.add_argument("--out", type=Path, default=ROOT / "docs" / "assets")
     parser.add_argument("--languages", action="store_true", help="each language's screens, for review")
     parser.add_argument("--site", action="store_true", help="the website's captures")
+    parser.add_argument("--version", help="--site: the version in the title (default: the newest tag)")
     args = parser.parse_args()
     if not SIM.is_file():
         sys.exit(f"{SIM} is missing: run make simulator")
@@ -268,7 +269,10 @@ def main():
             sys.exit(f"{tool} is required")
     args.out.mkdir(parents=True, exist_ok=True)
     if args.languages or args.site:
-        (capture_languages if args.languages else capture_site)(args.out)
+        if args.languages:
+            capture_languages(args.out)
+        else:
+            capture_site(args.out, args.version)
         print(f"captures in {args.out}")
         return
     with tempfile.TemporaryDirectory(prefix="nbt-capture-") as temporary:

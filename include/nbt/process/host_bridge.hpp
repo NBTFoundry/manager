@@ -112,7 +112,8 @@ private:
                        nbt_app_environment *environment);
     void prepareDsi(const nbt_bridge_requirement &need, const char *grantCaps,
                     nbt_app_environment *environment);
-    bool prepareAccessory(const char *grantCaps, nbt_app_environment *environment);
+    bool prepareAccessory(const nbt_bridge_requirement &need, const char *grantCaps,
+                          nbt_app_environment *environment);
     void prepareCarLinks(const nbt_bridge_requirement &need, const char *grantCaps,
                          nbt_app_environment *environment);
 
