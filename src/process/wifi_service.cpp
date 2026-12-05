@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: MPL-2.0
+// Capability `wifi` (bridge 1.21, docs/wifi-bridge.md).
+#include "nbt/core/secure.hpp"
+#include "nbt/log.h"
+#include "nbt/process/car_link_services.hpp"
+#include "nbt/worker/phone_network.hpp"
+#include "nbt/worker/wifi_direct.hpp"
+
+#include <arpa/inet.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace nbt {
+namespace process {
+
+namespace {
+
+const char *interfaceOf(uint8_t network) {
+    const char *name = network == NBT_WIFI_DIRECT ? "wfd0" : "uap0";
+#ifdef NBT_TESTING
+    const char *test =
+        getenv(network == NBT_WIFI_DIRECT ? "NBT_TEST_WIFI_DIRECT_IF" : "NBT_TEST_WIFI_HOTSPOT_IF");
+    if (test && test[0]) {
+        name = test;
+    }
+#endif
+    return name;
+}
+
+bool parseMac(const char *text, uint8_t out[6]) {
+    unsigned b[6];
+    if (strlen(text) != 17 ||
+        sscanf(text, "%2x:%2x:%2x:%2x:%2x:%2x", &b[0], &b[1], &b[2], &b[3], &b[4], &b[5]) != 6) {
+        return false;
+    }
+    for (unsigned i = 0; i < 6; ++i) {
+        out[i] = static_cast<uint8_t>(b[i]);
+    }
+    return true;
+}
+
+} // namespace
+
+bool wifiFacts(uint8_t network, nbt_wifi_ap *out) {
+    if (!out || network > NBT_WIFI_DIRECT) {
+        return false;
+    }
+    memset(out, 0, sizeof(*out));
+    out->network = network;
+    const char *iface = interfaceOf(network);
+    if (strlen(iface) > NBT_WIFI_IFNAME_MAX) {
+        return false;
+    }
+    memcpy(out->ifname, iface, strlen(iface) + 1);
+    char ip[40] = {0}, mac[18] = {0};
+    struct in_addr address;
+    if (worker::interfaceReady(iface, ip) && inet_pton(AF_INET, ip, &address) == 1) {
+        out->up = NBT_WIFI_UP;
+        memcpy(out->ip, &address, 4);
+    }
+    worker::phoneBssid(iface, mac);
+    (void)parseMac(mac, out->bssid);
+    if (network == NBT_WIFI_HOTSPOT) {
+        char pass[2][worker::kWifiPassMax + 1];
+        out->passes = static_cast<uint8_t>(worker::savedHotspot(out->ssid, pass));
+        for (unsigned i = 0; i < out->passes; ++i) {
+            memcpy(out->pass[i], pass[i], sizeof(out->pass[i]));
+        }
+        core::secureClear(pass, sizeof(pass));
+        return true;
+    }
+    // Wi-Fi Direct: the group as the worker last brought it up, else the car's
+    // files (WFDPass.conf, the name from the CarPlay configs or persistency).
+    if (worker::readWfdLive(out->ssid, out->pass[0])) {
+        out->passes = 1;
+        return true;
+    }
+    out->ssid[0] = 0;
+    if (worker::readSavedWfdPassphrase(out->pass[0])) {
+        out->passes = 1;
+    }
+    (void)worker::savedWfdSsid(out->ssid, NULL);
+    return true;
+}
+
+WifiService::~WifiService() {
+    stopThread();
+}
+
+bool WifiService::start(const char *app, int fd) {
+    return startThread(app, fd);
+}
+
+void WifiService::stop() {
+    stopThread();
+}
+
+void WifiService::datagram(const uint8_t *data, size_t size) {
+    uint8_t kind = 0, network = 0;
+    if (nbt_wifi_wire_decode(data, size, &kind, &network, NULL) || kind != NBT_WIFI_ASK) {
+        return; // only questions come this way
+    }
+    nbt_wifi_ap ap;
+    uint8_t out[NBT_WIFI_WIRE_MAX];
+    const int n = wifiFacts(network, &ap) ? nbt_wifi_wire_answer(&ap, out, sizeof(out)) : -1;
+    if (n > 0) {
+        static bool told[2];
+        if (!told[network]) {
+            told[network] = true;
+            nbt_logf("host %s: Wi-Fi %s: %s on %s, name %s, %u passphrase(s)", app_,
+                     network == NBT_WIFI_DIRECT ? "Direct" : "hotspot",
+                     ap.up ? "up" : "down", ap.ifname, ap.ssid[0] ? "known" : "unknown",
+                     static_cast<unsigned>(ap.passes));
+        }
+        (void)tell(out, static_cast<size_t>(n));
+    }
+    core::secureClear(&ap, sizeof(ap));
+    core::secureClear(out, sizeof(out));
+}
+
+} // namespace process
+} // namespace nbt

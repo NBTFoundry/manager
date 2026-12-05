@@ -51,7 +51,7 @@ int TransactionJournal::parse(char *text) {
     if (level < 0) {
         return -1;
     }
-    char *p = text + 6;
+    char *p = InstalledRecord::afterLevel(text);
     char *value = nbt_field(&p, "tx");
     if (!validTx(value)) {
         return -1;

@@ -37,7 +37,7 @@ int nbt_process_start_host_channels(nbt_fs *fs, const char *app, char *const *en
     }
     return ProcessGroup::start(fs, app, NBT_FS_ACTIVE, NULL, environment, c->status, c->most, child,
                                now_ms, c->gamepad, c->controller, c->hold, c->diag, c->companion,
-                               c->touch, c->mic, c->someip, c->dsi, c->accessory,
+                               c->touch, c->mic, c->someip, c->dsi, c->accessory, c->wifi, c->spp, c->tap,
                                c->service ? NBT_FS_SERVICE_LEASE : NBT_FS_LEASE);
 }
 

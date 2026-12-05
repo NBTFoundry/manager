@@ -645,7 +645,7 @@ while not stopping:
         self.wait_for(lambda: show_holder(self.host_lock))
         host, application = lock_holder(self.host_lock), lock_holder(self.lease)
         self.assertEqual(show_holder(self.host_lock), host)
-        self.assertIn("bridge=1.20", self.events())
+        self.assertIn("bridge=1.21", self.events())
         self.assertIn("caps=show", self.events())
         # The one application surface, held by this host for its life.
         self.assertIn("surface=1291", self.events())
@@ -1625,6 +1625,96 @@ event("exit")
             "STRING 4 https://nbtfoundry.github.io", "STRING 5 serial", "START", "ZLP", "RESET"])
         self.wait_for(lambda: "host test: ended" in debug.read_text())
         self.assertIn("accessory: USB usb1.3.1 0781:5567 class 08 plugged in", debug.read_text())
+
+    def test_bridge_121_wifi_spp_and_tap(self):
+        """Bridge 1.21: `wifi` answers what a phone needs to join the hotspot
+        (iap2.cfg first, iap2_Wifi.cfg's older passphrase second) and the Wi-Fi
+        Direct group (as the worker last brought it up); `spp` lists the
+        Bluetooth serial links and hands an open one over; `tap` copies the
+        policy's UDP datagrams, nothing else."""
+        conn = self.root / "conn/var/opt/conn/carplay"
+        conn.mkdir(parents=True)
+        (conn / "iap2.cfg").write_text("[accessory]\nname=Car\n[WiFi]\nSSID=Car CarPlay\nPassphrase=newsecret1\n")
+        (conn / "iap2_Wifi.cfg").write_text("[WiFi]\n; old\nSSID=Car CarPlay\nPassphrase=oldsecret2\n")
+        live = self.root / "wfd-live"
+        live.write_text("ssid=" + b"DIRECT-03-Car".hex() + "\npass=" + b"directpass".hex() + "\n")
+        nodes = self.root / "dev"
+        nodes.mkdir()
+        (nodes / "btspp1").write_bytes(b"")
+        (nodes / "btspp3").write_bytes(b"")
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        self.enterContext(mock.patch.dict(os.environ, {
+            "NBT_TEST_CONN_ROOT": str(self.root / "conn"), "NBT_TEST_WFD_LIVE": str(live),
+            "NBT_TEST_WIFI_HOTSPOT_IF": "lo", "NBT_TEST_WIFI_DIRECT_IF": "nbtnone0",
+            "NBT_TEST_SPP_DIR": str(nodes), "NBT_TEST_TAP_UDP": "1"}))
+        self.script_app(
+            "import socket, struct\n"
+            "print('fds=%s,%s,%s' % tuple(os.environ.get(k, 'absent') for k in ('NBT_WIFI_FD', 'NBT_SPP_FD', 'NBT_TAP_FD')), flush=True)\n"
+            "os.write(3, b'R')\n"
+            "wifi = socket.socket(fileno=17)\n"
+            "def text(d, at):\n"
+            "    n = d[at]\n"
+            "    return d[at + 1:at + 1 + n].decode(), at + 1 + n\n"
+            "for network in (0, 1):\n"
+            "    wifi.send(bytes([1, 1, network, 0]))\n"
+            "    d = wifi.recv(512)\n"
+            "    ssid, at = text(d, 4)\n"
+            "    passes = []\n"
+            "    count, at = d[at], at + 1\n"
+            "    for _ in range(count):\n"
+            "        p, at = text(d, at)\n"
+            "        passes.append(p)\n"
+            "    bssid, ip = d[at:at + 6].hex(), socket.inet_ntoa(d[at + 6:at + 10])\n"
+            "    name, at = text(d, at + 10)\n"
+            "    print('wifi %d: %02x up %d ssid %s passes %s bssid %s ip %s if %s' % (network, d[1], d[3], ssid, ','.join(passes), bssid, ip, name), flush=True)\n"
+            "spp = socket.socket(fileno=18)\n"
+            "spp.send(bytes([1, 1, 0, 0])); d = spp.recv(16); print('nodes: %02x %02x' % (d[1], d[3]), flush=True)\n"
+            "spp.send(bytes([1, 2, 2, 0])); d = spp.recv(16); print('absent: %02x node %d why %d' % (d[1], d[2], d[3]), flush=True)\n"
+            "spp.send(bytes([1, 2, 1, 0]))\n"
+            "d, anc, _, _ = spp.recvmsg(16, socket.CMSG_LEN(4))\n"
+            "fds = [struct.unpack('i', a[2][:4])[0] for a in anc if a[1] == socket.SCM_RIGHTS]\n"
+            "print('opened: %02x node %d why %d fds %d' % (d[1], d[2], d[3], len(fds)), flush=True)\n"
+            "os.write(fds[0], b'wpp'); os.close(fds[0])\n"
+            "spp.send(b'\\x01'); d = spp.recv(16); print('malformed: %02x why %d' % (d[1], d[3]), flush=True)\n"
+            "tap = socket.socket(fileno=19)\n"
+            "d = tap.recv(2048); print('tap state: %02x rule %d on %d' % (d[1], d[2], d[3]), flush=True)\n"
+            "print('tap ready', flush=True)\n"
+            "d = tap.recv(2048)\n"
+            "print('tap: %02x rule %d from %s:%d %s' % (d[1], d[2], socket.inet_ntoa(d[4:8]), struct.unpack('>H', d[8:10])[0], d[10:].decode()), flush=True)\n"
+            "print('done', flush=True)\n"
+            "os._exit(0)\n")
+        record = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE10\n")
+        record += f"bridge=1.21\nbridge-uses=\nbridge-optional=wifi,spp,tap\nbridge-tap=udp:{port}@vlan73\n"
+        (self.root / "state/test/installed").write_text(record)
+        debug = self.root / "manager/debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        self.wait_for(lambda: "tap ready" in self.app_log(), seconds=15)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
+            sender.bind(("127.0.0.1", 0))
+            sender.sendto(b"gesture", ("127.0.0.1", port))
+            sender_port = sender.getsockname()[1]
+        self.wait_for(lambda: "done" in self.app_log(), seconds=15)
+        out = self.app_log()
+        self.assertIn("fds=17,18,19", out)
+        self.assertIn("wifi 0: 81 up 1 ssid Car CarPlay passes newsecret1,oldsecret2 bssid 021122334455 "
+                      "ip 127.0.0.1 if lo\n", out)
+        self.assertIn("wifi 1: 81 up 0 ssid DIRECT-03-Car passes directpass bssid 000000000000 "
+                      "ip 0.0.0.0 if nbtnone0\n", out)
+        self.assertIn("nodes: 81 0a\n", out)  # btspp1 and btspp3
+        self.assertIn("absent: 82 node 2 why 1\n", out)
+        self.assertIn("opened: 82 node 1 why 0 fds 1\n", out)
+        self.assertEqual((nodes / "btspp1").read_bytes(), b"wpp")
+        self.assertIn("malformed: 82 why 3\n", out)
+        self.assertIn("tap state: 81 rule 0 on 1\n", out)
+        self.assertIn(f"tap: 82 rule 0 from 127.0.0.1:{sender_port} gesture\n", out)
+        self.wait_for(lambda: "host test: ended" in debug.read_text())
+        self.assertIn("host test: SPP link 1 opened for the application", debug.read_text())
+        self.assertNotIn("directpass", debug.read_text())
 
     def test_diag_finds_the_gateway_among_the_links_neighbours(self):
         """The usual gateway address does not answer on this car: the host

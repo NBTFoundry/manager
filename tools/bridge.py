@@ -4,7 +4,7 @@ import re
 
 VERSION = re.compile(r"([1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\Z")
 NAME = re.compile(r"[a-z][a-z0-9-]{0,23}\Z")
-CURRENT = ("1.20|show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel,someip,dsi,accessory",)  # nbt_bridge_current
+CURRENT = ("1.21|show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel,someip,dsi,accessory,wifi,spp,tap",)  # nbt_bridge_current
 # One rule of a MOST policy (src/model/most_policy.cpp, docs/most-bridge.md).
 MOST_RULE = re.compile(r"(?:(?:rx|tx):\*\.\*\.\*|(?:rx|tx):[0-9A-F]{2}\.(?:\*|[0-9A-F]{2})\.(?:\*|[0-9A-F]{3})"
                        r"|ctl:[0-9A-F]{2}\.[0-9A-F]{2}|sub:[0-9A-F]{2}\.[0-9A-F]{2}\.[0-9A-F]{3})\Z")
@@ -109,6 +109,20 @@ def net_policy(text):
     return text
 
 
+def tap_policy(text):
+    """include/nbt/tap_policy.h: 1-4 distinct udp:<port>@<interface> rules."""
+    rules = text.split(",")
+    seen = set()
+    for rule in rules:
+        m = re.fullmatch(r"udp:([1-9][0-9]{0,4})@([a-z][a-z0-9]{0,14})", rule)
+        if not m or int(m.group(1)) > 65535 or (m.group(1), m.group(2)) in seen:
+            raise ValueError("tap policy must be udp:<port>@<interface>[,...], ports 1-65535, distinct")
+        seen.add((m.group(1), m.group(2)))
+    if not text or len(text) > 96 or len(rules) > 4:
+        raise ValueError("tap policy has 1-4 rules and at most 96 bytes")
+    return text
+
+
 def diag_policy(text):
     """Validates a diagnostics policy as the C parser does; returns it unchanged."""
     def valid(rule):
@@ -196,9 +210,9 @@ def dsi_policy(text):
     return text
 
 
-def requirement(ver, uses, optional, most="", files="", cds="", net="", diag="", someip="", dsi=""):
+def requirement(ver, uses, optional, most="", files="", cds="", net="", diag="", someip="", dsi="", tap=""):
     if ver is None:
-        if uses or optional or most or files or cds or net or diag or someip or dsi:
+        if uses or optional or most or files or cds or net or diag or someip or dsi or tap:
             raise ValueError("bridge capabilities require --bridge")
         return ""
     major, minor = version(ver)
@@ -252,6 +266,13 @@ def requirement(ver, uses, optional, most="", files="", cds="", net="", diag="",
         raise ValueError("dsi requires bridge 1.19")
     if "accessory" in required | wanted and major == 1 and minor < 19:
         raise ValueError("accessory requires bridge 1.19")
+    for name in ("wifi", "spp"):
+        if name in required | wanted and major == 1 and minor < 21:
+            raise ValueError(f"{name} requires bridge 1.21")
+    if ("tap" in required | wanted) != bool(tap):
+        raise ValueError("a tap policy (--bridge-tap) is required exactly when tap is declared")
+    if tap and major == 1 and minor < 21:
+        raise ValueError("tap requires bridge 1.21")
     if "companion" in required | wanted and major == 1 and minor < 9:
         raise ValueError("companion requires bridge 1.9 (docs/companion-bridge.md)")
     # A module's or guest's page goes through the runner, from bridge 1.11.
@@ -269,7 +290,8 @@ def requirement(ver, uses, optional, most="", files="", cds="", net="", diag="",
     text += f"bridge-net={net_policy(net)}\n" if net else ""
     text += f"bridge-diag={diag_policy(diag)}\n" if diag else ""
     text += f"bridge-someip={someip_policy(someip)}\n" if someip else ""
-    return text + (f"bridge-dsi={dsi_policy(dsi)}\n" if dsi else "")
+    text += f"bridge-dsi={dsi_policy(dsi)}\n" if dsi else ""
+    return text + (f"bridge-tap={tap_policy(tap)}\n" if tap else "")
 
 
 def provider(values):

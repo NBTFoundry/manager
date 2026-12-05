@@ -35,12 +35,17 @@
 #include "nbt/package/manifest_scanner.hpp"
 #include "nbt/package/package_verifier.hpp"
 #include "nbt/package/payload_note.hpp"
+#include "nbt/process/car_link_services.hpp"
 #include "nbt/package/release_verifier.hpp"
 #include "nbt/package/tar_extractor.hpp"
 #include "nbt/settings.h"
+#include "nbt/spp_wire.h"
 #include "nbt/storage/starter_config.hpp"
 #include "nbt/storage/zip_archive.hpp"
+#include "nbt/tap_policy.h"
+#include "nbt/tap_wire.h"
 #include "nbt/touch/input.hpp"
+#include "nbt/wifi_wire.h"
 #include "nbt/worker/control_protocol.hpp"
 #include "nbt/worker/http.hpp"
 #include "nbt/worker/phone_actions.hpp"
@@ -102,7 +107,12 @@ enum Target {
     TouchFrameTarget,
     MostTunnel,
     ZstdStream,
-    AccessoryWire
+    AccessoryWire,
+    WifiWire,
+    SppWire,
+    TapWire,
+    TapPolicy,
+    TapFrame
 };
 
 struct TargetName {
@@ -147,7 +157,12 @@ const TargetName kTargets[] = {{"gamepad-wire", GamepadWire},
                                {"touch-frame", TouchFrameTarget},
                                {"most-tunnel", MostTunnel},
                                {"zstd-stream", ZstdStream},
-                               {"accessory-wire", AccessoryWire}};
+                               {"accessory-wire", AccessoryWire},
+                               {"wifi-wire", WifiWire},
+                               {"spp-wire", SppWire},
+                               {"tap-wire", TapWire},
+                               {"tap-policy", TapPolicy},
+                               {"tap-frame", TapFrame}};
 
 class Mutator {
 public:
@@ -545,6 +560,43 @@ std::vector<std::vector<uint8_t>> seeds(Target target) {
         const uint8_t data[] = {1, 0x8b, 2, 0, 0, 0, 0, 7, 'a', 'b', 'c'};
         out.push_back(std::vector<uint8_t>(hello, hello + sizeof(hello)));
         out.push_back(std::vector<uint8_t>(data, data + sizeof(data)));
+        break;
+    }
+    case WifiWire: {
+        const uint8_t ask[] = {1, 1, 1, 0};
+        const uint8_t ap[] = {1, 0x81, 0, 1, 3, 'C', 'a', 'r', 1, 8, 's', 'e', 'c', 'r', 'e', 't',
+                              '1', '2', 2, 0x11, 0x22, 0x33, 0x44, 0x55, 192, 168, 9, 1, 4, 'u',
+                              'a', 'p', '0'};
+        out.push_back(std::vector<uint8_t>(ask, ask + sizeof(ask)));
+        out.push_back(std::vector<uint8_t>(ap, ap + sizeof(ap)));
+        break;
+    }
+    case SppWire: {
+        const uint8_t open[] = {1, 2, 3, 0}, opened[] = {1, 0x82, 3, 0};
+        out.push_back(std::vector<uint8_t>(open, open + sizeof(open)));
+        out.push_back(std::vector<uint8_t>(opened, opened + sizeof(opened)));
+        break;
+    }
+    case TapWire: {
+        const uint8_t state[] = {1, 0x81, 0, 1};
+        const uint8_t copy[] = {1, 0x82, 1, 0, 160, 48, 199, 21, 0xc0, 0, 'h', 'a', 'n', 'd'};
+        out.push_back(std::vector<uint8_t>(state, state + sizeof(state)));
+        out.push_back(std::vector<uint8_t>(copy, copy + sizeof(copy)));
+        break;
+    }
+    case TapPolicy:
+        addSeed(&out, "udp:30567@vlan73");
+        addSeed(&out, "udp:1@a,udp:65535@en0,udp:30568@vlan73,udp:9@abcdefghijklmno");
+        break;
+    case TapFrame: {
+        // The port (2 bytes), then a VLAN-tagged frame to it.
+        const uint8_t frame[] = {0x77, 0x67, 0,    0,    0,    0,    0,    0,    0,    0,
+                                 0,    0,    0,    0,    0x81, 0,    0,    73,   8,    0,
+                                 0x45, 0,    0,    32,   0,    0,    0x40, 0,    64,   17,
+                                 0,    0,    160,  48,   199,  21,   160,  48,   199,  16,
+                                 0xc0, 0,    0x77, 0x67, 0,    12,   0,    0,    'h',  'a',
+                                 'n',  'd'};
+        out.push_back(std::vector<uint8_t>(frame, frame + sizeof(frame)));
         break;
     }
     case TouchFrameTarget: {
@@ -971,6 +1023,71 @@ void runOne(Target target, const std::vector<uint8_t> &input, FILE *scratch,
                 }
             }
             (void)nbt_accessory_key_check(f.body, f.size);
+        }
+        break;
+    }
+    case WifiWire: {
+        // A datagram decoded encodes back to the same bytes.
+        uint8_t kind = 0, network = 0;
+        nbt_wifi_ap ap;
+        if (!input.empty() && !nbt_wifi_wire_decode(&input[0], input.size(), &kind, &network, &ap)) {
+            uint8_t again[NBT_WIFI_WIRE_MAX];
+            const int n = kind == NBT_WIFI_ASK ? nbt_wifi_wire_ask(network, again, sizeof(again))
+                                               : nbt_wifi_wire_answer(&ap, again, sizeof(again));
+            if (n != static_cast<int>(input.size()) || memcmp(again, &input[0], input.size())) {
+                abort();
+            }
+        }
+        break;
+    }
+    case SppWire: {
+        nbt_spp_datagram d;
+        if (!input.empty() && !nbt_spp_wire_decode(&input[0], input.size(), &d)) {
+            uint8_t again[NBT_SPP_WIRE_SIZE];
+            if (nbt_spp_wire_encode(d.kind, d.node, d.argument, again, sizeof(again)) !=
+                    static_cast<int>(input.size()) ||
+                memcmp(again, &input[0], input.size())) {
+                abort();
+            }
+        }
+        break;
+    }
+    case TapWire: {
+        nbt_tap_datagram d;
+        if (!input.empty() && !nbt_tap_wire_decode(&input[0], input.size(), &d)) {
+            std::vector<uint8_t> again(NBT_TAP_WIRE_MAX);
+            if ((d.size && (d.body < &input[0] || d.body + d.size > &input[0] + input.size())) ||
+                nbt_tap_wire_encode(d.kind, d.rule, d.argument, d.source, d.port, d.body, d.size,
+                                    &again[0], again.size()) != static_cast<int>(input.size()) ||
+                memcmp(&again[0], &input[0], input.size())) {
+                abort();
+            }
+        }
+        break;
+    }
+    case TapPolicy: {
+        nbt_tap_policy policy;
+        copyText(input, text);
+        if (!nbt_tap_policy_parse(text, &policy) &&
+            (!policy.count || policy.count > NBT_TAP_POLICY_RULES)) {
+            abort();
+        }
+        break;
+    }
+    case TapFrame: {
+        // What the parse finds stays inside the frame.
+        if (input.size() >= 2) {
+            const uint16_t port = static_cast<uint16_t>(input[0] << 8 | input[1]);
+            uint8_t source[4];
+            uint16_t sourcePort = 0;
+            const uint8_t *payload = NULL;
+            size_t size = 0;
+            const uint8_t *frame = &input[0] + 2;
+            if (nbt::process::tapDatagram(frame, input.size() - 2, port, source, &sourcePort,
+                                          &payload, &size) &&
+                (payload < frame || payload + size > frame + input.size() - 2)) {
+                abort();
+            }
         }
         break;
     }

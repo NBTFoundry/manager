@@ -21,7 +21,9 @@
  *  - `dsi` (1.19): the application's socket (the child's fd 15) and the
  *    service holding its DSI clients (process/dsi_service.hpp);
  *  - `accessory` (1.19): the application's stream (the child's fd 16) and
- *    the service holding its phones on USB (process/accessory_service.hpp). */
+ *    the service holding its phones on USB (process/accessory_service.hpp);
+ *  - `wifi`, `spp` and `tap` (1.21): the application's sockets (the child's
+ *    fds 17, 18 and 19) and their services (process/car_link_services.hpp). */
 
 #include "nbt/app_settings.h"
 #include "nbt/bridge.h"
@@ -30,6 +32,7 @@
 #include "nbt/fs.h"
 #include "nbt/net_policy.h"
 #include "nbt/process/accessory_service.hpp"
+#include "nbt/process/car_link_services.hpp"
 #include "nbt/process/diag_service.hpp"
 #include "nbt/process/dsi_service.hpp"
 #include "nbt/process/someip_service.hpp"
@@ -69,6 +72,16 @@ public:
     int accessoryFd() const {
         return accessoryChild_;
     }
+    /* The application's ends of the `wifi`, `spp` and `tap` sockets, or -1. */
+    int wifiFd() const {
+        return wifiChild_;
+    }
+    int sppFd() const {
+        return sppChild_;
+    }
+    int tapFd() const {
+        return tapChild_;
+    }
     void poll(uint64_t nowMs, bool ready);
     void stop();
     /* Whether iDrive is held for the application now: its request is `hold` or
@@ -89,17 +102,23 @@ private:
     void prepareDsi(const nbt_bridge_requirement &need, const char *grantCaps,
                     nbt_app_environment *environment);
     void prepareAccessory(const char *grantCaps, nbt_app_environment *environment);
+    void prepareCarLinks(const nbt_bridge_requirement &need, const char *grantCaps,
+                         nbt_app_environment *environment);
 
     nbt_fs *fs_;
     char app_[NBT_HOLD_APP_MAX + 1];
     const char *dir_;
-    int holdFd_, diagChild_, companionFd_, someipChild_, dsiChild_, accessoryChild_;
+    int holdFd_, diagChild_, companionFd_, someipChild_, dsiChild_, accessoryChild_, wifiChild_,
+        sppChild_, tapChild_;
     bool carData_, netOpen_, haveRequest_, relayed_, wantSpeed_, onScreen_;
     char cds_[NBT_CDS_POLICY_MAX + 1];
     DiagService diag_;
     SomeipService someip_;
     DsiService dsi_;
     AccessoryService accessory_;
+    WifiService wifi_;
+    SppService spp_;
+    TapService tap_;
     char net_[NBT_NET_POLICY_MAX + 1];
     uint64_t requestSequence_, relayMs_, recordMs_, holdSinceMs_;
     nbt_hold_word requestWord_;

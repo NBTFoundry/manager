@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/worker/wifi_direct_job.hpp"
+#include "nbt/log.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -106,6 +107,9 @@ void *WifiDirectJob::run(void *self) {
     // The controller is this thread's alone while the phase is Running.
     ReadyWifiCredentials wifi;
     const bool ok = job.wfd_.prepareSession(iface, startMs, &wifi);
+    if (ok && wifi.managed && wifi.ssid[0] && !writeWfdLive(wifi.ssid, wifi.pass.data())) {
+        nbt_logf("Wi-Fi Direct: could not note the group for applications (errno %d)", errno);
+    }
     {
         core::LockGuard guard(job.mutex_);
         job.ok_ = ok;

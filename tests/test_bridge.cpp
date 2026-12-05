@@ -13,9 +13,15 @@
 #include "nbt/mic_wire.h"
 #include "nbt/net_policy.h"
 #include "nbt/permissions.h"
+#include "nbt/process/car_link_services.hpp"
 #include "nbt/process/companion_files.hpp"
 #include "nbt/someip_policy.h"
 #include "nbt/someip_wire.h"
+#include "nbt/spp_wire.h"
+#include "nbt/tap_policy.h"
+#include "nbt/tap_wire.h"
+#include "nbt/wifi_wire.h"
+#include "nbt/worker/wifi_direct.hpp"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -355,7 +361,7 @@ static void cds_net_declarations(void) {
     assert(strstr(text, "new_bridge-cds=driving.gear,sensors.PDCStatus\n"
                         "new_bridge-net=tcp:5277@uap0+wfd0\n"));
     nbt_bridge_current(&provider);
-    assert(provider.versions[0].minor == 20);
+    assert(provider.versions[0].minor == 21);
     assert(!nbt_bridge_check(&need, &provider, NULL, &grant, error, sizeof(error)) &&
            !strcmp(grant.caps, "status,hold,car-data,net"));
     memset(&old, 0, sizeof(old));
@@ -1052,6 +1058,308 @@ static void companion_declarations_and_files(void) {
     assert(access(path, F_OK) && !rmdir(dir));
 }
 
+/* A classic BPF interpreter for what tapFilter emits: loads past the frame
+ * reject, as the kernel's do. */
+static uint32_t run_tap_filter(const nbt::process::TapInsn *prog, unsigned length,
+                               const uint8_t *p, size_t size) {
+    uint32_t a = 0, x = 0;
+    for (unsigned pc = 0; pc < length; ++pc) {
+        const nbt::process::TapInsn &i = prog[pc];
+        switch (i.code) {
+        case 0x28:
+            if (i.k + 2 > size) return 0;
+            a = (uint32_t)(p[i.k] << 8 | p[i.k + 1]);
+            break;
+        case 0x30:
+            if (i.k + 1 > size) return 0;
+            a = p[i.k];
+            break;
+        case 0xb1:
+            if (i.k + 1 > size) return 0;
+            x = 4u * (p[i.k] & 0x0fu);
+            break;
+        case 0x48:
+            if (x + i.k + 2 > size) return 0;
+            a = (uint32_t)(p[x + i.k] << 8 | p[x + i.k + 1]);
+            break;
+        case 0x15:
+            pc += a == i.k ? i.jt : i.jf;
+            break;
+        case 0x45:
+            pc += (a & i.k) ? i.jt : i.jf;
+            break;
+        case 0x06:
+            return i.k;
+        default:
+            assert(!"unknown BPF instruction");
+        }
+        assert(pc < length);
+    }
+    assert(!"ran off the filter");
+    return 0;
+}
+
+/* An Ethernet frame holding an IPv4 UDP datagram; `tag` adds a VLAN tag,
+ * `options` IP option words. */
+static size_t udp_frame(uint8_t *out, bool tag, unsigned options, uint8_t protocol,
+                        uint16_t fragment, uint16_t sport, uint16_t dport, const char *body) {
+    size_t at = 12;
+    memset(out, 0, 12);
+    if (tag) {
+        out[at++] = 0x81;
+        out[at++] = 0x00;
+        out[at++] = 0x00;
+        out[at++] = 73;
+    }
+    out[at++] = 0x08;
+    out[at++] = 0x00;
+    const size_t ip = at, header = 20 + 4 * options, n = strlen(body);
+    const size_t total = header + 8 + n;
+    memset(out + ip, 0, header);
+    out[ip] = (uint8_t)(0x40 | (header / 4));
+    out[ip + 2] = (uint8_t)(total >> 8);
+    out[ip + 3] = (uint8_t)total;
+    out[ip + 6] = (uint8_t)(fragment >> 8);
+    out[ip + 7] = (uint8_t)fragment;
+    out[ip + 8] = 64;
+    out[ip + 9] = protocol;
+    const uint8_t from[4] = {160, 48, 199, 21}, to[4] = {160, 48, 199, 16};
+    memcpy(out + ip + 12, from, 4);
+    memcpy(out + ip + 16, to, 4);
+    uint8_t *udp = out + ip + header;
+    udp[0] = (uint8_t)(sport >> 8);
+    udp[1] = (uint8_t)sport;
+    udp[2] = (uint8_t)(dport >> 8);
+    udp[3] = (uint8_t)dport;
+    udp[4] = (uint8_t)((8 + n) >> 8);
+    udp[5] = (uint8_t)(8 + n);
+    udp[6] = udp[7] = 0;
+    memcpy(udp + 8, body, n);
+    return ip + total;
+}
+
+static void car_link_declarations_and_wire(void) {
+    /* wifi: an answer round trip, its limits, the question. */
+    nbt_wifi_ap ap, back;
+    memset(&ap, 0, sizeof(ap));
+    ap.network = NBT_WIFI_HOTSPOT;
+    ap.up = NBT_WIFI_UP;
+    strcpy(ap.ssid, "Car CarPlay");
+    ap.passes = 2;
+    strcpy(ap.pass[0], "newsecret1");
+    strcpy(ap.pass[1], "oldsecret2");
+    const uint8_t bssid[6] = {2, 0x11, 0x22, 0x33, 0x44, 0x55}, ip[4] = {192, 168, 9, 1};
+    memcpy(ap.bssid, bssid, 6);
+    memcpy(ap.ip, ip, 4);
+    strcpy(ap.ifname, "uap0");
+    uint8_t wire[NBT_WIFI_WIRE_MAX];
+    uint8_t kind = 0, network = 9;
+    int n = nbt_wifi_wire_answer(&ap, wire, sizeof(wire));
+    assert(n == 4 + 1 + 11 + 1 + 1 + 10 + 1 + 10 + 6 + 4 + 1 + 4);
+    assert(!nbt_wifi_wire_decode(wire, (size_t)n, &kind, &network, &back) &&
+           kind == NBT_WIFI_AP && network == NBT_WIFI_HOTSPOT && back.up == NBT_WIFI_UP &&
+           !strcmp(back.ssid, "Car CarPlay") && back.passes == 2 &&
+           !strcmp(back.pass[0], "newsecret1") && !strcmp(back.pass[1], "oldsecret2") &&
+           !memcmp(back.bssid, bssid, 6) && !memcmp(back.ip, ip, 4) &&
+           !strcmp(back.ifname, "uap0"));
+    for (int cut = 4; cut < n; ++cut) {
+        assert(nbt_wifi_wire_decode(wire, (size_t)cut, &kind, &network, &back));
+    }
+    wire[n] = 0;
+    assert(nbt_wifi_wire_decode(wire, (size_t)n + 1, &kind, &network, &back)); /* trailing byte */
+    assert(nbt_wifi_wire_answer(&ap, wire, (size_t)n - 1) < 0);
+    nbt_wifi_ap bad = ap;
+    strcpy(bad.pass[1], "short");                                         /* WPA2: 8-63 */
+    assert(nbt_wifi_wire_answer(&bad, wire, sizeof(wire)) < 0);
+    bad = ap;
+    bad.passes = 3;
+    assert(nbt_wifi_wire_answer(&bad, wire, sizeof(wire)) < 0);
+    bad = ap;
+    bad.network = 2;
+    assert(nbt_wifi_wire_answer(&bad, wire, sizeof(wire)) < 0);
+    bad = ap;
+    bad.passes = 0;
+    bad.ssid[0] = 0; /* nothing known yet still answers */
+    n = nbt_wifi_wire_answer(&bad, wire, sizeof(wire));
+    assert(n > 0 && !nbt_wifi_wire_decode(wire, (size_t)n, &kind, &network, &back) &&
+           !back.ssid[0] && !back.passes);
+    n = nbt_wifi_wire_ask(NBT_WIFI_DIRECT, wire, sizeof(wire));
+    assert(n == 4 && !nbt_wifi_wire_decode(wire, 4, &kind, &network, NULL) &&
+           kind == NBT_WIFI_ASK && network == NBT_WIFI_DIRECT);
+    assert(nbt_wifi_wire_ask(2, wire, sizeof(wire)) < 0);
+    wire[0] = 2;
+    assert(nbt_wifi_wire_decode(wire, 4, &kind, &network, NULL)); /* another version */
+
+    /* wifi: the CarPlay hotspot as iap2.cfg and iap2_Wifi.cfg keep it. */
+    char ssid[nbt::worker::kWifiSsidMax + 1], pass[nbt::worker::kWifiPassMax + 1];
+    const char cfg[] = "[accessory]\nSSID=not this\n[WiFi]\n; comment\n# SSID=nor this\n"
+                       "SSID = Car CarPlay \nPassphrase=newsecret1\r\n[Other]\nPassphrase=x\n";
+    assert(nbt::worker::hotspotFromCarplayConfig(cfg, strlen(cfg), ssid, pass) &&
+           !strcmp(ssid, "Car CarPlay") && !strcmp(pass, "newsecret1"));
+    const char noPass[] = "[WiFi]\nSSID=Car\n";
+    assert(!nbt::worker::hotspotFromCarplayConfig(noPass, strlen(noPass), ssid, pass));
+    const char shortPass[] = "[WiFi]\nSSID=Car\nPassphrase=short\n";
+    assert(!nbt::worker::hotspotFromCarplayConfig(shortPass, strlen(shortPass), ssid, pass));
+    const char noSection[] = "SSID=Car\nPassphrase=newsecret1\n";
+    assert(!nbt::worker::hotspotFromCarplayConfig(noSection, strlen(noSection), ssid, pass));
+
+    /* spp: every kind round trips; anything else is refused. */
+    uint8_t d4[NBT_SPP_WIRE_SIZE];
+    nbt_spp_datagram s;
+    assert(nbt_spp_wire_encode(NBT_SPP_OPEN, 7, 0, d4, sizeof(d4)) == 4 &&
+           !nbt_spp_wire_decode(d4, 4, &s) && s.kind == NBT_SPP_OPEN && s.node == 7);
+    assert(nbt_spp_wire_encode(NBT_SPP_OPEN, 8, 0, d4, sizeof(d4)) < 0);
+    assert(nbt_spp_wire_encode(NBT_SPP_NODES_KIND, 0, 0xa5, d4, sizeof(d4)) == 4 &&
+           !nbt_spp_wire_decode(d4, 4, &s) && s.argument == 0xa5);
+    assert(nbt_spp_wire_encode(NBT_SPP_OPENED, 1, NBT_SPP_MALFORMED, d4, sizeof(d4)) == 4);
+    assert(nbt_spp_wire_encode(NBT_SPP_OPENED, 1, NBT_SPP_MALFORMED + 1, d4, sizeof(d4)) < 0);
+    assert(nbt_spp_wire_encode(0x03, 0, 0, d4, sizeof(d4)) < 0);
+    assert(nbt_spp_wire_encode(NBT_SPP_LIST, 0, 0, d4, 3) < 0);
+    assert(nbt_spp_wire_encode(NBT_SPP_LIST, 0, 0, d4, sizeof(d4)) == 4);
+    assert(nbt_spp_wire_decode(d4, 3, &s) && nbt_spp_wire_decode(d4, 5, &s));
+    char node[64];
+    assert(nbt::process::sppNodePath(7, node, sizeof(node)) && !strcmp(node, "/dev/btspp7") &&
+           !nbt::process::sppNodePath(8, node, sizeof(node)) &&
+           !nbt::process::sppNodePath(0, node, 6));
+
+    /* tap: the policy. */
+    const char *good[] = {"udp:30567@vlan73", "udp:1@a,udp:65535@en0",
+                          "udp:30567@vlan73,udp:30567@vlan74,udp:30568@vlan73,udp:9@abcdefghijklmno"};
+    const char *refused[] = {"",
+                             "udp:0@a",
+                             "udp:65536@a",
+                             "udp:030567@vlan73",
+                             "tcp:30567@vlan73",
+                             "udp:30567@",
+                             "udp:30567",
+                             "udp:@vlan73",
+                             "udp:30567@Vlan73",
+                             "udp:30567@7vlan",
+                             "udp:30567@vlan-73",
+                             "udp:30567@abcdefghijklmnop",
+                             "udp:30567@vlan73,",
+                             ",udp:30567@vlan73",
+                             "udp:30567@vlan73,udp:30567@vlan73",
+                             "udp:1@a,udp:2@a,udp:3@a,udp:4@a,udp:5@a"};
+    nbt_tap_policy policy;
+    unsigned i;
+    for (i = 0; i < sizeof(good) / sizeof(good[0]); ++i) {
+        assert(!nbt_tap_policy_parse(good[i], &policy));
+    }
+    for (i = 0; i < sizeof(refused) / sizeof(refused[0]); ++i) {
+        assert(nbt_tap_policy_parse(refused[i], NULL));
+    }
+    char longest[NBT_TAP_POLICY_MAX + 2];
+    memset(longest, 'a', sizeof(longest));
+    longest[sizeof(longest) - 1] = 0;
+    memcpy(longest, "udp:1@", 6);
+    assert(nbt_tap_policy_parse(longest, NULL));
+    assert(!nbt_tap_policy_parse(good[2], &policy) && policy.count == 4 &&
+           policy.rules[0].port == 30567 && !strcmp(policy.rules[0].ifname, "vlan73") &&
+           policy.rules[3].port == 9 && !strcmp(policy.rules[3].ifname, "abcdefghijklmno"));
+
+    /* Declarations: bridge 1.21, the policy with `tap` only, after DSI's line;
+     * `wifi` and `spp` with the phone's network, `tap` with reading. */
+    nbt_bridge_requirement need;
+    char text[NBT_BRIDGE_TEXT_MAX], out[NBT_BRIDGE_TEXT_MAX], *p;
+    strcpy(text, "bridge=1.21\nbridge-uses=\nbridge-optional=dsi,wifi,spp,tap\n"
+                 "bridge-dsi=A.B:1.0:3:-\nbridge-tap=udp:30567@vlan73\n");
+    p = text;
+    assert(!nbt_bridge_requirement_parse(&p, "", &need) && !*p &&
+           !strcmp(need.tap, "udp:30567@vlan73") && nbt_bridge_requirement_valid(&need) &&
+           nbt_permissions(&need) ==
+               (NBT_PERM_MOST_SEND | NBT_PERM_MOST_READ | NBT_PERM_PHONE_NET));
+    assert(nbt_bridge_requirement_format(&need, "new_", out, sizeof(out)) > 0 &&
+           strstr(out, "new_bridge-dsi=A.B:1.0:3:-\nnew_bridge-tap=udp:30567@vlan73\n"));
+    strcpy(text, "bridge=1.21\nbridge-uses=wifi\nbridge-optional=\n");
+    p = text;
+    assert(!nbt_bridge_requirement_parse(&p, "", &need) && nbt_bridge_requirement_valid(&need) &&
+           nbt_permissions(&need) == NBT_PERM_PHONE_NET);
+    const char *wrong[] = {
+        "bridge=1.20\nbridge-uses=\nbridge-optional=wifi\n",
+        "bridge=1.20\nbridge-uses=\nbridge-optional=spp\n",
+        "bridge=1.20\nbridge-uses=\nbridge-optional=tap\nbridge-tap=udp:30567@vlan73\n",
+        "bridge=1.21\nbridge-uses=\nbridge-optional=tap\n",
+        "bridge=1.21\nbridge-uses=\nbridge-optional=\nbridge-tap=udp:30567@vlan73\n",
+        "bridge=1.21\nbridge-uses=\nbridge-optional=tap\nbridge-tap=udp:0@vlan73\n",
+        /* the DSI line comes first */
+        "bridge=1.21\nbridge-uses=\nbridge-optional=dsi,tap\nbridge-tap=udp:30567@vlan73\n"
+        "bridge-dsi=A.B:1.0:3:-\n",
+    };
+    for (i = 0; i < sizeof(wrong) / sizeof(wrong[0]); ++i) {
+        strcpy(text, wrong[i]);
+        p = text;
+        assert(nbt_bridge_requirement_parse(&p, "", &need) || *p ||
+               !nbt_bridge_requirement_valid(&need));
+    }
+
+    /* tap: the wire. */
+    uint8_t t[NBT_TAP_WIRE_MAX + 1];
+    nbt_tap_datagram td;
+    const uint8_t from[4] = {160, 48, 199, 21};
+    assert(nbt_tap_wire_encode(NBT_TAP_STATE, 3, NBT_TAP_ON, NULL, 0, NULL, 0, t, sizeof(t)) == 4 &&
+           !nbt_tap_wire_decode(t, 4, &td) && td.kind == NBT_TAP_STATE && td.rule == 3 &&
+           td.argument == NBT_TAP_ON);
+    assert(nbt_tap_wire_encode(NBT_TAP_STATE, 4, NBT_TAP_ON, NULL, 0, NULL, 0, t, sizeof(t)) < 0);
+    assert(nbt_tap_wire_encode(NBT_TAP_STATE, 0, 2, NULL, 0, NULL, 0, t, sizeof(t)) < 0);
+    n = nbt_tap_wire_encode(NBT_TAP_DATAGRAM, 1, 0, from, 0xc000, (const uint8_t *)"gesture", 7, t,
+                            sizeof(t));
+    assert(n == 4 + 6 + 7 && !nbt_tap_wire_decode(t, (size_t)n, &td) &&
+           td.kind == NBT_TAP_DATAGRAM && td.rule == 1 && !memcmp(td.source, from, 4) &&
+           td.port == 0xc000 && td.size == 7 && !memcmp(td.body, "gesture", 7));
+    assert(nbt_tap_wire_decode(t, 9, &td));
+    static uint8_t body[NBT_TAP_WIRE_BODY_MAX + 1];
+    assert(nbt_tap_wire_encode(NBT_TAP_DATAGRAM, 0, 0, from, 1, body, sizeof(body), t, sizeof(t)) <
+           0);
+    n = nbt_tap_wire_encode(NBT_TAP_DATAGRAM, 0, 0, from, 1, body, sizeof(body) - 1, t, sizeof(t));
+    assert(n == (int)NBT_TAP_WIRE_MAX && !nbt_tap_wire_decode(t, (size_t)n, &td) &&
+           td.size == NBT_TAP_WIRE_BODY_MAX);
+
+    /* tap: the kernel filter and the frame's parse agree. */
+    nbt::process::TapInsn prog[nbt::process::kTapFilterLength];
+    nbt::process::tapFilter(30567, prog);
+    uint8_t frame[256];
+    uint8_t source[4];
+    uint16_t sourcePort = 0;
+    const uint8_t *payload = NULL;
+    size_t payloadSize = 0, size;
+    for (unsigned tag = 0; tag < 2; ++tag) {
+        for (unsigned options = 0; options < 3; options += 2) {
+            size = udp_frame(frame, tag, options, 17, 0x4000 /* DF */, 49152, 30567, "hand");
+            assert(run_tap_filter(prog, nbt::process::kTapFilterLength, frame, size) == 0xffff);
+            assert(nbt::process::tapDatagram(frame, size, 30567, source, &sourcePort, &payload,
+                                             &payloadSize) &&
+                   !memcmp(source, from, 4) && sourcePort == 49152 && payloadSize == 4 &&
+                   !memcmp(payload, "hand", 4));
+            const struct {
+                uint8_t protocol;
+                uint16_t fragment, port;
+            } others[] = {{17, 0, 30568}, {6, 0, 30567}, {17, 0x0001, 30567}, {17, 0x2000, 30567}};
+            for (i = 0; i < sizeof(others) / sizeof(others[0]); ++i) {
+                size = udp_frame(frame, tag, options, others[i].protocol, others[i].fragment,
+                                 49152, others[i].port, "hand");
+                const bool first = others[i].fragment == 0x2000; /* more fragments, offset 0 */
+                assert(run_tap_filter(prog, nbt::process::kTapFilterLength, frame, size) ==
+                       (first ? 0xffffu : 0u));
+                assert(nbt::process::tapDatagram(frame, size, 30567, source, &sourcePort,
+                                                 &payload, &payloadSize) == first);
+            }
+            size = udp_frame(frame, tag, options, 17, 0, 49152, 30567, "hand");
+            for (size_t cut = 0; cut < size - 4; ++cut) {
+                assert(!nbt::process::tapDatagram(frame, cut, 30567, source, &sourcePort, &payload,
+                                                  &payloadSize));
+            }
+        }
+    }
+    size = udp_frame(frame, false, 0, 17, 0, 49152, 30567, "hand");
+    frame[12] = 0x86; /* IPv6 */
+    frame[13] = 0xdd;
+    assert(!run_tap_filter(prog, nbt::process::kTapFilterLength, frame, size) &&
+           !nbt::process::tapDatagram(frame, size, 30567, source, &sourcePort, &payload,
+                                      &payloadSize));
+    assert(!run_tap_filter(prog, nbt::process::kTapFilterLength, frame, 13));
+}
+
 int main(void) {
     status_lines();
     companion_declarations_and_files();
@@ -1063,6 +1371,7 @@ int main(void) {
     diag_policy_and_wire();
     service_declarations();
     gateway_file();
+    car_link_declarations_and_wire();
     nbt_bridge_provider provider;
     nbt_bridge_requirement need;
     nbt_bridge_version grant;
@@ -1088,11 +1397,12 @@ int main(void) {
     assert(!nbt_bridge_caps_valid(text));
     nbt_bridge_current(&provider);
     assert(provider.count == 1 && provider.versions[0].major == 1 &&
-           provider.versions[0].minor == 20 &&
+           provider.versions[0].minor == 21 &&
            provider.versions[0].oldest == NBT_BRIDGE_OLDEST_MINOR &&
            !strcmp(provider.versions[0].caps, "show,status,live-settings,most,gamepad,controller,"
                                               "files,hold,car-data,net,runner,diag,service,"
-                                              "companion,touch,mic,panel,someip,dsi,accessory"));
+                                              "companion,touch,mic,panel,someip,dsi,accessory,wifi,"
+                                              "spp,tap"));
     /* Bridge 1.7: an application built without the QNX SDP requires runner. */
     memset(&need, 0, sizeof(need));
     need.major = 1;

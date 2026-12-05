@@ -155,11 +155,13 @@ int InstalledRecord::formatAssets(const nbt_installed *record, const char *prefi
 
 // 1 no bridge, 2 bridge, 3 with a MOST policy, 4 with a files policy, 5 with
 // car data or network rules, 6 with a diagnostics policy, 7 with asset files, 8
-// with a SOME/IP policy, 9 with a DSI policy (a release before bridge 1.5, 1.6
-// or 1.8, before assets or before bridge 1.18 or 1.19, refuses level 4, 5, 6,
-// 7, 8 or 9, rather than drop the policy or the files).
+// with a SOME/IP policy, 9 with a DSI policy, 10 with a tap policy (a release
+// before bridge 1.5, 1.6 or 1.8, before assets or before bridge 1.18, 1.19 or
+// 1.21, refuses level 4, 5, 6, 7, 8, 9 or 10, rather than drop the policy or
+// the files; one before 1.21 reads one digit only).
 unsigned InstalledRecord::recordLevel(const nbt_installed *record) {
-    return record->bridge.dsi[0]                            ? 9
+    return record->bridge.tap[0]                            ? 10
+           : record->bridge.dsi[0]                          ? 9
            : record->bridge.someip[0]                       ? 8
            : record->assets[0]                              ? 7
            : record->bridge.diag[0]                         ? 6
@@ -171,10 +173,22 @@ unsigned InstalledRecord::recordLevel(const nbt_installed *record) {
 
 int InstalledRecord::levelOf(const char *text, const char *magic) {
     const size_t n = strlen(magic);
-    if (strncmp(text, magic, n) || text[n] < '1' || text[n] > '9' || text[n + 1] != '\n') {
+    if (strncmp(text, magic, n) || text[n] < '1' || text[n] > '9') {
         return -1;
     }
-    return text[n] - '0';
+    if (text[n + 1] == '\n') {
+        return text[n] - '0';
+    }
+    // Two digits from level 10 on.
+    if (text[n] != '1' || text[n + 1] != '0' || text[n + 2] != '\n') {
+        return -1;
+    }
+    return 10;
+}
+
+char *InstalledRecord::afterLevel(char *text) {
+    char *end = strchr(text, '\n');
+    return end ? end + 1 : text + strlen(text);
 }
 
 int InstalledRecord::writeRecord(nbt_fs *fs, const char *app, const nbt_installed *record) {
@@ -283,7 +297,7 @@ int nbt_tx_record_parse(char *text, nbt_installed *record) {
     if (level < 0) {
         return -1;
     }
-    char *cursor = text + 10;
+    char *cursor = nbt::model::InstalledRecord::afterLevel(text);
     if (nbt::model::InstalledRecord::parseFields(&cursor, "", record,
                                                  static_cast<unsigned>(level)) ||
         *cursor ||

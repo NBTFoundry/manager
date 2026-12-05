@@ -27,6 +27,24 @@ bool wfdPassphrase(const char *text, size_t size, char out[kWifiPassMax + 1]);
 bool wfdNameFromCarplayConfig(const char *text, size_t size, char out[kWifiSsidMax + 1]);
 bool wfdSsidFromPersistency(const char *text, size_t size, char out[kWifiSsidMax + 1]);
 bool readSavedWfdPassphrase(char out[kWifiPassMax + 1]);
+/* The group's name from the CarPlay configs, else Connectivity's
+ * persistency; `from` (may be NULL) names the file. */
+bool savedWfdSsid(char out[kWifiSsidMax + 1], const char **from);
+
+/* The CarPlay hotspot (uap0): the [WiFi] section's SSID= and Passphrase= of
+ * an iAP2 config (comments ';' and '#'). savedHotspot reads iap2.cfg, which
+ * Connectivity keeps in step with the running hotspot, then iap2_Wifi.cfg,
+ * whose passphrase can be an older one: the name from the first, up to two
+ * distinct passphrases, their count returned. */
+bool hotspotFromCarplayConfig(const char *text, size_t size, char ssid[kWifiSsidMax + 1],
+                              char pass[kWifiPassMax + 1]);
+unsigned savedHotspot(char ssid[kWifiSsidMax + 1], char pass[2][kWifiPassMax + 1]);
+
+/* The Wi-Fi Direct group as the worker last brought it up (its name and
+ * passphrase over MOST, or WFDPass.conf), for the hosts of applications
+ * granted `wifi`: /dev/shmem/nbt-wfd-live, root's only. */
+bool writeWfdLive(const char *ssid, const char *pass);
+bool readWfdLive(char ssid[kWifiSsidMax + 1], char pass[kWifiPassMax + 1]);
 
 /* A file of the car's own (under NBT_TEST_CONN_ROOT in host tests): up to
  * capacity bytes of a regular file; false when missing or empty. */

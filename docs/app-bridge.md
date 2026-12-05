@@ -13,8 +13,8 @@ the push on a running one stops it. Capabilities give an application more: comin
 a status label in the menu, live settings, MOST messages under a signed policy,
 a wired USB gamepad, the decoded iDrive controller and a folder of files.
 
-The current provider is **bridge 1.20 with
-`show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel,someip,dsi,accessory`**. Applications on the SDK
+The current provider is **bridge 1.21 with
+`show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel,someip,dsi,accessory,wifi,spp,tap`**. Applications on the SDK
 (`NBTFoundry/sdk`) get the application side of every capability.
 
 | Capability | Since | Section |
@@ -39,6 +39,9 @@ The current provider is **bridge 1.20 with
 | `someip` (SOME/IP requests to the car's control units) | 1.18 | [someip-bridge.md](someip-bridge.md) |
 | `dsi` (iDrive's services: Bluetooth, the speech scenario) | 1.19 | [dsi-bridge.md](dsi-bridge.md) |
 | `accessory` (Android phones on USB, AOA) | 1.19 | [accessory-bridge.md](accessory-bridge.md) |
+| `wifi` (what a phone needs to join the car's Wi-Fi) | 1.21 | [wifi-bridge.md](wifi-bridge.md) |
+| `spp` (Bluetooth serial links) | 1.21 | [spp-bridge.md](spp-bridge.md) |
+| `tap` (copies of the car's UDP datagrams) | 1.21 | [tap-bridge.md](tap-bridge.md) |
 
 What an application declares is shown to the driver as permissions before it
 installs ([permissions.md](permissions.md)).
@@ -121,6 +124,9 @@ how the manager provides each part.
 | SOME/IP | app <-> car | `someip` (1.18): links to the car's control units on `NBT_SOMEIP_FD=14`, requests limited by the signed `bridge-someip` policy ([someip-bridge.md](someip-bridge.md)) |
 | DSI | app <-> iDrive | `dsi` (1.19): clients of iDrive's services on `NBT_DSI_FD=15`, requests and notifications limited by the signed `bridge-dsi` policy ([dsi-bridge.md](dsi-bridge.md)) |
 | Accessory | phone <-> app | `accessory` (1.19): Android phones on USB switched to accessory mode, their bulk pairs as links on `NBT_ACCESSORY_FD=16` ([accessory-bridge.md](accessory-bridge.md)) |
+| Wi-Fi | manager -> app | `wifi` (1.21): the CarPlay hotspot's and the Wi-Fi Direct group's name, passphrases and addresses on `NBT_WIFI_FD=17`, when asked ([wifi-bridge.md](wifi-bridge.md)) |
+| Bluetooth serial | phone <-> app | `spp` (1.21): the head unit's SPP links listed and opened on `NBT_SPP_FD=18`, each passed as a descriptor ([spp-bridge.md](spp-bridge.md)) |
+| UDP copies | car -> app | `tap` (1.21): copies of the UDP datagrams the signed `bridge-tap` policy names, on `NBT_TAP_FD=19` ([tap-bridge.md](tap-bridge.md)) |
 | Car data | car -> app | `car-data` (1.6): the iDrive car data named in the signed `bridge-cds` list, one file per name in `NBT_CDS_DIR` (6) |
 | Network | phone -> app | `net` (1.6): the signed `bridge-net` rules let in through the packet filter while it runs; `NBT_NET` (7) |
 | Runner | manager -> app | `runner` (1.7): a payload with the SDK's NBT ABI note runs under the release's `nbt-runner` (8) |

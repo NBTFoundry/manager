@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // The sockets of the services a host runs for its application: `someip`
-// (bridge 1.18), `dsi` and `accessory` (1.19).
+// (bridge 1.18), `dsi` and `accessory` (1.19), `wifi`, `spp` and `tap` (1.21).
 #include "nbt/process/host_bridge.hpp"
 
 #include "nbt/app_host.h"
@@ -102,6 +102,37 @@ void HostBridge::prepareAccessory(const char *grantCaps, nbt_app_environment *en
     }
     accessoryChild_ = pair[1];
     (void)fcntl(accessoryChild_, F_SETFD, FD_CLOEXEC);
+}
+
+void HostBridge::prepareCarLinks(const nbt_bridge_requirement &need, const char *grantCaps,
+                                 nbt_app_environment *environment) {
+    static const char *const kNames[] = {"wifi", "spp", "tap"};
+    static const char *const kVars[] = {"NBT_WIFI_FD=17", "NBT_SPP_FD=18", "NBT_TAP_FD=19"};
+    int *const children[] = {&wifiChild_, &sppChild_, &tapChild_};
+    for (unsigned i = 0; i < 3; ++i) {
+        if (!nbt_bridge_cap_has(grantCaps, kNames[i])) {
+            continue;
+        }
+        nbt_tap_policy tap;
+        int pair[2] = {-1, -1};
+        bool ok = (i != 2 || !nbt_tap_policy_parse(need.tap, &tap)) && datagramPair(pair);
+        if (ok) {
+            // The service takes the host's end, and closes it if it cannot start.
+            const int mine = pair[0];
+            pair[0] = -1;
+            ok = i == 0 ? wifi_.start(app_, mine)
+                 : i == 1 ? spp_.start(app_, mine)
+                          : tap_.start(app_, tap, mine);
+        }
+        if (!ok) {
+            nbt_logf("host %s: no %s channel (errno %d); started without", app_, kNames[i], errno);
+            closePair(pair);
+            nbt_app_environment_remove(environment, kVars[i]);
+            continue;
+        }
+        *children[i] = pair[1];
+        (void)fcntl(pair[1], F_SETFD, FD_CLOEXEC);
+    }
 }
 
 } // namespace process

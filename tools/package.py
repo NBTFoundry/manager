@@ -192,6 +192,8 @@ def main():
                         help="SOME/IP policy, required with capability someip: kombi:b006:0002-0004+0009,...")
     parser.add_argument("--bridge-dsi", default="",
                         help="DSI policy, required with capability dsi: BSS_GAP.SGBluetoothGap:35.0:13+18:80000001,...")
+    parser.add_argument("--bridge-tap", default="",
+                        help="tap policy, required with capability tap: udp:30567@vlan73,...")
     parser.add_argument("--property", action="append", default=[],
                         help="information shown before an install: label|value (at most 8)")
     parser.add_argument("--text", action="append", default=[],
@@ -217,7 +219,8 @@ def main():
     try:
         bridge_text = bridge.requirement(args.bridge, args.bridge_uses, args.bridge_optional, args.bridge_most,
                                          args.bridge_files, args.bridge_cds, args.bridge_net,
-                                         args.bridge_diag, args.bridge_someip, args.bridge_dsi)
+                                         args.bridge_diag, args.bridge_someip, args.bridge_dsi,
+                                         args.bridge_tap)
     except ValueError as error:
         parser.error(str(error))
     keys = set()
