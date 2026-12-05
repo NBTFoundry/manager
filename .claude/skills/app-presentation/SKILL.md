@@ -38,8 +38,8 @@ Keep the current interaction contract unless the requested design changes it:
   installation buttons; counterclockwise goes left. Keep semantic item ids and
   Cancel's default focus when changing navigation, and test against rendered
   hit areas (`tests/test_focus_order.cpp`).
-- The grid balances rows with two to five columns: six apps use two rows of
-  three. One row uses the full available height. Empty cells share the disabled
+- The grid fills up to five columns per row: six apps use a row of five and
+  a second row with one app. One row uses the full available height. Empty cells share the disabled
   tile background without an icon; long app names scroll. Running activity uses
   a different background from a picked-up entry; status text stays in the bar
   above the icons. Keep the header settings cog light grey.
