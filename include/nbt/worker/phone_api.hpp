@@ -54,6 +54,9 @@ public:
     bool nextNonce(uint64_t now, char output[65]) {
         return nonces_.issue(now, output, usb_);
     }
+    bool usbPairingOpen(uint64_t now) const {
+        return actions_.canPair(now, true);
+    }
     bool local(const char *command, uint64_t now, core::Span<char> output);
     void usbDetached(uint64_t now);
 

@@ -1,91 +1,133 @@
 // SPDX-License-Identifier: MPL-2.0
-#include "nbt/worker/phone_usb.hpp"
+#include "phone_usb_state.hpp"
 #include <fcntl.h>
+#include <new>
 #include <string.h>
 #include <sys/select.h>
 #include <unistd.h>
 #include <utility>
 namespace nbt {
 namespace worker {
-PhoneUsb::PhoneUsb() : mutex_(), thread_(), running_(false), stop_(false), lost_(false), carId_() {
-    pthread_mutex_init(&mutex_, NULL);
+PhoneUsb::State::State(const char *id)
+    : mutex(), wanted(true), quit(false), disconnected(false), carId() {
+    pthread_mutex_init(&mutex, NULL);
+    memcpy(carId, id, 33);
 }
-PhoneUsb::~PhoneUsb() {
-    stop();
-    pthread_mutex_destroy(&mutex_);
+PhoneUsb::State::~State() {
+    pthread_mutex_destroy(&mutex);
 }
-bool PhoneUsb::start(const char *id) {
-    if (running_) {
-        return true;
-    }
-    if (!id || strlen(id) != 32 || !ownership_.acquire()) {
-        return false;
-    }
-    memcpy(carId_, id, 33);
+bool PhoneUsb::State::initialize() {
     int wake[2];
     if (pipe(wake)) {
-        ownership_.release();
         return false;
     }
-    wakeRead_.reset(wake[0]);
-    wakeWrite_.reset(wake[1]);
-    if (wake[0] >= FD_SETSIZE || fcntl(wake[0], F_SETFL, O_NONBLOCK) ||
-        fcntl(wake[1], F_SETFL, O_NONBLOCK) || fcntl(wake[0], F_SETFD, FD_CLOEXEC) ||
-        fcntl(wake[1], F_SETFD, FD_CLOEXEC)) {
-        stop();
+    wakeRead.reset(wake[0]);
+    wakeWrite.reset(wake[1]);
+    return wake[0] < FD_SETSIZE && !fcntl(wake[0], F_SETFL, O_NONBLOCK) &&
+           !fcntl(wake[1], F_SETFL, O_NONBLOCK) && !fcntl(wake[0], F_SETFD, FD_CLOEXEC) &&
+           !fcntl(wake[1], F_SETFD, FD_CLOEXEC);
+}
+void PhoneUsb::State::signal() {
+    const char byte = 0;
+    (void)!write(wakeWrite.get(), &byte, 1);
+}
+bool PhoneUsb::State::desired(bool &ending) {
+    pthread_mutex_lock(&mutex);
+    ending = quit;
+    const bool value = wanted;
+    pthread_mutex_unlock(&mutex);
+    return value;
+}
+void PhoneUsb::State::lost() {
+    pthread_mutex_lock(&mutex);
+    pending.reset();
+    disconnected = true;
+    pthread_mutex_unlock(&mutex);
+}
+PhoneUsb::PhoneUsb() {
+}
+PhoneUsb::~PhoneUsb() {
+    if (state_) {
+        pthread_mutex_lock(&state_->mutex);
+        state_->wanted = false;
+        state_->quit = true;
+        state_->pending.reset();
+        pthread_mutex_unlock(&state_->mutex);
+        state_->signal();
+        state_.reset(); // the worker retains ownership until cleanup finishes
+    }
+}
+bool PhoneUsb::start(const char *id) {
+    if (!id || strlen(id) != 32) {
         return false;
     }
-    if (!port_.start("manager", wakeWrite_.get())) {
-        stop();
+    if (state_) {
+        if (strcmp(state_->carId, id)) {
+            return false;
+        }
+        pthread_mutex_lock(&state_->mutex);
+        state_->wanted = true;
+        pthread_mutex_unlock(&state_->mutex);
+        state_->signal();
+        return true;
+    }
+    std::shared_ptr<State> state(new (std::nothrow) State(id));
+    if (!state || !state->initialize()) {
         return false;
     }
-    stop_ = lost_ = false;
-    if (pthread_create(&thread_, NULL, &PhoneUsb::main, this)) {
-        stop();
+    std::unique_ptr<std::shared_ptr<State>> task(new (std::nothrow) std::shared_ptr<State>(state));
+    if (!task) {
         return false;
     }
-    running_ = true;
+    pthread_t thread;
+    pthread_attr_t attributes;
+    if (pthread_attr_init(&attributes)) {
+        return false;
+    }
+    const bool configured = !pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
+    const bool started =
+        configured && !pthread_create(&thread, &attributes, &PhoneUsb::main, task.get());
+    pthread_attr_destroy(&attributes);
+    if (!started) {
+        return false;
+    }
+    (void)task.release();
+    state_ = state;
     return true;
 }
 void PhoneUsb::stop() {
-    pthread_mutex_lock(&mutex_);
-    stop_ = true;
-    pthread_mutex_unlock(&mutex_);
-    if (wakeWrite_.valid()) {
-        const char byte = 0;
-        (void)!write(wakeWrite_.get(), &byte, 1);
+    if (!state_) {
+        return;
     }
-    if (running_) {
-        pthread_join(thread_, NULL);
-        running_ = false;
-    }
-    port_.stop();
-    pending_.reset();
-    wakeRead_.reset();
-    wakeWrite_.reset();
-    ownership_.release();
-}
-bool PhoneUsb::stopping() {
-    pthread_mutex_lock(&mutex_);
-    const bool value = stop_;
-    pthread_mutex_unlock(&mutex_);
-    return value;
+    pthread_mutex_lock(&state_->mutex);
+    state_->wanted = false;
+    state_->pending.reset();
+    state_->disconnected = true;
+    pthread_mutex_unlock(&state_->mutex);
+    state_->signal();
 }
 core::UniqueFd PhoneUsb::takeStream() {
-    pthread_mutex_lock(&mutex_);
-    core::UniqueFd fd(std::move(pending_));
-    pthread_mutex_unlock(&mutex_);
+    if (!state_) {
+        return core::UniqueFd();
+    }
+    pthread_mutex_lock(&state_->mutex);
+    core::UniqueFd fd(std::move(state_->pending));
+    pthread_mutex_unlock(&state_->mutex);
     return fd;
 }
 bool PhoneUsb::takeLost() {
-    pthread_mutex_lock(&mutex_);
-    const bool lost = lost_;
-    lost_ = false;
-    pthread_mutex_unlock(&mutex_);
-    return lost;
+    if (!state_) {
+        return false;
+    }
+    pthread_mutex_lock(&state_->mutex);
+    const bool value = state_->disconnected;
+    state_->disconnected = false;
+    pthread_mutex_unlock(&state_->mutex);
+    return value;
 }
-void *PhoneUsb::main(void *self) {
-    static_cast<PhoneUsb *>(self)->run();
+void *PhoneUsb::main(void *opaque) {
+    std::unique_ptr<std::shared_ptr<State>> task(static_cast<std::shared_ptr<State> *>(opaque));
+    (*task)->run();
     return NULL;
 }
 } // namespace worker

@@ -169,8 +169,12 @@ size_t UiController::itemCount() const {
 }
 
 bool UiController::inputBusy() const {
-    return queued || (outstanding &&
-                      !((outstanding == R_RUNNING || outstanding == R_SERVICES) && screen == Apps));
+    auto blocks = [this](int kind) {
+        const bool background = screen == Apps && (kind == R_RUNNING || kind == R_SERVICES ||
+                                                   kind == R_PHONE_STATUS || kind == R_STATUS);
+        return kind != R_NONE && !background;
+    };
+    return blocks(queued) || blocks(outstanding);
 }
 
 core::Status UiController::init(const char *interfaceValue, unsigned portNumber) {

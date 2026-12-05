@@ -1887,6 +1887,33 @@ static void test_review_after_a_hold_stop(void) {
           ui.outstanding == nbt::gui::R_APPROVE);
 }
 
+/* A background USB listener must not turn a Wi-Fi user's main menu into a
+ * recurring modal that consumes every push and prevents applications starting. */
+static void test_idle_usb_does_not_block_menu(void) {
+    UiController ui;
+    loaded(&ui, "APPS\t1\tandroid-auto", "RUNNING\t0");
+    CHECK(ui.screen == nbt::gui::Apps && !ui.phoneUsb && !view(&ui).modal.shown);
+    for (unsigned i = 0; i < 3; ++i) {
+        ui.queued = nbt::gui::R_PHONE_STATUS;
+        Request request;
+        CHECK(ui.nextRequest(now, request) == 1 && !strcmp(request.command, "PHONE STATUS"));
+        CHECK(ui.reply("PHONE\tusb-wait", now) == 0);
+        CHECK(ui.screen == nbt::gui::Apps && !view(&ui).modal.shown);
+        CHECK(!ui.inputBusy());
+    }
+    // A previous USB selection does not turn later main-menu polls into a prompt.
+    ui.phoneUsb = true;
+    ui.queued = nbt::gui::R_PHONE_STATUS;
+    Request background;
+    CHECK(ui.nextRequest(now, background) == 1);
+    CHECK(!ui.inputBusy());
+    CHECK(ui.reply("PHONE\tusb-wait", now) == 0 && !view(&ui).modal.shown);
+    press(&ui, nbt::gui::KeyDown, 1);
+    CHECK(ui.focus == 1);
+    press(&ui, nbt::gui::KeySelect, 1);
+    CHECK(ui.queued == nbt::gui::R_SETTINGS);
+}
+
 static void test_usb_pairing(void) {
     UiController ui;
     loaded(&ui, "APPS\t1\ttest", "RUNNING\t0");
@@ -2773,6 +2800,7 @@ int main(void) {
     test_package_change_requires_new_review();
     test_pairing_exits();
     test_pairing_timeout();
+    test_idle_usb_does_not_block_menu();
     test_usb_pairing();
     test_setup_and_idrive_restart();
     test_tools_menu();

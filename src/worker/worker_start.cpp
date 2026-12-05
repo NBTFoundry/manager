@@ -11,7 +11,6 @@
 #include "nbt/lifecycle/transactions.hpp"
 #include "nbt/log.h"
 #include "nbt/transaction.h"
-#include "nbt/usb/ownership.hpp"
 #include "nbt/util.h"
 
 #include <errno.h>
@@ -81,12 +80,8 @@ core::Result<StartResult> Worker::start(const char *app, uint64_t nowMs) {
         snprintf(state_.message, sizeof(state_.message), "Application needs an update");
         return core::Result<StartResult>::success(StartResult::Incompatible);
     }
-    if (nbt_bridge_cap_has(grant.caps, "accessory")) {
-        usb::Ownership probe;
-        if (!probe.acquire()) {
-            return core::Result<StartResult>::success(StartResult::UsbBusy);
-        }
-    }
+    // Physical USB preparation belongs to the detached application host.
+    // Manager must not wait for USB or require it before starting other work.
     // One application at a time has the surface the GUI can put on the panel.
     const bool screen = nbt_bridge_cap_has(grant.caps, "show");
     if (screen && nbt_app_surface_owner(root_.legacy()) != 0) {

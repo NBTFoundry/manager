@@ -47,7 +47,7 @@ core::Status IpcDispatcher::handlePhone(const char *command, uint64_t now) {
         ok = web_.api().local(command, now, core::Span<char>(output, sizeof(output)));
     }
     if (ok && !strcmp(command, "PHONE STATUS") && !strcmp(output, "PHONE\tnone\n") &&
-        web_.usbEnabled() && !web_.usbReady()) {
+        web_.api().usbPairingOpen(now) && web_.usbEnabled() && !web_.usbReady()) {
         snprintf(output, sizeof(output), "PHONE\tusb-wait\n");
     }
     return control_.respond(ok ? output : "ERR phones\n");

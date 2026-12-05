@@ -51,6 +51,18 @@ class PhoneAccessTests(unittest.TestCase):
         self.parent.sendall(text.encode() + b'\n')
         return self.stream.readline().decode().rstrip('\n')
 
+    def test_usb_wait_is_limited_to_explicit_usb_pairing(self):
+        self.phone.pair(self.command, self.host)
+        for _ in range(3):
+            self.assertEqual(self.command('PHONE STATUS'), 'PHONE\tnone')
+        self.assertEqual(self.command('PHONE OPEN USB'), 'OK')
+        self.assertEqual(self.command('PHONE STATUS'), 'PHONE\tusb-wait')
+        self.assertEqual(self.command('PHONE CLOSE'), 'OK')
+        self.assertEqual(self.command('PHONE STATUS'), 'PHONE\tnone')
+        self.assertEqual(self.command('PHONE OPEN'), 'OK')
+        self.assertEqual(self.command('PHONE STATUS'), 'PHONE\tnone')
+        self.assertEqual(self.phone.request(self.host, 'GET', '/v1/apps')[0], 200)
+
     def test_pairing_requires_car_window_and_confirmation(self):
         self.assertEqual(self.phone.pair_request(self.host)[0], 403)
         self.assertEqual(self.command('PHONE OPEN'), 'OK')

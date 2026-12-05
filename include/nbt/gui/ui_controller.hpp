@@ -306,7 +306,6 @@ public:
     char phoneApp[49] = {};
     bool phonePair = false;
     bool phoneUsb = false;
-    bool usbNotice = false;
     // A developer key the phone asks to add ('k') or remove ('u'), shown on
     // PhoneConfirm with its name and fingerprint; 0 for pairing.
     char phoneKey = 0;

@@ -1216,9 +1216,11 @@ USB	usb:0123456789abcdef0123456789abcdef:worker
 Tabs above are literal. Existing Wi-Fi PAIR and CAR replies are unchanged.
 `PHONE USB OFF` releases USB and persists its disabled state. Closing a pairing
 window retains normal USB access while App Manager is open. Local PHONE STATUS
-can report `PHONE\tusb-wait` when enabled without a ready channel: the screen
-asks to plug in/unlock the phone; silence is recovery guidance, not a measured
-lock diagnosis. These local commands never travel on the phone stream.
+can report `PHONE\tusb-wait` only during an explicitly opened USB pairing
+window without a ready channel. USB guidance stays on the USB pairing screen;
+background USB availability never opens a main-menu dialog. Silence is recovery
+guidance, not a measured lock diagnosis. USB initialization, retry and cleanup
+run outside the Manager control loop. These commands never travel on the phone stream.
 
 A phone keeps its selected Wi-Fi credentials/address or USB car identity plus
 an optional saved alternate connection. Legacy records migrate to Wi-Fi. Switching

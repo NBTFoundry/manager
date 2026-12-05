@@ -34,7 +34,16 @@ AccessoryService::~AccessoryService() {
 
 bool AccessoryService::start(const char *app, int fd) {
     stop();
-    if (!ownership_.acquire()) {
+    bool acquired = false;
+    // Only the detached app host waits for a preceding owner's asynchronous
+    // teardown. Manager's worker/control loop never waits here.
+    for (unsigned attempt = 0; attempt < 60 && !acquired; ++attempt) {
+        acquired = ownership_.acquire();
+        if (!acquired) {
+            usleep(50000);
+        }
+    }
+    if (!acquired) {
         nbt_logf("host: USB in use; release USB phone access or stop the accessory app");
         return false;
     }

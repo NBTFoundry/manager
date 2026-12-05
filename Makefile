@@ -175,7 +175,7 @@ $(BUILD_DIR)/liblvgl.a: $(patsubst $(LVGL_DIR)/src/%.c,$(BUILD_DIR)/lvgl/%.o,$(L
 
 HOST_BINS = phone-test most-monitor core-test bridge-test most-test target-test nbt-verify nbt-verify-release release-copy-probe manager-state-test manager-store-probe manager-stage-probe manager-setup-probe manager-plugin-probe manager-plugin-swap-probe manager-refresh-probe fs-probe transaction-probe frame-test ui-test hold-test controller-config-test log-test test-app-host session-test http-test process-probe manager-probe managerd-test client-probe ui-probe qr-probe most-input-probe manager-gui-host launcher-host
 HOST_BINS += touch-test app-log-test crash-report-test controller-feed-test gamepad-test usb-gamepad-test focus-test app-pause-test input-trace-test capture-test capture-shim-test capture-install-probe hmi-restart-test language-test theme-test redraw-test plugin-texts
-HOST_BINS += phone-usb-probe usb-ownership-probe
+HOST_BINS += phone-usb-probe usb-ownership-probe phone-usb-lifecycle-probe
 HOST_BINS += app-menu-test focus-order-test
 HOST_BINS += app-artwork-test presentation-probe
 
@@ -187,6 +187,9 @@ endef
 
 $(BUILD_DIR)/usb-ownership-probe: $(OBJ_DIR)/host/tests/usb_ownership_probe.o $(HOST_LIB)
 	$(HOST_LINK) -pthread
+
+$(BUILD_DIR)/phone-usb-lifecycle-probe: $(OBJ_DIR)/testing/tests/phone_usb_lifecycle_probe.o $(TESTING_LIB)
+	$(HOST_LINK) -pthread -ldl
 
 $(BUILD_DIR)/phone-usb-probe: $(OBJ_DIR)/testing/tests/phone_usb_probe.o $(TESTING_LIB)
 	$(HOST_LINK) -pthread -ldl
@@ -556,13 +559,18 @@ vm-test: $(BUILD_DIR)/redraw-test-qnx $(BUILD_DIR)/redraw-test
 $(BUILD_DIR)/usb-ownership-probe-qnx: $(OBJ_DIR)/qnx/tests/usb_ownership_probe.o $(QNX_LIB)
 	$(QCC) $(QNX_VARIANT) -lang-c++ $^ -o $@
 
-.PHONY: vm-usb-test
-vm-usb-test: $(BUILD_DIR)/usb-ownership-probe-qnx
-	QEMU_RUN_SECS=45 $(NBT_SDK_DIR)/tools/qnx65-vm/run.sh \
-		-c "usb-ownership-probe-qnx" -c "usb-ownership-probe-qnx" \
-		-x 'USB ownership: PASS' $<
+$(BUILD_DIR)/phone-usb-lifecycle-probe-qnx: $(OBJ_DIR)/qnx/tests/phone_usb_lifecycle_probe.o $(QNX_LIB)
+	$(QCC) $(QNX_VARIANT) -lang-c++ $^ $(QNX_TARGET)/armle-v7/lib/libusbdi.a -lsocket -o $@
 
-qnx-check: qnx qnx-plugin qnx-capture qnx-runner $(BUILD_DIR)/usb-ownership-probe-qnx
+.PHONY: vm-usb-test
+vm-usb-test: $(BUILD_DIR)/usb-ownership-probe-qnx $(BUILD_DIR)/phone-usb-lifecycle-probe-qnx
+	QEMU_RUN_SECS=45 $(NBT_SDK_DIR)/tools/qnx65-vm/run.sh \
+		-c "pipe &" -c "waitfor /dev/pipe 4" \
+		-c "usb-ownership-probe-qnx" -c "usb-ownership-probe-qnx" \
+		-c "phone-usb-lifecycle-probe-qnx" -x 'Manager USB lifecycle: PASS' \
+		-x 'USB ownership: PASS' $^ $(QNX_TARGET)/armle-v7/sbin/pipe
+
+qnx-check: qnx qnx-plugin qnx-capture qnx-runner $(BUILD_DIR)/usb-ownership-probe-qnx $(BUILD_DIR)/phone-usb-lifecycle-probe-qnx
 	+$(MAKE) test-apps
 	+$(MAKE) selftest-apps
 	QNX_READELF="$(QNX_READELF)" QNX_NM="$(QNX_NM)" QNX_SIZE="$(QNX_SIZE)" python3 tools/check_qnx_artifacts.py

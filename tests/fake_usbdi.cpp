@@ -13,6 +13,7 @@
 #include <string.h>
 #include <sys/usbdi.h>
 #include <time.h>
+#include <unistd.h>
 
 #include <deque>
 #include <string>
@@ -158,6 +159,16 @@ void setup() {
 extern "C" {
 
 int usbd_connect(usbd_connect_parm_t *p, usbd_connection **out) {
+    if (getenv("NBT_FAKE_USBDI_TRACE_CONNECT")) {
+        note("CONNECT");
+    }
+    const char *delay = getenv("NBT_FAKE_USBDI_CONNECT_DELAY_MS");
+    if (delay) {
+        usleep(static_cast<useconds_t>(strtoul(delay, NULL, 10) % 5000) * 1000);
+    }
+    if (getenv("NBT_FAKE_USBDI_CONNECT_FAIL")) {
+        return EIO;
+    }
     setup();
     funcs = p->funcs;
     *out = &connection;
@@ -327,7 +338,14 @@ int usbd_io(usbd_urb *u, usbd_pipe *pipe, void (*done)(usbd_urb *, usbd_pipe *, 
     pthread_mutex_lock(&mutex);
     Pending p = {u, pipe, done, handle};
     if (pipe == &bulkIn) {
-        reads.push_back(p);
+        if (getenv("NBT_FAKE_USBDI_READ_FAIL")) {
+            note("READ FAIL");
+            u->status = USBD_STATUS_ABORTED;
+            u->length = 0;
+            completions.push_back(p);
+        } else {
+            reads.push_back(p);
+        }
     } else if (pipe == &bulkOut) {
         const std::string data(static_cast<char *>(u->data), u->length);
         if (!u->length) {

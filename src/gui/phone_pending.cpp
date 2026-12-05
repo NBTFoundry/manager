@@ -47,15 +47,7 @@ bool phoneParsePending(UiController &ui, const char *reply) {
                 ui.showResult(text(T_PHONE_REQUEST_ENDED), text(T_RETRY_FROM_PHONE));
             }
         }
-        if (ui.screen == Apps && (!ui.message[0] || ui.usbNotice)) {
-            textf(ui.message, sizeof(ui.message), T_USB_PHONE_CONNECT);
-            ui.usbNotice = true;
-        }
-        return true;
-    }
-    if (ui.usbNotice) {
-        ui.message[0] = 0;
-        ui.usbNotice = false;
+        return true; // background availability never creates a main-menu dialog
     }
     if (!strcmp(reply, "PHONE\tnone")) {
         if (ui.phoneAction[0] && (ui.screen == PhoneConfirm || ui.screen == Uninstall)) {

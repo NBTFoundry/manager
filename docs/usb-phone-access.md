@@ -39,6 +39,14 @@ returning native app re-handshakes even if USB never re-enumerated.
 After an uncertain transfer, refresh status before retrying a mutation. Approved
 installation work runs on the car independently of the phone connection.
 
+USB is optional background work. Manager opens and its menus, Wi-Fi requests
+and application launches remain usable without a cable, while USB is unavailable,
+or while USB initialization/cleanup is slow. The main menu never prompts for a
+USB phone. Plug/unlock guidance belongs only to an explicit Add Phone → USB
+screen. Physical failures retry with a two-second backoff. An application's
+detached host handles USB preparation and waits briefly for a prior owner's
+background cleanup; the Manager control loop does not wait for that handoff.
+
 On QNX the shared USB owner is a local process-owned name claim. It releases on
 normal shutdown and process death; it does not depend on file locks in shared
 memory. `make vm-usb-test` exercises exclusion, handoff and crash recovery on the

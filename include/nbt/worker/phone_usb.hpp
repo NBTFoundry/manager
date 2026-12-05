@@ -2,12 +2,11 @@
 #ifndef NBT_WORKER_PHONE_USB_HPP
 #define NBT_WORKER_PHONE_USB_HPP
 #include "nbt/core/unique_fd.hpp"
-#include "nbt/usb/accessory_port.hpp"
-#include "nbt/usb/ownership.hpp"
-#include <pthread.h>
+#include <memory>
 namespace nbt {
 namespace worker {
-/* Android AOA adapter. Offers an established byte stream; knows no HTTP or keys. */
+/* Optional background USB adapter. Its public methods never wait for USB I/O,
+ * connection setup or teardown. Offers streams; knows no HTTP or keys. */
 class PhoneUsb {
 public:
     PhoneUsb();
@@ -19,15 +18,8 @@ public:
 
 private:
     static void *main(void *self);
-    void run();
-    bool stopping();
-    pthread_mutex_t mutex_;
-    pthread_t thread_;
-    bool running_, stop_, lost_;
-    core::UniqueFd pending_, wakeRead_, wakeWrite_;
-    usb::Ownership ownership_;
-    char carId_[33];
-    usb::AccessoryPort port_;
+    struct State;
+    std::shared_ptr<State> state_;
 };
 } // namespace worker
 } // namespace nbt
