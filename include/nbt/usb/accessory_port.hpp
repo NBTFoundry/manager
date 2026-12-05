@@ -36,9 +36,15 @@ public:
     /* Connects to io-usb and keeps iDrive's accessory driver away (its path
      * claimed, else the driver stopped once an accessory is plugged in).
      * `wake` gets a byte when a device or a transfer changed. False: no
-     * io-usb here (logged). `phones` also admits Apple mux devices without
-     * Apple driver takeover, configuration changes or control requests. */
+     * io-usb here (logged). `phones`: Manager's phone link, which may also
+     * open an iPhone's mux interface once allowApple(true). */
     bool start(const char *app, int wake, bool phones = false);
+    /* Apple devices are listed and opened only while allowed (the driver asked
+     * for an iPhone on USB): opening one selects the configuration that holds
+     * its mux interface when the current one has none, which takes the phone
+     * from iDrive's own iPod connection until it is replugged. No device
+     * reset, no Apple control request, no driver stopped. */
+    void allowApple(bool allow);
     /* Closes the links first. */
     void stop();
     /* The application starts over (a new session): its links are closed and
@@ -105,8 +111,9 @@ private:
     Device *devices_;
     Link *links_;
     Claim *claim_;
-    int drivers_;     // accessory driver processes at the last tick
-    bool phones_;     // Manager also discovers Apple mux interfaces; no Apple control requests
+    int drivers_; // accessory driver processes at the last tick
+    bool phones_; // Manager's phone link: Apple mux devices too, while allowed
+    bool appleAllowed_;
     bool switchSent_; // an accessory after it is one we switched
     long signalled_[4];
     uint64_t termAt_[4];

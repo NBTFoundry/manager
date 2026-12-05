@@ -51,8 +51,8 @@ bool isAccessory(const usbd_device_instance_t &i) {
 
 AccessoryPort::AccessoryPort()
     : app_(), mutex_(), idle_(), connection_(NULL), table_(NULL), wake_(-1), connectedMs_(0),
-      devices_(NULL), links_(NULL), claim_(NULL), drivers_(0), phones_(false), switchSent_(false),
-      signalled_(), termAt_() {
+      devices_(NULL), links_(NULL), claim_(NULL), drivers_(0), phones_(false), appleAllowed_(false),
+      switchSent_(false), signalled_(), termAt_() {
     pthread_mutex_init(&mutex_, NULL);
     pthread_cond_init(&idle_, NULL);
 }
@@ -71,6 +71,7 @@ bool AccessoryPort::start(const char *app, int wake, bool phones) {
         return false;
     }
     phones_ = phones;
+    appleAllowed_ = false;
     snprintf(app_, sizeof(app_), "%s", app);
     if (!devices_) {
         devices_ = new (std::nothrow) Device[kDevicesMax];
@@ -213,9 +214,9 @@ size_t AccessoryPort::accessories(AccessoryInfo *out, size_t max) {
     const uint64_t now = nowMs();
     for (unsigned n = 0; connection_ && n < kDevicesMax && count < max; ++n) {
         const Device &d = devices_[n];
-        if (!d.used || !d.accessory ||
-            !(d.instance.ident.vendor == 0x05ac || claim_ ||
-              (drivers_ == 0 && now >= d.pluggedMs + kDriverGraceMs))) {
+        const bool apple = d.instance.ident.vendor == 0x05ac;
+        if (!d.used || !d.accessory || (apple && !appleAllowed_) ||
+            !(apple || claim_ || (drivers_ == 0 && now >= d.pluggedMs + kDriverGraceMs))) {
             continue;
         }
         memcpy(out[count].key, d.key, sizeof(d.key));
@@ -226,6 +227,12 @@ size_t AccessoryPort::accessories(AccessoryInfo *out, size_t max) {
     }
     pthread_mutex_unlock(&mutex_);
     return count;
+}
+
+void AccessoryPort::allowApple(bool allow) {
+    pthread_mutex_lock(&mutex_);
+    appleAllowed_ = phones_ && allow;
+    pthread_mutex_unlock(&mutex_);
 }
 
 void AccessoryPort::tick() {

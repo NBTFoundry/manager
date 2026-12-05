@@ -83,7 +83,7 @@ int usbd_detach(usbd_device *dev) {
     return 0;
 }
 usbd_device_descriptor_t *usbd_device_descriptor(usbd_device *, usbd_desc_node **) {
-    static usbd_device_descriptor_t d = {18, 1, 0x054c, 0x09cc};
+    static usbd_device_descriptor_t d = {18, 1, 0x054c, 0x09cc, 1};
     d.idVendor = static_cast<uint16_t>(xbox ? 0x045e : 0x054c);
     d.idProduct = xbox ? 0x02d1 : sonyProduct;
     return &d;

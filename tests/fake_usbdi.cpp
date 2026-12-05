@@ -33,7 +33,8 @@ usbd_funcs_t *funcs;
 // Pipes: control per device, then the accessory's endpoints 0x81, 0x02, 0x83, 0x04.
 usbd_pipe controls[kDevices], bulkIn, bulkOut, adbIn, adbOut;
 usbd_desc_node interfaces[2];
-usbd_device_descriptor_t deviceDescriptor = {18, 1, 0x18d1, 0x2d01};
+usbd_device_descriptor_t deviceDescriptor = {18, 1, 0x18d1, 0x2d01, 1};
+int muxConfig = 1, currentConfig = 1; // NBT_FAKE_APPLE_MODE=config3: the mux interface only there
 usbd_interface_descriptor_t ifaceDescriptors[2] = {{9, 4, 0, 0, 2, 0xff, 0xff, 0, 0},
                                                    {9, 4, 1, 0, 2, 0xff, 0x42, 1, 0}};
 usbd_descriptors_t endpoints[2][2];
@@ -154,6 +155,9 @@ void setup() {
         devices[kAccessory].instance.config = !strcmp(apple, "unconfigured") ? 0 : 1;
         ifaceDescriptors[0].bInterfaceSubClass = 0xfe;
         ifaceDescriptors[0].bInterfaceProtocol = !strcmp(apple, "other") ? 3 : 2;
+        muxConfig = !strcmp(apple, "config3") ? 3 : 1;
+        currentConfig = !strcmp(apple, "unconfigured") ? 0 : 1;
+        deviceDescriptor.bNumConfigurations = 4;
     }
     const uint8_t addresses[2][2] = {{0x81, 0x02}, {0x83, 0x04}};
     for (int i = 0; i < 2; ++i) {
@@ -224,9 +228,11 @@ usbd_device_descriptor_t *usbd_device_descriptor(usbd_device *, usbd_desc_node *
     return &deviceDescriptor;
 }
 
-usbd_interface_descriptor_t *usbd_interface_descriptor(usbd_device *d, uint8_t, uint8_t iface,
-                                                       uint8_t, usbd_desc_node **node) {
-    if (indexOf(d) != kAccessory || iface > 1) {
+usbd_interface_descriptor_t *usbd_interface_descriptor(usbd_device *d, uint8_t config,
+                                                       uint8_t iface, uint8_t,
+                                                       usbd_desc_node **node) {
+    if (indexOf(d) != kAccessory || iface > 1 ||
+        (getenv("NBT_FAKE_APPLE_MODE") && config != muxConfig)) {
         return NULL;
     }
     if (node) {
@@ -265,7 +271,8 @@ int usbd_open_pipe(usbd_device *d, usbd_descriptors_t *descriptor, usbd_pipe **o
         return 0;
     }
     const char *apple = getenv("NBT_FAKE_APPLE_MODE");
-    if (apple && indexOf(d) == kAccessory && !strcmp(apple, "busy")) {
+    if (apple && indexOf(d) == kAccessory &&
+        (!strcmp(apple, "busy") || currentConfig != muxConfig)) {
         return EBUSY;
     }
     usbd_pipe *const pipes[2][2] = {{&bulkIn, &bulkOut}, {&adbIn, &adbOut}};
@@ -393,9 +400,12 @@ int usbd_urb_status(usbd_urb *u, uint32_t *status, uint32_t *length) {
     return 0;
 }
 
-int usbd_select_config(usbd_device *, uint8_t) {
+int usbd_select_config(usbd_device *, uint8_t config) {
     if (getenv("NBT_FAKE_APPLE_MODE")) {
-        note("CONFIG");
+        char text[16];
+        snprintf(text, sizeof(text), "CONFIG %u", static_cast<unsigned>(config));
+        note(text);
+        currentConfig = config;
     }
     return 0;
 }

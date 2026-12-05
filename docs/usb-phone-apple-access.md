@@ -1,72 +1,61 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
-# iPhone USB candidate
+# iPhone over USB
 
-The iPhone app now accepts an established USB mux stream on loopback port 17651.
-In App Manager choose Settings → Pairing → Add Phone → USB, unplug/replug a data
-cable with Manager already open, unlock the iPhone, keep NBT Manager in the
-foreground and choose Pair via USB. Answer Yes on the car. A saved car's Connection
-choice controls every later operation; USB never attempts Wi-Fi. USB uses the
-existing phone key, request signatures and car-side approvals without a QR code
-or comparison digits.
+For head units without Wi-Fi. Beta: built from Apple's USB multiplexing as
+[researched](usb-phone-apple-research.md), checked against a fake USB stack and
+the phone app's own code, not yet on an iPhone in a car.
 
-Allow the phone's system accessory prompt if shown. Apple host trust is separate
-from Manager approval. This adapter does not invoke lockdown or manage Apple trust
-records. A blocked or silent phone cannot be diagnosed as locked from USB alone;
-the car's existing unlock/open/reconnect instructions remain appropriate. If the
-phone is locked, backgrounded or force-quit, unlock/open it, reconnect and retry.
-After an interrupted mutation refresh status before retrying it.
+## For the driver
 
-## Implementation boundary
+1. App Manager: **Settings → Pairing → Add Phone → USB**.
+2. Plug the iPhone in with a data cable, unlock it, allow the accessory if iOS asks.
+3. Phone app, in the foreground: **Pair via USB**. Answer **Yes** on the car.
 
-`usb::AppleMux` implements bounded version negotiation, v2 setup and a single
-flow-controlled app-port connection over the reliable USB bulk pair. It emits
-one mux packet per bulk transfer and parses fragmented/coalesced input with a
-64 KiB limit. One outbound TCP segment is unacknowledged at a time; receive
-window, sequence, ACK, port and payload bounds are checked. Connection refusal,
-malformation and handshake timeout close the stream and retry discovery. Releasing
-USB sends a bounded best-effort app-stream RST before closing the bulk pipes.
+From then on the saved car uses the cable for everything and never tries Wi-Fi.
+The phone app must be open and the iPhone unlocked; iOS closes the link when
+the app goes to the background.
 
-`AccessoryPort` exposes Apple devices only to Manager's phone mode and opens
-only ff/fe/02 in the current configuration. Other accessory clients retain AOA
-behavior. `PhoneUsb` offers the resulting byte stream to `PhoneChannel`; it owns
-no phone key, HTTP route or approval. No GPL usbmuxd implementation is embedded.
-The wire facts are referenced in [the research](usb-phone-apple-research.md).
+While App Manager uses the iPhone, iDrive's own iPod connection to it (music
+over USB) is off: unplug and replug the phone to give it back. Use Wi-Fi
+CarPlay, not wired, with it.
 
-On iOS `UsbListener` owns loopback sockets and foreground/protected-data lifetime;
-`UsbWire` owns bounded frames, credits and heartbeat; `UsbHttp` shares `HttpWire`
-and streamed files. `RequestText` binds the USB signing domain to the car identity.
-The listener exposes neither a LAN endpoint nor Bonjour discovery. Older native
-builds still omit USB capability. No private entitlement, developer tunnel or
-Apple service-launch path is added.
+## How it works
 
-## Acceptance before claiming hardware support
+- The phone app listens on loopback TCP port 17651 while a cable action runs
+  (`UsbListener`); no LAN socket, no Bonjour, no private entitlement.
+- The car connects to that port through the mux interface (`ff/fe/02`):
+  `usb::AppleMux`, version negotiation, v2 setup, one TCP-like stream, one
+  unacknowledged 4 KiB segment at a time, 64 KiB windows.
+- `PhoneUsb` offers the stream to `PhoneChannel`: the same HELLO, signed
+  requests and car-side approvals as Android. No Apple trust record is read or
+  written, no lockdown service started.
 
-Host tests and QNX compilation do not demonstrate stock-iPhone reachability.
-Run this matrix on a bench, record firmware, app build, phone/iOS, connector,
-port/cable, USB descriptors, ownership and throughput:
+## What the car does to an iPhone, and when
 
-1. Install a distribution/TestFlight build on stock USB-C and Lightning iPhones,
-   Developer Mode off, no Xcode, jailbreak or development tunnel. Disable Wi-Fi
-   and cellular networking; verify this exact loopback app port through USB mux.
-   First isolate listener feasibility with a desktop usbmux host, then use QNX.
-2. Test never-trusted/trusted hosts, denied/revoked trust and system accessory
-   restrictions. Record which permissions the app port actually requires. If
-   lockdown trust is required, this candidate must report failure; it cannot
-   manufacture trust or borrow OEM/desktop pairing records.
-3. Test locked attach, first unlock after reboot, relock, foreground/background,
-   cancellation, force-quit, reconnect and a different saved car. Confirm No/Yes
-   stays on the car and no Wi-Fi permission/join occurs for USB cars.
-4. Exercise inventory, settings, large upload/download/log/icon transfers,
-   refusal, detach before/during/after local approval and Manager restart/update.
-   Retain car identity and phone key, and verify per-car switching uses that key.
-5. With QNX in the current USB configuration, establish that opening the mux bulk
-   pair excludes other consumers. Check USB sticks/gamepads and OEM restoration.
-   Stop wired CarPlay first. Concurrent CarPlay/iAP2 is unproven; there is no
-   Apple driver takeover or configuration-switch fallback.
-6. Validate the App Store distribution/review path separately. A successful
-   development or TestFlight session is not an App Store compatibility guarantee.
+- Nothing until the driver asks: Apple devices are listed and opened only while
+  Add Phone → USB shows, then for good once an iPhone running the phone app
+  answered (`state/manager/phone-usb-apple`; cleared with the last phone).
+- iDrive's iPod driver selects a configuration without the mux interface.
+  Opening selects the lowest configuration that has it, at most three times per
+  plugging in (iDrive may select its own back), then leaves the phone alone.
+- Never: a device reset, an Apple control request, stopping iDrive's drivers.
+- The phone app closed or in the background: the connection is refused and
+  asked again every 2 s on the same link. No answer at all for 10 s, or two
+  minutes without traffic, closes the link; discovery starts over.
 
-If a device exposes no usable mux interface, unlock, keep the app open and
-reconnect. If it remains unavailable, preserve the current configuration and
-collect descriptor/ownership evidence on the bench. Do not reset the phone or
-kill OEM services as a workaround.
+## Reading a car test
+
+Debug log, lines `accessory: USB`:
+
+| Line | Means |
+| --- | --- |
+| `05ac:… plugged in` | io-usb reported the iPhone |
+| `configuration N of M selected for its mux interface (was K, try T): ok` | the mux configuration was selected; `was K` is iDrive's choice |
+| `no mux interface in its M configurations` | this iPhone or iOS offers none: send the log |
+| `configuration N did not hold` | iDrive selected its own back three times: USB for this phone needs iDrive's iPod driver out of the way, not done |
+| `open as link 0` | the bulk pair is open; the phone app's HELLO follows when it is in the foreground |
+| `no bulk in/out pair` | the pipes could not be opened (another driver holds them) |
+
+Still to learn from hardware: whether the app port answers before the iPhone
+trusts the car, Lightning and USB-C alike, and what iDrive's iPod driver does
+after the configuration change.

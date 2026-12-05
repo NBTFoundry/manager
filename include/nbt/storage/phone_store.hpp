@@ -23,6 +23,10 @@ public:
     bool remove(const char *id);
     bool usbEnabled();
     bool setUsbEnabled(bool enabled);
+    /* An iPhone running the phone app connected over USB once: only then (or
+     * while Add Phone USB is open) are Apple devices opened at all. */
+    bool usbApple();
+    bool setUsbApple(bool enabled);
     bool openEnabled();
     bool setOpenEnabled(bool enabled);
     static bool nameValid(const char *name);

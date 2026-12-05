@@ -106,6 +106,8 @@ typedef enum {
     NBT_FS_PHONE_OPEN_NEXT,
     NBT_FS_PHONE_USB,
     NBT_FS_PHONE_USB_NEXT,
+    NBT_FS_PHONE_USB_APPLE, // an iPhone connected over USB once: Apple devices may be opened
+    NBT_FS_PHONE_USB_APPLE_NEXT,
     NBT_FS_PHONE_USB_ONLY,
     NBT_FS_PHONE_USB_ONLY_NEXT,
     NBT_FS_PHONE_UPLOAD,

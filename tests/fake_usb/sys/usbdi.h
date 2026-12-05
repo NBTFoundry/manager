@@ -53,6 +53,7 @@ struct usbd_urb {
 struct usbd_device_descriptor_t {
     uint8_t bLength, bDescriptorType;
     uint16_t idVendor, idProduct;
+    uint8_t bNumConfigurations;
 };
 struct usbd_interface_descriptor_t {
     uint8_t bLength, bDescriptorType, bInterfaceNumber, bAlternateSetting, bNumEndpoints,

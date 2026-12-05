@@ -88,13 +88,17 @@ bounded mux v1/v2 implementation. USB transfers carry complete mux packets; the
 same framed HTTP, local approvals, per-car selection and signing domain are used.
 The app closes its listener and stream on backgrounding or protected-data lock.
 
-Apple access is a hardware-validation candidate: use the current USB configuration,
-require replug if the phone was present when Manager opened, and refuse a missing
-mux interface or failed/busy pipe. No configuration change, device reset, Apple
-service launch, lockdown pairing record or OEM Apple driver stop is performed.
-The cooperating Manager lease cannot establish exclusive ownership against OEM
-iAP2/CarPlay. Stop wired CarPlay before plugging into Manager and bench-test that
-the mux interface is free; concurrent OEM access is unproven.
+iPhones are left to iDrive until the driver asks for one: Apple devices are
+listed and opened only while Add Phone → USB shows, and from then on once an
+iPhone running the phone app answered (`state/manager/phone-usb-apple`, cleared
+when the last phone is removed). iDrive's iPod driver selects a configuration
+without the mux interface, so opening an iPhone selects the lowest configuration
+that has it, three times at most per plugging in; iDrive's own iPod connection
+to that phone is then off until it is replugged. No device reset, Apple control
+request, service launch, lockdown pairing record or OEM driver stop. A closed
+phone app refuses the connection: the car asks again every 2 s on the same link.
+Not run on a car yet: the debug log's `accessory: USB … configuration` lines say
+what the head unit found.
 See [iPhone acceptance and recovery](usb-phone-apple-access.md).
 See [the wire contract](../PROTOCOL.md#usb-phone-transport-1), [design](usb-phone-plan.md)
 and [Android research](usb-phone-android-research.md).

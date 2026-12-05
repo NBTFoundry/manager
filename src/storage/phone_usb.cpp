@@ -19,5 +19,20 @@ bool PhoneStore::setUsbEnabled(bool on) {
     return lock.valid() &&
            replace(NBT_FS_PHONE_USB_NEXT, NBT_FS_PHONE_USB, NULL, on ? "on\n" : "off\n");
 }
+bool PhoneStore::usbApple() {
+    core::Result<core::UniqueFd> fd =
+        root_.open(NBT_FS_PHONE_USB_APPLE, "manager", NULL, NBT_FS_READ);
+    char text[4] = {};
+    return fd.ok() && ::read(fd.value().get(), text, sizeof(text)) == 3 && !memcmp(text, "on\n", 3);
+}
+bool PhoneStore::setUsbApple(bool on) {
+    if (usbApple() == on) {
+        return true;
+    }
+    core::UniqueFd lock(
+        SafePathOpen::lockNonBlocking(root_.legacy(), NBT_FS_PHONES_LOCK, "manager"));
+    return lock.valid() && replace(NBT_FS_PHONE_USB_APPLE_NEXT, NBT_FS_PHONE_USB_APPLE, NULL,
+                                   on ? "on\n" : "off\n");
+}
 } // namespace storage
 } // namespace nbt

@@ -68,6 +68,21 @@ bool openPair(const Usbdi &u, usbd_device *device, uint8_t config, uint8_t iface
     return true;
 }
 
+/* An iPhone's mux interface (ff/fe/02) in one configuration. */
+bool hasMux(const Usbdi &u, usbd_device *device, uint8_t config) {
+    for (uint8_t iface = 0; iface < 16; ++iface) {
+        usbd_desc_node *node = NULL;
+        usbd_interface_descriptor_t *d = u.interface_descriptor(device, config, iface, 0, &node);
+        if (d && d->bInterfaceClass == 0xff && d->bInterfaceSubClass == 0xfe &&
+            d->bInterfaceProtocol == 2) {
+            return true;
+        }
+    }
+    return false;
+}
+
+const uint8_t kMuxSelectsMax = 3; // per plugging in: iDrive's own driver may select its own back
+
 } // namespace
 
 AccessoryPort::Link *AccessoryPort::linkOf(unsigned link) {
@@ -87,6 +102,8 @@ uint8_t AccessoryPort::open(unsigned link, const char *key) {
         instance = d->instance;
     }
     const bool accessory = d && d->accessory;
+    uint8_t muxConfig = d ? d->muxConfig : 0, muxSelects = d ? d->muxSelects : 0;
+    const bool appleAllowed = appleAllowed_;
     void *connection = connection_;
     pthread_mutex_unlock(&mutex_);
     if (!accessory) {
@@ -106,12 +123,67 @@ uint8_t AccessoryPort::open(unsigned link, const char *key) {
         nbt_logf("host %s: accessory: USB %s: usbd_attach failed", app_, key);
         return NBT_ACCESSORY_IO;
     }
-    // Apple must expose mux in its current configuration: never reconfigure OEM USB.
     const bool apple = instance.ident.vendor == 0x05ac;
-    const uint8_t config = static_cast<uint8_t>(instance.config ? instance.config : 1);
+    if (apple && !appleAllowed) {
+        freeLink(l);
+        return NBT_ACCESSORY_NO_DEVICE;
+    }
+    uint8_t config = static_cast<uint8_t>(instance.config ? instance.config : 1);
     bool paired = false;
-    for (uint8_t iface = 0; iface < 16 && !paired && (!apple || instance.config); ++iface) {
-        paired = openPair(u, l.device, config, iface, l.in, l.out, l.maxPacket, apple);
+    if (apple) {
+        // The configuration we selected earlier, else the one io-usb reported.
+        config = muxConfig ? muxConfig : static_cast<uint8_t>(instance.config);
+        const bool here = config && hasMux(u, l.device, config);
+        for (uint8_t iface = 0; here && iface < 16 && !paired; ++iface) {
+            paired = openPair(u, l.device, config, iface, l.in, l.out, l.maxPacket, true);
+        }
+        // iDrive's iPod driver selects a configuration without the mux
+        // interface (or selected its own back): select the lowest that has it.
+        if (!paired && (!here || muxConfig)) {
+            usbd_device_descriptor_t *dd = u.device_descriptor(l.device, NULL);
+            const unsigned configs = dd && dd->bNumConfigurations < 8 ? dd->bNumConfigurations : 8;
+            uint8_t target = 0;
+            for (unsigned c = 1; c <= configs && !target; ++c) {
+                target = hasMux(u, l.device, static_cast<uint8_t>(c)) ? static_cast<uint8_t>(c) : 0;
+            }
+            if (!target) {
+                nbt_logf("host %s: accessory: USB %s: no mux interface in its %u configurations "
+                         "(now %u)",
+                         app_, key, configs, static_cast<unsigned>(instance.config));
+            } else if (muxSelects >= kMuxSelectsMax) {
+                if (muxSelects == kMuxSelectsMax) {
+                    ++muxSelects;
+                    nbt_logf("host %s: accessory: USB %s: configuration %u did not hold; left "
+                             "alone until it is plugged in again",
+                             app_, key, static_cast<unsigned>(target));
+                }
+            } else {
+                const int rc = u.select_config(l.device, target);
+                ++muxSelects;
+                nbt_logf("host %s: accessory: USB %s: configuration %u of %u selected for its mux "
+                         "interface (was %u, try %u): %s",
+                         app_, key, static_cast<unsigned>(target), configs,
+                         static_cast<unsigned>(instance.config), static_cast<unsigned>(muxSelects),
+                         rc ? strerror(rc) : "ok");
+                if (!rc) {
+                    muxConfig = config = target;
+                    for (uint8_t iface = 0; iface < 16 && !paired; ++iface) {
+                        paired =
+                            openPair(u, l.device, config, iface, l.in, l.out, l.maxPacket, true);
+                    }
+                }
+            }
+            pthread_mutex_lock(&mutex_);
+            Device *again = device(key);
+            if (again) {
+                again->muxConfig = muxConfig;
+                again->muxSelects = muxSelects;
+            }
+            pthread_mutex_unlock(&mutex_);
+        }
+    }
+    for (uint8_t iface = 0; !apple && iface < 16 && !paired; ++iface) {
+        paired = openPair(u, l.device, config, iface, l.in, l.out, l.maxPacket, false);
     }
     bool memory = paired;
     for (unsigned s = 0; memory && s < kRxSlots; ++s) {

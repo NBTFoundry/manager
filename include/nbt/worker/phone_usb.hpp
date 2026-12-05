@@ -16,6 +16,10 @@ public:
     void stop();
     core::UniqueFd takeStream();
     bool takeLost();
+    /* iPhones are opened only while allowed (AccessoryPort::allowApple). */
+    void allowApple(bool allow);
+    /* The stream offered last came from an iPhone. */
+    bool apple();
 
 private:
     static void *main(void *self);

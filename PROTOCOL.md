@@ -1136,10 +1136,11 @@ establishment direction is independent from protocol roles: the phone requests,
 the head unit serves and approves. Future accepted-stream adapters use the same
 contract. The iPhone adapter accepts a loopback app listener on port 17651;
 the head unit connects over Apple USB mux v1/v2, then the phone sends HELLO
-and requests exactly as below. The Apple adapter opens only ff/fe/02 in the
-current configuration, with no reset, lockdown or OEM driver takeover. Stock
-iPhone/distribution reachability and QNX ownership require bench validation;
-see `docs/usb-phone-apple-access.md`.
+and requests exactly as below. The Apple adapter opens only ff/fe/02, selecting the lowest
+configuration that has it when the current one has none, and only once the
+driver asked for an iPhone; no reset, lockdown or OEM driver stop. A refused
+connection (the phone app is closed) is asked again every 2 s on the same link.
+See `docs/usb-phone-apple-access.md`.
 
 Each record is a 12-byte header followed by at most 4096 payload bytes:
 

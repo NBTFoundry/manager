@@ -25,14 +25,15 @@ void put16(uint8_t *p, uint16_t n) {
 }
 } // namespace
 AppleMux::AppleMux()
-    : state_(Version), version_(1), muxTx_(0), muxRx_(65535), tx_(0), acknowledged_(0), rx_(0),
-      window_(0) {
+    : state_(Version), version_(1), muxTx_(0), muxRx_(65535), source_(kSource), tx_(0),
+      acknowledged_(0), rx_(0), window_(0) {
 }
 void AppleMux::start() {
     state_ = Version;
     version_ = 1;
     muxTx_ = 0;
     muxRx_ = 65535;
+    source_ = kSource;
     tx_ = acknowledged_ = rx_ = window_ = 0;
     pending_.clear();
     output_.clear();
@@ -73,7 +74,7 @@ bool AppleMux::tcp(uint8_t flags, const uint8_t *data, size_t size) {
         return false;
     }
     uint8_t segment[20 + kChunk] = {};
-    put16(segment, kSource);
+    put16(segment, source_);
     put16(segment + 2, kPort);
     put32(segment + 4, tx_);
     put32(segment + 8, rx_);
@@ -147,10 +148,20 @@ bool AppleMux::packet(const uint8_t *data, size_t size) {
         return false;
     }
     const size_t offset = size_t(data[12] >> 4) * 4;
-    if (offset < 20 || offset > size || get16(data) != kPort || get16(data + 2) != kSource) {
+    if (offset < 20 || offset > size) {
         return false;
     }
+    if (get16(data) != kPort || get16(data + 2) != source_) {
+        return true; // an earlier attempt's segment
+    }
     const uint8_t flags = data[13];
+    if (state_ == Refused) {
+        return true;
+    }
+    if (state_ == Connecting && (flags & 4)) {
+        state_ = Refused; // nothing listens: the phone app is closed or in the background
+        return true;
+    }
     const uint32_t seq = get32(data + 4), ack = get32(data + 8);
     if ((flags & 5) || !(flags & 16) ||
         uint32_t(ack - acknowledged_) > uint32_t(tx_ - acknowledged_)) {
@@ -183,6 +194,20 @@ bool AppleMux::send(const uint8_t *data, size_t size) {
         return false;
     }
     tx_ += uint32_t(size);
+    return true;
+}
+bool AppleMux::connect() {
+    if (state_ != Refused) {
+        return false;
+    }
+    source_ = uint16_t(source_ == 65535 ? kSource : source_ + 1);
+    tx_ = acknowledged_ = rx_ = window_ = 0;
+    input_.clear();
+    state_ = Connecting;
+    if (!tcp(2, NULL, 0)) {
+        return false;
+    }
+    tx_ = 1;
     return true;
 }
 bool AppleMux::finish() {

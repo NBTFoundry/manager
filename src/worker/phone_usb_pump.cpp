@@ -50,7 +50,7 @@ void PhoneUsb::State::run() {
     bool linked = false, writing = false, apple = false, offered = false;
     usb::AppleMux mux;
     core::UniqueFd peer;
-    uint64_t opened = 0, progress = 0;
+    uint64_t opened = 0, progress = 0, refusedAt = 0, nextApple = 0;
     size_t readSent = 0;
     uint64_t nextSwitch = 0, nextOpen = 0, nextConnect = 0;
     bool active = false;
@@ -89,6 +89,12 @@ void PhoneUsb::State::run() {
         if (active && (!desired(cancelled) || cancelled)) {
             continue;
         }
+        if (active) {
+            pthread_mutex_lock(&mutex);
+            const bool allowed = appleAllowed;
+            pthread_mutex_unlock(&mutex);
+            port.allowApple(allowed);
+        }
         if (active && now >= nextSwitch) {
             port.tick();
             if (!linked) {
@@ -103,13 +109,16 @@ void PhoneUsb::State::run() {
             for (size_t i = 0; i < count; ++i) {
                 // The shared lease excludes an active accessory application.
                 // A Manager phone may already be connected when this worker starts.
-                // An iPhone present at start is left alone until it is replugged
-                // (docs/usb-phone-apple-access.md).
-                if (devices[i].vendor == 0x05ac ? devices[i].presentAtStart
-                                                : devices[i].product > 0x2d01) {
+                // iPhones are listed only while allowed (docs/usb-phone-apple-access.md);
+                // one that could not be opened is asked again after a while.
+                const bool iphone = devices[i].vendor == 0x05ac;
+                if (iphone ? now < nextApple : devices[i].product > 0x2d01) {
                     continue;
                 }
                 if (port.open(0, devices[i].key) != NBT_ACCESSORY_OK) {
+                    if (iphone) {
+                        nextApple = now + 15000;
+                    }
                     continue;
                 }
                 int sockets[2];
@@ -134,6 +143,7 @@ void PhoneUsb::State::run() {
                     mux.start();
                 }
                 offered = false;
+                refusedAt = 0;
                 opened = progress = now;
                 linked = true;
                 writing = false;
@@ -148,12 +158,25 @@ void PhoneUsb::State::run() {
                 pthread_mutex_lock(&mutex);
                 if (wanted && !quit) {
                     pending = std::move(peer);
+                    appleLinked = apple;
                 }
                 pthread_mutex_unlock(&mutex);
                 peer.reset();
                 offered = true;
             }
-            failed = apple && ((!mux.ready() && now - opened > 10000) || now - progress > 120000);
+            // The phone app is closed: ask again on the same link every 2 s.
+            if (apple && mux.refused()) {
+                if (!refusedAt) {
+                    refusedAt = now;
+                } else if (now - refusedAt >= 2000) {
+                    failed = !mux.connect();
+                    refusedAt = 0;
+                    opened = now;
+                }
+            }
+            failed =
+                failed || (apple && ((!mux.ready() && !mux.refused() && now - opened > 10000) ||
+                                     now - progress > 120000));
             const uint8_t *data = NULL;
             size_t size = 0;
             uint32_t sequence = 0;

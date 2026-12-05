@@ -17,6 +17,12 @@ public:
     bool ready() const {
         return state_ == Connected;
     }
+    /* Nothing listens on the phone (its app is closed): connect() asks again
+     * on the same USB link. */
+    bool refused() const {
+        return state_ == Refused;
+    }
+    bool connect();
     size_t writable() const;
     bool send(const uint8_t *data, size_t size);
     bool finish(); // queue an app-stream RST after pending packets, before releasing USB
@@ -31,12 +37,12 @@ public:
     bool consumed(size_t size);
 
 private:
-    enum State { Version, Connecting, Connected } state_;
+    enum State { Version, Connecting, Connected, Refused } state_;
     bool packet(const uint8_t *data, size_t size);
     bool enqueue(uint32_t protocol, const uint8_t *data, size_t size);
     bool tcp(uint8_t flags, const uint8_t *data, size_t size);
     unsigned version_;
-    uint16_t muxTx_, muxRx_;
+    uint16_t muxTx_, muxRx_, source_;
     uint32_t tx_, acknowledged_, rx_, window_;
     std::vector<uint8_t> pending_, output_, input_;
 };

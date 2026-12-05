@@ -18,7 +18,7 @@ struct PhoneUsb::State {
     void run();
     void lost();
     pthread_mutex_t mutex;
-    bool wanted, quit, disconnected;
+    bool wanted, quit, disconnected, appleAllowed, appleLinked;
     core::UniqueFd pending, wakeRead, wakeWrite;
     usb::Ownership ownership;
     char carId[33];

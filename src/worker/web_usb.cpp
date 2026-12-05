@@ -21,6 +21,7 @@ bool WebServer::startUsb() {
         return false;
     }
     usbEnabled_ = true;
+    appleSaved_ = phones.usbApple();
     return true;
 }
 void WebServer::stopUsb() {
@@ -80,6 +81,7 @@ void WebServer::pollUsb(uint64_t now) {
         (void)startUsb();
         nextUsbMs_ = now + 30000;
     }
+    usb_.allowApple(usbEnabled_ && (appleSaved_ || api_.usbPairingOpen(now)));
     if (usb_.takeLost()) {
         channel_.close();
         usbDetached(now);
@@ -92,6 +94,11 @@ void WebServer::pollUsb(uint64_t now) {
     channel_.poll(*this, now);
     if (active && !channel_.active()) {
         usbDetached(now);
+    }
+    // The phone app answered on an iPhone: iPhones are opened from now on.
+    if (!appleSaved_ && channel_.ready() && usb_.apple()) {
+        storage::PhoneStore phones(worker_.root());
+        appleSaved_ = phones.setUsbApple(true);
     }
 }
 } // namespace worker

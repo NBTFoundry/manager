@@ -17,7 +17,8 @@ static std::vector<uint8_t> version(unsigned v) {
     return out;
 }
 static std::vector<uint8_t> segment(unsigned v, uint8_t flags, uint32_t seq, uint32_t ack,
-                                    size_t payload = 0, uint16_t window = 256) {
+                                    size_t payload = 0, uint16_t window = 256,
+                                    unsigned source = 0) {
     const size_t h = v == 2 ? 16 : 8;
     std::vector<uint8_t> out(h + 20 + payload, 0);
     out[3] = 6;
@@ -29,6 +30,7 @@ static std::vector<uint8_t> segment(unsigned v, uint8_t flags, uint32_t seq, uin
     tcp[0] = uint8_t(17651 >> 8);
     tcp[1] = uint8_t(17651 & 255);
     tcp[2] = 0xc0;
+    tcp[3] = uint8_t(source);
     put32(tcp + 4, seq);
     put32(tcp + 8, ack);
     tcp[12] = 0x50;
@@ -83,7 +85,17 @@ static bool run() {
         drain(mux);
         TEST_CHECK(feed(mux, version(v)));
         drain(mux);
-        TEST_CHECK(!feed(mux, segment(v, 4, 0, 0))); // listener refused
+        // Listener refused: the link stays, the next attempt uses another port.
+        TEST_CHECK(feed(mux, segment(v, 4, 0, 0)) && mux.refused() && !mux.ready());
+        TEST_CHECK(mux.output().empty() && !mux.finish() && !mux.writable());
+        TEST_CHECK(mux.connect() && !mux.refused() && !mux.connect());
+        const size_t h = v == 2 ? 16 : 8;
+        TEST_CHECK(mux.output()[h + 1] == 1 && mux.output()[h + 13] == 2); // SYN from 49153
+        drain(mux);
+        TEST_CHECK(feed(mux, segment(v, 20, 0, 0)) && !mux.refused()); // the old port's reset
+        TEST_CHECK(feed(mux, segment(v, 18, 9, 1, 0, 256, 1)) && mux.ready());
+        drain(mux);
+        TEST_CHECK(mux.send(body, 3));
     }
     AppleMux mux;
     mux.start();

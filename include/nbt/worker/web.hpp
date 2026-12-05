@@ -86,6 +86,9 @@ public:
     /* Worker's host-start hook: frees USB for an accessory application without
      * touching requests (it may run inside the worker); pollUsb() tidies up. */
     static void hostStarting(void *self, const char *app);
+    void forgetApple() {
+        appleSaved_ = false;
+    }
     bool usbReady() const {
         return channel_.ready();
     }
@@ -143,6 +146,9 @@ private:
     Worker &worker_;
     PhoneUsb usb_;
     PhoneChannel channel_;
+    /* iPhones may be opened: one connected over USB before (else only while
+     * Add Phone USB shows). */
+    bool appleSaved_;
     bool usbEnabled_;
     bool usbPaused_;
     uint64_t nextUsbMs_;

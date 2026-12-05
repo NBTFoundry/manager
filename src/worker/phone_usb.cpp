@@ -9,7 +9,8 @@
 namespace nbt {
 namespace worker {
 PhoneUsb::State::State(const char *id)
-    : mutex(), wanted(true), quit(false), disconnected(false), carId() {
+    : mutex(), wanted(true), quit(false), disconnected(false), appleAllowed(false),
+      appleLinked(false), carId() {
     pthread_mutex_init(&mutex, NULL);
     memcpy(carId, id, 33);
 }
@@ -122,6 +123,27 @@ bool PhoneUsb::takeLost() {
     pthread_mutex_lock(&state_->mutex);
     const bool value = state_->disconnected;
     state_->disconnected = false;
+    pthread_mutex_unlock(&state_->mutex);
+    return value;
+}
+void PhoneUsb::allowApple(bool allow) {
+    if (!state_) {
+        return;
+    }
+    pthread_mutex_lock(&state_->mutex);
+    const bool changed = state_->appleAllowed != allow;
+    state_->appleAllowed = allow;
+    pthread_mutex_unlock(&state_->mutex);
+    if (changed) {
+        state_->signal();
+    }
+}
+bool PhoneUsb::apple() {
+    if (!state_) {
+        return false;
+    }
+    pthread_mutex_lock(&state_->mutex);
+    const bool value = state_->appleLinked;
     pthread_mutex_unlock(&state_->mutex);
     return value;
 }

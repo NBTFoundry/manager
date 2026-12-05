@@ -22,7 +22,8 @@ struct AccessoryPort::Device {
     usbd_device_instance_t instance;
     char key[NBT_ACCESSORY_KEY_MAX + 1];
     uint64_t pluggedMs, nextTryMs;
-    int last; // the last switch attempt's result, to log changes only
+    int last;                      // the last switch attempt's result, to log changes only
+    uint8_t muxConfig, muxSelects; // Apple: the configuration we selected, how often
 };
 
 struct AccessoryPort::Slot {

@@ -31,6 +31,11 @@ core::Status IpcDispatcher::handlePhone(const char *command, uint64_t now) {
         }
     } else if (!strncmp(command, "PHONE FORGET ", 13)) {
         ok = phones.remove(command + 13);
+        storage::Phone left[4];
+        if (ok && phones.list(left) == 0) {
+            (void)phones.setUsbApple(false); // no phone left: iPhones are left to iDrive again
+            web_.forgetApple();
+        }
         if (ok) {
             snprintf(output, sizeof(output), "OK\n");
         }
