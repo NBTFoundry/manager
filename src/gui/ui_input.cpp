@@ -58,11 +58,13 @@ int UiController::press(Key key) {
     const size_t items = itemCount();
     if (key == KeyUp || key == KeyDown) {
         holding = 0;
-        if (key == KeyUp && focus > 0) {
+        // Review draws Install (1) to the left of the default Cancel (0).
+        const bool previous = (key == KeyUp) != (screen == Review);
+        if (previous && focus > 0) {
             --focus;
             return 1;
         }
-        if (key == KeyDown && focus + 1 < items) {
+        if (!previous && focus + 1 < items) {
             ++focus;
             return 1;
         }

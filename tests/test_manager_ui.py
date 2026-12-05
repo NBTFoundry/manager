@@ -210,7 +210,7 @@ class ManagerUiTests(unittest.TestCase):
         self.pair_phone()
         view = self.upload_review()
         self.assertEqual(view.install_version, "Installed: v1, new: v2")
-        view = self.send("down", "select")  # Install: the one confirmation
+        view = self.send("up", "select")  # Install: the one confirmation
         if view.screen != RESULT:
             view = self.until(RESULT)
         self.assertIn("Update failed", view.lines)
@@ -253,7 +253,7 @@ class ManagerUiTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         view = self.upload_review(package.read_bytes())
         self.assertEqual(view.items, ["Cancel", "Install"])
-        view = self.send("down", "select")
+        view = self.send("up", "select")
         if view.screen != RESULT:
             view = self.until(RESULT)
         self.assertEqual(view.title, "Update installed")
@@ -389,7 +389,7 @@ class ManagerUiTests(unittest.TestCase):
         # A new application signed with it installs, and its review names the developer.
         view = self.upload_review(self.signed(key, "devapp", "v1", 1, b"developer app"))
         self.assertIn("Developer key: Alice", view.lines)
-        view = self.send("down", "select")
+        view = self.send("up", "select")
         if view.screen != RESULT:
             view = self.until(RESULT)
         self.assertEqual(view.title, "Update installed")

@@ -34,6 +34,10 @@ Keep the current interaction contract unless the requested design changes it:
   pick up, turn to move, push to place, BACK to cancel. OPTION opens app
   settings; holding OPTION stops the app. **Reset apps order** belongs at the
   root of Manager settings and restores ascending alphabetical order.
+- Clockwise follows the visible left-to-right order of header controls and
+  installation buttons; counterclockwise goes left. Keep semantic item ids and
+  Cancel's default focus when changing navigation, and test against rendered
+  hit areas (`tests/test_focus_order.cpp`).
 - The grid balances rows with two to five columns: six apps use two rows of
   three. One row uses the full available height. Empty cells share the disabled
   tile background without an icon; long app names scroll. Running activity uses

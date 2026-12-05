@@ -238,9 +238,13 @@ bool AppMenu::press(UiController &ui, Key key) {
         return true;
     }
     const size_t selector = items(count) - 1;
-    if ((key == KeyUp && focus == 0) || (key == KeyDown && focus == selector)) {
+    if (key == KeyUp || key == KeyDown) {
         ui.holding = 0;
-        focus = focus == 0 ? selector : 0;
+        // Traverse apps, then the header left to right: selector, Settings.
+        size_t position = focus < count ? focus : focus == selector ? count : selector;
+        position = key == KeyUp ? (position ? position - 1 : selector)
+                                : (position == selector ? 0 : position + 1);
+        focus = position < count ? position : position == count ? selector : count;
         return true;
     }
     if (key != KeySelect || focus != selector) {
