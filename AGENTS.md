@@ -14,6 +14,8 @@ existing contracts and callers before changing behavior.
   transactions. See `plugin/README.md` and `PROTOCOL.md` when changing their
   interfaces. Display and controller behaviour on the head unit are checked
   with `docs/bench-checklist.md`.
+  For app artwork, the Icons/List menu or installation layout, read
+  [app-presentation](.claude/skills/app-presentation/SKILL.md).
 - Keep all application update mutations behind the central path policy in
   `src/storage/`. Packages name an application id, never a destination or a
   trust key: every application package is verified against the one apps key

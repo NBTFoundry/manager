@@ -15,30 +15,39 @@ Only when the user asks.
    `sdk.ref` moves to the SDK commit the kits were built and car-tested with
    (v0.3.0 failed in CI on a stale `sdk.ref`). A car-facing change not yet
    tried in the car: say so (a kit first: manager-kit).
+   Packaging code changed: exercise the signing steps with a temporary test
+   key and exactly their sparse-checkout files before tagging. Check both
+   `release.yml` and `app-release.yml`: imports such as `tools/presentation.py`
+   must be present in signing, and app PNGs must come from the pinned source's
+   `release/` directory. Validate build and signing independently.
 2. **Version** `vX.Y.Z`: patch, minor or major by skill `release-version`,
    said to the user with its reason. Each part below 1000; the sequence
    `X*1000000+Y*1000+Z` must be above the last release's
    (`gh release list -R NBTFoundry/manager`). It is a pre-release while X is 0.
 3. **Notes:** `release/notes/X.Y.Z.md`, committed and pushed before the tag
    (skill `release-notes`). The build fails without it.
-4. **Tag and push** on `main`: `git tag -a vX.Y.Z -m "<summary>"`,
-   `git push origin vX.Y.Z`. Tags are never moved or deleted.
-5. **Approval:** the sign job waits on the `release` environment; the user
-   approves it under the run's "Review deployments". Follow with
-   `gh run watch`.
+4. **Tag and push** on `main`: `git tag -s vX.Y.Z -m "<summary>"`,
+   `git push origin vX.Y.Z`. Pushed tags stay unchanged, including builds that
+   fail before publication; a fix on another commit takes a fresh version.
+5. **Approval:** the sign job waits on the `release` environment. Apply
+   existing session authorization when it explicitly covers approving the
+   signing gate; otherwise the user approves under "Review deployments".
+   Follow the run through signing, verification and publication.
 6. **Check** the published `nbt-manager-X.Y.Z.nbtr`, the public key and
    `SHA256SUMS`: download them and run
    `build/nbt-verify-release <file> release/manager-public.pem nbt-evo-dev`.
    The run's `catalog` job starts the catalog's rebuild
    (`.github/actions/update-catalog`), as does marking the release stable
    (`catalog.yml`): `curl -s https://nbtfoundry.github.io/catalog.json` lists
-   it two minutes later. A failed `catalog` job means the catalog
-   application's key (`CATALOG_APP_KEY`, the `catalog` environment) is no
-   longer accepted: the release itself is published.
+   it after the Pages rebuild. If `catalog` fails, inspect its logs and the
+   Pages run separately: the release itself may already be published.
 7. **Applications:** each nf-* `release.yml` pins
-   `app-release.yml@<manager commit>`. When `app-release.yml` or the build
-   image changed since that commit, move the pin in every application
-   repository (one commit each).
+   `app-release.yml@<manager commit>`. When the workflow, build image,
+   packaging helpers or verifier changed since that commit, update the
+   affected pins after the Manager release has passed signing and verification.
+   Check nf-* plus template, examples and community-apps (both check and release
+   workflows); commit each repository separately. Finish this dependency check
+   before starting application release tags.
 8. **Installer:** nothing. Desktop installers (0.5.0 and later) carry no
    manager release: they download the newest from the catalog at start, betas
    included unless the user unticks Beta releases.
