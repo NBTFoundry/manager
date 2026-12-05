@@ -37,6 +37,7 @@ const char *name(const char *id) {
 } // namespace
 
 void AppMenu::start(const char *root) {
+    appIconsStart(root);
     enabled_ = icons_ = true;
     custom_ = false;
     savedCount_ = 0;

@@ -145,10 +145,10 @@ update_rejected = Update abgelehnt
 upload_rejected = Übertragung abgelehnt
 session_ended = Sitzung beendet
 receiving_package = Paket wird empfangen
-step_download = Herunterladen
+step_download = Empfangen
 step_decompress = Entpacken
-step_move = Verschieben
-step_test = Test
+step_move = Installieren
+step_test = Prüfen
 step_label = {1} ({2})
 upload_interrupted = Übertragung abgebrochen
 
@@ -381,3 +381,6 @@ app_moving = {1} verschieben
 app_with_status = {1} · {2}
 reset_app_order = App-Reihenfolge zurücksetzen
 app_order_reset = Apps von A bis Z sortiert
+
+install_progress = Gesamtfortschritt
+install_approval = Auf Bestätigung warten

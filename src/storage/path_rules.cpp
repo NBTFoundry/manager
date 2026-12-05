@@ -30,7 +30,7 @@ bool PathPolicy::canCreate(PathKind kind) {
            kind == NBT_FS_CRASH_REPORT_NEXT || kind == NBT_FS_MANAGER_SELFTEST_NEXT ||
            kind == NBT_FS_MANAGER_BUNDLED || kind == NBT_FS_MANAGER_THEME_NEXT ||
            kind == NBT_FS_DIAG_GATEWAY_NEXT || kind == NBT_FS_CAR_ID_NEXT ||
-           kind == NBT_FS_MANAGER_APP_MENU_NEXT;
+           kind == NBT_FS_MANAGER_APP_MENU_NEXT || kind == NBT_FS_REVIEW_PRESENTATION_NEXT;
 }
 
 bool PathPolicy::canLock(PathKind kind) {
@@ -52,7 +52,8 @@ bool PathPolicy::canUnlink(PathKind kind) {
 }
 
 bool PathPolicy::canReplace(PathKind from, PathKind to) {
-    return (from == NBT_FS_PHONE_NEXT && to == NBT_FS_PHONE) ||
+    return (from == NBT_FS_REVIEW_PRESENTATION_NEXT && to == NBT_FS_REVIEW_PRESENTATION) ||
+           (from == NBT_FS_PHONE_NEXT && to == NBT_FS_PHONE) ||
            (from == NBT_FS_DEVELOPER_NEXT && to == NBT_FS_DEVELOPER) ||
            (from == NBT_FS_PHONE_OPEN_NEXT && to == NBT_FS_PHONE_OPEN) ||
            (from == NBT_FS_BACKUP && to == NBT_FS_ACTIVE) ||

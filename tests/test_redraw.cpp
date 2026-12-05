@@ -97,8 +97,53 @@ void appMenuSteps(int theme, std::vector<Step> &steps) {
     steps.push_back(Step{"grid scrolls at sixteen apps", v, false});
 }
 
+void installSteps(int theme, std::vector<Step> &steps) {
+    UiView v = menu(theme, 2);
+    v.screen = Review;
+    v.installCard = true;
+    v.lineCount = 0;
+    v.installCount = 4;
+    for (unsigned i = 0; i < 4; ++i) {
+        v.installSteps[i] = i + 1;
+    }
+    v.installIndex = 0;
+    v.progress = 25;
+    v.stepProgress = 100;
+    strcpy(v.installName, "Diagnostics");
+    strcpy(v.installVersion, "Installed: 0.7.0, new: 0.7.1");
+    strcpy(v.items[0], "Cancel");
+    strcpy(v.items[1], "Install");
+    steps.push_back(Step{"install approval defaults to cancel", v, false});
+    v.focus = 1;
+    steps.push_back(Step{"install approval focused", v, false});
+    v.lineCount = 5;
+    for (size_t i = 0; i < v.lineCount; ++i) {
+        strcpy(v.lines[i], "Permission notice remains visible");
+    }
+    steps.push_back(Step{"dense approval keeps permission notices visible", v, false});
+    v.lineCount = 0;
+    v.screen = Progress;
+    v.itemCount = 0;
+    v.focus = 0;
+    v.progress = 66;
+    v.stepProgress = 64;
+    v.installIndex = 2;
+    strcpy(v.stepLabel, "Move (3/4)");
+    steps.push_back(Step{"install retains identity", v, false});
+    v.progress = 70;
+    v.stepProgress = 80;
+    steps.push_back(Step{"install progress advances", v, false});
+    v.screen = Result;
+    v.itemCount = 1;
+    strcpy(v.items[0], "OK");
+    v.progress = v.stepProgress = 100;
+    v.installIndex = 3;
+    steps.push_back(Step{"install complete", v, false});
+}
+
 std::vector<Step> steps(int theme) {
     std::vector<Step> s;
+    installSteps(theme, s);
     UiView v = menu(theme, 16);
     Step step = {"first", v, false};
     s.push_back(step);

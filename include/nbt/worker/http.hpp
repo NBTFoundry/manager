@@ -38,6 +38,7 @@ enum Route {
     Companion,
     CompanionEvent,
     SelfTest, // GET /v1/selftest: the last self test's report (docs/self-test.md)
+    AppIcon,  // POST /v1/apps/icon: installed app icon at an exact sequence
     Theme     // GET /v1/theme: the theme the car shows (nbt/model/theme.hpp)
 };
 /* Routes whose body is streamed to a file rather than read into memory. */

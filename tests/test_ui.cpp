@@ -201,7 +201,8 @@ static UiView view(const UiController *ui) {
 static int view_contains(const UiController *ui, const char *needle) {
     UiView v = view(ui);
     size_t i;
-    if (strstr(v.title, needle)) {
+    if (strstr(v.title, needle) || strstr(v.installName, needle) ||
+        strstr(v.installVersion, needle)) {
         return 1;
     }
     for (i = 0; i < v.lineCount; ++i) {
@@ -1017,8 +1018,8 @@ static void test_install_flow(void) {
     /* Install is the one confirmation: no second screen. */
     press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeySelect, 1);
-    CHECK(ui.screen == nbt::gui::Progress && view_contains(&ui, "Installing test v2") &&
-          ui.updating());
+    CHECK(ui.screen == nbt::gui::Progress && view(&ui).installCard && view_contains(&ui, "test") &&
+          view_contains(&ui, "v2") && ui.updating());
     CHECK(installing(&ui) && home(&ui) == 0 && !wantsExit(&ui));
     snprintf(approve, sizeof(approve), "APPROVE %s normal", DIGEST_A);
     exchange(&ui, approve, "OK installing");
@@ -1026,19 +1027,19 @@ static void test_install_flow(void) {
     exchange(&ui, "STATUS", "STATUS\t3\ttest\tv1\tv2\t2\t" DIGEST_A "\tStopping application");
     UiView bars = view(&ui);
     CHECK(view_contains(&ui, "Stopping application") && bars.progress == 25 &&
-          bars.stepProgress == 0 && !strcmp(bars.stepLabel, "Decompress (2/4)"));
+          bars.stepProgress == 0 && !strcmp(bars.stepLabel, "Unpack (2/4)"));
     progress = "PROGRESS\t2\t60";
     poll_status(&ui, "STATUS\t3\ttest\tv1\tv2\t2\t" DIGEST_A "\tInstalling update");
     bars = view(&ui);
     CHECK(bars.progress == 40 && bars.stepProgress == 60);
     progress = "PROGRESS\t3\t0";
     poll_status(&ui, "STATUS\t3\ttest\tv1\tv2\t2\t" DIGEST_A "\tInstalling update");
-    CHECK(!strcmp(view(&ui).stepLabel, "Move (3/4)") && view(&ui).progress == 50);
+    CHECK(!strcmp(view(&ui).stepLabel, "Install (3/4)") && view(&ui).progress == 50);
     /* The health check: the worker's share of it. */
     progress = "PROGRESS\t4\t50";
     poll_status(&ui, "STATUS\t3\ttest\tv1\tv2\t2\t" DIGEST_A "\tChecking application health");
     bars = view(&ui);
-    CHECK(bars.progress == 87 && bars.stepProgress == 50 && !strcmp(bars.stepLabel, "Test (4/4)"));
+    CHECK(bars.progress == 87 && bars.stepProgress == 50 && !strcmp(bars.stepLabel, "Check (4/4)"));
     progress = "PROGRESS\t4\t100";
     poll_status(&ui, "STATUS\t3\ttest\tv1\tv2\t2\t" DIGEST_A "\tStopping application");
     CHECK(view(&ui).progress == 100);
@@ -1069,7 +1070,7 @@ static void test_upload_progress(void) {
     CHECK(ui.screen == nbt::gui::Progress && ui.receiving && ui.updating());
     UiView v = view(&ui);
     CHECK(view_contains(&ui, "Receiving a package") && v.progress == 10 && v.stepProgress == 40 &&
-          !strcmp(v.stepLabel, "Download (1/4)") && v.itemCount == 0);
+          !strcmp(v.stepLabel, "Receive (1/4)") && v.itemCount == 0);
     progress = "PROGRESS\t1\t90";
     poll_status(&ui, "STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package");
     CHECK(view(&ui).stepProgress == 90 && view(&ui).progress == 22);
@@ -1087,7 +1088,7 @@ static void test_upload_progress(void) {
     progress = "PROGRESS\t2\t30";
     exchange(&ui, "STATUS", "STATUS\t3\tfresh\t-\tv1\t1\t" DIGEST_A "\tInstalling application");
     v = view(&ui);
-    CHECK(!strcmp(v.stepLabel, "Decompress (2/3)") && v.progress == 43 && v.stepProgress == 30);
+    CHECK(!strcmp(v.stepLabel, "Unpack (2/3)") && v.progress == 43 && v.stepProgress == 30);
     progress = "PROGRESS\t0\t0";
     poll_status(&ui, "STATUS\t4\tfresh\tv1\t-\t0\t-\tApplication installed");
     CHECK(ui.screen == nbt::gui::Result);
@@ -1146,7 +1147,7 @@ static void test_older_and_reject(void) {
     poll_status(&ui, reply);
     CHECK(ui.screen == nbt::gui::Review && view_contains(&ui, "Installed: v3, new: v2"));
     CHECK(view(&ui).itemCount == 2 && ui.itemCount() == 2 &&
-          !strcmp(view(&ui).items[0], "Reject") && !strcmp(view(&ui).items[1], "Install"));
+          !strcmp(view(&ui).items[0], "Cancel") && !strcmp(view(&ui).items[1], "Install"));
     press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeyDown, 0); /* no third item */
     CHECK(ui.focus == 1);
@@ -1619,7 +1620,7 @@ static void test_manager_update_review(void) {
     UiView v = view(&ui);
     CHECK(!strcmp(v.title, "Review update") && view_contains(&ui, "NBT Manager") &&
           view_contains(&ui, "Installed: v2, new: v3"));
-    CHECK(v.itemCount == 2 && ui.itemCount() == 2 && !strcmp(v.items[0], "Reject") &&
+    CHECK(v.itemCount == 2 && ui.itemCount() == 2 && !strcmp(v.items[0], "Cancel") &&
           !strcmp(v.items[1], "Install") && v.focus == 0);
 }
 
@@ -1640,7 +1641,7 @@ static void test_manager_update_restarts(void) {
     press(&ui, nbt::gui::KeyDown, 1);
     press(&ui, nbt::gui::KeySelect, 1);
     /* Download, then Move: its launcher does the rest once the GUI ended. */
-    CHECK(ui.screen == nbt::gui::Progress && !strcmp(view(&ui).stepLabel, "Move (2/2)") &&
+    CHECK(ui.screen == nbt::gui::Progress && !strcmp(view(&ui).stepLabel, "Install (2/2)") &&
           view(&ui).progress == 50);
     snprintf(approve, sizeof(approve), "APPROVE %s normal", DIGEST_A);
     exchange(&ui, approve, "OK installing");

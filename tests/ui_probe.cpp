@@ -86,6 +86,7 @@ static int show(const nbt::gui::UiController &ui) {
     } else {
         printf("\t\t\t-1\t\t0");
     }
+    printf("\t%d\t%s\t%s", view.installCard ? 1 : 0, view.installName, view.installVersion);
     putchar('\n');
     return fflush(stdout) ? -1 : 0;
 }

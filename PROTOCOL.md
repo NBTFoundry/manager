@@ -1092,3 +1092,28 @@ setting overrides iDrive; Automatic follows its plugin record with English
 fallback. This applies to user launches, services and health checks. It is a
 snapshot; restart an application to apply a later language change. No capability
 is needed. Older managers omit it; applications default to English.
+
+### App-owned presentation
+
+Application packages may include `nbt/icon.png` and `nbt/name.txt` in the signed
+asset archive. `tools/package.py --icon release/icon.png --name "My app"` adds
+these entries before other assets. Their paths are reserved for presentation;
+explicit asset folders must not collide with them. Icons are non-interlaced,
+256 x 256, 8-bit RGBA PNGs, at most 128 KiB. Names are 1-64 printable ASCII
+characters, without outer spaces, optionally terminated by a newline.
+
+The Manager reads installed presentation from the active assets, so updates and
+rollback change the executable and presentation together. A missing or unreadable
+icon uses the app name's initial; a missing name uses its id. The GUI caches
+bounded decoded images by the installed assets digest. A verification task reads
+only the reserved entries into bounded memory, validates the entire asset stream
+and its digest, and atomically writes one optional preview bound to the verified
+package SHA-256. The review, progress, and success screens retain that identity.
+Presentation never changes the locally approved digest or package trust policy.
+
+A paired phone may `POST /v1/apps/icon` on either listener, with the signed text
+body `<app>\t<installed-sequence>\n`. The response is the installed PNG as an
+`application/octet-stream` file, at most 128 KiB. A missing icon/app returns 404,
+a different installed sequence or app being updated returns 409, and an invalid
+request returns 400. This route reads only the reserved icon path. Older Managers
+return an unsupported-route error. The phone caches it by car, app, and sequence.

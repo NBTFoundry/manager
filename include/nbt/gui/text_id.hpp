@@ -360,6 +360,8 @@ enum TextId {
     T_APP_WITH_STATUS,
     T_RESET_APP_ORDER,
     T_APP_ORDER_RESET,
+    T_INSTALL_PROGRESS,
+    T_INSTALL_APPROVAL,
     kTextCount
 };
 

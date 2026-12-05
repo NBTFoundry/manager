@@ -21,7 +21,8 @@ namespace package {
  * later call fails. */
 class TarExtractor {
 public:
-    explicit TarExtractor(const char *dir);
+    typedef core::Status (*Observe)(void *, const char *, uint64_t, const uint8_t *, size_t);
+    explicit TarExtractor(const char *dir, Observe observe = NULL, void *context = NULL);
     ~TarExtractor();
     TarExtractor(const TarExtractor &) = delete;
     TarExtractor &operator=(const TarExtractor &) = delete;
@@ -54,6 +55,10 @@ private:
     unsigned entries_;
     unsigned files_;
     bool failed_;
+    Observe observe_;
+    void *context_;
+    char entry_[NBT_ASSET_PATH_MAX + 1];
+    uint64_t offset_;
 };
 
 } // namespace package

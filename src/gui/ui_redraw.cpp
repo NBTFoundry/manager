@@ -176,6 +176,7 @@ uint32_t layoutKey(const UiView &v, const Frame &frame, const UiFonts &fonts, co
     h = hashValue(h, v.itemCount);
     h = hashValue(h, v.appViewSelector);
     h = hashValue(h, v.appGrid);
+    h = hashValue(h, v.installCard);
     h = hashValue(h, v.modal.shown);
     if (v.modal.shown) {
         h = hashText(h, v.modal.title);

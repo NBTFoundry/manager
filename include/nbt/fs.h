@@ -210,7 +210,11 @@ typedef enum {
     NBT_FS_ASSETS_BACKUP,
     /* manager/app-menu: the GUI's display mode and ordered app ids. */
     NBT_FS_MANAGER_APP_MENU,
-    NBT_FS_MANAGER_APP_MENU_NEXT
+    NBT_FS_MANAGER_APP_MENU_NEXT,
+    NBT_FS_APP_ICON,
+    NBT_FS_APP_NAME,
+    NBT_FS_REVIEW_PRESENTATION,
+    NBT_FS_REVIEW_PRESENTATION_NEXT
 } nbt_fs_path_kind;
 
 /* NBT_FS_APPEND opens an existing debug log (NBT_FS_MANAGER_LOG) for

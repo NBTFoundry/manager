@@ -5,6 +5,7 @@
 #include "nbt/util.h"
 #include "nbt/worker/phone_companion.hpp"
 #include "nbt/worker/phone_crashes.hpp"
+#include "nbt/worker/phone_icon.hpp"
 #include "nbt/worker/phone_network.hpp"
 #include "nbt/worker/phone_routes.hpp"
 #include "nbt/worker/worker.hpp"
@@ -141,6 +142,9 @@ int PhoneApi::finishUpload(const http::Request &request, uint64_t now, core::Spa
     return 202;
 }
 int PhoneApi::logs(const http::Request &request, const char *body, uint64_t now, LogReply &reply) {
+    if (request.route == http::AppIcon) {
+        return phoneAppIcon(worker_, body, reply);
+    }
     if (request.route == http::LogsApp) {
         return phoneAppLog(root_, body, reply);
     }

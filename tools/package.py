@@ -8,6 +8,7 @@ executable alone, with --compress none."""
 import argparse
 import bridge
 import hashlib
+import presentation
 import os
 from pathlib import Path
 import re
@@ -200,8 +201,15 @@ def main():
     parser.add_argument("--assets", action="append", default=[], type=Path,
                         help="a folder whose files install next to the executable, in NBT_ASSETS_DIR "
                              "(NBTMGR2, NBT Manager 0.20.1 and later); may be given more than once")
+    parser.add_argument("--icon", type=Path, help="256x256 RGBA PNG, installed as nbt/icon.png")
+    parser.add_argument("--name", help="friendly app name, installed as nbt/name.txt (1-64 ASCII characters)")
     parser.add_argument("executable", type=Path)
     args = parser.parse_args()
+    # Icon paths in an @file are relative to that file's repository, as in local Makefiles.
+    import sys
+    description = next((Path(arg[1:]) for arg in sys.argv[1:] if arg.startswith("@")), None)
+    if args.icon and not args.icon.is_absolute() and description:
+        args.icon = description.parent.parent / args.icon
     if not APP_TOKEN.fullmatch(args.app) or not TOKEN.fullmatch(args.compat):
         parser.error("app and compatibility must be lowercase tokens (maximum 48 characters)")
     if not VERSION.fullmatch(args.version) or not 0 < args.sequence < 2**64:
@@ -235,10 +243,11 @@ def main():
         parser.error("text: at most 20 lines of at most 120 printable ASCII characters")
     if args.output.exists():
         parser.error("output already exists")
-    if args.assets and args.compress != "zstd":
+    if (args.assets or args.icon or args.name) and args.compress != "zstd":
         parser.error("--assets needs --compress zstd (NBTMGR2)")
     try:
         assets = asset_files(args.assets) if args.assets else []
+        assets = presentation.assets(assets, args.icon, args.name)
     except (OSError, ValueError) as error:
         parser.error(str(error))
 

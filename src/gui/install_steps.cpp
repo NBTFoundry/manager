@@ -35,7 +35,20 @@ void installSteps(const UiController &ui, UiView *v) {
     }
     static const TextId kNames[NBT_STEPS] = {T_STEP_DOWNLOAD, T_STEP_DECOMPRESS, T_STEP_MOVE,
                                              T_STEP_TEST};
-    const unsigned percent = ui.stepPercent > 100u ? 100u : ui.stepPercent;
+    if (ui.screen == Review) {
+        index = 0;
+    }
+    if (ui.screen == Result) {
+        index = count - 1;
+    }
+    const unsigned percent = ui.screen == Review || ui.screen == Result ? 100u
+                             : ui.stepPercent > 100u                    ? 100u
+                                                                        : ui.stepPercent;
+    v->installCount = count;
+    v->installIndex = index;
+    for (unsigned i = 0; i < count; ++i) {
+        v->installSteps[i] = steps[i];
+    }
     char position[16];
     snprintf(position, sizeof(position), "%u/%u", index + 1, count);
     v->progress = static_cast<int>((index * 100u + percent) / count);

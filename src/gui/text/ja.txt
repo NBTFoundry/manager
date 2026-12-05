@@ -146,10 +146,10 @@ update_rejected = アップデートを拒否しました
 upload_rejected = アップロードが拒否されました
 session_ended = セッションが終了しました
 receiving_package = パッケージを受信中
-step_download = ダウンロード
+step_download = 受信
 step_decompress = 展開
-step_move = 移動
-step_test = テスト
+step_move = インストール
+step_test = 確認
 step_label = {1}（{2}）
 upload_interrupted = アップロードが中断されました
 
@@ -382,3 +382,6 @@ app_moving = {1} を移動中
 app_with_status = {1}：{2}
 reset_app_order = アプリの順序をリセット
 app_order_reset = アプリを A–Z 順に並べ替えました
+
+install_progress = 全体の進捗
+install_approval = 確認待ち

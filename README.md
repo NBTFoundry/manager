@@ -336,3 +336,9 @@ Copyright (c) 2026 Fabien Poussin. Original code, tests, build scripts and docum
 Original NBTFoundry logos, artwork and screenshots are under **MPL-2.0**, including copies in other NBTFoundry repositories. Third-party code, fonts, game data and their notices retain their own terms. Copyright permission for artwork does not grant trademark rights or imply endorsement by BMW AG or id Software.
 
 See [legal/README.md](legal/README.md) for third-party license notices.
+
+Application artwork belongs to each application's repository. Packages add it
+with `--icon release/icon.png --name "My app"`; see PROTOCOL.md, "App-owned
+presentation". Icons and names follow the signed assets through updates and
+rollback. The installation screen keeps the application identity above the two
+progress bars. Cancel is selected initially; Install approves the verified digest.

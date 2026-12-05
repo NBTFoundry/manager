@@ -2,6 +2,7 @@
 #include "nbt/gui/view_builder.hpp"
 #include "nbt/gui/autostart_ui.hpp"
 #include "nbt/gui/files_ui.hpp"
+#include "nbt/gui/install_view.hpp"
 #include "nbt/gui/language_ui.hpp"
 #include "nbt/gui/menu_keys.hpp"
 #include "nbt/gui/phone_ui.hpp"
@@ -112,16 +113,13 @@ void buildSettings(const UiController &ui, UiView *v) {
 void buildReview(const UiController &ui, UiView *v) {
     const bool update = ui.review.installed[0] != 0;
     textf(v->title, sizeof(v->title), update ? T_REVIEW_UPDATE : T_REVIEW_NEW);
-    const bool manager = !strcmp(ui.review.app, "manager");
-    addLine(v, manager ? "NBT Manager" : ui.review.app);
-    // "Installed: {1}, new: {2}", or "Version {1}" for a new application.
-    addText(v, update ? T_VERSIONS : T_VERSION, update ? ui.review.installed : ui.review.proposed,
-            ui.review.proposed);
+    installIdentity(ui, *v);
+    installSteps(ui, v);
     if (ui.review.developer[0]) {
         addText(v, T_DEVELOPER_KEY, ui.review.developer);
     }
     reviewPermissions(ui.review, update, v);
-    addItem(v, text(T_REJECT));
+    addItem(v, text(T_CANCEL));
     addItem(v, text(T_INSTALL)); // any version, older ones too
 }
 
@@ -246,19 +244,35 @@ core::Status ViewBuilder::build(const UiController &ui, UiView &v) {
         buildReview(ui, &v);
         break;
     case Progress:
+        installIdentity(ui, v);
         textf(v.title, sizeof(v.title), T_INSTALLING_TITLE);
-        addLine(&v, ui.message);
+        if (v.installCard) {
+            textf(v.title, sizeof(v.title), T_UPDATE_INSTALLED);
+        }
+        if (!v.installCard) {
+            addLine(&v, ui.message);
+        }
         addWrapped(&v, ui.detail);
         installSteps(ui, &v);
         break;
     case Result:
     case Error:
+        if (ui.screen == Result && !ui.resultKind && ui.status.state == W_INSTALLED &&
+            ui.review.app[0] && strcmp(ui.review.app, "manager")) {
+            installIdentity(ui, v);
+            installSteps(ui, &v);
+        }
         textf(v.title, sizeof(v.title),
               ui.screen == Error ? T_ERROR
               : ui.resultKind    ? T_TOOLS
                                  : T_INSTALL_OR_UPDATE);
-        addLine(&v, ui.message);
-        addWrapped(&v, ui.detail);
+        if (v.installCard) {
+            textf(v.title, sizeof(v.title), T_UPDATE_INSTALLED);
+        }
+        if (!v.installCard) {
+            addLine(&v, ui.message);
+            addWrapped(&v, ui.detail);
+        }
         addItem(&v, text(ui.screen == Result ? T_OK : (ui.fatal ? T_CLOSE : T_RETRY)));
         break;
     }

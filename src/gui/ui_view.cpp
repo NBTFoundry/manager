@@ -69,12 +69,18 @@ bool UiView::valid() const {
            (!stepLabel[0] || (progress >= 0 && stepProgress >= 0)) &&
            (!appViewSelector || (appTiles <= kAppsMax && appTiles + 2 == itemCount)) &&
            (!appGrid || appViewSelector) && (!appPicked || (appViewSelector && focus < appTiles)) &&
+           installCount <= 4 && (!installCount || installIndex < installCount) &&
            appNameTick <= 40 && (!itemCount || focus < itemCount) && spinAngle >= 0 &&
            spinAngle < 360 && modal.valid();
 }
 
 bool UiView::operator==(const UiView &other) const {
-    return screen == other.screen && focus == other.focus && busy == other.busy &&
+    return installCard == other.installCard && installIcon == other.installIcon &&
+           !strcmp(installName, other.installName) &&
+           !strcmp(installVersion, other.installVersion) && installCount == other.installCount &&
+           installIndex == other.installIndex &&
+           !memcmp(installSteps, other.installSteps, sizeof(installSteps)) &&
+           screen == other.screen && focus == other.focus && busy == other.busy &&
            theme == other.theme && progress == other.progress &&
            stepProgress == other.stepProgress &&
            !memcmp(stepLabel, other.stepLabel, sizeof(stepLabel)) && spinner == other.spinner &&

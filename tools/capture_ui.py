@@ -26,6 +26,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import simulator_fixtures
 
 from Xlib import X, XK, display as xdisplay
 from Xlib.ext import xtest
@@ -60,6 +61,8 @@ class Session:
         os.close(r)
         self.name = ":" + number.decode().strip()
         env = dict(os.environ, DISPLAY=self.name, NBT_SIM_VERSION="v1", NBT_SIM_DIGEST=DIGEST)
+        self.fixtures = simulator_fixtures.create(DIGEST, environment.get("NBT_SIM_UPLOAD", "media-player"))
+        env["NBT_SIM_ROOT"] = self.fixtures.name
         env.update(environment)
         self.sim = subprocess.Popen([str(SIM), "1"], env=env, stdout=subprocess.DEVNULL,
                                     stderr=subprocess.DEVNULL)
@@ -94,6 +97,7 @@ class Session:
         self.xvfb.terminate()
         self.sim.wait(timeout=5)
         self.xvfb.wait(timeout=5)
+        self.fixtures.cleanup()
 
 
 def frame_still(src, dst):

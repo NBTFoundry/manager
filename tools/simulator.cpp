@@ -570,7 +570,7 @@ int main(int argc, char **argv) {
     if (!image || !image->data || !ui.init("uap0", 8080).ok()) {
         return 1;
     }
-    ui.appMenu.start(NULL);
+    ui.appMenu.start(getenv("NBT_SIM_ROOT"));
     sim_apps();
     declare();
     ui.setVersion(sim_version());

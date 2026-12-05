@@ -107,6 +107,11 @@ struct UiView {
     bool appActive[kAppsMax];
     char appControls[kTextMax + 1]; // right of a focused app's status
     unsigned appNameTick;           // only advances when the focused label overflows
+    bool installCard;
+    unsigned char installIcon;
+    char installName[65];
+    char installVersion[kTextMax + 1];
+    unsigned installSteps[4], installCount, installIndex;
     Modal modal;
 
     bool valid() const;

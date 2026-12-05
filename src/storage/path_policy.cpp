@@ -66,6 +66,8 @@ const KindPath kManagerPaths[] = {
     {NBT_FS_MANAGER_NATIVE_AUDIO_NEXT, "manager/native-audio.next"},
     {NBT_FS_MANAGER_THEME, "manager/theme"},
     {NBT_FS_MANAGER_THEME_NEXT, "manager/theme.next"},
+    {NBT_FS_REVIEW_PRESENTATION, "state/manager/presentation"},
+    {NBT_FS_REVIEW_PRESENTATION_NEXT, "state/manager/presentation.next"},
     {NBT_FS_MANAGER_APP_MENU, "manager/app-menu"},
     {NBT_FS_MANAGER_APP_MENU_NEXT, "manager/app-menu.next"},
     {NBT_FS_MANAGER_LOG, "manager/debug.log"},
@@ -220,6 +222,13 @@ core::Status PathPolicy::relative(PathKind kind, const char *app, const char *tx
         case NBT_FS_BACKUP:
             if (validTransaction(tx)) {
                 count = snprintf(out, cap, "state/%s/tx-%s/old", app, tx);
+            }
+            break;
+        case NBT_FS_APP_ICON:
+        case NBT_FS_APP_NAME:
+            if (!isManager) {
+                count = snprintf(out, cap, "apps/%s/assets/nbt/%s", app,
+                                 kind == NBT_FS_APP_ICON ? "icon.png" : "name.txt");
             }
             break;
         case NBT_FS_ASSETS:

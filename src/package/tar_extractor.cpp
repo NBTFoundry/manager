@@ -2,6 +2,7 @@
 /* The strict ustar extractor of NBTMGR2's asset archives (PROTOCOL.md
  * "Assets"). */
 #include "nbt/package/tar_extractor.hpp"
+#include "nbt/package/tar_header.hpp"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -13,93 +14,8 @@ namespace nbt {
 namespace package {
 namespace {
 
-// ustar header fields (POSIX pax "ustar Interchange Format").
-const size_t kName = 0, kNameSize = 100, kMode = 100, kSize = 124, kChecksum = 148, kType = 156,
-             kLink = 157, kMagic = 257, kPrefix = 345, kPrefixSize = 155;
-
 core::Status failure(const char *message) {
     return core::Status::error(EINVAL, message);
-}
-
-bool nameChar(char c) {
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' ||
-           c == '_' || c == '-' || c == '+';
-}
-
-// 1-8 names of 1-64 name characters, joined by '/', none starting with '.'.
-bool validPath(const char *path) {
-    const size_t length = strlen(path);
-    unsigned parts = 0;
-    if (!length || length > NBT_ASSET_PATH_MAX) {
-        return false;
-    }
-    for (const char *part = path;; ++part) {
-        const char *end = strchr(part, '/');
-        const size_t n = end ? static_cast<size_t>(end - part) : strlen(part);
-        if (!n || n > NBT_ASSET_NAME_MAX || part[0] == '.' || ++parts > NBT_ASSET_DEPTH_MAX) {
-            return false;
-        }
-        for (size_t i = 0; i < n; ++i) {
-            if (!nameChar(part[i])) {
-                return false;
-            }
-        }
-        if (!end) {
-            return true;
-        }
-        part = end;
-    }
-}
-
-// An octal number field: optional leading spaces, 1+ digits, then only NULs
-// or spaces. Base-256 and values above 2^40 are refused.
-bool octal(const unsigned char *field, size_t size, uint64_t *out) {
-    size_t i = 0;
-    uint64_t value = 0;
-    while (i < size && field[i] == ' ') {
-        ++i;
-    }
-    const size_t first = i;
-    for (; i < size && field[i] >= '0' && field[i] <= '7'; ++i) {
-        value = value * 8 + (field[i] - '0');
-        if (value > (1ull << 40)) {
-            return false;
-        }
-    }
-    if (i == first) {
-        return false;
-    }
-    for (; i < size; ++i) {
-        if (field[i] && field[i] != ' ') {
-            return false;
-        }
-    }
-    *out = value;
-    return true;
-}
-
-// A name field: up to its size, or to its first NUL with only NULs after it.
-bool text(const unsigned char *field, size_t size, size_t *length) {
-    size_t n = 0;
-    while (n < size && field[n]) {
-        ++n;
-    }
-    for (size_t i = n; i < size; ++i) {
-        if (field[i]) {
-            return false;
-        }
-    }
-    *length = n;
-    return true;
-}
-
-bool zeros(const unsigned char *data, size_t count) {
-    for (size_t i = 0; i < count; ++i) {
-        if (data[i]) {
-            return false;
-        }
-    }
-    return true;
 }
 
 // Makes the folders above `path + start` (all within `path`), 0700.
@@ -119,9 +35,10 @@ int makeParents(char *path, size_t start) {
 
 } // namespace
 
-TarExtractor::TarExtractor(const char *dir)
+TarExtractor::TarExtractor(const char *dir, Observe observe, void *context)
     : dir_(dir), start_(dir ? strlen(dir) + 1 : 0), filled_(0), state_(kHeader), left_(0),
-      padding_(0), endBytes_(0), out_(-1), mode_(0), entries_(0), files_(0), failed_(false) {
+      padding_(0), endBytes_(0), out_(-1), mode_(0), entries_(0), files_(0), failed_(false),
+      observe_(observe), context_(context), entry_(), offset_(0) {
     path_[0] = 0;
     if (dir_ && start_ + NBT_ASSET_PATH_MAX < sizeof(path_)) {
         memcpy(path_, dir_, start_ - 1);
@@ -178,6 +95,14 @@ core::Status TarExtractor::take(const uint8_t *data, size_t count) {
                     done += static_cast<size_t>(w);
                 }
             }
+            if (observe_) {
+                status = observe_(context_, entry_, offset_, data, n);
+                if (!status.ok()) {
+                    failed_ = true;
+                    return status;
+                }
+                offset_ += n;
+            }
             left_ -= n;
             if (!left_) {
                 status = closeFile();
@@ -193,7 +118,7 @@ core::Status TarExtractor::take(const uint8_t *data, size_t count) {
             break;
         case kEnd: // everything after the first end block is zeros
             n = count;
-            if (!zeros(data, n)) {
+            if (!tarZeros(data, n)) {
                 return fail("invalid asset archive");
             }
             endBytes_ += n;
@@ -210,62 +135,36 @@ core::Status TarExtractor::take(const uint8_t *data, size_t count) {
 }
 
 core::Status TarExtractor::header() {
-    if (zeros(block_, sizeof(block_))) {
+    if (tarZeros(block_, sizeof(block_))) {
         state_ = kEnd;
         return core::Status();
     }
-    unsigned sum = 0;
-    for (size_t i = 0; i < sizeof(block_); ++i) {
-        sum += i >= kChecksum && i < kChecksum + 8 ? ' ' : block_[i];
-    }
-    uint64_t checksum = 0, size = 0, mode = 0;
-    const unsigned char type = block_[kType];
-    size_t prefix = 0, name = 0, link = 0;
-    if (!octal(block_ + kChecksum, 8, &checksum) || checksum != sum ||
-        memcmp(block_ + kMagic,
-               "ustar\0"
-               "00",
-               8) ||
-        !octal(block_ + kSize, 12, &size) || !octal(block_ + kMode, 8, &mode) ||
-        (type != '0' && type != 0 && type != '5') || (type == '5' && size) ||
-        size > NBT_ASSETS_SIZE_MAX || ++entries_ > NBT_ASSETS_MAX ||
-        !text(block_ + kName, kNameSize, &name) || !text(block_ + kPrefix, kPrefixSize, &prefix) ||
-        !text(block_ + kLink, 100, &link) || link) {
-        return fail("invalid asset archive");
-    }
-    char path[NBT_ASSET_PATH_MAX + 2];
-    size_t length = 0;
-    if (prefix + 1 + name >= sizeof(path)) {
-        return fail("invalid asset archive");
-    }
-    if (prefix) {
-        memcpy(path, block_ + kPrefix, prefix);
-        path[prefix] = '/';
-        length = prefix + 1;
-    }
-    memcpy(path + length, block_ + kName, name);
-    length += name;
-    if (type == '5' && length && path[length - 1] == '/') {
-        --length; // tar names a folder "name/"
-    }
-    path[length] = 0;
-    if (!validPath(path)) {
+    TarEntry entry;
+    if (++entries_ > NBT_ASSETS_MAX || !tarHeader(block_, entry)) {
         return fail("invalid asset archive");
     }
     if (dir_) {
-        memcpy(path_ + start_, path, length + 1);
+        memcpy(path_ + start_, entry.path, strlen(entry.path) + 1);
     }
-    if (type == '5') {
+    if (entry.folder) {
         return open(true, false);
     }
-    const core::Status status = open(false, (mode & 0100) != 0);
+    const core::Status status = open(false, entry.executable);
     if (!status.ok()) {
         return status;
     }
+    if (observe_) {
+        strcpy(entry_, entry.path);
+        offset_ = 0;
+        const core::Status observed = observe_(context_, entry_, entry.size, NULL, 0);
+        if (!observed.ok()) {
+            return observed;
+        }
+    }
     ++files_;
-    left_ = size;
-    padding_ = static_cast<size_t>((512 - size % 512) % 512);
-    if (!size) {
+    left_ = entry.size;
+    padding_ = static_cast<size_t>((512 - left_ % 512) % 512);
+    if (!left_) {
         state_ = kHeader;
         return closeFile();
     }

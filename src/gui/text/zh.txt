@@ -146,10 +146,10 @@ update_rejected = 已拒绝更新
 upload_rejected = 上传被拒绝
 session_ended = 会话已结束
 receiving_package = 正在接收软件包
-step_download = 下载
-step_decompress = 解压
-step_move = 移动
-step_test = 测试
+step_download = 接收
+step_decompress = 解包
+step_move = 安装
+step_test = 检查
 step_label = {1}（{2}）
 upload_interrupted = 上传已中断
 
@@ -382,3 +382,6 @@ app_moving = 正在移动 {1}
 app_with_status = {1}：{2}
 reset_app_order = 重置应用顺序
 app_order_reset = 已按 A–Z 排序
+
+install_progress = 总体进度
+install_approval = 等待确认

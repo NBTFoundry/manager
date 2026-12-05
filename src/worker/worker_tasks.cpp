@@ -7,6 +7,7 @@
 #include "nbt/core/secure.hpp"
 #include "nbt/manager_refresh.h"
 #include "nbt/signers.h"
+#include "nbt/storage/presentation.hpp"
 #include "nbt/transaction.h"
 #include "nbt/util.h"
 #include "nbt/worker/usb_files.hpp"
@@ -138,6 +139,16 @@ void runTask(void *raw) {
     default:
         c.result = -1;
         break;
+    }
+    if (!c.result && (c.task == Task::VerifyNew || c.task == Task::VerifyInstalled)) {
+        core::UniqueFd upload;
+        int fd = c.fd;
+        if (fd < 0) {
+            upload.reset(nbt_fs_open(c.fs, NBT_FS_UPLOAD, c.app, NULL, NBT_FS_READ));
+            fd = upload.get();
+        }
+        // Presentation is optional. A failed read yields a letter fallback, never stale art.
+        (void)storage::savePresentation(c.fs, fd, c.pending);
     }
     closeOwned(c.fd);
     closeOwned(c.keyFd);

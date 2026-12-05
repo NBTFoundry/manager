@@ -12,7 +12,7 @@
 #define LV_USE_STDLIB_MALLOC LV_STDLIB_BUILTIN
 #define LV_USE_STDLIB_STRING LV_STDLIB_BUILTIN
 #define LV_USE_STDLIB_SPRINTF LV_STDLIB_BUILTIN
-#define LV_MEM_SIZE (256 * 1024)
+#define LV_MEM_SIZE (2 * 1024 * 1024)
 
 #define LV_USE_LOG 0
 #define LV_USE_FLOAT 0
@@ -55,3 +55,7 @@
 #define LV_FONT_DEFAULT &nbt_font_latin_18
 
 #endif
+
+/* Decode bounded app-owned PNGs into raw descriptors (no file system driver). */
+#define LV_USE_LODEPNG 1
+#define LODEPNG_MAX_ALLOC (1024u * 1024u)

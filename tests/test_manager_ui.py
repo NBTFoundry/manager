@@ -43,11 +43,13 @@ def elf(content):
 class View:
     def __init__(self, line):
         fields = line.rstrip("\n").split("\t")
-        if len(fields) != 13 or fields[0] != "VIEW":
+        if len(fields) != 16 or fields[0] != "VIEW":
             raise AssertionError("unexpected probe output: " + line)
         self.screen, self.busy, self.focus, self.exit = (int(x) for x in fields[1:5])
         self.title = fields[5]
         self.lines = fields[6].split("|") if fields[6] else []
+        self.install_name = fields[14] if len(fields) > 14 else ""
+        self.install_version = fields[15] if len(fields) > 15 else ""
         self.items = fields[7].split("|") if fields[7] else []
         # The dialog over the view, if any.
         self.modal_title, self.modal_text = fields[8], fields[9]
@@ -56,7 +58,7 @@ class View:
         self.modal_focus = int(fields[12])
 
     def text(self):
-        return "\n".join([self.title, *self.lines, *self.items])
+        return "\n".join([self.title, self.install_name, self.install_version, *self.lines, *self.items])
 
 
 class ManagerUiTests(unittest.TestCase):
@@ -201,13 +203,13 @@ class ManagerUiTests(unittest.TestCase):
         self.assertEqual(self.phone.request(self.host, "POST", "/v1/upload", package or self.package)[0], 202)
         view = self.until(REVIEW)
         self.assertEqual(view.focus, 0)
-        self.assertEqual(view.items[0], "Reject")
+        self.assertEqual(view.items[0], "Cancel")
         return view
 
     def test_signed_upload_approval_failure_and_rollback_are_visible(self):
         self.pair_phone()
         view = self.upload_review()
-        self.assertIn("Installed: v1, new: v2", view.lines)
+        self.assertEqual(view.install_version, "Installed: v1, new: v2")
         view = self.send("down", "select")  # Install: the one confirmation
         if view.screen != RESULT:
             view = self.until(RESULT)
@@ -250,11 +252,11 @@ class ManagerUiTests(unittest.TestCase):
                      "--setting", "background|Background|blue|blue,red", source)
         self.assertEqual(result.returncode, 0, result.stderr)
         view = self.upload_review(package.read_bytes())
-        self.assertEqual(view.items, ["Reject", "Install"])
+        self.assertEqual(view.items, ["Cancel", "Install"])
         view = self.send("down", "select")
         if view.screen != RESULT:
             view = self.until(RESULT)
-        self.assertIn("Update installed", view.lines)
+        self.assertEqual(view.title, "Update installed")
         self.assertEqual(self.phone.request(self.host, "POST", "/v1/settings/read", b"other\n"),
                          (200, b"SETTINGS\t1\nbackground|Background|blue|blue,red\n"))
         self.assertEqual(self.phone.request(self.host, "POST", "/v1/settings/set", b"other\tbackground\tred\n"),
@@ -390,7 +392,7 @@ class ManagerUiTests(unittest.TestCase):
         view = self.send("down", "select")
         if view.screen != RESULT:
             view = self.until(RESULT)
-        self.assertIn("Update installed", view.lines)
+        self.assertEqual(view.title, "Update installed")
         self.send("select")
         profile = (self.root / "trust/apps/devapp.conf").read_text()
         self.assertEqual(profile, f"NBTAPP1\ncompat=demo-1\nsigner={key_id}\n")

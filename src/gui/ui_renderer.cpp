@@ -8,6 +8,7 @@
 
 #include "lvgl/lvgl.h"
 #include "nbt/gui/app_menu_draw.hpp"
+#include "nbt/gui/install_view.hpp"
 #include "nbt/gui/text.hpp"
 #include "nbt/gui/ui_draw.hpp"
 #include "nbt/gui/ui_fonts.hpp"
@@ -70,6 +71,10 @@ void UiRenderer::invalidate() {
 }
 
 int UiRenderer::itemAt(int x, int y) {
+    const int install = draw::installItemAt(x, y);
+    if (install >= 0) {
+        return install;
+    }
     const int appItem = draw::appItemAt(x, y);
     return appItem >= 0 ? appItem : draw::listItemAt(x, y);
 }
@@ -85,6 +90,7 @@ void UiRenderer::prepare(UiView &view, uint64_t now) {
 core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &frameRef,
                                 Area *changed) {
     const UiView *v = &viewRef;
+    draw::resetInstallHits();
     draw::resetListHit();
     draw::resetAppHits();
     Frame *frame = &frameRef;
@@ -173,8 +179,15 @@ core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &
             return core::Status::error(EINVAL, "cannot render UI");
         }
     }
+    if (v->installCard) {
+        if (draw::installCard(screen, *colors, *v, fonts, textRight, y,
+                              static_cast<int32_t>(frame->height) - margin)) {
+            forget = true;
+            return core::Status::error(EINVAL, "cannot render install card");
+        }
+    }
     const int32_t lineHeight = lv_font_get_line_height(lineFont) + px(2);
-    if (!v->spinner) {
+    if (!v->spinner && !v->installCard) {
         next.lines.area =
             area(margin, y, textRight - margin, static_cast<int32_t>(v->lineCount) * lineHeight);
     }
@@ -188,7 +201,7 @@ core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &
         statusRight -= width + px(10);
         label(screen, v->appControls, lineFont, colors->muted, textRight - width, y, width);
     }
-    for (size_t i = 0; i < v->lineCount && !v->spinner; ++i, y += lineHeight) {
+    for (size_t i = 0; i < v->lineCount && !v->spinner && !v->installCard; ++i, y += lineHeight) {
         label(screen, v->lines[i], lineFont, v->appControls[0] ? colors->foreground : colors->muted,
               margin, y, statusRight - margin);
     }
@@ -207,7 +220,7 @@ core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &
         lv_obj_set_style_text_align(digits, LV_TEXT_ALIGN_CENTER, 0);
         y += panelHeight + px(12);
     }
-    if (v->progress >= 0 && textRight > margin) {
+    if (!v->installCard && v->progress >= 0 && textRight > margin) {
         const int32_t barTop = y + px(2);
         int32_t barBottom = barTop + px(kBarHeight);
         y += px(kBarHeight) + px(6);
@@ -227,7 +240,8 @@ core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &
         next.bar.area = area(margin, barTop, textRight - margin, barBottom - barTop);
         next.bar.key = redraw::barKey(*v);
     }
-    const int listError = v->appGrid
+    const int listError = v->installCard ? 0
+                          : v->appGrid
                               ? draw::appGrid(screen, *colors, *v, fonts, textRight, y + px(6),
                                               static_cast<int32_t>(frame->height) - margin, next)
                               : draw::renderList(screen, v, itemFont, textRight, y + px(6),
@@ -244,7 +258,7 @@ core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &
     }
     lv_obj_update_layout(screen); // positions settle before invalidation is back on
     invalidation.on();
-    redraw::invalidate(screen, last, next, forget);
+    redraw::invalidate(screen, last, next, forget || v->installCard);
     Area drawn = Area();
     redraw::refresh(display, drawn);
     last = next;
