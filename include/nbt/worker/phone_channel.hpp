@@ -24,6 +24,7 @@ public:
     void poll(WebServer &web, uint64_t now);
 
 private:
+    void drop(const char *reason, int code = 0);
     bool frame(WebServer &web, const phonewire::Frame &f, uint64_t now);
     void queue(uint8_t kind, const uint8_t *data = NULL, size_t size = 0);
     core::UniqueFd stream_, request_;

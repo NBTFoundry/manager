@@ -23,9 +23,9 @@ bool PhoneUsb::State::initialize() {
     }
     wakeRead.reset(wake[0]);
     wakeWrite.reset(wake[1]);
-    return wake[0] < FD_SETSIZE && !fcntl(wake[0], F_SETFL, O_NONBLOCK) &&
-           !fcntl(wake[1], F_SETFL, O_NONBLOCK) && !fcntl(wake[0], F_SETFD, FD_CLOEXEC) &&
-           !fcntl(wake[1], F_SETFD, FD_CLOEXEC);
+    return wake[0] < FD_SETSIZE && fcntl(wake[0], F_SETFL, O_NONBLOCK) >= 0 &&
+           fcntl(wake[1], F_SETFL, O_NONBLOCK) >= 0 && fcntl(wake[0], F_SETFD, FD_CLOEXEC) >= 0 &&
+           fcntl(wake[1], F_SETFD, FD_CLOEXEC) >= 0;
 }
 void PhoneUsb::State::signal() {
     const char byte = 0;

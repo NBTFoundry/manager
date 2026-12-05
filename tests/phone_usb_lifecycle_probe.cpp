@@ -52,6 +52,19 @@ int main(int argc, char **argv) {
         if (argc == 2 && !strcmp(argv[1], "retry")) {
             usleep(5800000);
         }
+        nbt::core::UniqueFd stream;
+        if (argc == 2 && !strcmp(argv[1], "stream")) {
+            for (unsigned attempt = 0; attempt < 400 && !stream.valid(); ++attempt) {
+                stream = usb.takeStream();
+                if (!stream.valid()) {
+                    usleep(10000);
+                }
+            }
+            if (!stream.valid()) {
+                puts("FAIL successful USB socket configuration discarded the stream");
+                return 10;
+            }
+        }
         stopped = now();
         usb.stop();
         if (now() - stopped > 100) {

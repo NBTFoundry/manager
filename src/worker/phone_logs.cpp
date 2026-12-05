@@ -53,7 +53,7 @@ int privateFile() {
     const int fd = open(path, O_RDWR | O_CREAT | O_EXCL, 0600);
     if (fd >= 0) {
         (void)unlink(path);
-        if (fcntl(fd, F_SETFD, FD_CLOEXEC)) {
+        if (fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) {
             close(fd);
             return -1;
         }

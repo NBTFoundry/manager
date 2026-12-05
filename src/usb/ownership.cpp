@@ -42,7 +42,7 @@ bool Ownership::acquire() {
         if (fd.valid() && !lstat(path, &named) && S_ISREG(named.st_mode) && !fstat(fd.get(), &st) &&
             named.st_dev == st.st_dev && named.st_ino == st.st_ino && S_ISREG(st.st_mode) &&
             st.st_uid == geteuid() && !(st.st_mode & 0077) && st.st_nlink == 1 &&
-            fcntl(fd.get(), F_SETFD, FD_CLOEXEC) == 0 &&
+            fcntl(fd.get(), F_SETFD, FD_CLOEXEC) >= 0 &&
             storage::ByteLock::set(fd.get(), F_WRLCK, 0)) {
             fd_ = std::move(fd);
             held = ok = true;

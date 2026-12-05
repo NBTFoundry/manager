@@ -76,9 +76,11 @@ void PhoneUsb::State::run() {
                 }
                 stream.reset(sockets[0]);
                 core::UniqueFd peer(sockets[1]);
-                if (stream.get() >= FD_SETSIZE || fcntl(stream.get(), F_SETFL, O_NONBLOCK) ||
-                    fcntl(stream.get(), F_SETFD, FD_CLOEXEC) ||
-                    fcntl(peer.get(), F_SETFD, FD_CLOEXEC) || !port.receive(0)) {
+                if (stream.get() >= FD_SETSIZE || fcntl(stream.get(), F_SETFL, O_NONBLOCK) < 0 ||
+                    fcntl(stream.get(), F_SETFD, FD_CLOEXEC) < 0 ||
+                    fcntl(peer.get(), F_SETFD, FD_CLOEXEC) < 0 || !port.receive(0)) {
+                    nbt_logf("USB phone socket setup failed (fd %d/%d, errno %d)", stream.get(),
+                             peer.get(), errno);
                     stream.reset();
                     port.close(0);
                     break;

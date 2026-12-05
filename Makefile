@@ -188,11 +188,11 @@ endef
 $(BUILD_DIR)/usb-ownership-probe: $(OBJ_DIR)/host/tests/usb_ownership_probe.o $(HOST_LIB)
 	$(HOST_LINK) -pthread
 
-$(BUILD_DIR)/phone-usb-lifecycle-probe: $(OBJ_DIR)/testing/tests/phone_usb_lifecycle_probe.o $(TESTING_LIB)
-	$(HOST_LINK) -pthread -ldl
+$(BUILD_DIR)/phone-usb-lifecycle-probe: $(OBJ_DIR)/testing/tests/phone_usb_lifecycle_probe.o $(OBJ_DIR)/testing/tests/positive_fcntl.o $(TESTING_LIB)
+	$(HOST_LINK) -pthread -ldl -Wl,--wrap=fcntl
 
-$(BUILD_DIR)/phone-usb-probe: $(OBJ_DIR)/testing/tests/phone_usb_probe.o $(TESTING_LIB)
-	$(HOST_LINK) -pthread -ldl
+$(BUILD_DIR)/phone-usb-probe: $(OBJ_DIR)/testing/tests/phone_usb_probe.o $(OBJ_DIR)/testing/tests/positive_fcntl.o $(TESTING_LIB)
+	$(HOST_LINK) -pthread -ldl -Wl,--wrap=fcntl
 
 $(BUILD_DIR)/phone-test: $(OBJ_DIR)/host/tests/test_phone.o $(HOST_LIB)
 	$(HOST_LINK)

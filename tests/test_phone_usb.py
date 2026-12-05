@@ -7,6 +7,7 @@ import struct
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 from phone_client import SoftwarePhone
 
 BUILD = Path(os.environ.get('NBT_BUILD_DIR', Path(__file__).resolve().parents[1] / 'build'))
@@ -233,6 +234,13 @@ class UsbTests(unittest.TestCase):
         self.assertEqual(subprocess.run([BUILD / 'phone-usb-probe', '--owner']).returncode, 1)
         self.assertEqual(self.command('RELEASE'), 'OK')
         self.assertEqual(subprocess.run([BUILD / 'phone-usb-probe', '--owner']).returncode, 0)
+
+class QnxSocketSetupTests(UsbTests):
+    """The same wire contract with QNX's allowed positive setup result."""
+    def setUp(self):
+        with mock.patch.dict(os.environ, NBT_TEST_FCNTL_POSITIVE='socket'):
+            super().setUp()
+
 
 if __name__ == '__main__':
     unittest.main()

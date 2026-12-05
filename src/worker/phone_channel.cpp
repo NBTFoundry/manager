@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/worker/phone_channel.hpp"
+#include "nbt/log.h"
 #include "nbt/worker/web.hpp"
 #include <errno.h>
 #include <fcntl.h>
@@ -22,8 +23,8 @@ void watch(int fd, fd_set *set, int *high) {
     }
 }
 bool configure(int fd) {
-    return fd >= 0 && fd < FD_SETSIZE && !fcntl(fd, F_SETFL, O_NONBLOCK) &&
-           !fcntl(fd, F_SETFD, FD_CLOEXEC);
+    return fd >= 0 && fd < FD_SETSIZE && fcntl(fd, F_SETFL, O_NONBLOCK) >= 0 &&
+           fcntl(fd, F_SETFD, FD_CLOEXEC) >= 0;
 }
 } // namespace
 PhoneChannel::PhoneChannel()
@@ -41,9 +42,14 @@ void PhoneChannel::close() {
     hello_ = helloReply_ = ack_ = waitingAck_ = false;
     requestEnd_ = replyEnd_ = endSent_ = false;
 }
+void PhoneChannel::drop(const char *reason, int code) {
+    nbt_logf("USB phone channel closed: %s (%d)", reason, code);
+    close();
+}
 void PhoneChannel::attach(core::UniqueFd fd, const char *target, uint64_t now) {
     close();
     if (!configure(fd.get())) {
+        nbt_logf("USB phone channel setup failed (fd %d, errno %d)", fd.get(), errno);
         return;
     }
     snprintf(target_, sizeof(target_), "%s", target);
@@ -156,7 +162,7 @@ void PhoneChannel::poll(WebServer &web, uint64_t now) {
     }
     if (now < lastMs_ || (hello_ && now - peerMs_ > 10000) ||
         (id_ && !endSent_ && now - lastMs_ > 120000)) {
-        close();
+        drop("timeout or clock moved backwards");
         return;
     }
     const ssize_t got = recv(stream_.get(), rx_ + rxSize_, sizeof(rx_) - rxSize_, 0);
@@ -164,21 +170,21 @@ void PhoneChannel::poll(WebServer &web, uint64_t now) {
         rxSize_ += static_cast<size_t>(got);
         lastMs_ = peerMs_ = now;
     } else if (!got || !again()) {
-        close();
+        drop(got ? "stream read failed" : "stream disconnected", got ? errno : 0);
         return;
     }
     phonewire::Frame f;
     int n = 0;
     while ((n = phonewire::decode(rx_, rxSize_, f)) > 0) {
         if (!frame(web, f, now)) {
-            close();
+            drop("protocol frame refused", f.kind);
             return;
         }
         rxSize_ -= static_cast<size_t>(n);
         memmove(rx_, rx_ + n, rxSize_);
     }
     if (n < 0) {
-        close();
+        drop("malformed frame");
         return;
     }
     if (bodySize_ && request_.valid()) {
@@ -227,7 +233,7 @@ void PhoneChannel::poll(WebServer &web, uint64_t now) {
             txSent_ += static_cast<size_t>(sent);
             lastMs_ = now;
         } else if (!sent || !again()) {
-            close();
+            drop("stream write failed", sent ? errno : 0);
             return;
         }
         if (txSent_ == txSize_) {

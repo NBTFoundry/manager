@@ -28,6 +28,9 @@ class PhoneUsbLifecycleTests(unittest.TestCase):
     def test_unavailable_usb_does_not_block_manager(self):
         self.run_probe('missing', NBT_FAKE_USBDI_CONNECT_FAIL='1')
 
+    def test_positive_descriptor_configuration_result_is_success(self):
+        self.run_probe('stream', NBT_TEST_FCNTL_POSITIVE='1')
+
     def test_failed_reads_back_off_instead_of_reopening_continuously(self):
         lines = self.run_probe('retry', NBT_FAKE_USBDI_READ_FAIL='1')
         failures = lines.count('READ FAIL')
