@@ -101,7 +101,10 @@ bool ChannelThread::hand(const uint8_t *data, size_t size, int descriptor) {
     message.msg_iov = &part;
     message.msg_iovlen = 1;
     message.msg_control = control.room;
-    message.msg_controllen = space;
+    // io-pkt (NetBSD 4) refuses SCM_RIGHTS unless msg_controllen equals the one
+    // header's cmsg_len (EINVAL): on the car CMSG_SPACE is larger (alignment 7),
+    // so every SPP link and capture copy failed with errno 22.
+    message.msg_controllen = CMSG_LEN(sizeof(int));
     struct cmsghdr *c = CMSG_FIRSTHDR(&message);
     c->cmsg_level = SOL_SOCKET;
     c->cmsg_type = SCM_RIGHTS;

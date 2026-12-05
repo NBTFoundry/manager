@@ -5,6 +5,7 @@
 #include "nbt/worker/wifi_direct.hpp"
 
 #include <ctype.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <memory>
 #include <new>
@@ -151,7 +152,7 @@ bool takeHex(const char *text, size_t length, char *out, size_t max) {
 
 bool writeWfdLive(const char *ssid, const char *pass) {
     char text[16 + 2 * (kWifiSsidMax + kWifiPassMax)], hexSsid[2 * kWifiSsidMax + 1],
-        hexPass[2 * kWifiPassMax + 1], temporary[128];
+        hexPass[2 * kWifiPassMax + 1];
     if (!ssid || !pass || strlen(ssid) > kWifiSsidMax || strlen(pass) > kWifiPassMax) {
         return false;
     }
@@ -159,17 +160,24 @@ bool writeWfdLive(const char *ssid, const char *pass) {
     putHex(hexPass, pass);
     const int n = snprintf(text, sizeof(text), "ssid=%s\npass=%s\n", hexSsid, hexPass);
     core::secureClear(hexPass, sizeof(hexPass));
-    const int t = snprintf(temporary, sizeof(temporary), "%s.new", wfdLivePath());
-    bool ok = n > 0 && static_cast<size_t>(n) < sizeof(text) && t > 0 &&
-              static_cast<size_t>(t) < sizeof(temporary);
-    const int fd = ok ? open(temporary, O_WRONLY | O_CREAT | O_TRUNC, 0600) : -1;
-    ok = fd >= 0 && !fchmod(fd, 0600) && write(fd, text, static_cast<size_t>(n)) == n;
+    bool ok = n > 0 && static_cast<size_t>(n) < sizeof(text);
+    // Rewritten in place: the car's /dev/shmem takes no rename (EXDEV on
+    // QNX 6.5, so applications never got the group). Our own file only.
+    struct stat named, st;
+    if (ok && !lstat(wfdLivePath(), &named) &&
+        (!S_ISREG(named.st_mode) || named.st_uid != geteuid())) {
+        errno = EPERM;
+        ok = false;
+    }
+    int flags = O_WRONLY | O_CREAT;
+#ifdef O_NOFOLLOW
+    flags |= O_NOFOLLOW;
+#endif
+    const int fd = ok ? open(wfdLivePath(), flags, 0600) : -1;
+    ok = fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_uid == geteuid() &&
+         !fchmod(fd, 0600) && !ftruncate(fd, 0) && write(fd, text, static_cast<size_t>(n)) == n;
     if (fd >= 0) {
         ok = !close(fd) && ok;
-    }
-    ok = ok && !rename(temporary, wfdLivePath());
-    if (!ok && fd >= 0) {
-        unlink(temporary);
     }
     core::secureClear(text, sizeof(text));
     return ok;
