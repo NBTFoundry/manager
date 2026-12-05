@@ -7,8 +7,8 @@
 #include "nbt/files_policy.h"
 #include "nbt/most_policy.h"
 #include "nbt/net_policy.h"
-#include "nbt/tap_policy.h"
 #include "nbt/someip_policy.h"
+#include "nbt/tap_policy.h"
 #include "nbt/util.h"
 
 #include <errno.h>
@@ -58,8 +58,7 @@ bool validRequirement(const nbt_bridge_requirement *v) {
     }
     if (!v->major) {
         return !v->minor && !v->uses[0] && !v->optional[0] && !v->most[0] && !v->files[0] &&
-               !v->cds[0] && !v->net[0] && !v->diag[0] && !v->someip[0] && !v->dsi[0] &&
-               !v->tap[0];
+               !v->cds[0] && !v->net[0] && !v->diag[0] && !v->someip[0] && !v->dsi[0] && !v->tap[0];
     }
     const int minor = v->major == 1 ? v->minor : 0xFFFF; // a later major has every 1.x rule
     for (const char *p = v->optional; *p;) {

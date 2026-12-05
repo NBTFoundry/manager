@@ -173,17 +173,14 @@ unsigned InstalledRecord::recordLevel(const nbt_installed *record) {
 
 int InstalledRecord::levelOf(const char *text, const char *magic) {
     const size_t n = strlen(magic);
-    if (strncmp(text, magic, n) || text[n] < '1' || text[n] > '9') {
+    if (strncmp(text, magic, n)) {
         return -1;
     }
-    if (text[n + 1] == '\n') {
+    if (text[n] >= '1' && text[n] <= '9' && text[n + 1] == '\n') {
         return text[n] - '0';
     }
     // Two digits from level 10 on.
-    if (text[n] != '1' || text[n + 1] != '0' || text[n + 2] != '\n') {
-        return -1;
-    }
-    return 10;
+    return text[n] == '1' && text[n + 1] == '0' && text[n + 2] == '\n' ? 10 : -1;
 }
 
 char *InstalledRecord::afterLevel(char *text) {

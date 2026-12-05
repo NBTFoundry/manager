@@ -9,8 +9,9 @@
  *  - `spp` (docs/spp-bridge.md): the head unit's Bluetooth serial links
  *    (/dev/btspp0-7), listed and opened for the application, which gets the
  *    open descriptor;
- *  - `tap` (docs/tap-bridge.md): copies of the UDP datagrams its policy
- *    names, as they arrive on the head unit's interfaces (BPF, receive only). */
+ *  - `tap` (docs/tap-bridge.md): copies of the UDP datagrams and TCP
+ *    segments its policy names, as they pass the head unit's interfaces
+ *    (BPF, receive only). */
 
 #include "nbt/process/channel_thread.hpp"
 #include "nbt/tap_policy.h"
@@ -57,13 +58,17 @@ struct TapInsn {
     uint32_t k;
 };
 static const unsigned kTapFilterLength = 22;
-/* The kernel filter for one rule: IPv4 UDP to `port`, unfragmented or the
- * first fragment, untagged or with one VLAN tag. */
-void tapFilter(uint16_t port, TapInsn out[kTapFilterLength]);
+/* The kernel filter for one rule: IPv4 `protocol` (NBT_TAP_UDP or
+ * NBT_TAP_TCP) to `port`, unfragmented or the first fragment, untagged or
+ * with one VLAN tag. */
+void tapFilter(uint8_t protocol, uint16_t port, TapInsn out[kTapFilterLength]);
 /* A captured Ethernet frame's UDP datagram: source address, port and
  * payload; false for anything else. */
 bool tapDatagram(const uint8_t *frame, size_t size, uint16_t port, uint8_t source[4],
                  uint16_t *sourcePort, const uint8_t **payload, size_t *payloadSize);
+/* Whether a captured Ethernet frame holds a whole IPv4 TCP header to
+ * `port`. */
+bool tapSegment(const uint8_t *frame, size_t size, uint16_t port);
 
 class TapService : public ChannelThread {
 public:
@@ -77,13 +82,14 @@ private:
     void ready(const struct pollfd *fds, unsigned count);
     bool openRule(unsigned rule);
     void readRule(unsigned rule);
+    void copy(unsigned rule, const uint8_t *frame, size_t size);
 
     nbt_tap_policy policy_;
     int capture_[NBT_TAP_POLICY_RULES];
     bool udp_[NBT_TAP_POLICY_RULES]; // host tests: a UDP socket instead of BPF
     uint8_t *buffer_;
     size_t bufferSize_;
-    unsigned long dropped_;
+    unsigned long dropped_, tooLarge_;
 };
 
 } // namespace process

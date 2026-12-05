@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // Capability `tap` (bridge 1.21, docs/tap-bridge.md): a receive-only BPF
-// descriptor per rule, its kernel filter passing only that rule's UDP
-// datagrams; nothing is ever sent on the car's network.
+// descriptor per rule, its kernel filter (tap_filter.cpp) passing only that
+// rule's UDP datagrams or TCP segments; nothing is ever sent on the car's
+// network.
 #include "nbt/log.h"
 #include "nbt/process/car_link_services.hpp"
 #include "nbt/tap_wire.h"
@@ -26,39 +27,6 @@ namespace process {
 
 namespace {
 
-// Classic BPF opcodes (net/bpf.h's values, so the filter builds anywhere).
-const uint16_t kLdH = 0x28;   // A = half word at k
-const uint16_t kLdB = 0x30;   // A = byte at k
-const uint16_t kLdXMsh = 0xb1; // X = 4 * (byte at k & 0xf)
-const uint16_t kLdHInd = 0x48; // A = half word at X + k
-const uint16_t kJeq = 0x15;
-const uint16_t kJset = 0x45;
-const uint16_t kRet = 0x06;
-
-TapInsn insn(uint16_t code, uint32_t k, uint8_t jt = 0, uint8_t jf = 0) {
-    TapInsn i;
-    i.code = code;
-    i.jt = jt;
-    i.jf = jf;
-    i.k = k;
-    return i;
-}
-
-// The IPv4 checks at `ip` (14, or 18 behind a VLAN tag): UDP, not a later
-// fragment, destination `port`. Seven instructions; each jump lands on
-// `accept` or `reject`, given as their index.
-void ipv4Udp(TapInsn *out, unsigned at, uint32_t ip, uint16_t port, unsigned accept,
-             unsigned reject) {
-    out[at] = insn(kLdB, ip + 9); // protocol
-    out[at + 1] = insn(kJeq, 17, 0, static_cast<uint8_t>(reject - (at + 2)));
-    out[at + 2] = insn(kLdH, ip + 6); // flags and fragment offset
-    out[at + 3] = insn(kJset, 0x1fff, static_cast<uint8_t>(reject - (at + 4)), 0);
-    out[at + 4] = insn(kLdXMsh, ip);
-    out[at + 5] = insn(kLdHInd, ip + 2); // the UDP header's destination port
-    out[at + 6] = insn(kJeq, port, static_cast<uint8_t>(accept - (at + 7)),
-                       static_cast<uint8_t>(reject - (at + 7)));
-}
-
 bool testUdp() {
 #ifdef NBT_TESTING
     const char *e = getenv("NBT_TEST_TAP_UDP");
@@ -70,53 +38,7 @@ bool testUdp() {
 
 } // namespace
 
-void tapFilter(uint16_t port, TapInsn out[kTapFilterLength]) {
-    const unsigned accept = 20, reject = 21;
-    out[0] = insn(kLdH, 12); // ethertype
-    out[1] = insn(kJeq, 0x0800, 0, 7);
-    ipv4Udp(out, 2, 14, port, accept, reject); // 2-8
-    out[9] = insn(kJeq, 0x8100, 0, static_cast<uint8_t>(reject - 10)); // A: still the ethertype
-    out[10] = insn(kLdH, 16);                                           // behind the tag
-    out[11] = insn(kJeq, 0x0800, 0, static_cast<uint8_t>(reject - 12));
-    ipv4Udp(out, 12, 18, port, accept, reject); // 12-18
-    out[19] = insn(kRet, 0);                    // not reached
-    out[accept] = insn(kRet, 0xffff);
-    out[reject] = insn(kRet, 0);
-}
-
-bool tapDatagram(const uint8_t *frame, size_t size, uint16_t port, uint8_t source[4],
-                 uint16_t *sourcePort, const uint8_t **payload, size_t *payloadSize) {
-    if (size < 14) {
-        return false;
-    }
-    size_t ip = 14;
-    uint16_t type = static_cast<uint16_t>(frame[12] << 8 | frame[13]);
-    if (type == 0x8100 && size >= 18) {
-        type = static_cast<uint16_t>(frame[16] << 8 | frame[17]);
-        ip = 18;
-    }
-    if (type != 0x0800 || size < ip + 20 || (frame[ip] >> 4) != 4 || frame[ip + 9] != 17 ||
-        ((frame[ip + 6] << 8 | frame[ip + 7]) & 0x1fff)) {
-        return false;
-    }
-    const size_t header = static_cast<size_t>(frame[ip] & 0x0f) * 4;
-    const size_t total = static_cast<size_t>(frame[ip + 2] << 8 | frame[ip + 3]);
-    if (header < 20 || total < header + 8 || size < ip + total) {
-        return false;
-    }
-    const uint8_t *udp = frame + ip + header;
-    const size_t udpLength = static_cast<size_t>(udp[4] << 8 | udp[5]);
-    if ((udp[2] << 8 | udp[3]) != port || udpLength < 8 || udpLength > total - header) {
-        return false;
-    }
-    memcpy(source, frame + ip + 12, 4);
-    *sourcePort = static_cast<uint16_t>(udp[0] << 8 | udp[1]);
-    *payload = udp + 8;
-    *payloadSize = udpLength - 8;
-    return true;
-}
-
-TapService::TapService() : policy_(), buffer_(NULL), bufferSize_(0), dropped_(0) {
+TapService::TapService() : policy_(), buffer_(NULL), bufferSize_(0), dropped_(0), tooLarge_(0) {
     for (unsigned i = 0; i < NBT_TAP_POLICY_RULES; ++i) {
         capture_[i] = -1;
         udp_[i] = false;
@@ -163,7 +85,7 @@ bool TapService::openRule(unsigned rule) {
     memset(&ifr, 0, sizeof(ifr));
     memcpy(ifr.ifr_name, r.ifname, strlen(r.ifname) + 1);
     TapInsn filter[kTapFilterLength];
-    tapFilter(r.port, filter);
+    tapFilter(r.protocol, r.port, filter);
     struct bpf_insn insns[kTapFilterLength];
     for (unsigned i = 0; i < kTapFilterLength; ++i) {
         insns[i].code = filter[i].code;
@@ -175,6 +97,9 @@ bool TapService::openRule(unsigned rule) {
     program.bf_len = kTapFilterLength;
     program.bf_insns = insns;
     u_int on = 1;
+#ifdef BIOCSSEESENT
+    (void)ioctl(fd, BIOCSSEESENT, &on); // the head unit's own packets too (the default)
+#endif
     if (ioctl(fd, BIOCSBLEN, &length) < 0 || ioctl(fd, BIOCSETIF, &ifr) < 0 ||
         ioctl(fd, BIOCIMMEDIATE, &on) < 0 || ioctl(fd, BIOCSETF, &program) < 0 ||
         ioctl(fd, BIOCGBLEN, &length) < 0) {
@@ -201,7 +126,7 @@ bool TapService::openRule(unsigned rule) {
 bool TapService::start(const char *app, const nbt_tap_policy &policy, int fd) {
     stop();
     policy_ = policy;
-    dropped_ = 0;
+    dropped_ = tooLarge_ = 0;
     bool on[NBT_TAP_POLICY_RULES] = {false, false, false, false};
     int error[NBT_TAP_POLICY_RULES] = {0, 0, 0, 0};
     // Opened before the thread starts, which then watches them alone.
@@ -217,7 +142,8 @@ bool TapService::start(const char *app, const nbt_tap_policy &policy, int fd) {
     for (unsigned i = 0; i < policy_.count; ++i) {
         uint8_t out[NBT_TAP_WIRE_HEADER];
         if (!on[i]) {
-            nbt_logf("host %s: tap udp:%u@%s off (errno %d)", app_,
+            nbt_logf("host %s: tap %s:%u@%s off (errno %d)", app_,
+                     policy_.rules[i].protocol == NBT_TAP_TCP ? "tcp" : "udp",
                      static_cast<unsigned>(policy_.rules[i].port), policy_.rules[i].ifname,
                      error[i]);
         }
@@ -246,6 +172,11 @@ void TapService::stop() {
         nbt_logf("host %s: tap: %lu copies dropped (the application was behind)", app_, dropped_);
         dropped_ = 0;
     }
+    if (tooLarge_) {
+        nbt_logf("host %s: tap: %lu frames over %u bytes not copied", app_, tooLarge_,
+                 static_cast<unsigned>(NBT_TAP_WIRE_FRAME_MAX));
+        tooLarge_ = 0;
+    }
 }
 
 unsigned TapService::watch(struct pollfd *fds, unsigned room) {
@@ -266,8 +197,48 @@ void TapService::ready(const struct pollfd *fds, unsigned count) {
     }
 }
 
+void TapService::copy(unsigned rule, const uint8_t *frame, size_t size) {
+    uint8_t out[NBT_TAP_WIRE_MAX];
+    const nbt_tap_rule &r = policy_.rules[rule];
+    int n = -1;
+    if (r.protocol == NBT_TAP_TCP) {
+        if (!tapSegment(frame, size, r.port)) {
+            return;
+        }
+        if (size > NBT_TAP_WIRE_FRAME_MAX) {
+            ++tooLarge_;
+            return;
+        }
+        n = nbt_tap_wire_encode(NBT_TAP_FRAME, static_cast<uint8_t>(rule), 0, NULL, 0, frame, size,
+                                out, sizeof(out));
+    } else {
+        uint8_t source[4];
+        uint16_t sourcePort = 0;
+        const uint8_t *payload = NULL;
+        size_t length = 0;
+        if (!tapDatagram(frame, size, r.port, source, &sourcePort, &payload, &length) ||
+            length > NBT_TAP_WIRE_BODY_MAX) {
+            return;
+        }
+        n = nbt_tap_wire_encode(NBT_TAP_DATAGRAM, static_cast<uint8_t>(rule), 0, source, sourcePort,
+                                payload, length, out, sizeof(out));
+    }
+    if (n > 0 && !tell(out, static_cast<size_t>(n), true)) {
+        ++dropped_;
+    }
+}
+
 void TapService::readRule(unsigned rule) {
     uint8_t out[NBT_TAP_WIRE_MAX];
+    if (udp_[rule] && policy_.rules[rule].protocol == NBT_TAP_TCP) {
+        // Host tests: each datagram to the port stands for one captured frame.
+        uint8_t frame[NBT_TAP_WIRE_FRAME_MAX + 64];
+        const ssize_t got = recv(capture_[rule], frame, sizeof(frame), MSG_DONTWAIT);
+        if (got > 0) {
+            copy(rule, frame, static_cast<size_t>(got));
+        }
+        return;
+    }
     if (udp_[rule]) {
         uint8_t data[NBT_TAP_WIRE_BODY_MAX];
         struct sockaddr_in from;
@@ -279,8 +250,8 @@ void TapService::readRule(unsigned rule) {
         }
         const int n = nbt_tap_wire_encode(NBT_TAP_DATAGRAM, static_cast<uint8_t>(rule), 0,
                                           reinterpret_cast<const uint8_t *>(&from.sin_addr),
-                                          ntohs(from.sin_port), data, static_cast<size_t>(got),
-                                          out, sizeof(out));
+                                          ntohs(from.sin_port), data, static_cast<size_t>(got), out,
+                                          sizeof(out));
         if (n > 0 && !tell(out, static_cast<size_t>(n), true)) {
             ++dropped_;
         }
@@ -296,19 +267,7 @@ void TapService::readRule(unsigned rule) {
         if (at + h->bh_hdrlen + h->bh_caplen > static_cast<size_t>(got)) {
             break;
         }
-        uint8_t source[4];
-        uint16_t sourcePort = 0;
-        const uint8_t *payload = NULL;
-        size_t size = 0;
-        if (tapDatagram(buffer_ + at + h->bh_hdrlen, h->bh_caplen, policy_.rules[rule].port,
-                        source, &sourcePort, &payload, &size) &&
-            size <= NBT_TAP_WIRE_BODY_MAX) {
-            const int n = nbt_tap_wire_encode(NBT_TAP_DATAGRAM, static_cast<uint8_t>(rule), 0,
-                                              source, sourcePort, payload, size, out, sizeof(out));
-            if (n > 0 && !tell(out, static_cast<size_t>(n), true)) {
-                ++dropped_;
-            }
-        }
+        copy(rule, buffer_ + at + h->bh_hdrlen, h->bh_caplen);
         at += BPF_WORDALIGN(h->bh_hdrlen + h->bh_caplen);
     }
 #endif

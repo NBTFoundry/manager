@@ -41,7 +41,7 @@ The current provider is **bridge 1.21 with
 | `accessory` (Android phones on USB, AOA) | 1.19 | [accessory-bridge.md](accessory-bridge.md) |
 | `wifi` (what a phone needs to join the car's Wi-Fi) | 1.21 | [wifi-bridge.md](wifi-bridge.md) |
 | `spp` (Bluetooth serial links) | 1.21 | [spp-bridge.md](spp-bridge.md) |
-| `tap` (copies of the car's UDP datagrams) | 1.21 | [tap-bridge.md](tap-bridge.md) |
+| `tap` (copies of the car's UDP datagrams and TCP segments) | 1.21 | [tap-bridge.md](tap-bridge.md) |
 
 What an application declares is shown to the driver as permissions before it
 installs ([permissions.md](permissions.md)).
@@ -126,7 +126,7 @@ how the manager provides each part.
 | Accessory | phone <-> app | `accessory` (1.19): Android phones on USB switched to accessory mode, their bulk pairs as links on `NBT_ACCESSORY_FD=16` ([accessory-bridge.md](accessory-bridge.md)) |
 | Wi-Fi | manager -> app | `wifi` (1.21): the CarPlay hotspot's and the Wi-Fi Direct group's name, passphrases and addresses on `NBT_WIFI_FD=17`, when asked ([wifi-bridge.md](wifi-bridge.md)) |
 | Bluetooth serial | phone <-> app | `spp` (1.21): the head unit's SPP links listed and opened on `NBT_SPP_FD=18`, each passed as a descriptor ([spp-bridge.md](spp-bridge.md)) |
-| UDP copies | car -> app | `tap` (1.21): copies of the UDP datagrams the signed `bridge-tap` policy names, on `NBT_TAP_FD=19` ([tap-bridge.md](tap-bridge.md)) |
+| Traffic copies | car -> app | `tap` (1.21): copies of the UDP datagrams and TCP segments the signed `bridge-tap` policy names, on `NBT_TAP_FD=19` ([tap-bridge.md](tap-bridge.md)) |
 | Car data | car -> app | `car-data` (1.6): the iDrive car data named in the signed `bridge-cds` list, one file per name in `NBT_CDS_DIR` (6) |
 | Network | phone -> app | `net` (1.6): the signed `bridge-net` rules let in through the packet filter while it runs; `NBT_NET` (7) |
 | Runner | manager -> app | `runner` (1.7): a payload with the SDK's NBT ABI note runs under the release's `nbt-runner` (8) |

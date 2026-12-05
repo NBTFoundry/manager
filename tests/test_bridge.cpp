@@ -1060,26 +1060,34 @@ static void companion_declarations_and_files(void) {
 
 /* A classic BPF interpreter for what tapFilter emits: loads past the frame
  * reject, as the kernel's do. */
-static uint32_t run_tap_filter(const nbt::process::TapInsn *prog, unsigned length,
-                               const uint8_t *p, size_t size) {
+static uint32_t run_tap_filter(const nbt::process::TapInsn *prog, unsigned length, const uint8_t *p,
+                               size_t size) {
     uint32_t a = 0, x = 0;
     for (unsigned pc = 0; pc < length; ++pc) {
         const nbt::process::TapInsn &i = prog[pc];
         switch (i.code) {
         case 0x28:
-            if (i.k + 2 > size) return 0;
+            if (i.k + 2 > size) {
+                return 0;
+            }
             a = (uint32_t)(p[i.k] << 8 | p[i.k + 1]);
             break;
         case 0x30:
-            if (i.k + 1 > size) return 0;
+            if (i.k + 1 > size) {
+                return 0;
+            }
             a = p[i.k];
             break;
         case 0xb1:
-            if (i.k + 1 > size) return 0;
+            if (i.k + 1 > size) {
+                return 0;
+            }
             x = 4u * (p[i.k] & 0x0fu);
             break;
         case 0x48:
-            if (x + i.k + 2 > size) return 0;
+            if (x + i.k + 2 > size) {
+                return 0;
+            }
             a = (uint32_t)(p[x + i.k] << 8 | p[x + i.k + 1]);
             break;
         case 0x15:
@@ -1138,6 +1146,24 @@ static size_t udp_frame(uint8_t *out, bool tag, unsigned options, uint8_t protoc
     return ip + total;
 }
 
+/* An Ethernet frame holding an IPv4 TCP segment to `dport`, its data offset
+ * `words` 32-bit words. */
+static size_t tcp_frame(uint8_t *out, bool tag, uint16_t dport, unsigned words, const char *body) {
+    const size_t n = strlen(body);
+    size_t at = udp_frame(out, tag, 0, 6, 0x4000, 49200, dport, "");
+    const size_t ip = at - 28, tcpHeader = 4 * (words < 5 ? 5 : words);
+    const size_t total = 20 + tcpHeader + n;
+    uint8_t *tcp = out + ip + 20;
+    memset(tcp + 4, 0, tcpHeader - 4);
+    tcp[12] = (uint8_t)(words << 4);
+    tcp[13] = 0x18; /* PSH, ACK */
+    memcpy(tcp + tcpHeader, body, n);
+    out[ip + 2] = (uint8_t)(total >> 8);
+    out[ip + 3] = (uint8_t)total;
+    at = ip + total;
+    return at;
+}
+
 static void car_link_declarations_and_wire(void) {
     /* wifi: an answer round trip, its limits, the question. */
     nbt_wifi_ap ap, back;
@@ -1156,8 +1182,8 @@ static void car_link_declarations_and_wire(void) {
     uint8_t kind = 0, network = 9;
     int n = nbt_wifi_wire_answer(&ap, wire, sizeof(wire));
     assert(n == 4 + 1 + 11 + 1 + 1 + 10 + 1 + 10 + 6 + 4 + 1 + 4);
-    assert(!nbt_wifi_wire_decode(wire, (size_t)n, &kind, &network, &back) &&
-           kind == NBT_WIFI_AP && network == NBT_WIFI_HOTSPOT && back.up == NBT_WIFI_UP &&
+    assert(!nbt_wifi_wire_decode(wire, (size_t)n, &kind, &network, &back) && kind == NBT_WIFI_AP &&
+           network == NBT_WIFI_HOTSPOT && back.up == NBT_WIFI_UP &&
            !strcmp(back.ssid, "Car CarPlay") && back.passes == 2 &&
            !strcmp(back.pass[0], "newsecret1") && !strcmp(back.pass[1], "oldsecret2") &&
            !memcmp(back.bssid, bssid, 6) && !memcmp(back.ip, ip, 4) &&
@@ -1169,7 +1195,7 @@ static void car_link_declarations_and_wire(void) {
     assert(nbt_wifi_wire_decode(wire, (size_t)n + 1, &kind, &network, &back)); /* trailing byte */
     assert(nbt_wifi_wire_answer(&ap, wire, (size_t)n - 1) < 0);
     nbt_wifi_ap bad = ap;
-    strcpy(bad.pass[1], "short");                                         /* WPA2: 8-63 */
+    strcpy(bad.pass[1], "short"); /* WPA2: 8-63 */
     assert(nbt_wifi_wire_answer(&bad, wire, sizeof(wire)) < 0);
     bad = ap;
     bad.passes = 3;
@@ -1223,13 +1249,17 @@ static void car_link_declarations_and_wire(void) {
            !nbt::process::sppNodePath(0, node, 6));
 
     /* tap: the policy. */
-    const char *good[] = {"udp:30567@vlan73", "udp:1@a,udp:65535@en0",
-                          "udp:30567@vlan73,udp:30567@vlan74,udp:30568@vlan73,udp:9@abcdefghijklmno"};
+    const char *good[] = {
+        "udp:30567@vlan73", "udp:1@a,udp:65535@en0",
+        "udp:30567@vlan73,udp:30567@vlan74,udp:30568@vlan73,udp:9@abcdefghijklmno",
+        "udp:30567@vlan73,tcp:30567@vlan73"};
     const char *refused[] = {"",
                              "udp:0@a",
                              "udp:65536@a",
                              "udp:030567@vlan73",
-                             "tcp:30567@vlan73",
+                             "sctp:30567@vlan73",
+                             "TCP:30567@vlan73",
+                             "tcp:30567@vlan73,tcp:30567@vlan73",
                              "udp:30567@",
                              "udp:30567",
                              "udp:@vlan73",
@@ -1255,8 +1285,11 @@ static void car_link_declarations_and_wire(void) {
     memcpy(longest, "udp:1@", 6);
     assert(nbt_tap_policy_parse(longest, NULL));
     assert(!nbt_tap_policy_parse(good[2], &policy) && policy.count == 4 &&
-           policy.rules[0].port == 30567 && !strcmp(policy.rules[0].ifname, "vlan73") &&
-           policy.rules[3].port == 9 && !strcmp(policy.rules[3].ifname, "abcdefghijklmno"));
+           policy.rules[0].protocol == NBT_TAP_UDP && policy.rules[0].port == 30567 &&
+           !strcmp(policy.rules[0].ifname, "vlan73") && policy.rules[3].port == 9 &&
+           !strcmp(policy.rules[3].ifname, "abcdefghijklmno"));
+    assert(!nbt_tap_policy_parse(good[3], &policy) && policy.count == 2 &&
+           policy.rules[1].protocol == NBT_TAP_TCP && policy.rules[1].port == 30567);
 
     /* Declarations: bridge 1.21, the policy with `tap` only, after DSI's line;
      * `wifi` and `spp` with the phone's network, `tap` with reading. */
@@ -1312,12 +1345,27 @@ static void car_link_declarations_and_wire(void) {
     assert(nbt_tap_wire_encode(NBT_TAP_DATAGRAM, 0, 0, from, 1, body, sizeof(body), t, sizeof(t)) <
            0);
     n = nbt_tap_wire_encode(NBT_TAP_DATAGRAM, 0, 0, from, 1, body, sizeof(body) - 1, t, sizeof(t));
+    assert(n == (int)(NBT_TAP_WIRE_HEADER + 6 + NBT_TAP_WIRE_BODY_MAX) &&
+           !nbt_tap_wire_decode(t, (size_t)n, &td) && td.size == NBT_TAP_WIRE_BODY_MAX);
+    t[n] = 0;
+    assert(nbt_tap_wire_decode(t, (size_t)n + 1, &td)); /* a payload past UDP's largest */
+    static uint8_t whole[NBT_TAP_WIRE_FRAME_MAX + 1];
+    n = nbt_tap_wire_encode(NBT_TAP_FRAME, 3, 0, NULL, 0, whole, NBT_TAP_WIRE_FRAME_MAX, t,
+                            sizeof(t));
     assert(n == (int)NBT_TAP_WIRE_MAX && !nbt_tap_wire_decode(t, (size_t)n, &td) &&
-           td.size == NBT_TAP_WIRE_BODY_MAX);
+           td.kind == NBT_TAP_FRAME && td.rule == 3 && td.body == t + 4 &&
+           td.size == NBT_TAP_WIRE_FRAME_MAX);
+    assert(nbt_tap_wire_encode(NBT_TAP_FRAME, 0, 0, NULL, 0, whole, sizeof(whole), t, sizeof(t)) <
+               0 &&
+           nbt_tap_wire_encode(NBT_TAP_FRAME, 0, 0, NULL, 0, whole, 13, t, sizeof(t)) < 0 &&
+           nbt_tap_wire_encode(NBT_TAP_FRAME, 0, 0, from, 0, whole, 14, t, sizeof(t)) < 0 &&
+           nbt_tap_wire_encode(NBT_TAP_FRAME, 0, 1, NULL, 0, whole, 14, t, sizeof(t)) < 0);
+    assert(nbt_tap_wire_encode(NBT_TAP_FRAME, 0, 0, NULL, 0, whole, 14, t, sizeof(t)) == 18 &&
+           !nbt_tap_wire_decode(t, 18, &td) && nbt_tap_wire_decode(t, 17, &td));
 
     /* tap: the kernel filter and the frame's parse agree. */
     nbt::process::TapInsn prog[nbt::process::kTapFilterLength];
-    nbt::process::tapFilter(30567, prog);
+    nbt::process::tapFilter(NBT_TAP_UDP, 30567, prog);
     uint8_t frame[256];
     uint8_t source[4];
     uint16_t sourcePort = 0;
@@ -1336,13 +1384,13 @@ static void car_link_declarations_and_wire(void) {
                 uint16_t fragment, port;
             } others[] = {{17, 0, 30568}, {6, 0, 30567}, {17, 0x0001, 30567}, {17, 0x2000, 30567}};
             for (i = 0; i < sizeof(others) / sizeof(others[0]); ++i) {
-                size = udp_frame(frame, tag, options, others[i].protocol, others[i].fragment,
-                                 49152, others[i].port, "hand");
+                size = udp_frame(frame, tag, options, others[i].protocol, others[i].fragment, 49152,
+                                 others[i].port, "hand");
                 const bool first = others[i].fragment == 0x2000; /* more fragments, offset 0 */
                 assert(run_tap_filter(prog, nbt::process::kTapFilterLength, frame, size) ==
                        (first ? 0xffffu : 0u));
-                assert(nbt::process::tapDatagram(frame, size, 30567, source, &sourcePort,
-                                                 &payload, &payloadSize) == first);
+                assert(nbt::process::tapDatagram(frame, size, 30567, source, &sourcePort, &payload,
+                                                 &payloadSize) == first);
             }
             size = udp_frame(frame, tag, options, 17, 0, 49152, 30567, "hand");
             for (size_t cut = 0; cut < size - 4; ++cut) {
@@ -1358,6 +1406,26 @@ static void car_link_declarations_and_wire(void) {
            !nbt::process::tapDatagram(frame, size, 30567, source, &sourcePort, &payload,
                                       &payloadSize));
     assert(!run_tap_filter(prog, nbt::process::kTapFilterLength, frame, 13));
+
+    /* tcp rules: segments to the port, either way, whole frames. */
+    nbt::process::tapFilter(NBT_TAP_TCP, 30502, prog);
+    for (unsigned tag = 0; tag < 2; ++tag) {
+        size = tcp_frame(frame, tag, 30502, 5, "list");
+        assert(run_tap_filter(prog, nbt::process::kTapFilterLength, frame, size) == 0xffff &&
+               nbt::process::tapSegment(frame, size, 30502));
+        assert(!nbt::process::tapSegment(frame, size, 30503));
+        for (size_t cut = 0; cut < size - 4; ++cut) { /* a header cut short is no segment */
+            assert(nbt::process::tapSegment(frame, cut, 30502) == (cut >= size - 4));
+        }
+        size = tcp_frame(frame, tag, 30503, 5, "list");
+        assert(!run_tap_filter(prog, nbt::process::kTapFilterLength, frame, size) &&
+               !nbt::process::tapSegment(frame, size, 30502));
+        size = tcp_frame(frame, tag, 30502, 4, "list"); /* data offset below 20 bytes */
+        assert(!nbt::process::tapSegment(frame, size, 30502));
+        size = udp_frame(frame, tag, 0, 17, 0, 49152, 30502, "list");
+        assert(!run_tap_filter(prog, nbt::process::kTapFilterLength, frame, size) &&
+               !nbt::process::tapSegment(frame, size, 30502));
+    }
 }
 
 int main(void) {

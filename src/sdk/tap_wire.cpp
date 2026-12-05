@@ -18,6 +18,14 @@ int nbt_tap_wire_encode(uint8_t kind, uint8_t rule, uint8_t argument, const uint
     if (kind == NBT_TAP_STATE) {
         return argument <= NBT_TAP_ON && !size ? static_cast<int>(NBT_TAP_WIRE_HEADER) : -1;
     }
+    if (kind == NBT_TAP_FRAME) {
+        if (argument || source || port || !body || size < 14 || size > NBT_TAP_WIRE_FRAME_MAX ||
+            capacity - NBT_TAP_WIRE_HEADER < size) {
+            return -1;
+        }
+        memcpy(out + 4, body, size);
+        return static_cast<int>(NBT_TAP_WIRE_HEADER + size);
+    }
     if (kind != NBT_TAP_DATAGRAM || argument || !source || (size && !body) ||
         size > NBT_TAP_WIRE_BODY_MAX || capacity - NBT_TAP_WIRE_HEADER < 6u + size) {
         return -1;
@@ -43,7 +51,16 @@ int nbt_tap_wire_decode(const uint8_t *data, size_t size, nbt_tap_datagram *out)
     if (data[1] == NBT_TAP_STATE) {
         return size == NBT_TAP_WIRE_HEADER && data[3] <= NBT_TAP_ON ? 0 : -1;
     }
-    if (data[1] != NBT_TAP_DATAGRAM || data[3] || size < NBT_TAP_WIRE_HEADER + 6u) {
+    if (data[1] == NBT_TAP_FRAME) {
+        if (data[3] || size < NBT_TAP_WIRE_HEADER + 14u) {
+            return -1;
+        }
+        out->body = data + 4;
+        out->size = size - 4;
+        return 0;
+    }
+    if (data[1] != NBT_TAP_DATAGRAM || data[3] || size < NBT_TAP_WIRE_HEADER + 6u ||
+        size > NBT_TAP_WIRE_HEADER + 6u + NBT_TAP_WIRE_BODY_MAX) {
         return -1;
     }
     memcpy(out->source, data + 4, 4);

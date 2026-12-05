@@ -460,7 +460,7 @@ then these rows. NBT-AAD's notes are the reference for what differs.
 | Accessory (bridge 1.19) | Debug log on, Android Auto over USB: `accessory: claimed /opt/mm/bin/devc-serusb-aoap` (or `stopping devc-serusb-aoap`), `switched to accessory mode`, `open as link 0`; the phone starts Android Auto over the cable; unplugging ends the session, replugging starts a new one |
 | Wi-Fi (bridge 1.21) | Debug log on, Android Auto wireless: `Wi-Fi hotspot: up on uap0, name known, 1 passphrase(s)` or `Wi-Fi Direct: up on wfd0, name known, 1 passphrase(s)`; the phone joins as before |
 | SPP (bridge 1.21) | Debug log on, Android Auto wireless start: `SPP link <n> opened for the application`, no `not handed over` line (descriptor passing on QNX 6.5); the phone gets the Wi-Fi credentials over Bluetooth |
-| Tap (bridge 1.21) | Debug log on, Android Auto with the gesture camera: no `tap udp:30567@vlan73 off` line; gestures act as before; few or no `copies dropped` |
+| Tap (bridge 1.21) | Debug log on, Android Auto in native audio with the gesture camera and a J29 cluster: no `tap ... off` line; gestures act as before; the track title shows in the cluster's list; few or no `copies dropped`, no `frames over` |
 | DSI (bridge 1.19) | Debug log on, Android Auto: `dsi: BSS_GAP.SGBluetoothGap 35.0 started`, no `refused` line; the phone starts Android Auto wirelessly as before |
 | SOME/IP (bridge 1.18) | Debug log on, Android Auto navigating: `someip link <n> to kombi open`, turns on the cluster as before; no `refused` line; after stopping Android Auto the cluster's arrow clears |
 | Gauges and Diagnostics | The B58's readings and the fault-code units answer through the gateway |

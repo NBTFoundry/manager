@@ -52,15 +52,18 @@ int nbt_tap_policy_parse(const char *text, nbt_tap_policy *out) {
         const char *comma = strchr(p, ',');
         const char *end = comma ? comma : p + strlen(p);
         const char *at = static_cast<const char *>(memchr(p, '@', static_cast<size_t>(end - p)));
-        if (policy.count == NBT_TAP_POLICY_RULES || end - p < 4 || strncmp(p, "udp:", 4) || !at) {
+        if (policy.count == NBT_TAP_POLICY_RULES || end - p < 4 ||
+            (strncmp(p, "udp:", 4) && strncmp(p, "tcp:", 4)) || !at) {
             return -1;
         }
         nbt_tap_rule &rule = policy.rules[policy.count];
+        rule.protocol = p[0] == 'u' ? NBT_TAP_UDP : NBT_TAP_TCP;
         if (!parsePort(p + 4, at, &rule.port) || !parseInterface(at + 1, end, rule.ifname)) {
             return -1;
         }
         for (unsigned i = 0; i < policy.count; ++i) {
-            if (policy.rules[i].port == rule.port && !strcmp(policy.rules[i].ifname, rule.ifname)) {
+            if (policy.rules[i].protocol == rule.protocol && policy.rules[i].port == rule.port &&
+                !strcmp(policy.rules[i].ifname, rule.ifname)) {
                 return -1;
             }
         }

@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 
 namespace nbt {
 namespace process {
@@ -109,9 +110,8 @@ void WifiService::datagram(const uint8_t *data, size_t size) {
         if (!told[network]) {
             told[network] = true;
             nbt_logf("host %s: Wi-Fi %s: %s on %s, name %s, %u passphrase(s)", app_,
-                     network == NBT_WIFI_DIRECT ? "Direct" : "hotspot",
-                     ap.up ? "up" : "down", ap.ifname, ap.ssid[0] ? "known" : "unknown",
-                     static_cast<unsigned>(ap.passes));
+                     network == NBT_WIFI_DIRECT ? "Direct" : "hotspot", ap.up ? "up" : "down",
+                     ap.ifname, ap.ssid[0] ? "known" : "unknown", static_cast<unsigned>(ap.passes));
         }
         (void)tell(out, static_cast<size_t>(n));
     }

@@ -120,7 +120,7 @@ void HostBridge::prepareCarLinks(const nbt_bridge_requirement &need, const char 
             // The service takes the host's end, and closes it if it cannot start.
             const int mine = pair[0];
             pair[0] = -1;
-            ok = i == 0 ? wifi_.start(app_, mine)
+            ok = i == 0   ? wifi_.start(app_, mine)
                  : i == 1 ? spp_.start(app_, mine)
                           : tap_.start(app_, tap, mine);
         }

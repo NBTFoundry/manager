@@ -19,7 +19,7 @@ any permission: the driver decides.
 | phone network | `net`; `accessory` (a phone on USB); `wifi` (the car's Wi-Fi passphrases); `spp` (Bluetooth serial links) | Uses |
 | phone screen | `companion` | Uses |
 | microphone | `mic` | Uses |
-| MOST bus | `most` `rx`; `dsi` (what iDrive's services tell); `tap` (copies of datagrams on the car's Ethernet) | Uses |
+| MOST bus | `most` `rx`; `dsi` (what iDrive's services tell); `tap` (copies of traffic on the car's Ethernet) | Uses |
 | clear fault codes | `diag` `clear` | Can |
 | control the car | `diag` `control`: writes, input/output control, routines | Can |
 | send car commands | `most` `tx`; `someip` (requests to control units on the car's Ethernet); `dsi` (requests to iDrive's services) | Can |

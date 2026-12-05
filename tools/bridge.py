@@ -110,14 +110,14 @@ def net_policy(text):
 
 
 def tap_policy(text):
-    """include/nbt/tap_policy.h: 1-4 distinct udp:<port>@<interface> rules."""
+    """include/nbt/tap_policy.h: 1-4 distinct <udp|tcp>:<port>@<interface> rules."""
     rules = text.split(",")
     seen = set()
     for rule in rules:
-        m = re.fullmatch(r"udp:([1-9][0-9]{0,4})@([a-z][a-z0-9]{0,14})", rule)
-        if not m or int(m.group(1)) > 65535 or (m.group(1), m.group(2)) in seen:
-            raise ValueError("tap policy must be udp:<port>@<interface>[,...], ports 1-65535, distinct")
-        seen.add((m.group(1), m.group(2)))
+        m = re.fullmatch(r"(udp|tcp):([1-9][0-9]{0,4})@([a-z][a-z0-9]{0,14})", rule)
+        if not m or int(m.group(2)) > 65535 or m.groups() in seen:
+            raise ValueError("tap policy must be <udp|tcp>:<port>@<interface>[,...], ports 1-65535, distinct")
+        seen.add(m.groups())
     if not text or len(text) > 96 or len(rules) > 4:
         raise ValueError("tap policy has 1-4 rules and at most 96 bytes")
     return text

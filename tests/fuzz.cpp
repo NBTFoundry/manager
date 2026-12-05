@@ -35,9 +35,9 @@
 #include "nbt/package/manifest_scanner.hpp"
 #include "nbt/package/package_verifier.hpp"
 #include "nbt/package/payload_note.hpp"
-#include "nbt/process/car_link_services.hpp"
 #include "nbt/package/release_verifier.hpp"
 #include "nbt/package/tar_extractor.hpp"
+#include "nbt/process/car_link_services.hpp"
 #include "nbt/settings.h"
 #include "nbt/spp_wire.h"
 #include "nbt/storage/starter_config.hpp"
@@ -564,9 +564,9 @@ std::vector<std::vector<uint8_t>> seeds(Target target) {
     }
     case WifiWire: {
         const uint8_t ask[] = {1, 1, 1, 0};
-        const uint8_t ap[] = {1, 0x81, 0, 1, 3, 'C', 'a', 'r', 1, 8, 's', 'e', 'c', 'r', 'e', 't',
-                              '1', '2', 2, 0x11, 0x22, 0x33, 0x44, 0x55, 192, 168, 9, 1, 4, 'u',
-                              'a', 'p', '0'};
+        const uint8_t ap[] = {1,    0x81, 0,   1,   3,   'C', 'a', 'r', 1,    8,    's',
+                              'e',  'c',  'r', 'e', 't', '1', '2', 2,   0x11, 0x22, 0x33,
+                              0x44, 0x55, 192, 168, 9,   1,   4,   'u', 'a',  'p',  '0'};
         out.push_back(std::vector<uint8_t>(ask, ask + sizeof(ask)));
         out.push_back(std::vector<uint8_t>(ap, ap + sizeof(ap)));
         break;
@@ -585,17 +585,15 @@ std::vector<std::vector<uint8_t>> seeds(Target target) {
         break;
     }
     case TapPolicy:
-        addSeed(&out, "udp:30567@vlan73");
+        addSeed(&out, "udp:30567@vlan73,tcp:30502@vlan73");
         addSeed(&out, "udp:1@a,udp:65535@en0,udp:30568@vlan73,udp:9@abcdefghijklmno");
         break;
     case TapFrame: {
         // The port (2 bytes), then a VLAN-tagged frame to it.
-        const uint8_t frame[] = {0x77, 0x67, 0,    0,    0,    0,    0,    0,    0,    0,
-                                 0,    0,    0,    0,    0x81, 0,    0,    73,   8,    0,
-                                 0x45, 0,    0,    32,   0,    0,    0x40, 0,    64,   17,
-                                 0,    0,    160,  48,   199,  21,   160,  48,   199,  16,
-                                 0xc0, 0,    0x77, 0x67, 0,    12,   0,    0,    'h',  'a',
-                                 'n',  'd'};
+        const uint8_t frame[] = {0x77, 0x67, 0,  0,    0,    0, 0,   0,    0,   0,   0,   0,   0,
+                                 0,    0x81, 0,  0,    73,   8, 0,   0x45, 0,   0,   32,  0,   0,
+                                 0x40, 0,    64, 17,   0,    0, 160, 48,   199, 21,  160, 48,  199,
+                                 16,   0xc0, 0,  0x77, 0x67, 0, 12,  0,    0,   'h', 'a', 'n', 'd'};
         out.push_back(std::vector<uint8_t>(frame, frame + sizeof(frame)));
         break;
     }
@@ -1030,7 +1028,8 @@ void runOne(Target target, const std::vector<uint8_t> &input, FILE *scratch,
         // A datagram decoded encodes back to the same bytes.
         uint8_t kind = 0, network = 0;
         nbt_wifi_ap ap;
-        if (!input.empty() && !nbt_wifi_wire_decode(&input[0], input.size(), &kind, &network, &ap)) {
+        if (!input.empty() &&
+            !nbt_wifi_wire_decode(&input[0], input.size(), &kind, &network, &ap)) {
             uint8_t again[NBT_WIFI_WIRE_MAX];
             const int n = kind == NBT_WIFI_ASK ? nbt_wifi_wire_ask(network, again, sizeof(again))
                                                : nbt_wifi_wire_answer(&ap, again, sizeof(again));
@@ -1057,8 +1056,10 @@ void runOne(Target target, const std::vector<uint8_t> &input, FILE *scratch,
         if (!input.empty() && !nbt_tap_wire_decode(&input[0], input.size(), &d)) {
             std::vector<uint8_t> again(NBT_TAP_WIRE_MAX);
             if ((d.size && (d.body < &input[0] || d.body + d.size > &input[0] + input.size())) ||
-                nbt_tap_wire_encode(d.kind, d.rule, d.argument, d.source, d.port, d.body, d.size,
-                                    &again[0], again.size()) != static_cast<int>(input.size()) ||
+                nbt_tap_wire_encode(d.kind, d.rule, d.argument,
+                                    d.kind == NBT_TAP_DATAGRAM ? d.source : NULL, d.port, d.body,
+                                    d.size, &again[0],
+                                    again.size()) != static_cast<int>(input.size()) ||
                 memcmp(&again[0], &input[0], input.size())) {
                 abort();
             }
@@ -1088,6 +1089,7 @@ void runOne(Target target, const std::vector<uint8_t> &input, FILE *scratch,
                 (payload < frame || payload + size > frame + input.size() - 2)) {
                 abort();
             }
+            (void)nbt::process::tapSegment(frame, input.size() - 2, port);
         }
         break;
     }

@@ -7,8 +7,8 @@ MappedChannels::MappedChannels(int status, int most, int gamepad, int controller
                                int hold, int diag, int companion, int touch, int mic, int someip,
                                int dsi, int accessory, int wifi, int spp, int tap)
     : fds_(), valid_(true) {
-    const int sources[] = {status, most,   gamepad, controller, output, hold, diag, companion,
-                           touch,  mic,    someip,  dsi,        accessory, wifi, spp, tap};
+    const int sources[] = {status, most, gamepad, controller, output,    hold, diag, companion,
+                           touch,  mic,  someip,  dsi,        accessory, wifi, spp,  tap};
     // Above every descriptor the child gets (0-19).
     for (unsigned i = 0; i < sizeof(sources) / sizeof(sources[0]); ++i) {
         if (sources[i] < 0) {
