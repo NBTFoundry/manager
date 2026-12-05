@@ -15,13 +15,15 @@ namespace plugin {
 namespace {
 
 const char kPath[] = "/var/opt/nbt-manager/state/manager/entries-guard";
-const char kBuild[] = __DATE__ " " __TIME__; // a new plugin build: a new chance
+// Advance only when entry visibility changes need a fresh recovery attempt.
+// Rebuilding unchanged code must keep both its guard history and binary intact.
+const char kBuild[] = "entry-visibility-v1";
 enum State { kUnread, kAllowed, kOff };
 State state = kUnread;
 unsigned failures = 0;
 uint64_t closesAt = 0; // 0: no window open
 
-/* "<build>\n<failures> <off>\n" of this build; false when absent or another's. */
+/* "<revision>\n<failures> <off>\n"; false when absent or from another revision. */
 bool readGuard(unsigned &count, bool &off) {
     int flags = O_RDONLY | O_NONBLOCK;
 #ifdef O_NOFOLLOW

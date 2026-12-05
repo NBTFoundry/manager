@@ -2,9 +2,9 @@
 /* The App shortcut entries' visibility guard (plugin/entry_guard.cpp): before
  * the plugin shows or hides an entry, it opens a 15 s window on flash
  * (state/manager/entries-guard). When iDrive stops twice in a row with a window
- * open, for this plugin build, hiding is off for good: the entries stay shown,
- * as in NbtManager.xml, and iDrive is never asked again. A new plugin build
- * gets a new chance. STL-free, no heap. */
+ * open, for this entry-visibility revision, hiding is off for good: the entries
+ * stay shown, as in NbtManager.xml, and iDrive is never asked again. A new
+ * visibility revision gets a new chance. STL-free, no heap. */
 #ifndef NBT_PLUGIN_ENTRY_GUARD_HPP
 #define NBT_PLUGIN_ENTRY_GUARD_HPP
 
