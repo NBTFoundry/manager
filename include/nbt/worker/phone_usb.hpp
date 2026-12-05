@@ -7,7 +7,7 @@
 #include <pthread.h>
 namespace nbt {
 namespace worker {
-/* Android AOA adapter. Offers an established byte stream; knows no HTTP or keys. */
+/* Android AOA and Apple mux adapters. Offers an established byte stream; knows no HTTP or keys. */
 class PhoneUsb {
 public:
     PhoneUsb();

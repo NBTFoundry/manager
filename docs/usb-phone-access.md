@@ -2,8 +2,8 @@
 # USB phone access
 
 In App Manager open Settings → Pairing → Add Phone → USB. Connect a data cable,
-unlock the Android phone, open NBT Manager and choose Pair via USB. Allow the
-Android accessory prompt; answer Yes on the car to pair that phone. USB pairing
+unlock the phone, open NBT Manager and choose Pair via USB. Allow any system
+USB prompt; answer Yes on the car to pair that phone. USB pairing
 uses no QR or comparison digits. Installation and removal keep their car-side
 approvals. Wi-Fi remains a separate choice in Add Phone.
 
@@ -48,12 +48,25 @@ Manager does not reset or take over that identity. Old accessory hosts predating
 the lease must be stopped before using this candidate.
 
 Implementation: `PhoneChannel` carries bounded framed HTTP over an established
-stream, independent of dial/accept direction; `PhoneUsb` adapts QNX AOA. WebServer
+stream, independent of dial/accept direction; `PhoneUsb` adapts QNX AOA and Apple mux. WebServer
 supplies each logical request's immutable target/transport context to the shared
 phone API. `UsbAccessoryLink`, `UsbWire` and `UsbHttp` adapt Android consent, native
 buffering and streams. `car/transport.ts` owns per-car method selection and shared
 operation lifetime. Signing and all feature operations share existing sessions.
-Apple usbmux remains design-only; no Apple library, listener or capability is added.
+The iPhone adapter listens on loopback TCP port 17651 while a cable action is active.
+The car connects through the Apple vendor interface ff/fe/02 using an original
+bounded mux v1/v2 implementation. USB transfers carry complete mux packets; the
+same framed HTTP, local approvals, per-car selection and signing domain are used.
+The app closes its listener and stream on backgrounding or protected-data lock.
+
+Apple access is a hardware-validation candidate: use the current USB configuration,
+require replug if the phone was present when Manager opened, and refuse a missing
+mux interface or failed/busy pipe. No configuration change, device reset, Apple
+service launch, lockdown pairing record or OEM Apple driver stop is performed.
+The cooperating Manager lease cannot establish exclusive ownership against OEM
+iAP2/CarPlay. Stop wired CarPlay before plugging into Manager and bench-test that
+the mux interface is free; concurrent OEM access is unproven.
+See [iPhone acceptance and recovery](usb-phone-apple-access.md).
 See [the wire contract](../PROTOCOL.md#usb-phone-transport-1), [design](usb-phone-plan.md)
 and [Android research](usb-phone-android-research.md).
 
@@ -66,4 +79,5 @@ backgrounding, unplug before approval/during upload/after approval, large files
 and logs, manager update/reopen, retained identity/keys, sticks/gamepads and wired
 Android Auto handoff. Record head-unit firmware, phone model/version, port/cable,
 re-enumeration, OEM driver restoration and observed throughput. A new signed
-Android store build is required; JavaScript-only updates cannot add this transport.
+Android store build is required for native changes. The iPhone adapter requires
+a new signed iOS build; JavaScript-only updates cannot add either native adapter.

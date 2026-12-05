@@ -140,6 +140,16 @@ void setup() {
         devices[i].instance.config = 1;
         devices[i].plugged = i != kAccessory;
     }
+    const char *apple = getenv("NBT_FAKE_APPLE_MODE");
+    if (apple) {
+        devices[kPhone].plugged = false;
+        devices[kAccessory].plugged = true;
+        devices[kAccessory].instance.ident.vendor = 0x05ac;
+        devices[kAccessory].instance.ident.device = 0x12a8;
+        devices[kAccessory].instance.config = !strcmp(apple, "unconfigured") ? 0 : 1;
+        ifaceDescriptors[0].bInterfaceSubClass = 0xfe;
+        ifaceDescriptors[0].bInterfaceProtocol = !strcmp(apple, "other") ? 3 : 2;
+    }
     const uint8_t addresses[2][2] = {{0x81, 0x02}, {0x83, 0x04}};
     for (int i = 0; i < 2; ++i) {
         for (int j = 0; j < 2; ++j) {
@@ -239,6 +249,10 @@ int usbd_open_pipe(usbd_device *d, usbd_descriptors_t *descriptor, usbd_pipe **o
         *out = &controls[indexOf(d)];
         return 0;
     }
+    const char *apple = getenv("NBT_FAKE_APPLE_MODE");
+    if (apple && indexOf(d) == kAccessory && !strcmp(apple, "busy")) {
+        return EBUSY;
+    }
     usbd_pipe *const pipes[2][2] = {{&bulkIn, &bulkOut}, {&adbIn, &adbOut}};
     for (int i = 0; i < 2; ++i) {
         for (int j = 0; j < 2; ++j) {
@@ -304,6 +318,9 @@ int usbd_io(usbd_urb *u, usbd_pipe *pipe, void (*done)(usbd_urb *, usbd_pipe *, 
             void *handle, uint32_t) {
     if (pipe >= controls && pipe < controls + kDevices) {
         const int n = static_cast<int>(pipe - controls);
+        if (getenv("NBT_FAKE_APPLE_MODE") && n == kAccessory) {
+            note("APPLE CONTROL");
+        }
         if (n == kSilent) {
             u->status = USBD_STATUS_TIMEOUT;
             return ETIMEDOUT;
@@ -355,10 +372,16 @@ int usbd_urb_status(usbd_urb *u, uint32_t *status, uint32_t *length) {
 }
 
 int usbd_select_config(usbd_device *, uint8_t) {
+    if (getenv("NBT_FAKE_APPLE_MODE")) {
+        note("CONFIG");
+    }
     return 0;
 }
 
 int usbd_select_interface(usbd_device *, uint8_t, uint8_t) {
+    if (getenv("NBT_FAKE_APPLE_MODE")) {
+        note("INTERFACE");
+    }
     return 0;
 }
 

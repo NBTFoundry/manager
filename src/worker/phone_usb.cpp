@@ -35,7 +35,7 @@ bool PhoneUsb::start(const char *id) {
         stop();
         return false;
     }
-    if (!port_.start("manager", wakeWrite_.get())) {
+    if (!port_.start("manager", wakeWrite_.get(), true)) {
         stop();
         return false;
     }
