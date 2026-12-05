@@ -9,7 +9,7 @@ namespace nbt {
 namespace worker {
 PhoneNonces::PhoneNonces() : window_(0), checks_(0) {
 }
-bool PhoneNonces::issue(uint64_t now, char output[65]) {
+bool PhoneNonces::issue(uint64_t now, char output[65], bool usb) {
     if (!output || now > UINT64_MAX - 60000) {
         return false;
     }
@@ -26,17 +26,18 @@ bool PhoneNonces::issue(uint64_t now, char output[65]) {
                 return false;
             }
             entries_[i].expires = now + 60000;
+            entries_[i].usb = usb;
             return true;
         }
     }
     return false;
 }
-bool PhoneNonces::take(const char *nonce, uint64_t now) {
+bool PhoneNonces::take(const char *nonce, uint64_t now, bool usb) {
     if (!nonce || strlen(nonce) != 64) {
         return false;
     }
     for (size_t i = 0; i < 32; ++i) {
-        if (entries_[i].expires > now && entries_[i].text.size() == 64 &&
+        if (entries_[i].expires > now && entries_[i].usb == usb && entries_[i].text.size() == 64 &&
             core::constantEqual(
                 core::Span<const uint8_t>(reinterpret_cast<const uint8_t *>(nonce), 64),
                 core::Span<const uint8_t>(
@@ -47,6 +48,14 @@ bool PhoneNonces::take(const char *nonce, uint64_t now) {
         }
     }
     return false;
+}
+void PhoneNonces::clearUsb() {
+    for (size_t i = 0; i < 32; ++i) {
+        if (entries_[i].usb) {
+            entries_[i].text.wipe();
+            entries_[i].expires = 0;
+        }
+    }
 }
 bool PhoneNonces::signatureAllowed(uint64_t now) {
     if (now < window_ || now - window_ >= 60000) {
@@ -60,8 +69,8 @@ bool PhoneNonces::signatureAllowed(uint64_t now) {
     return true;
 }
 bool phoneRequestDigest(const char *method, const char *path, const char *host, const char *nonce,
-                        uint64_t length, const unsigned char bodyHash[32],
-                        unsigned char output[32]) {
+                        uint64_t length, const unsigned char bodyHash[32], unsigned char output[32],
+                        bool usb) {
     unsigned char decoded[32];
     char hash[65], text[512];
     if (!method || (strcmp(method, "GET") && strcmp(method, "POST")) || !path ||
@@ -73,8 +82,9 @@ bool phoneRequestDigest(const char *method, const char *path, const char *host, 
              .ok()) {
         return false;
     }
-    const int n = snprintf(text, sizeof(text), "NBT-REQ-1\n%s\n%s\n%s\n%s\n%llu\n%s\n", method,
-                           path, host, nonce, static_cast<unsigned long long>(length), hash);
+    const int n = snprintf(text, sizeof(text), "%s\n%s\n%s\n%s\n%s\n%llu\n%s\n",
+                           usb ? "NBT-REQ-USB-1" : "NBT-REQ-1", method, path, host, nonce,
+                           static_cast<unsigned long long>(length), hash);
     return n > 0 && static_cast<size_t>(n) < sizeof(text) &&
            SHA256(reinterpret_cast<const unsigned char *>(text), static_cast<size_t>(n), output);
 }

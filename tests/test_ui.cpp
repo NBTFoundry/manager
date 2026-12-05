@@ -157,6 +157,10 @@ static void exchange(UiController *ui, const char *expected, const char *reply) 
     char command[nbt::gui::kCommandMax];
     unsigned timeout = 0;
     const int requestResult = nextRequest(ui, now, command, sizeof(command), &timeout);
+    if (requestResult != 1) {
+        fprintf(stderr, "expected %s on %s, queued %d, outstanding %d\n", expected,
+                nbt::gui::screenName(ui->screen), ui->queued, ui->outstanding);
+    }
     CHECK(requestResult == 1);
     if (strcmp(command, expected)) {
         fprintf(stderr, "got '%s' want '%s'\n", command, expected);
@@ -300,7 +304,10 @@ static void open_entry(UiController *ui, nbt::gui::ManagerEntry entry) {
 static void pair_from_settings(UiController *ui, const char *session_reply) {
     manager_settings(ui);
     open_entry(ui, nbt::gui::EntryPair);
-    CHECK(!strcmp(view(ui).items[view(ui).focus], "Pair a phone"));
+    CHECK(!strcmp(view(ui).items[view(ui).focus], "Add Phone"));
+    press(ui, nbt::gui::KeySelect, 1);
+    CHECK(ui->screen == nbt::gui::PairMethod);
+    ui->focus = 1; // Wi-Fi
     press(ui, nbt::gui::KeySelect, 1);
     Request req;
     CHECK(ui->nextRequest(now, req) == 1 && !strcmp(req.command, "SESSION lo 0"));
@@ -358,7 +365,7 @@ static void test_main_menu_and_banner(void) {
     v = view(&ui);
     CHECK(ui.screen == nbt::gui::SettingsSections && !strcmp(v.title, "Settings") &&
           v.itemCount == 6 && !strcmp(v.items[0], "Display") && !strcmp(v.items[1], "Controller") &&
-          !strcmp(v.items[2], "Sound") && !strcmp(v.items[3], "Phone") &&
+          !strcmp(v.items[2], "Sound") && !strcmp(v.items[3], "Pairing") &&
           !strcmp(v.items[4], "App shortcuts") && !strcmp(v.items[5], "Maintenance") &&
           v.itemStyle[0] == nbt::gui::ItemAction && !view_contains(&ui, "Stop"));
     press(&ui, nbt::gui::KeySelect, 1); /* Display: Language */
@@ -369,7 +376,7 @@ static void test_main_menu_and_banner(void) {
     ui.focus = nbt::gui::SectionPhone;
     press(&ui, nbt::gui::KeySelect, 1);
     v = view(&ui);
-    CHECK(!strcmp(v.items[0], "Pair a phone") && !strcmp(v.items[1], "Paired phones") &&
+    CHECK(!strcmp(v.items[0], "Add Phone") && !strcmp(v.items[1], "Paired phones") &&
           v.itemStyle[0] == nbt::gui::ItemAction);
     press(&ui, nbt::gui::KeyBack, 1);
     press(&ui, nbt::gui::KeyBack, 1);
@@ -1832,7 +1839,7 @@ static void test_settings_sections(void) {
     UiController ui;
     loaded(&ui, "APPS\t1\tdemo", "RUNNING\t0");
     manager_settings(&ui);
-    const char *const kTitles[] = {"Display", "Controller", "Sound", "Phone"};
+    const char *const kTitles[] = {"Display", "Controller", "Sound", "Pairing"};
     const size_t kRows[] = {1, 2, 0, 2}; // MANAGER_SETTINGS: no theme, audio or phone_open
     for (size_t i = 0; i < 4; ++i) {
         ui.focus = i;
@@ -1878,6 +1885,32 @@ static void test_review_after_a_hold_stop(void) {
     press(&ui, nbt::gui::KeySelect, 1);
     CHECK(ui.screen == nbt::gui::Progress || ui.queued == nbt::gui::R_APPROVE ||
           ui.outstanding == nbt::gui::R_APPROVE);
+}
+
+static void test_usb_pairing(void) {
+    UiController ui;
+    loaded(&ui, "APPS\t1\ttest", "RUNNING\t0");
+    manager_settings(&ui);
+    open_entry(&ui, nbt::gui::EntryPair);
+    press(&ui, nbt::gui::KeySelect, 1);
+    CHECK(ui.screen == nbt::gui::PairMethod && !ui.hasWifi());
+    CHECK(!strcmp(view(&ui).items[0], "USB") && !strcmp(view(&ui).items[1], "Wi-Fi"));
+    press(&ui, nbt::gui::KeySelect, 1);
+    exchange(&ui, "PHONE OPEN USB", "OK");
+    CHECK(ui.screen == nbt::gui::Pairing && !ui.hasWifi());
+    CHECK(view_contains(&ui, "Unlock your phone to continue"));
+    char link[256];
+    CHECK(pairingLink(&ui, link, sizeof(link)) == -1);
+    ui.queued = nbt::gui::R_PHONE_STATUS;
+    Request pending;
+    CHECK(ui.nextRequest(now, pending) == 1 && !strcmp(pending.command, "PHONE STATUS"));
+    CHECK(ui.reply("PHONE\tpair\t0123456789abcdef0123456789abcdef\tPixel\tusb", now) == 0);
+    CHECK(ui.screen == nbt::gui::PhoneConfirm && !view(&ui).code[0]);
+    CHECK(!strcmp(view(&ui).items[0], "No"));
+    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeySelect, 1);
+    exchange(&ui, "PHONE YES 0123456789abcdef0123456789abcdef", "OK paired");
+    CHECK(ui.screen == nbt::gui::Result && view_contains(&ui, "Phone paired"));
 }
 
 static void test_pairing_timeout(void) {
@@ -2436,6 +2469,10 @@ static void test_pairing_qr(void) {
     open_session(&ui, "SESSION uap0 8080",
                  "SESSION\t172.16.224.1:8080\tDIRECT-03-BMW34567\tpassphrase");
     press(&ui, nbt::gui::KeySelect, 1);
+    if (ui.screen == nbt::gui::PairMethod) {
+        ui.focus = 1;
+        press(&ui, nbt::gui::KeySelect, 1);
+    }
     exchange(&ui, "PHONE OPEN", "OK");
     CHECK(pairingLink(&ui, link, sizeof(link)) == 0);
     CHECK(encodeQr(qr, (const unsigned char *)link, strlen(link), -1) == 0 && qr.version_ >= 1);
@@ -2736,6 +2773,7 @@ int main(void) {
     test_package_change_requires_new_review();
     test_pairing_exits();
     test_pairing_timeout();
+    test_usb_pairing();
     test_setup_and_idrive_restart();
     test_tools_menu();
     test_self_test();

@@ -18,7 +18,7 @@ public:
     }
     bool initialize(bool door = false);
     /* The listener a request came through: its address and access point (BSSID). */
-    void address(const char *host, const char *bssid);
+    void address(const char *host, const char *bssid, bool usb = false);
     bool begin(const http::Request &request, uint64_t now);
     bool authorized(const http::Request &request, const unsigned char hash[32], const char *body);
     int execute(const http::Request &request, const char *body, uint64_t now,
@@ -52,9 +52,10 @@ public:
         return files_.receiving();
     }
     bool nextNonce(uint64_t now, char output[65]) {
-        return nonces_.issue(now, output);
+        return nonces_.issue(now, output, usb_);
     }
     bool local(const char *command, uint64_t now, core::Span<char> output);
+    void usbDetached(uint64_t now);
 
 private:
     Worker &worker_;
@@ -65,6 +66,7 @@ private:
     PhoneActions actions_;
     PhoneFiles files_;
     bool door_;
+    bool usb_;
     bool receiving_;
     bool systemLog_;
     uint64_t wakeMs_;

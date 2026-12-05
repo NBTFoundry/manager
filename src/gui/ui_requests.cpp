@@ -156,6 +156,7 @@ int UiController::reply(const char *replyText, uint64_t nowMs) {
               : !strcmp(replyText, "ERR screen")       ? T_SCREEN_TAKEN
               : !strcmp(replyText, "ERR quarantined")  ? T_BLOCKED_FAULTS
               : !strcmp(replyText, "ERR incompatible") ? T_APP_NEEDS_UPDATE
+              : !strcmp(replyText, "ERR usb-busy")     ? T_USB_PHONE_RELEASE
                                                        : T_CANNOT_START,
               target);
         queued = R_RUNNING;

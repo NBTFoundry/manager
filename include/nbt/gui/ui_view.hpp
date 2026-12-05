@@ -59,6 +59,7 @@ enum Screen {
     SettingsSections, // the manager's Settings: its sections (settings_sections.hpp)
     Shortcuts,        // Settings > App shortcuts (shortcut_ui.hpp)
     ShortcutPick,     // one entry: its application, Move up, Move down
+    PairMethod,
 };
 enum Key { KeyUp, KeyDown, KeySelect, KeyBack, KeyOption };
 enum ItemStyle { ItemEntry, ItemAction };

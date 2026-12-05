@@ -99,9 +99,7 @@ int UiController::press(Key key) {
         return 1;
     case Settings:
         if (managerSettings() && key == KeySelect && focus == managerEntry(EntryPair)) {
-            pairRequested = 1; // the session gives the Wi-Fi details for the code
-            queued = R_SESSION;
-            textf(message, sizeof(message), T_OPENING_PAIRING);
+            go(PairMethod);
             return 1;
         }
         if (managerSettings() && key == KeySelect && focus == managerEntry(EntryPhones)) {

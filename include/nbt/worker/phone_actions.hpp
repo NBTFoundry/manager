@@ -10,13 +10,13 @@ class PhoneActions {
 public:
     PhoneActions(Worker &worker, storage::PhoneStore &phones, storage::DeveloperStore &developers);
     void expire(uint64_t now);
-    bool canPair(uint64_t now) const {
-        return pairDeadline_ > now && !pendingDeadline_;
+    bool canPair(uint64_t now, bool usb = false) const {
+        return pairDeadline_ > now && !pendingDeadline_ && pairUsb_ == usb;
     }
     bool pending() const {
         return pendingDeadline_ != 0;
     }
-    bool candidate(const char *id, storage::Phone &phone) const;
+    bool candidate(const char *id, storage::Phone &phone, bool usb = false) const;
     static bool parsePair(const char *body, storage::Phone &phone);
     int pair(const char *key, const char *nonce, const char *body, uint64_t now,
              core::Span<char> out);
@@ -39,6 +39,7 @@ private:
     storage::DeveloperStore &developers_;
     storage::Developer keyCandidate_; // a key to add, once confirmed
     char keyRemove_[65];              // the id of a key to remove, once confirmed
+    bool pairUsb_;
     uint64_t pairDeadline_, pendingDeadline_, resultDeadline_;
     storage::Phone candidate_;
     char resultMessage_[128];

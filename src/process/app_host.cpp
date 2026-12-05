@@ -142,7 +142,9 @@ int AppHostSupervisor::spawnChild() {
         canStatus_ = false;
         nbt_app_environment_remove(&start.environment, "NBT_STATUS_FD=5");
     }
-    bridge_.prepare(fs_, app_, start.grantCaps, start.record.bridge, &start.environment);
+    if (!bridge_.prepare(fs_, app_, start.grantCaps, start.record.bridge, &start.environment)) {
+        return failStart(txLock, "USB in use; release USB phone access and reconnect", EBUSY);
+    }
     // Every application's and service's sound through the mixer (docs/audio-mixer.md).
     if (grantMixer(&start.environment)) {
         mixerHold_.want(app_); // for as long as it runs: it may play late

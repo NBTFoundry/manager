@@ -23,7 +23,7 @@ PACK = ROOT / "tools/package.py"
 LOADING, APPS, SETTINGS, PAIRING, REVIEW, PROGRESS, RESULT, ERROR, CHOICE, UNINSTALL, WAITING, PHONE_CONFIRM = range(12)
 RESTART, STATUS, GAMEPAD_TEST, TOOLS, SSH_CONFIRM, RESTARTING = 14, 15, 16, 21, 22, 27
 SECTIONS, SHORTCUTS, SHORTCUT_PICK = 28, 29, 30
-SECTION_NAMES = ["Display", "Controller", "Sound", "Phone", "App shortcuts", "Maintenance"]
+SECTION_NAMES = ["Display", "Controller", "Sound", "Pairing", "App shortcuts", "Maintenance"]
 TEST_APP = BUILD / "test-app-host"
 
 
@@ -182,7 +182,9 @@ class ManagerUiTests(unittest.TestCase):
         self.assertEqual((view.screen, view.items), (SECTIONS, SECTION_NAMES), view.text())
         view = self.send("down", "down", "down", "select")
         self.assertEqual((view.screen, view.title, view.items),
-                         (SETTINGS, "Phone", ["Open from phone: on", "Pair a phone", "Paired phones"]))
+                         (SETTINGS, "Pairing", ["Open from phone: on", "Add Phone", "Paired phones"]))
+        view = self.send("down", "select")
+        self.assertEqual(view.items, ["USB", "Wi-Fi", "Release USB", "Back"])
         view = self.send("down", "select", "address", "link")
         self.assertEqual(view.screen, PAIRING, view.text())
         self.assertTrue(self.link.startswith("WIFI:T:WPA;"))

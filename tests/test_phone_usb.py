@@ -1,0 +1,198 @@
+# SPDX-License-Identifier: MPL-2.0
+"""Cable contract against real framing, HTTP parser, signatures, stores and approval."""
+import os
+from pathlib import Path
+import socket
+import struct
+import subprocess
+import tempfile
+import unittest
+from phone_client import SoftwarePhone
+
+BUILD = Path(os.environ.get('NBT_BUILD_DIR', Path(__file__).resolve().parents[1] / 'build'))
+TARGET = 'usb:0123456789abcdef0123456789abcdef:worker'
+
+class Peer:
+    def __init__(self, stream):
+        self.stream = stream
+        self.stream.settimeout(3)
+        self.id = 0
+        self.send(1, 0)
+        assert self.read() == (1, 0, TARGET.encode())
+
+    def send(self, kind, request, data=b''):
+        head = struct.pack('!4sBBHI', b'NBU1', kind, 0, len(data), request)
+        # Split every header; the production parser cannot rely on USB transfer boundaries.
+        for part in (head[:3], head[3:9], head[9:] + data):
+            self.stream.sendall(part)
+
+    def exact(self, count):
+        out = b''
+        while len(out) < count:
+            part = self.stream.recv(count-len(out))
+            if not part:
+                raise ConnectionError('closed')
+            out += part
+        return out
+
+    def read(self):
+        magic, kind, reserved, size, request = struct.unpack('!4sBBHI', self.exact(12))
+        assert magic == b'NBU1' and not reserved and size <= 4096
+        return kind, request, self.exact(size)
+
+    def http(self, host, method, path, body=b'', headers=None):
+        self.id += 1
+        self.send(2, self.id)
+        headers = dict(headers or {}, Host=host, Connection='close')
+        if method == 'POST':
+            headers['Content-Length'] = str(len(body))
+        wire = f'{method} {path} HTTP/1.1\r\n'.encode() + b''.join(
+            f'{key}: {value}\r\n'.encode() for key, value in headers.items()) + b'\r\n' + body
+        reply = bytearray()
+        ended = False
+        def receive():
+            nonlocal ended
+            kind, request, data = self.read()
+            assert request == self.id
+            if kind == 3:
+                reply.extend(data)
+                self.send(6, self.id)
+            elif kind == 4:
+                ended = True
+            return kind
+        for offset in range(0, len(wire), 4096):
+            if reply:  # early HTTP refusal: stop the remaining upload
+                break
+            self.send(3, self.id, wire[offset:offset+4096])
+            while receive() != 6:
+                pass
+        self.send(4, self.id)
+        while not ended:
+            receive()
+        head, data = bytes(reply).split(b'\r\n\r\n', 1)
+        fields = head.decode().split('\r\n')
+        response = dict(line.split(': ', 1) for line in fields[1:])
+        assert len(data) == int(response['Content-Length'])
+        return int(fields[0].split()[1]), data, response
+
+class UsbTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name) / 'managed'
+        for part in ('state/manager', 'trust/apps', 'apps', 'data'):
+            (self.root / part).mkdir(parents=True, mode=0o700, exist_ok=True)
+        for path in [self.root, *self.root.rglob('*')]:
+            path.chmod(0o700)
+        self.control, child = socket.socketpair()
+        self.raw, stream = socket.socketpair()
+        self.next_raw, next_stream = socket.socketpair()
+        self.control.settimeout(3)
+        self.worker = subprocess.Popen([BUILD / 'phone-usb-probe', self.root, str(child.fileno()),
+            str(stream.fileno()), str(next_stream.fileno())],
+            pass_fds=[child.fileno(), stream.fileno(), next_stream.fileno()], stderr=subprocess.PIPE)
+        child.close(); stream.close(); next_stream.close()
+        self.file = self.control.makefile('rb')
+        self.addCleanup(self.stop)
+        self.peer = Peer(self.raw)
+        self.phone = SoftwarePhone(self.tmp.name)
+        self.phone.domain = 'NBT-REQ-USB-1'
+        self.phone.http = self.peer.http
+
+    def command(self, text):
+        self.control.sendall(text.encode() + b'\n')
+        return self.file.readline().decode().strip()
+
+    def stop(self):
+        if self.worker.poll() is None:
+            self.control.sendall(b'QUIT\n')
+        self.raw.close(); self.next_raw.close(); self.file.close(); self.control.close()
+        _, err = self.worker.communicate(timeout=5)
+        self.assertEqual(self.worker.returncode, 0, err)
+
+    def pair(self):
+        self.assertEqual(self.command('PHONE OPEN USB'), 'OK')
+        status, reply = self.phone.pair_request(TARGET)
+        self.assertEqual((status, reply), (202, b'PAIR\tpending\tusb\n'))
+        action = self.command('PHONE STATUS').split('\t')
+        self.assertEqual(action[1::3], ['pair', 'usb'])
+        self.assertEqual(self.command('PHONE YES ' + action[2]), 'OK paired')
+        self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/status'),
+            (200, f'STATUS\tpaired\tPhone paired\nUSB\t{TARGET}\n'.encode()))
+
+    def test_pairing_and_all_requests_share_worker_authentication(self):
+        self.assertEqual(self.phone.pair_request(TARGET)[0], 403)
+        self.assertEqual(self.command('PHONE OPEN'), 'OK')
+        self.assertEqual(self.phone.pair_request(TARGET)[0], 403)  # Wi-Fi window cannot admit USB
+        self.pair()
+        self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/apps'), (200, b'APPS\t0\n'))
+        self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/keys'), (200, b'KEYS\t0\n'))
+        self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/theme')[0], 200)
+        self.assertEqual(self.phone.request(TARGET, 'POST', '/v1/approve')[0], 400)
+        self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/apps', bad_signature=True)[0], 403)
+        used = self.phone.last_nonce
+        self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/apps', nonce=used)[0], 403)
+        self.phone.domain = 'NBT-REQ-1'
+        self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/apps')[0], 403)
+        self.phone.domain = 'NBT-REQ-USB-1'
+        self.assertEqual(self.phone.request(TARGET.replace('0123', 'abcd', 1), 'GET', '/v1/apps', nonce=self.phone.nonces[TARGET])[0], 403)
+
+    def test_detach_invalidates_only_unapproved_proposal_and_keeps_window(self):
+        self.assertEqual(self.command('PHONE OPEN USB'), 'OK')
+        self.assertEqual(self.phone.pair_request(TARGET)[0], 202)
+        action = self.command('PHONE STATUS').split('\t')[2]
+        self.raw.shutdown(socket.SHUT_RDWR)
+        self.raw.close()
+        # RECONNECT follows detach; API cancellation is polled on the probe loop.
+        import time
+        time.sleep(0.05)
+        self.assertEqual(self.command('PHONE YES ' + action), 'ERR phones')
+        self.assertEqual(self.command('RECONNECT'), 'OK')
+        self.peer = Peer(self.next_raw)
+        self.phone.http = self.peer.http
+        self.phone.nonces.clear()
+        self.assertEqual(self.phone.pair_request(TARGET)[0], 202)
+        pending = self.command('PHONE STATUS').split('\t')
+        self.assertNotEqual(pending[2], action)
+
+    def test_early_upload_refusal_does_not_deadlock_or_poison_next_request(self):
+        self.assertEqual(self.phone.request(TARGET, 'POST', '/v1/upload', b'x' * 32768)[0], 403)
+        self.pair()
+        self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/apps')[0], 200)
+
+    def test_native_app_restart_rehandshakes_without_requiring_cable_detach(self):
+        self.pair()
+        old_nonce = self.phone.nonces[TARGET]
+        self.peer = Peer(self.raw)
+        self.phone.http = self.peer.http
+        self.phone.nonces.clear()
+        self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/apps', nonce=old_nonce)[0], 403)
+        self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/apps')[0], 200)
+        self.peer.send(7, 0)
+        self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/keys')[0], 200)
+
+    def test_large_bodies_and_replies_keep_the_next_request_usable(self):
+        self.pair()
+        (self.root / 'manager').mkdir(mode=0o700, exist_ok=True)
+        content = b'log line\n' * 8192
+        log = self.root / 'manager/debug.log'
+        log.write_bytes(content)
+        log.chmod(0o600)
+        self.assertEqual(self.phone.request(TARGET, 'POST', '/v1/logs/manager'), (200, content))
+        # Authentication and staging run on the shared worker; invalid packages still fail verification.
+        self.assertEqual(self.phone.request(TARGET, 'POST', '/v1/upload', b'x' * 65536)[0], 400)
+        self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/apps')[0], 200)
+
+    def test_malformed_record_closes_channel_without_local_approval(self):
+        self.raw.sendall(b'BAD!' + bytes(8))
+        self.assertEqual(self.raw.recv(1), b'')
+        self.assertEqual(self.command('PHONE STATUS'), 'PHONE\tnone')
+
+    def test_ownership_is_nonblocking_and_released(self):
+        self.assertEqual(self.command('OWNER'), 'OK')
+        self.assertEqual(subprocess.run([BUILD / 'phone-usb-probe', '--owner']).returncode, 1)
+        self.assertEqual(self.command('RELEASE'), 'OK')
+        self.assertEqual(subprocess.run([BUILD / 'phone-usb-probe', '--owner']).returncode, 0)
+
+if __name__ == '__main__':
+    unittest.main()

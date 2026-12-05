@@ -65,6 +65,7 @@ enum RequestKind {
     R_PROGRESS, // PROGRESS: the install screen's step and its percentage
     R_PHONE_STATUS,
     R_PHONE_OPEN,
+    R_PHONE_USB_OFF,
     R_PHONE_YES,
     R_PHONE_NO,
     R_PHONES,
@@ -304,6 +305,8 @@ public:
     char phoneCode[7] = {};
     char phoneApp[49] = {};
     bool phonePair = false;
+    bool phoneUsb = false;
+    bool usbNotice = false;
     // A developer key the phone asks to add ('k') or remove ('u'), shown on
     // PhoneConfirm with its name and fingerprint; 0 for pairing.
     char phoneKey = 0;

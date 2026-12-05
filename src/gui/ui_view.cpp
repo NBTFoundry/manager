@@ -39,7 +39,8 @@ const char *screenName(Screen screen) {
                                         "restarting",
                                         "settings-sections",
                                         "shortcuts",
-                                        "shortcut-pick"};
+                                        "shortcut-pick",
+                                        "pair-method"};
     return static_cast<unsigned>(screen) < sizeof(names) / sizeof(names[0]) ? names[screen]
                                                                             : "unknown";
 }

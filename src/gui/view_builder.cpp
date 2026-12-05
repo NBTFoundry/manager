@@ -211,6 +211,7 @@ core::Status ViewBuilder::build(const UiController &ui, UiView &v) {
     case UsbFiles:
         filesView(ui, v);
         break;
+    case PairMethod:
     case Waiting:
     case PhoneConfirm:
     case Phones:

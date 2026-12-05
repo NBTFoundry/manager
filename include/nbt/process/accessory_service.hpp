@@ -11,6 +11,7 @@
 
 #include "nbt/accessory_wire.h"
 #include "nbt/usb/accessory_port.hpp"
+#include "nbt/usb/ownership.hpp"
 
 #include <pthread.h>
 #include <stddef.h>
@@ -51,6 +52,7 @@ private:
     pthread_mutex_t send_;      // one frame at a time on fd_
     pthread_mutex_t links_;     // CLOSE waits while the pump passes a read on
     usb::AccessoryPort port_;
+    usb::Ownership ownership_;
     char identity_[NBT_ACCESSORY_FIELDS][NBT_ACCESSORY_FIELD_MAX + 1];
     const char *fields_[NBT_ACCESSORY_FIELDS];
     usb::AccessoryInfo told_[8];

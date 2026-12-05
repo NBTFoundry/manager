@@ -68,6 +68,9 @@ core::Status Daemon::initialize(const char *root, const char *self) {
         return core::Status::error(ENOMEM, "worker job setup failed");
     }
     wfdJob_.initialize();
+    if (storage::PhoneStore(root_).usbEnabled()) {
+        (void)web_.startUsb();
+    }
     // No manager lock of its own: the launcher, the worker's only parent,
     // holds the manager operation lock for the worker's whole life (setup,
     // staging and provisioning stay out) and must itself write the manager
@@ -190,6 +193,7 @@ int Daemon::run() {
              (!dispatcher_.replyPending() && !control_.process(*this, now.value()).ok()))) {
             break;
         }
+        web_.pollUsb(now.value()); // invalidate a detached proposal before a local Yes
         if (FD_ISSET(controlOwner_.get(), &readers) && !control_.read(*this, now.value()).ok()) {
             break;
         }
@@ -200,126 +204,10 @@ int Daemon::run() {
         result = 0;
     }
     nbt_logf("exit (%s)", control_.quitting() ? "quit" : "control channel closed");
+    web_.stopUsb();
     web_.close(worker_);
     wfdJob_.shutdown();
     worker_.shutdown();
-    return result;
-}
-
-int hostMain(const char *root, int argc, char **argv) {
-    storage::ManagedRoot rootObject;
-#ifdef NBT_TESTING
-    if (argc == 5 && !strcmp(argv[3], "--root")) {
-        root = argv[4];
-    } else if (argc != 3) {
-        return 2;
-    }
-#else
-    if (argc != 3) {
-        return 2;
-    }
-#endif
-    if (!rootObject.initialize(root).ok()) {
-        return 1;
-    }
-    (void)nbt_log_open(rootObject.legacy(), "host");
-    process::setAppExecWrapper(argv[0]); // the car's limits wrapper is this binary
-    process::setRunnerBeside(argv[0]);   // and nbt-runner is beside it
-#ifdef __QNX__
-    if (!process::appExecWrapper()) {
-        nbt_logf("host %s: no absolute path to itself; the application starts without limits",
-                 argv[2]);
-    }
-#endif
-    // An application host starts its service's host (docs/service-bridge.md).
-#ifdef NBT_TESTING
-    (void)nbt_app_host_set_self(argv[0], argc == 5 ? root : NULL);
-#else
-    (void)nbt_app_host_set_self(argv[0], NULL);
-#endif
-    const bool service = !strncmp(argv[1], "--service", 9);
-    const int automatic = !strcmp(argv[1], "--host-auto") || !strcmp(argv[1], "--service-auto");
-    const int result = service ? nbt_app_service_run(rootObject.legacy(), argv[2], automatic)
-                               : nbt_app_host_run_mode(rootObject.legacy(), argv[2], automatic);
-    nbt_log_close();
-    return result;
-}
-
-int autostartMain(const char *root, const char *self, int argc, char **argv) {
-    (void)argv;
-#ifdef NBT_TESTING
-    if (argc == 4 && !strcmp(argv[2], "--root")) {
-        root = argv[3];
-    } else if (argc != 2) {
-        return 2;
-    }
-#else
-    if (argc != 2) {
-        return 2;
-    }
-#endif
-    storage::ManagedRoot rootObject;
-    if (!rootObject.initialize(root).ok()) {
-        return 1;
-    }
-#ifdef NBT_TESTING
-    if (nbt_app_host_set_self(self, root)) {
-        return 1;
-    }
-#else
-    if (nbt_app_host_set_self(self, NULL)) {
-        return 1;
-    }
-#endif
-    (void)nbt_log_open(rootObject.legacy(), "autostart");
-    const int result = autostartDispatch(rootObject.legacy());
-    nbt_log_close();
-    return result;
-}
-
-namespace {
-
-// With the car, an application with a service starts only its service (docs/service-bridge.md).
-bool declaresService(nbt_fs *fs, const char *app) {
-    nbt_installed record;
-    return !nbt_tx_installed(fs, app, &record) &&
-           (nbt_bridge_cap_has(record.bridge.uses, "service") ||
-            nbt_bridge_cap_has(record.bridge.optional, "service"));
-}
-
-} // namespace
-
-int autostartDispatch(nbt_fs *fs) {
-    char names[NBT_APP_LIST_MAX][NBT_APP_NAME_MAX + 1];
-    const int count = nbt_fs_list_apps(fs, names);
-    int result = count < 0 ? 1 : 0;
-    for (int i = 0; i < count; ++i) {
-        nbt_autostart state;
-        if (nbt_autostart_load(fs, names[i], &state)) {
-            result = 1;
-            continue;
-        }
-        char reason[128];
-        if (state.enabled && state.failures < NBT_AUTOSTART_FAILURE_LIMIT &&
-            nbt_app_compatible(fs, names[i], reason, sizeof(reason)) == 1) {
-            // Disabled until updated: not a failed start, so autostart is not paused.
-            nbt_logf("autostart %s: skipped, needs an update: %s", names[i], reason);
-        } else if (state.enabled && state.failures < NBT_AUTOSTART_FAILURE_LIMIT &&
-                   declaresService(fs, names[i])) {
-            if (nbt_app_service_start(fs, names[i], 1)) {
-                result = 1;
-            } else {
-                nbt_logf("autostart %s: its service started", names[i]);
-            }
-        } else if (state.enabled && state.failures < NBT_AUTOSTART_FAILURE_LIMIT) {
-            const pid_t running = nbt_app_host_pid(fs, names[i]);
-            if (running < 0 || (!running && nbt_app_host_autostart(fs, names[i]))) {
-                result = 1;
-            } else if (!running) {
-                nbt_logf("autostart %s: started", names[i]);
-            }
-        }
-    }
     return result;
 }
 

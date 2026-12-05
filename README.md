@@ -46,7 +46,7 @@ NBT are trademarks of BMW AG; QNX is a trademark of BlackBerry Limited.
 - **Applications on the car's screen.** An "App Manager" entry in iDrive opens
   the manager's own screen (LVGL); applications start from it and get the panel,
   the iDrive controller and the car's audio, then hand them back.
-- **Install from a phone.** Pair a phone once (six digits, confirmed on the car);
+- **Install from a phone.** Pair a phone once (USB Yes/No, or Wi-Fi code, confirmed on the car);
   then send packages, update or uninstall applications and change their settings
   from the NBT Manager app. The car verifies every package and asks the driver.
 - **Signed and recoverable.** Packages and manager releases are RSA-3072 signed;

@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: MPL-2.0
+#include "nbt/core/system.hpp"
+#include "nbt/usb/ownership.hpp"
+#include "nbt/worker/phone_channel.hpp"
+#include "nbt/worker/web.hpp"
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#include <utility>
+using namespace nbt;
+int main(int argc, char **argv) {
+    usb::Ownership owner;
+    if (argc == 2 && !strcmp(argv[1], "--owner")) {
+        return owner.acquire() ? 0 : 1;
+    }
+    if (argc != 5) {
+        return 2;
+    }
+    signal(SIGPIPE, SIG_IGN);
+    storage::ManagedRoot root;
+    if (!root.initialize(argv[1]).ok()) {
+        return 3;
+    }
+    process::RealChildRunner children;
+    process::RealHostControl hosts;
+    worker::Worker work(root, children, hosts);
+    worker::WebServer web(work);
+    worker::PhoneChannel channel;
+    if (!web.initialize().ok()) {
+        return 4;
+    }
+    const int control = atoi(argv[2]), raw = atoi(argv[3]), replacement = atoi(argv[4]);
+    const char target[] = "usb:0123456789abcdef0123456789abcdef:worker";
+    channel.attach(core::UniqueFd(raw), target, 1);
+    char input[1024] = {};
+    size_t used = 0;
+    for (;;) {
+        core::Result<uint64_t> now = core::monotonicMs();
+        if (!now.ok()) {
+            return 5;
+        }
+        fd_set readers, writers;
+        FD_ZERO(&readers);
+        FD_ZERO(&writers);
+        FD_SET(control, &readers);
+        int highest = control;
+        web.sets(&readers, &writers, &highest);
+        channel.sets(&readers, &writers, &highest);
+        struct timeval timeout = {0, 10000};
+        if (select(highest + 1, &readers, &writers, NULL, &timeout) < 0 && errno != EINTR) {
+            return 6;
+        }
+        if (FD_ISSET(control, &readers)) {
+            const ssize_t n = recv(control, input + used, sizeof(input) - 1 - used, 0);
+            if (n <= 0) {
+                break;
+            }
+            used += static_cast<size_t>(n);
+            input[used] = 0;
+            char *end = strchr(input, '\n');
+            if (end) {
+                *end = 0;
+                if (!strcmp(input, "QUIT")) {
+                    break;
+                }
+                char reply[2048] = {};
+                if (!strcmp(input, "RECONNECT")) {
+                    channel.attach(core::UniqueFd(replacement), target, now.value());
+                    strcpy(reply, "OK\n");
+                } else if (!strcmp(input, "OWNER")) {
+                    strcpy(reply, owner.acquire() ? "OK\n" : "BUSY\n");
+                } else if (!strcmp(input, "RELEASE")) {
+                    owner.release();
+                    strcpy(reply, "OK\n");
+                } else if (!web.api().local(input, now.value(),
+                                            core::Span<char>(reply, sizeof(reply)))) {
+                    strcpy(reply, "ERR phones\n");
+                }
+                if (send(control, reply, strlen(reply), 0) != static_cast<ssize_t>(strlen(reply))) {
+                    return 7;
+                }
+                used = 0;
+            } else if (used == sizeof(input) - 1) {
+                return 8;
+            }
+        }
+        const bool active = channel.active();
+        channel.poll(web, now.value());
+        web.handle(work, &readers, &writers, now.value());
+        if (active && !channel.active()) {
+            web.usbDetached(now.value());
+        }
+    }
+    web.close(work);
+    return 0;
+}

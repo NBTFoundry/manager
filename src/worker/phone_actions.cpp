@@ -13,8 +13,8 @@ namespace worker {
 PhoneActions::PhoneActions(Worker &worker, storage::PhoneStore &phones,
                            storage::DeveloperStore &developers)
     : worker_(worker), phones_(phones), developers_(developers), keyCandidate_(), keyRemove_(),
-      pairDeadline_(0), pendingDeadline_(0), resultDeadline_(0), candidate_(), resultMessage_(),
-      owner_(), pendingApp_(), result_(), code_(), actionId_() {
+      pairUsb_(false), pairDeadline_(0), pendingDeadline_(0), resultDeadline_(0), candidate_(),
+      resultMessage_(), owner_(), pendingApp_(), result_(), code_(), actionId_() {
 }
 void PhoneActions::clearPending() {
     pendingDeadline_ = 0;
@@ -56,8 +56,8 @@ bool PhoneActions::parsePair(const char *body, storage::Phone &phone) {
     strcpy(phone.name, name);
     return true;
 }
-bool PhoneActions::candidate(const char *id, storage::Phone &phone) const {
-    if (!strcmp(result_, "paired") || !owner_[0] || strcmp(id, owner_) ||
+bool PhoneActions::candidate(const char *id, storage::Phone &phone, bool usb) const {
+    if (pairUsb_ != usb || !strcmp(result_, "paired") || !owner_[0] || strcmp(id, owner_) ||
         strcmp(id, candidate_.id)) {
         return false;
     }
@@ -68,8 +68,9 @@ int PhoneActions::pair(const char *key, const char *nonce, const char *body, uin
                        core::Span<char> out) {
     storage::Phone phones[4], proposed;
     const int count = phones_.list(phones);
-    if (!canPair(now) || count < 0 || count >= 4 || !parsePair(body, proposed) ||
-        !phonePairingCode(nonce, proposed.key, code_) || nbt_fs_random_tx(actionId_)) {
+    if (!canPair(now, pairUsb_) || count < 0 || count >= 4 || !parsePair(body, proposed) ||
+        (!pairUsb_ && !phonePairingCode(nonce, proposed.key, code_)) ||
+        nbt_fs_random_tx(actionId_)) {
         return 409;
     }
     for (int i = 0; i < count; ++i) {
@@ -85,13 +86,18 @@ int PhoneActions::pair(const char *key, const char *nonce, const char *body, uin
     candidate_.paired = static_cast<uint64_t>(epoch);
     strcpy(owner_, key);
     strcpy(result_, "pairing");
-    strcpy(resultMessage_, "Compare the digits and confirm on the car");
+    strcpy(resultMessage_,
+           pairUsb_ ? "Confirm on the car" : "Compare the digits and confirm on the car");
+    if (pairUsb_) {
+        code_[0] = 0;
+    }
     pendingApp_[0] = 0;
     keyCandidate_ = storage::Developer();
     keyRemove_[0] = 0;
-    pendingDeadline_ = pairDeadline_;
+    pendingDeadline_ = pairUsb_ ? now + 60000 : pairDeadline_;
     resultDeadline_ = now + 300000;
-    snprintf(out.data(), out.size(), "PAIR\tpending\t%s\n", code_);
+    snprintf(out.data(), out.size(), pairUsb_ ? "PAIR\tpending\tusb\n" : "PAIR\tpending\t%s\n",
+             code_);
     return 202;
 }
 void PhoneActions::uploaded(const char *key, uint64_t now) {
@@ -214,67 +220,16 @@ int PhoneActions::status(const char *key, uint64_t now, const char *bssid, const
         !strcmp(code, "unkey")) {
         code = "waiting";
     }
-    const int n = !strcmp(code, "paired")
-                      ? snprintf(out.data(), out.size(),
-                                 "STATUS\tpaired\tPhone paired\nCAR\t%s\t%s\n", bssid, host)
-                      : snprintf(out.data(), out.size(), "STATUS\t%s\t%s\n", code,
-                                 message[0] ? message : "Waiting");
+    const int n =
+        !strcmp(code, "paired")
+            ? snprintf(out.data(), out.size(),
+                       !strncmp(host, "usb:", 4) ? "STATUS\tpaired\tPhone paired\nUSB\t%s%s\n"
+                                                 : "STATUS\tpaired\tPhone paired\nCAR\t%s\t%s\n",
+                       !strncmp(host, "usb:", 4) ? host : bssid,
+                       !strncmp(host, "usb:", 4) ? "" : host)
+            : snprintf(out.data(), out.size(), "STATUS\t%s\t%s\n", code,
+                       message[0] ? message : "Waiting");
     return n > 0 && static_cast<size_t>(n) < out.size() ? 200 : 500;
-}
-bool PhoneActions::local(const char *command, uint64_t now, core::Span<char> out) {
-    expire(now);
-    if (!strcmp(command, "PHONE OPEN")) {
-        if (pendingDeadline_ || worker_.state().state == State::Verified ||
-            worker_.state().state == State::Installing) {
-            return false;
-        }
-        pairDeadline_ = now + 60000;
-        snprintf(out.data(), out.size(), "OK\n");
-        return true;
-    }
-    if (!strcmp(command, "PHONE CLOSE")) {
-        pairDeadline_ = 0;
-        if (pendingDeadline_) {
-            clearPending();
-            strcpy(result_, "cancelled");
-            strcpy(resultMessage_, "Rejected on the car");
-        }
-        snprintf(out.data(), out.size(), "OK\n");
-        return true;
-    }
-    if (!strncmp(command, "PHONE YES ", 10) || !strncmp(command, "PHONE NO ", 9)) {
-        const bool yes = command[6] == 'Y';
-        if (!confirm(command + (yes ? 10 : 9), yes, now)) {
-            return false;
-        }
-        snprintf(out.data(), out.size(), "OK %s\n", result_);
-        return strcmp(result_, "failed") != 0;
-    }
-    if (!strcmp(command, "PHONE STATUS")) {
-        storage::Phone phone;
-        if (!pendingDeadline_) {
-            snprintf(out.data(), out.size(), "PHONE\tnone\n");
-        } else if (candidate_.id[0]) {
-            snprintf(out.data(), out.size(), "PHONE\tpair\t%s\t%s\t%s\n", actionId_,
-                     candidate_.name, code_);
-        } else if ((keyCandidate_.id[0] || keyRemove_[0]) && phones_.find(owner_, phone)) {
-            storage::Developer developer = keyCandidate_;
-            char print[20];
-            if (keyRemove_[0] && !developers_.find(keyRemove_, developer)) {
-                return false;
-            }
-            storage::DeveloperStore::fingerprint(developer.id, print);
-            snprintf(out.data(), out.size(), "PHONE\t%s\t%s\t%s\t%s\t%s\n",
-                     keyRemove_[0] ? "unkey" : "key", actionId_, phone.name, developer.name, print);
-        } else if (phones_.find(owner_, phone)) {
-            snprintf(out.data(), out.size(), "PHONE\tremove\t%s\t%s\t%s\n", actionId_, phone.name,
-                     pendingApp_);
-        } else {
-            return false;
-        }
-        return true;
-    }
-    return false;
 }
 } // namespace worker
 } // namespace nbt

@@ -144,8 +144,8 @@ void sectionsView(const UiController &ui, UiView &v) {
 }
 
 void sectionPageView(const UiController &ui, UiView &v) {
-    static const TextId kEntryTexts[kManagerEntries] = {T_LANGUAGE, T_PAIR_PHONE, T_PAIRED_PHONES,
-                                                        T_STATUS,   T_SELF_TEST,  T_TOOLS};
+    static const TextId kEntryTexts[kManagerEntries] = {T_LANGUAGE, T_ADD_PHONE, T_PAIRED_PHONES,
+                                                        T_STATUS,   T_SELF_TEST, T_TOOLS};
     textf(v.title, sizeof(v.title), settingsSectionName(ui.settingsSection));
     if (ui.message[0] && v.lineCount < kLines) {
         ViewBuilder::formatText(v.lines[v.lineCount++], sizeof(v.lines[0]), "%s", ui.message);

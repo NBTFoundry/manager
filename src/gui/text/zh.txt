@@ -27,7 +27,7 @@ autostart_paused = 多次启动失败后已暂停：请在此手动启动 {1} �
 section_display = 显示
 section_controller = 控制器
 section_sound = 声音
-section_phone = 手机
+section_phone = 配对
 section_maintenance = 维护
 shortcuts = 应用快捷方式
 shortcuts_note = iDrive：媒体，App Manager 之后；可存到收藏按键
@@ -385,3 +385,15 @@ app_order_reset = 已按 A–Z 排序
 
 install_progress = 总体进度
 install_approval = 等待确认
+
+# USB phone connection
+add_phone = 添加手机
+pair_usb = USB
+pair_wifi = Wi-Fi
+usb_phone_stop = 释放 USB
+usb_phone_connect = 连接并解锁手机
+usb_phone_unlock = 解锁手机以继续
+usb_phone_open = 在手机上打开 NBT Manager
+usb_phone_reconnect = 若无法连接，请拔下后重新连接
+usb_phone_busy = USB 正在使用或不可用
+usb_phone_release = 停止配件应用，然后重新连接 USB

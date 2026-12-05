@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # Phone access
 
-A phone is accepted once: the car and the phone show the same six digits and the
-driver confirms on iDrive. After that, package installs, updates and uninstalls
+A phone is accepted once: USB uses a No/Yes prompt on iDrive; Wi-Fi shows the
+same six digits on the car and phone before the driver confirms. After that, package installs, updates and uninstalls
 are requested with per-car P-256 signatures and confirmed on the car; declared
 application settings apply without a confirmation. Packages come from files. A
 phone can remember any number of cars; each car accepts four phones. The phone
@@ -89,3 +89,10 @@ install, settings, uninstall and the wake rule. Fuzz targets cover signatures,
 pairing and wake contexts. The phone app's contract test
 (`NBTFoundry/mobile-app: yarn test:contract`) runs its TypeScript protocol against
 the same host worker and door.
+
+## Android USB
+
+The worker also accepts Android USB requests while App Manager is open. Pair
+through Settings → Pairing → Add Phone → USB with a Yes/No car prompt. The phone
+remembers the method per car and USB never joins Wi-Fi. Unlock/consent/reconnect
+and exclusive wired Android Auto ownership are described in [USB phone access](usb-phone-access.md).

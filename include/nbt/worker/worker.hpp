@@ -28,7 +28,15 @@ enum class Ended { None, Cancelled, Expired };
 /* Screen: started or shown, and its host has the application surface, so the
  * GUI hands it the panel. ScreenTaken: another application's host has it.
  * Incompatible: this manager does not run it until it is updated (app_compat.h). */
-enum class StartResult { Started, AlreadyRunning, Screen, ScreenTaken, Quarantined, Incompatible };
+enum class StartResult {
+    Started,
+    AlreadyRunning,
+    Screen,
+    ScreenTaken,
+    Quarantined,
+    Incompatible,
+    UsbBusy
+};
 
 struct WorkerState {
     WorkerState();

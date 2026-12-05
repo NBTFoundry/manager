@@ -26,7 +26,7 @@ autostart_paused = En pausa tras arranques fallidos: inicia {1} una vez desde aq
 section_display = Pantalla
 section_controller = Controlador
 section_sound = Sonido
-section_phone = Teléfono
+section_phone = Vinculación
 section_maintenance = Mantenimiento
 shortcuts = Accesos directos
 shortcuts_note = En iDrive: Media, tras App Manager; se guardan en teclas favoritas
@@ -384,3 +384,15 @@ app_order_reset = Apps ordenadas de la A a la Z
 
 install_progress = Progreso total
 install_approval = Esperando confirmación
+
+# USB phone connection
+add_phone = Añadir teléfono
+pair_usb = USB
+pair_wifi = Wi-Fi
+usb_phone_stop = Liberar USB
+usb_phone_connect = Conecta y desbloquea el teléfono
+usb_phone_unlock = Desbloquea el teléfono para continuar
+usb_phone_open = Abre NBT Manager en el teléfono
+usb_phone_reconnect = Si no conecta, desconecta y vuelve a conectar
+usb_phone_busy = USB ocupado o no disponible
+usb_phone_release = Cierra la app del accesorio y reconecta USB

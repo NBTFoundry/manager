@@ -34,11 +34,16 @@ AccessoryService::~AccessoryService() {
 
 bool AccessoryService::start(const char *app, int fd) {
     stop();
+    if (!ownership_.acquire()) {
+        nbt_logf("host: USB in use; release USB phone access or stop the accessory app");
+        return false;
+    }
     if (!frame_) {
         frame_ = static_cast<uint8_t *>(malloc(NBT_ACCESSORY_FRAME_MAX));
         out_ = static_cast<uint8_t *>(malloc(NBT_ACCESSORY_FRAME_MAX));
     }
     if (!app || strlen(app) >= sizeof(app_) || fd < 0 || !frame_ || !out_ || pipe(wake_)) {
+        ownership_.release();
         return false;
     }
     memcpy(app_, app, strlen(app) + 1);
@@ -85,6 +90,7 @@ void AccessoryService::stop() {
         pumpRunning_ = false;
     }
     port_.stop();
+    ownership_.release();
     int *const fds[] = {&fd_, &wake_[0], &wake_[1]};
     for (unsigned i = 0; i < 3; ++i) {
         if (*fds[i] >= 0) {

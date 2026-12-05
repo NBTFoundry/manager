@@ -1117,3 +1117,111 @@ body `<app>\t<installed-sequence>\n`. The response is the installed PNG as an
 a different installed sequence or app being updated returns 409, and an invalid
 request returns 400. This route reads only the reserved icon path. Older Managers
 return an unsupported-route error. The phone caches it by car, app, and sequence.
+
+## USB phone transport 1
+
+Android USB access uses the same worker routes, P-256 keys, nonces, upload staging,
+verification and local approvals as the paired-phone HTTP protocol above. The
+head unit hosts Android Open Accessory with manufacturer `NBTFoundry`, model
+`Manager`, version `1`, and its random `state/manager/car-id` as the serial hint.
+App Manager must be open; USB phone access holds the cooperating AOA ownership
+lease until Release USB or manager exit. Wired Android Auto uses that same lease.
+An accessory already present at start needs unplug/replug rather than a reset or
+a takeover of its previous Android Auto identity. An old bridge host that predates
+the common lease must be stopped before testing this transport.
+
+The platform adapter supplies an established bidirectional byte stream. Stream
+establishment direction is independent from protocol roles: the phone requests,
+the head unit serves and approves. Future accepted-stream adapters use the same
+contract. No Apple adapter is enabled in this implementation.
+
+Each record is a 12-byte header followed by at most 4096 payload bytes:
+
+| Offset | Bytes | Value |
+| --- | --- | --- |
+| 0 | 4 | ASCII `NBU1` |
+| 4 | 1 | Kind: HELLO=1, OPEN=2, DATA=3, END=4, RESET=5, ACK=6, HEARTBEAT=7 |
+| 5 | 1 | Reserved, zero |
+| 6 | 2 | Payload length, unsigned big endian, 0–4096 |
+| 8 | 4 | Request ID, unsigned big endian; zero only for HELLO/HEARTBEAT |
+
+Only DATA and HELLO may carry payload. The phone sends empty HELLO; the car
+replies HELLO containing exactly `usb:<32 lowercase hex car-id>:worker` as ASCII,
+without newline. This unsigned discovery value is not proof of car authenticity.
+A saved USB car requires an exact identity match. HELLO precedes any OPEN. A new native app session can send HELLO again on the
+same physical stream: this discards the previous logical request and invalidates
+an unapproved proposal and old USB nonces, discards buffered old HTTP bytes, resets IDs and returns the same target. Example phone HELLO (hex):
+`4e4255310100000000000000`.
+
+OPEN begins one HTTP request; IDs strictly increase on this stream and must
+never wrap or be reused. Request bytes are DATA carrying the existing HTTP/1.1
+syntax, with the logical USB target as Host. After all bytes, the phone sends
+END (half-close). The worker responds with DATA containing the complete HTTP
+reply then END. Close of one HTTP request leaves the cable available. Both
+senders wait for ACK after each DATA before sending another DATA; ACK means its
+bounded payload has been consumed or forwarded, never approval of its content.
+ACK carries the same request ID and no payload. At most one request runs at a
+time. Split and coalesced records are valid; raw accessory reads always drain a
+full USB transfer into a native buffer before parsing. Adapter writes are at
+most 16 KiB, and framed writes at most 4108 bytes.
+
+An early HTTP refusal may arrive before the phone finishes uploading: it stops
+sending further body bytes and sends END. Already queued DATA is drained and
+acknowledged, keeping the refusal and the next request usable. RESET cancels a
+logical request. Android cancellation may instead close the physical stream;
+this closes the worker-side request and discards incomplete staging. Detach
+invalidates an unapproved USB pairing action. It preserves the remaining initial
+pairing window and already approved transactions; reconnect queries results
+instead of automatically retrying mutations. Invalid kinds, reserved bits,
+lengths, IDs or lifecycle transitions close the stream. The phone sends an empty HEARTBEAT with ID zero every two seconds while its
+foreground channel is held. Ten seconds without phone bytes closes the stream,
+so a locked/background/dead app returns the car to unlock/reconnect guidance
+even when closing Android's descriptor does not re-enumerate USB. The HTTP handler
+retains its 15-second I/O idle and ten-minute total request deadlines.
+
+USB signing uses the same method, route, nonce, body length and SHA-256 fields
+but the domain `NBT-REQ-USB-1`. The trusted connection context selects this domain,
+not the supplied Host header. Network listeners retain `NBT-REQ-1`. The nonce
+reply body is `NBT-REQ-USB-1\n`; headers retain their existing contract. The exact
+canonical fixture below ends with LF:
+
+```text
+NBT-REQ-USB-1
+GET
+/v1/apps
+usb:0123456789abcdef0123456789abcdef:worker
+0000000000000000000000000000000000000000000000000000000000000000
+0
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+```
+
+SHA-256 of those ASCII bytes: `59e1cdb9a7afb4acab4b209164d320ef3456fe839b1824f8c464bb1f8221b155`.
+Signatures cannot be replayed across USB and Wi-Fi, or against a different target.
+This adds no mutual car authentication or encryption.
+
+Local `PHONE OPEN USB` enables/persists USB access and opens a five-minute wait
+for cable, unlock and Android consent; USB opening does not require SESSION,
+Wi-Fi credentials or a BSSID. It accepts pairing only on USB. A ready phone's
+valid signed proposal starts the separate 60-second local approval deadline.
+The reply is exactly `PAIR\tpending\tusb\n`. Local PHONE STATUS reports
+`PHONE\tpair\t<immutable action-id>\t<phone name>\tusb`; iDrive shows No/Yes
+without digits. No phone approval route exists. Only local Yes registers the
+proposed key. Successful signed status is:
+
+```text
+STATUS	paired	Phone paired
+USB	usb:0123456789abcdef0123456789abcdef:worker
+```
+
+Tabs above are literal. Existing Wi-Fi PAIR and CAR replies are unchanged.
+`PHONE USB OFF` releases USB and persists its disabled state. Closing a pairing
+window retains normal USB access while App Manager is open. Local PHONE STATUS
+can report `PHONE\tusb-wait` when enabled without a ready channel: the screen
+asks to plug in/unlock the phone; silence is recovery guidance, not a measured
+lock diagnosis. These local commands never travel on the phone stream.
+
+A phone saves either Wi-Fi credentials/address or USB car identity per car, with
+its existing opaque key reference. Legacy records migrate to Wi-Fi. USB cars
+make no Wi-Fi join, permission, retry or fallback calls. Switching cars releases
+the previous connection. Native USB requires a new Android store build; older
+builds and iOS continue to offer their supported Wi-Fi pairing.

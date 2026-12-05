@@ -259,11 +259,11 @@ static void test_language_screen(void) {
     CHECK(!strcmp(v.title, "Anzeige") && !strcmp(v.items[0], "Sprache: Automatisch (Deutsch)"));
     PRESS(ui, KeyBack);
     v = view(ui);
-    CHECK(!strcmp(v.title, "Einstellungen") && !strcmp(v.items[3], "Telefon") &&
+    CHECK(!strcmp(v.title, "Einstellungen") && !strcmp(v.items[3], "Kopplung") &&
           !strcmp(v.items[4], "App-Kurzbefehle") && !strcmp(v.items[5], "Wartung"));
     ui.focus = SectionPhone;
     PRESS(ui, KeySelect);
-    CHECK(!strcmp(view(ui).items[0], "Telefon koppeln"));
+    CHECK(!strcmp(view(ui).items[0], "Telefon hinzuf\303\274gen"));
     PRESS(ui, KeyBack);
     ui.focus = SectionMaintenance;
     PRESS(ui, KeySelect);

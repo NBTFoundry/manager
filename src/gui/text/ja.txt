@@ -27,7 +27,7 @@ autostart_paused = 起動の失敗が続いたため一時停止中：ここか�
 section_display = 表示
 section_controller = コントローラー
 section_sound = サウンド
-section_phone = スマートフォン
+section_phone = ペアリング
 section_maintenance = メンテナンス
 shortcuts = アプリのショートカット
 shortcuts_note = iDrive：メディア、App Manager の後。お気に入りボタンに登録できます
@@ -385,3 +385,15 @@ app_order_reset = アプリを A–Z 順に並べ替えました
 
 install_progress = 全体の進捗
 install_approval = 確認待ち
+
+# USB phone connection
+add_phone = 電話を追加
+pair_usb = USB
+pair_wifi = Wi-Fi
+usb_phone_stop = USB を解放
+usb_phone_connect = 電話を接続してロックを解除
+usb_phone_unlock = 続行するには電話のロックを解除
+usb_phone_open = 電話で NBT Manager を開く
+usb_phone_reconnect = 接続できない場合はケーブルを再接続
+usb_phone_busy = USB は使用中または利用不可
+usb_phone_release = アクセサリアプリを終了して USB を再接続

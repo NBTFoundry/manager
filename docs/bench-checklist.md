@@ -467,3 +467,13 @@ then these rows. NBT-AAD's notes are the reference for what differs.
 | Gauges and Diagnostics | The B58's readings and the fault-code units answer through the gateway |
 | Screens kept (692, 1013, 1023) | Phone open refused while a camera view or a Bluetooth pairing's phone-name screen shows; the manager's window is not hidden by either when already up |
 | Head unit (bridge 1.20) | Self test: `unit.firmware` names the build, `unit.wifi` the Wi-Fi parts, `native.headunit` an answer size (its `head unit F101` lines in the self test's log); the debug log's `head unit:` lines at the worker's start |
+
+## Android USB phone candidate
+
+Follow [USB phone access](usb-phone-access.md) and its hardware matrix before
+release. Test without head-unit Wi-Fi or phone Wi-Fi, with USB debugging off.
+Verify car-side Yes/No without digits, unlock guidance, saved USB mode, per-car
+method selection, large transfers/cancellation and approved-work recovery after
+detach. Release USB and unplug/replug before testing wired Android Auto; verify
+both ownership directions and OEM driver restoration. Host/VM checks are separate
+from these physical acceptance checks.

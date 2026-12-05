@@ -99,6 +99,9 @@ void updateUiStatus(UiController &ui) {
         return;
     case Waiting:
     case Pairing:
+        if (ui.screen == Pairing && ui.phoneUsb && s.state == W_IDLE) {
+            return;
+        }
         if (s.state == W_SESSION && !s.app[0]) {
             return;
         }

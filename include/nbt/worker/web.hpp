@@ -6,6 +6,8 @@
 #include "nbt/core/unique_fd.hpp"
 #include "nbt/worker/http.hpp"
 #include "nbt/worker/phone_api.hpp"
+#include "nbt/worker/phone_channel.hpp"
+#include "nbt/worker/phone_usb.hpp"
 #include "nbt/worker/worker.hpp"
 #include <openssl/sha.h>
 
@@ -77,6 +79,16 @@ private:
 class WebServer {
 public:
     explicit WebServer(Worker &worker);
+    bool startUsb();
+    void stopUsb();
+    bool usbReady() const {
+        return channel_.ready();
+    }
+    bool usbEnabled() const {
+        return usbEnabled_;
+    }
+    void pollUsb(uint64_t nowMs);
+    void usbDetached(uint64_t nowMs);
     PhoneApi &api() {
         return api_;
     }
@@ -96,6 +108,7 @@ public:
     bool listeningOn(const char *interfaceName) const;
     void close(Worker &worker);
     void dropClients(Worker &worker);
+    bool acceptStream(core::UniqueFd fd, const char *target, uint64_t nowMs);
     void sets(fd_set *readers, fd_set *writers, int *highest);
     void handle(Worker &worker, const fd_set *readers, const fd_set *writers, uint64_t nowMs);
     bool listening() const {
@@ -120,12 +133,18 @@ private:
     void openFirewall(Listener &listener);
     void accept(unsigned index, uint64_t nowMs);
 
+    Worker &worker_;
+    PhoneUsb usb_;
+    PhoneChannel channel_;
+    bool usbEnabled_;
+    char usbTarget_[64];
     PhoneApi api_;
     Listener listeners_[kWebListeners];
     uint64_t firewallMs_;
     WebConnection clients_[kWebClients];
     /* The listener each client came through: its address is the one requests sign. */
     unsigned via_[kWebClients];
+    char targets_[kWebClients][128];
 };
 
 } // namespace worker

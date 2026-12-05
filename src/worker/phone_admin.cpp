@@ -34,8 +34,21 @@ core::Status IpcDispatcher::handlePhone(const char *command, uint64_t now) {
         if (ok) {
             snprintf(output, sizeof(output), "OK\n");
         }
+    } else if (!strcmp(command, "PHONE USB OFF")) {
+        web_.stopUsb();
+        ok = phones.setUsbEnabled(false);
+        snprintf(output, sizeof(output), "OK\n");
+    } else if (!strcmp(command, "PHONE OPEN USB")) {
+        if (!web_.startUsb()) {
+            return control_.respond("ERR usb-busy\n");
+        }
+        ok = web_.api().local(command, now, core::Span<char>(output, sizeof(output)));
     } else {
         ok = web_.api().local(command, now, core::Span<char>(output, sizeof(output)));
+    }
+    if (ok && !strcmp(command, "PHONE STATUS") && !strcmp(output, "PHONE\tnone\n") &&
+        web_.usbEnabled() && !web_.usbReady()) {
+        snprintf(output, sizeof(output), "PHONE\tusb-wait\n");
     }
     return control_.respond(ok ? output : "ERR phones\n");
 }

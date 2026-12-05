@@ -17,10 +17,12 @@ namespace nbt {
 namespace worker {
 PhoneApi::PhoneApi(Worker &worker)
     : worker_(worker), root_(worker.root()), phones_(root_), developers_(root_),
-      actions_(worker, phones_, developers_), files_(worker), door_(false), receiving_(false),
-      systemLog_(false), wakeMs_(0), wakeToldMs_(0), bssid_(), host_(), wakePath_() {
+      actions_(worker, phones_, developers_), files_(worker), door_(false), usb_(false),
+      receiving_(false), systemLog_(false), wakeMs_(0), wakeToldMs_(0), bssid_(), host_(),
+      wakePath_() {
 }
-void PhoneApi::address(const char *host, const char *bssid) {
+void PhoneApi::address(const char *host, const char *bssid, bool usb) {
+    usb_ = usb;
     snprintf(host_, sizeof(host_), "%s", host);
     snprintf(bssid_, sizeof(bssid_), "%s", bssid);
 }
@@ -57,15 +59,16 @@ bool PhoneApi::begin(const http::Request &request, uint64_t now) {
          request.route == http::Remove || request.route == http::Status || files || keyChange)) {
         return false;
     }
-    if (!nonces_.take(request.nonce, now) || !nonces_.signatureAllowed(now)) {
+    if (!nonces_.take(request.nonce, now, usb_) || !nonces_.signatureAllowed(now)) {
         return false;
     }
     if (request.route == http::Pair) {
-        return actions_.canPair(now) && !receiving_ && worker_.state().state != State::Verified &&
+        return actions_.canPair(now, usb_) && !receiving_ &&
+               worker_.state().state != State::Verified &&
                worker_.state().state != State::Installing;
     }
     storage::Phone phone;
-    if (request.route == http::Status && actions_.candidate(request.keyId, phone)) {
+    if (request.route == http::Status && actions_.candidate(request.keyId, phone, usb_)) {
         return true;
     }
     if (!phones_.find(request.keyId, phone)) {
@@ -87,7 +90,7 @@ bool PhoneApi::authorized(const http::Request &request, const unsigned char hash
         if (!PhoneActions::parsePair(body, phone) || strcmp(phone.id, request.keyId)) {
             return false;
         }
-    } else if (!(request.route == http::Status && actions_.candidate(request.keyId, phone)) &&
+    } else if (!(request.route == http::Status && actions_.candidate(request.keyId, phone, usb_)) &&
                !phones_.find(request.keyId, phone)) {
         return false;
     }
@@ -96,7 +99,7 @@ bool PhoneApi::authorized(const http::Request &request, const unsigned char hash
     return nbt_hex_decode(request.signature, signature, length) == 0 &&
            phoneRequestDigest(request.method == http::Get ? "GET" : "POST",
                               http::path(request.route), request.host, request.nonce,
-                              request.contentLength, hash, digest) &&
+                              request.contentLength, hash, digest, usb_) &&
            crypto::EcPublicKey::verify(phone.key, core::Span<const uint8_t>(digest, 32),
                                        core::Span<const uint8_t>(signature, length));
 }
@@ -169,7 +172,7 @@ int PhoneApi::execute(const http::Request &request, const char *body, uint64_t n
     actions_.expire(now);
     switch (request.route) {
     case http::Nonce:
-        snprintf(out.data(), out.size(), "NBT-REQ-1\n");
+        snprintf(out.data(), out.size(), "%s\n", usb_ ? "NBT-REQ-USB-1" : "NBT-REQ-1");
         return 200;
     case http::Apps:
         return phoneApplications(worker_, out);
@@ -185,7 +188,7 @@ int PhoneApi::execute(const http::Request &request, const char *body, uint64_t n
     case http::Theme: // the door too
         return phoneTheme(worker_, out);
     case http::Pair:
-        if (!bssid_[0]) {
+        if (!usb_ && !bssid_[0]) {
             return 503;
         }
         return actions_.pair(request.keyId, request.nonce, body, now, out);
@@ -225,6 +228,11 @@ int PhoneApi::execute(const http::Request &request, const char *body, uint64_t n
     default:
         return 400;
     }
+}
+void PhoneApi::usbDetached(uint64_t now) {
+    nonces_.clearUsb();
+    char reply[64];
+    (void)actions_.local("PHONE DETACH", now, core::Span<char>(reply, sizeof(reply)));
 }
 bool PhoneApi::local(const char *command, uint64_t now, core::Span<char> out) {
     return actions_.local(command, now, out);

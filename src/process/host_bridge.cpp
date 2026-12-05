@@ -45,12 +45,12 @@ HostBridge::~HostBridge() {
     stop();
 }
 
-void HostBridge::prepare(nbt_fs *fs, const char *app, const char *grantCaps,
+bool HostBridge::prepare(nbt_fs *fs, const char *app, const char *grantCaps,
                          const nbt_bridge_requirement &need, nbt_app_environment *environment) {
     fs_ = fs;
     dir_ = nbt_fs_bridge_dir(fs);
     if (!app || strlen(app) > NBT_HOLD_APP_MAX || !dir_ || !grantCaps) {
-        return;
+        return grantCaps && !nbt_bridge_cap_has(grantCaps, "accessory");
     }
     memcpy(app_, app, strlen(app) + 1);
     if (nbt_bridge_cap_has(grantCaps, "hold")) {
@@ -85,7 +85,9 @@ void HostBridge::prepare(nbt_fs *fs, const char *app, const char *grantCaps,
     prepareDiag(need, grantCaps, environment);
     prepareSomeip(need, grantCaps, environment);
     prepareDsi(need, grantCaps, environment);
-    prepareAccessory(grantCaps, environment);
+    if (!prepareAccessory(grantCaps, environment)) {
+        return false;
+    }
     prepareCarLinks(need, grantCaps, environment);
     nbt_net_policy policy;
     if (need.net[0] && nbt_bridge_cap_has(grantCaps, "net") &&
@@ -114,6 +116,7 @@ void HostBridge::prepare(nbt_fs *fs, const char *app, const char *grantCaps,
             nbt_app_environment_remove(environment, entry);
         }
     }
+    return true;
 }
 
 void HostBridge::prepareDiag(const nbt_bridge_requirement &need, const char *grantCaps,

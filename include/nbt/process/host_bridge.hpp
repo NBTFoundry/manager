@@ -51,7 +51,7 @@ public:
     ~HostBridge();
     /* Before the spawn, by grant. What cannot be provided is left out, and its
      * variables taken out of `environment`, as for the status channel. */
-    void prepare(nbt_fs *fs, const char *app, const char *grantCaps,
+    bool prepare(nbt_fs *fs, const char *app, const char *grantCaps,
                  const nbt_bridge_requirement &need, nbt_app_environment *environment);
     int holdFd() const {
         return holdFd_;
@@ -112,7 +112,7 @@ private:
                        nbt_app_environment *environment);
     void prepareDsi(const nbt_bridge_requirement &need, const char *grantCaps,
                     nbt_app_environment *environment);
-    void prepareAccessory(const char *grantCaps, nbt_app_environment *environment);
+    bool prepareAccessory(const char *grantCaps, nbt_app_environment *environment);
     void prepareCarLinks(const nbt_bridge_requirement &need, const char *grantCaps,
                          nbt_app_environment *environment);
 

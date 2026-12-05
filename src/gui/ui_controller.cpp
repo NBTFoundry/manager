@@ -41,8 +41,8 @@ void UiController::clearSecrets() {
 
 void UiController::go(Screen nextScreen) {
     appMenu.leave(focus);
-    if ((screen == Pairing || screen == Waiting) && nextScreen != Pairing &&
-        nextScreen != Waiting) {
+    if ((screen == Pairing || screen == Waiting || screen == PairMethod) && nextScreen != Pairing &&
+        nextScreen != Waiting && nextScreen != PairMethod) {
         clearSecrets();
     }
     if (nextScreen != RestartIdrive) {
@@ -154,6 +154,8 @@ size_t UiController::itemCount() const {
     case Uninstall:
     case SshConfirm:
         return 2;
+    case PairMethod:
+        return 4;
     case Phones:
         return phoneCount + 1;
     case SettingsSections:
@@ -233,7 +235,7 @@ core::Status UiController::view(UiView &viewRef) const {
 core::Status UiController::pairingLink(core::Span<char> output) const {
     char *out = output.data();
     const size_t size = output.size();
-    if (!out || !size || screen != Pairing || !hasWifi()) {
+    if (!out || !size || screen != Pairing || phoneUsb || !hasWifi()) {
         return core::Status::error(EPERM, "Wi-Fi code unavailable");
     }
     return wifiCodeText(wifiSsid, wifiPass.data(), output);

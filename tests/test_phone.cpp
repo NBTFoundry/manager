@@ -2,6 +2,7 @@
 #include "nbt/core/text.hpp"
 #include "nbt/crypto/ec_public_key.hpp"
 #include "nbt/gui/phone_wake.hpp"
+#include "nbt/util.h"
 #include "nbt/worker/phone_auth.hpp"
 #include "nbt/worker/self_test.hpp"
 #include "nbt/worker/worker.hpp"
@@ -60,6 +61,12 @@ static bool run() {
     TEST_CHECK(!full.issue(1, nonce));
     TEST_CHECK(full.issue(60001, nonce));
     TEST_CHECK(!full.issue(UINT64_MAX, nonce));
+    char wifiNonce[65], usbNonce[65];
+    nbt::worker::PhoneNonces scoped;
+    TEST_CHECK(scoped.issue(1, wifiNonce) && scoped.issue(1, usbNonce, true));
+    TEST_CHECK(!scoped.take(wifiNonce, 2, true));
+    scoped.clearUsb();
+    TEST_CHECK(scoped.take(wifiNonce, 2) && !scoped.take(usbNonce, 2, true));
     memset(nonce, '0', 64);
     nonce[64] = 0;
     unsigned char body[32];
@@ -76,6 +83,16 @@ static bool run() {
         !nbt::worker::phoneRequestDigest("GET", "/v1/apps\n", "host", nonce, 0, body, digest));
     TEST_CHECK(
         !nbt::worker::phoneRequestDigest("DELETE", "/v1/apps", "host", nonce, 0, body, digest));
+    unsigned char usbDigest[32], expectedUsb[32];
+    TEST_CHECK(nbt::worker::phoneRequestDigest("GET", "/v1/apps",
+                                               "usb:0123456789abcdef0123456789abcdef:worker", nonce,
+                                               0, body, usbDigest, true));
+    TEST_CHECK(nbt_hex_decode("59e1cdb9a7afb4acab4b209164d320ef3456fe839b1824f8c464bb1f8221b155",
+                              expectedUsb, 32) == 0);
+    TEST_CHECK(!memcmp(usbDigest, expectedUsb, 32));
+    TEST_CHECK(nbt::worker::phoneRequestDigest(
+        "GET", "/v1/apps", "usb:0123456789abcdef0123456789abcdef:worker", nonce, 0, body, digest));
+    TEST_CHECK(memcmp(usbDigest, digest, 32));
     char code[7];
     TEST_CHECK(nbt::worker::phonePairingCode(nonce, pub, code) && strlen(code) == 6);
     TEST_CHECK(signingVectors());

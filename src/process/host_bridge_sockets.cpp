@@ -82,10 +82,10 @@ void HostBridge::prepareDsi(const nbt_bridge_requirement &need, const char *gran
     (void)fcntl(dsiChild_, F_SETFD, FD_CLOEXEC);
 }
 
-void HostBridge::prepareAccessory(const char *grantCaps, nbt_app_environment *environment) {
+bool HostBridge::prepareAccessory(const char *grantCaps, nbt_app_environment *environment) {
     int pair[2] = {-1, -1};
     if (!nbt_bridge_cap_has(grantCaps, "accessory")) {
-        return;
+        return true;
     }
     // A stream: the phone's reads wait while the application is behind.
     bool ok = !socketpair(AF_UNIX, SOCK_STREAM, 0, pair);
@@ -95,13 +95,14 @@ void HostBridge::prepareAccessory(const char *grantCaps, nbt_app_environment *en
         (void)setsockopt(pair[i], SOL_SOCKET, SO_RCVBUF, &room, sizeof(room));
     }
     if (!ok || !accessory_.start(app_, pair[0])) {
-        nbt_logf("host %s: no accessory channel (errno %d); started without", app_, errno);
+        nbt_logf("host %s: no accessory channel (errno %d); start refused", app_, errno);
         closePair(pair);
         nbt_app_environment_remove(environment, "NBT_ACCESSORY_FD=16");
-        return;
+        return false;
     }
     accessoryChild_ = pair[1];
     (void)fcntl(accessoryChild_, F_SETFD, FD_CLOEXEC);
+    return true;
 }
 
 void HostBridge::prepareCarLinks(const nbt_bridge_requirement &need, const char *grantCaps,

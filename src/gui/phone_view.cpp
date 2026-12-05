@@ -19,6 +19,19 @@ void item(UiView &v, TextId id) {
 void phoneView(const UiController &ui, UiView &v) {
     if (ui.screen == RestartIdrive) {
         setupView(ui, v);
+    } else if (ui.screen == PairMethod) {
+        title(v, T_ADD_PHONE);
+        item(v, T_PAIR_USB);
+        item(v, T_PAIR_WIFI);
+        item(v, T_USB_PHONE_STOP);
+        item(v, T_BACK);
+    } else if (ui.screen == Pairing && ui.phoneUsb) {
+        title(v, T_PAIR_PHONE);
+        line(v, T_USB_PHONE_CONNECT);
+        line(v, T_USB_PHONE_UNLOCK);
+        line(v, T_USB_PHONE_OPEN);
+        line(v, T_USB_PHONE_RECONNECT);
+        item(v, T_CANCEL);
     } else if (ui.screen == Pairing) {
         char seconds[12];
         snprintf(seconds, sizeof(seconds), "%u", ui.pairingLeftS);
@@ -45,8 +58,10 @@ void phoneView(const UiController &ui, UiView &v) {
         item(v, add ? T_YES_ADD_KEY : T_YES_REMOVE_KEY);
     } else if (ui.screen == PhoneConfirm) {
         title(v, T_PAIR_QUESTION, ui.phoneName);
-        line(v, T_CONFIRM_CODE);
-        snprintf(v.code, sizeof(v.code), "%.3s %.3s", ui.phoneCode, ui.phoneCode + 3);
+        if (!ui.phoneUsb) {
+            line(v, T_CONFIRM_CODE);
+            snprintf(v.code, sizeof(v.code), "%.3s %.3s", ui.phoneCode, ui.phoneCode + 3);
+        }
         item(v, T_NO);
         item(v, T_YES_PAIR);
     } else if (ui.screen == Phones) {

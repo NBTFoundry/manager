@@ -47,7 +47,9 @@ bool allowedInterface(const char *interfaceName) {
 
 } // namespace
 
-WebServer::WebServer(Worker &worker) : api_(worker), listeners_(), firewallMs_(0), via_() {
+WebServer::WebServer(Worker &worker)
+    : worker_(worker), usbEnabled_(false), usbTarget_(), api_(worker), listeners_(), firewallMs_(0),
+      via_(), targets_() {
     for (unsigned i = 0; i < kWebListeners; ++i) {
         listeners_[i].firewall = false;
         listeners_[i].interface[0] = listeners_[i].host[0] = listeners_[i].bssid[0] = 0;
@@ -183,6 +185,7 @@ void WebServer::close(Worker &worker) {
 }
 
 void WebServer::sets(fd_set *readers, fd_set *writers, int *highest) {
+    channel_.sets(readers, writers, highest);
     for (unsigned i = 0; i < kWebListeners; ++i) {
         if (listeners_[i].fd.valid()) {
             FD_SET(listeners_[i].fd.get(), readers);
@@ -222,12 +225,14 @@ void WebServer::accept(unsigned index, uint64_t nowMs) {
     if (i < kWebClients && fd.get() < FD_SETSIZE && privateFd(fd.get()).ok()) {
         clients_[i].acceptClient(std::move(fd), nowMs);
         via_[i] = index;
+        targets_[i][0] = 0;
     }
 }
 
 void WebServer::handle(Worker &worker, const fd_set *readers, const fd_set *writers,
                        uint64_t nowMs) {
     (void)worker;
+    pollUsb(nowMs);
     // The door's rules again every 10 s: they go when the car reloads its ruleset.
     const bool refresh = api_.door() && (nowMs < firewallMs_ || nowMs - firewallMs_ >= 10000);
     for (unsigned i = 0; i < kWebListeners; ++i) {
@@ -252,7 +257,8 @@ void WebServer::handle(Worker &worker, const fd_set *readers, const fd_set *writ
         }
         // Pairing and status replies name the address and access point the phone came through.
         const Listener &via = listeners_[via_[i] < kWebListeners ? via_[i] : 0];
-        api_.address(via.host, via.bssid);
+        const char *target = targets_[i][0] ? targets_[i] : via.host;
+        api_.address(target, targets_[i][0] ? "" : via.bssid, targets_[i][0] != 0);
         if (nowMs < connection.lastMs() || nowMs - connection.lastMs() > kConnectionTimeoutMs) {
             connection.closeClient(api_);
             continue;
@@ -264,7 +270,7 @@ void WebServer::handle(Worker &worker, const fd_set *readers, const fd_set *writ
             continue;
         }
         if (FD_ISSET(connection.fd(), readers) &&
-            !connection.readClient(via.host, api_, nowMs).ok()) {
+            !connection.readClient(target, api_, nowMs).ok()) {
             connection.closeClient(api_);
             continue;
         }

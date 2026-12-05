@@ -19,6 +19,8 @@ public:
     bool find(const char *id, Phone &output);
     bool add(const Phone &phone);
     bool remove(const char *id);
+    bool usbEnabled();
+    bool setUsbEnabled(bool enabled);
     bool openEnabled();
     bool setOpenEnabled(bool enabled);
     static bool nameValid(const char *name);

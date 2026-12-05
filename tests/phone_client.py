@@ -19,6 +19,7 @@ class SoftwarePhone:
         self.id = hashlib.sha256(self.public).hexdigest()
         self.name = name
         self.nonces = {}
+        self.domain = "NBT-REQ-1"
 
     @staticmethod
     def http(host, method, path, body=b'', headers=None):
@@ -38,7 +39,7 @@ class SoftwarePhone:
             assert status == 200, status
             nonce = headers['X-NBT-Nonce']
         digest = hashlib.sha256(body if signed_body is None else signed_body).hexdigest()
-        canonical = f'NBT-REQ-1\n{method}\n{path}\n{host}\n{nonce}\n{len(body)}\n{digest}\n'.encode()
+        canonical = f'{self.domain}\n{method}\n{path}\n{host}\n{nonce}\n{len(body)}\n{digest}\n'.encode()
         signature = bytearray(openssl('dgst', '-sha256', '-sign', self.key, data=canonical))
         if bad_signature:
             signature[-1] ^= 1

@@ -51,6 +51,7 @@
 #include "nbt/worker/control_protocol.hpp"
 #include "nbt/worker/http.hpp"
 #include "nbt/worker/phone_actions.hpp"
+#include "nbt/worker/phone_wire.hpp"
 #include "nbt/worker/usb_files.hpp"
 #include "nbt/worker/wifi_direct_most.hpp"
 
@@ -76,6 +77,7 @@ enum Target {
     GamepadGip,
     GamepadSony,
     Http,
+    PhoneWire,
     PhoneSignature,
     PhonePair,
     PhoneContext,
@@ -128,6 +130,7 @@ const TargetName kTargets[] = {{"gamepad-wire", GamepadWire},
                                {"gamepad-gip", GamepadGip},
                                {"gamepad-sony", GamepadSony},
                                {"http", Http},
+                               {"phone-wire", PhoneWire},
                                {"phone-signature", PhoneSignature},
                                {"phone-pair", PhonePair},
                                {"phone-context", PhoneContext},
@@ -376,6 +379,13 @@ std::vector<std::vector<uint8_t>> seeds(Target target) {
                       "Content-Type: text/plain\r\nX-NBT-Key: "
                       "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\r\n\r\n");
         break;
+    case PhoneWire: {
+        uint8_t bytes[nbt::worker::phonewire::kFrame];
+        const size_t n =
+            nbt::worker::phonewire::encode(bytes, nbt::worker::phonewire::Hello, 0, NULL, 0);
+        out.push_back(std::vector<uint8_t>(bytes, bytes + n));
+        break;
+    }
     case PhoneSignature:
         out.push_back(std::vector<uint8_t>(105, 0));
         break;
@@ -748,6 +758,20 @@ void runOne(Target target, const std::vector<uint8_t> &input, FILE *scratch,
     case Http: {
         nbt::worker::http::Request request;
         (void)nbt::worker::http::parseRequest(bytes(input), &request);
+        break;
+    }
+    case PhoneWire: {
+        nbt::worker::phonewire::Frame f;
+        const int n =
+            input.empty() ? 0 : nbt::worker::phonewire::decode(&input[0], input.size(), f);
+        if (n > 0) {
+            uint8_t encoded[nbt::worker::phonewire::kFrame];
+            if (nbt::worker::phonewire::encode(encoded, f.kind, f.id, f.data, f.size) !=
+                    static_cast<size_t>(n) ||
+                memcmp(encoded, &input[0], static_cast<size_t>(n))) {
+                abort();
+            }
+        }
         break;
     }
     case PhoneSignature:
