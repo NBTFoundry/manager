@@ -116,6 +116,8 @@ and opens Manager settings. Push the controller to open the focused app. Hold
 the push to pick it up, turn to move it, and push again to place it. BACK
 cancels a move. A short OPTION press opens the app's settings. Holding OPTION
 stops it. **Reset apps order** in Settings sorts both views alphabetically.
+Across the header controls and install buttons, clockwise moves focus to the
+right and counterclockwise to the left. Install reviews start on Cancel.
 
 ## How it fits together
 

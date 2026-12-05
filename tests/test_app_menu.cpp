@@ -80,8 +80,10 @@ int main() {
     CHECK(ui.queued == R_STOP && !strcmp(ui.target, "android-auto"));
     ui.queued = R_NONE;
 
+    CHECK(ui.press(KeyUp) == 1 && ui.focus == 3);
     CHECK(ui.press(KeyUp) == 1 && ui.focus == 4);
     CHECK(ui.press(KeySelect) == 1 && !ui.appMenu.icons());
+    CHECK(ui.press(KeyDown) == 1 && ui.focus == 3);
     CHECK(ui.press(KeyDown) == 1 && ui.focus == 0);
     hold(ui, KeySelect);
     CHECK(ui.appMenu.picked() && ui.queued == R_NONE);

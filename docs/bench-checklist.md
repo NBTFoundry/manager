@@ -71,6 +71,8 @@ Reset between runs with `rm debug.log debug.log.1; touch debug.log; chmod 600 de
 | Open the manager | Input works, no preview countdown | `gui ... controller config absent; defaults`, `gui ... controller input started`, `gui ... MOST attached; registering client`, `gui ... MOST client <n>; controls registered for 7 instances` |
 | (same opening) | The FBlocks present in the car are logged once; keep these lines, they tell which MOST functions in `docs/most-functions.tsv` this car can answer | `gui ... MOST registry: <n> entries, FBlock key/first word in hex`, then `MOST registry 1-16: E501/xxxx ...` lines. None at all means the Registry attribute did not arrive (note it) |
 | Rotate one detent each way | Focus moves down (clockwise) and up | `input down`, `input up` |
+| In Icons and List, focus the header view switch, turn clockwise, then counterclockwise | Focus moves right to the settings cog, then left to the view switch | `input down`, `input up` |
+| In an install review, turn counterclockwise, then clockwise | Focus starts on Cancel, moves left to Install, then right to Cancel; pushing Cancel rejects the package | `input up`, `input down`, `input select` |
 | Push, tilt up/down, tilt left, BACK | Select, up/down, back, back | `input select`, `input up`/`down`, `input back` |
 | Hold the push on an app in Icons and List, turn, then push again | The picked entry uses amber, and both views show the saved order on reopening. BACK during a move restores its starting position. | `input select`, `input release` |
 | Press and release OPTION, then try holding OPTION on a running app | A short press opens its settings. A hold stops the focused app. | `input option`, `input option release` |

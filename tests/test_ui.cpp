@@ -895,7 +895,7 @@ static void test_new_application(void) {
                 "STATUS\t2\ttest\t-\tv2\t2\t" DIGEST_A "\tPackage verified; approve in iDrive");
     CHECK(!strcmp(view(&ui).title, "Review new application") && view_contains(&ui, "Version v2") &&
           view(&ui).itemCount == 2); /* Reject, Install */
-    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeyUp, 1);
     press(&ui, nbt::gui::KeySelect, 1); /* Install: the one confirmation */
     snprintf(approve, sizeof(approve), "APPROVE %s normal", DIGEST_A);
     exchange(&ui, approve, "OK installing");
@@ -1023,7 +1023,7 @@ static void test_install_flow(void) {
           lines_contain(&ui, "Now also can: control the car (even while driving)") &&
           !lines_contain(&ui, "engine data"));
     /* Install is the one confirmation: no second screen. */
-    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeyUp, 1);
     press(&ui, nbt::gui::KeySelect, 1);
     CHECK(ui.screen == nbt::gui::Progress && view(&ui).installCard && view_contains(&ui, "test") &&
           view_contains(&ui, "v2") && ui.updating());
@@ -1088,7 +1088,7 @@ static void test_upload_progress(void) {
     poll_status(&ui,
                 "STATUS\t2\tfresh\t-\tv1\t1\t" DIGEST_A "\tPackage verified; approve in iDrive");
     CHECK(ui.screen == nbt::gui::Review && !ui.receiving && !strcmp(ui.app, "fresh"));
-    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeyUp, 1);
     press(&ui, nbt::gui::KeySelect, 1);
     CHECK(ui.screen == nbt::gui::Progress);
     exchange(&ui, "APPROVE " DIGEST_A " normal", "OK installing");
@@ -1155,8 +1155,8 @@ static void test_older_and_reject(void) {
     CHECK(ui.screen == nbt::gui::Review && view_contains(&ui, "Installed: v3, new: v2"));
     CHECK(view(&ui).itemCount == 2 && ui.itemCount() == 2 &&
           !strcmp(view(&ui).items[0], "Cancel") && !strcmp(view(&ui).items[1], "Install"));
-    press(&ui, nbt::gui::KeyDown, 1);
-    press(&ui, nbt::gui::KeyDown, 0); /* no third item */
+    press(&ui, nbt::gui::KeyUp, 1);
+    press(&ui, nbt::gui::KeyUp, 0); /* no third item */
     CHECK(ui.focus == 1);
     press(&ui, nbt::gui::KeySelect, 1);
     exchange(&ui, "APPROVE " DIGEST_A " normal", "ERR install"); /* rejected by the worker */
@@ -1180,7 +1180,7 @@ static void test_package_change_requires_new_review(void) {
     char command[nbt::gui::kCommandMax];
     unsigned timeout;
     verified_review(&ui, DIGEST_A);
-    press(&ui, nbt::gui::KeyDown, 1); /* on Install */
+    press(&ui, nbt::gui::KeyUp, 1); /* on Install */
     poll_status(&ui,
                 "STATUS\t2\ttest\tv1\tv3\t3\t" DIGEST_B "\tPackage verified; approve in iDrive");
     CHECK(ui.screen == nbt::gui::Review && ui.focus == 0 && !strcmp(ui.review.digest, DIGEST_B));
@@ -1193,7 +1193,7 @@ static void test_package_change_requires_new_review(void) {
 
     /* A reply that arrives while the user confirms must cancel the approval. */
     verified_review(&ui, DIGEST_A);
-    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeyUp, 1);
     now += nbt::gui::kPollMs;
     CHECK(nextRequest(&ui, now, command, sizeof(command), &timeout) == 1 &&
           !strcmp(command, "STATUS"));
@@ -1205,12 +1205,12 @@ static void test_package_change_requires_new_review(void) {
 
     /* Confirmation re-checks the last reported package. */
     verified_review(&ui, DIGEST_A);
-    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeyUp, 1);
     strcpy(ui.status.digest, DIGEST_B);
     press(&ui, nbt::gui::KeySelect, 1);
     CHECK(ui.screen == nbt::gui::Review && !strcmp(ui.review.digest, DIGEST_B));
     idle(&ui);
-    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeyUp, 1);
     ui.status.state = 0;
     press(&ui, nbt::gui::KeySelect, 1);
     CHECK(ui.screen == nbt::gui::Apps && view_contains(&ui, "Session ended"));
@@ -1645,7 +1645,7 @@ static void test_manager_update_restarts(void) {
              "STATUS\t2\tmanager\tv2\tv3\t3\t%s\tPackage verified; approve in iDrive", DIGEST_A);
     poll_status(&ui, reply);
     CHECK(ui.screen == nbt::gui::Review && !strcmp(ui.app, "manager"));
-    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeyUp, 1);
     press(&ui, nbt::gui::KeySelect, 1);
     /* Download, then Move: its launcher does the rest once the GUI ended. */
     CHECK(ui.screen == nbt::gui::Progress && !strcmp(view(&ui).stepLabel, "Install (2/2)") &&
@@ -1881,7 +1881,7 @@ static void test_review_after_a_hold_stop(void) {
              "STATUS\t2\tdemo\t-\tv1\t1\t%s\tPackage verified; approve in iDrive", DIGEST_A);
     poll_status(&ui, reply);
     CHECK(ui.screen == nbt::gui::Review && !ui.stopping);
-    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeyUp, 1);
     press(&ui, nbt::gui::KeySelect, 1);
     CHECK(ui.screen == nbt::gui::Progress || ui.queued == nbt::gui::R_APPROVE ||
           ui.outstanding == nbt::gui::R_APPROVE);
