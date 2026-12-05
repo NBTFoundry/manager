@@ -136,6 +136,7 @@ jobs:
           sparse-checkout: |
             tools/package_release.py
             tools/package.py
+            tools/presentation.py
             tools/bundled_apps.py
             tools/bridge.py
             apps/selftest/*.args
