@@ -228,13 +228,13 @@ open(root + "/stopped", "w").close()
         env = dict(self.env, NBT_TEST_INPUT_LIBRARY=str(BUILD / "libfake_dsi.so"),
                    NBT_FAKE_DSI_SCRIPT=str(script), NBT_FAKE_DSI_LOG=str(Path(self.tmp.name) / "dsi.log"),
                    NBT_FAKE_SCREEN_TIME_LOG=str(posts))
-        # A menu of 12 applications: each detent moves the focus, so the view
-        # changes with the knob (with one row nothing would need a redraw).
+        # Enough rows for every detent to move focus: clamped detents at the
+        # top would correctly produce no redraw and invalidate the end check.
         worker = Path(self.tmp.name) / "worker-apps"
-        apps = "\\t".join("app%02d" % i for i in range(12))
+        apps = "\\t".join("app%02d" % i for i in range(16))
         listing = self.worker.read_text()
         self.assertIn('b"APPS\\t0\\n"', listing)
-        worker.write_text(listing.replace('b"APPS\\t0\\n"', 'b"APPS\\t12\\t%s\\n"' % apps))
+        worker.write_text(listing.replace('b"APPS\\t0\\n"', 'b"APPS\\t16\\t%s\\n"' % apps))
         worker.chmod(0o700)
         process = subprocess.Popen([GUI, "--test-root", self.root, "--test-worker", worker], env=env)
         self.processes.append(process)

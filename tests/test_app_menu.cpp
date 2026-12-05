@@ -41,7 +41,7 @@ static void hold(UiController &ui, Key key) {
 }
 
 int main() {
-    const unsigned columns[] = {2, 2, 2, 3, 2, 3, 3, 4, 4, 5, 5, 4, 4, 5, 5, 5, 4};
+    const unsigned columns[] = {1, 1, 2, 3, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5};
     for (size_t i = 0; i < sizeof(columns) / sizeof(columns[0]); ++i) {
         CHECK(appColumns(i) == columns[i]);
     }

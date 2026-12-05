@@ -48,13 +48,7 @@ private:
 };
 
 inline unsigned appColumns(size_t count) {
-    if (count < 4) {
-        return count == 3 ? 3u : 2u;
-    }
-    // At least two rows when they can both hold two apps. Above ten, use
-    // enough rows to stay at five across and balance before scrolling.
-    const size_t rows = count <= 10 ? 2 : (count + 4) / 5;
-    return static_cast<unsigned>((count + rows - 1) / rows);
+    return count == 0 ? 1u : count < 5 ? static_cast<unsigned>(count) : 5u;
 }
 void appMenuView(const UiController &ui, UiView &view);
 
