@@ -12,6 +12,14 @@ open to any application.
 `--bridge 1.19 --bridge-optional accessory` (or `--bridge-uses`). No policy.
 Shown to the driver as "phone network" ([permissions.md](permissions.md)).
 
+One process holds the head unit's USB at a time. App Manager's own phone link
+([usb-phone-access.md](usb-phone-access.md)) hands it over at every start of an
+application that declares `accessory`. When USB still cannot be had (another
+accessory application runs):
+
+- optional: the application starts without the channel (no `NBT_ACCESSORY_FD`);
+- required (`--bridge-uses`): the start is refused.
+
 ## Channel
 
 `NBT_ACCESSORY_FD=16`: a stream (`include/nbt/accessory_wire.h`, the SDK's

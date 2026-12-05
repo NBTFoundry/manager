@@ -323,6 +323,22 @@ stopped.
 Record the phone model/Android version, Connect/permission behavior, six-digit
 agreement, pairing result, revocation result and any fixed error shown by the app.
 
+### Over a USB cable (Android, head units without Wi-Fi)
+
+Needs phone app 0.9.0 or later ([usb-phone-access.md](usb-phone-access.md)).
+
+1. With no cable plugged in, open App Manager, browse the menus and start an
+   application: nothing may ask for a phone or a cable.
+2. **Settings → Pairing → Add Phone → USB**. Plug the phone in with a data
+   cable and unlock it.
+3. In the phone app choose **Pair via USB**, allow Android's USB access, and
+   answer **Yes** on the car. List the applications and send a file.
+4. Cable left in: close App Manager and open it again. The phone app answers
+   within a few seconds.
+5. Cable left in: start Android Auto. It starts, and App Manager stays usable.
+   After wired Android Auto, unplug and replug the phone before using App
+   Manager over USB again.
+
 ## 7. Install, reject, update, uninstall and settings
 
 1. Keep App Manager open manually. Import `test-v2.nbt` into the phone's
