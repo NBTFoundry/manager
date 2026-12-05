@@ -62,8 +62,9 @@ void PhoneUsb::State::run() {
             usb::AccessoryInfo devices[8];
             const size_t count = port.accessories(devices, 8);
             for (size_t i = 0; i < count; ++i) {
-                // An earlier AOA identity may belong to Android Auto: require replug.
-                if (devices[i].presentAtStart || devices[i].product > 0x2d01) {
+                // The shared lease excludes an active accessory application.
+                // A Manager phone may already be connected when this worker starts.
+                if (devices[i].product > 0x2d01) {
                     continue;
                 }
                 if (port.open(0, devices[i].key) != NBT_ACCESSORY_OK) {

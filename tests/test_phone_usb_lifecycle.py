@@ -31,6 +31,12 @@ class PhoneUsbLifecycleTests(unittest.TestCase):
     def test_positive_descriptor_configuration_result_is_success(self):
         self.run_probe('stream', NBT_TEST_FCNTL_POSITIVE='1')
 
+    def test_phone_attached_before_manager_starts_is_available(self):
+        self.run_probe('stream', NBT_FAKE_USBDI_PREATTACHED='1')
+
+    def test_preconnected_phone_waits_for_accessory_owner(self):
+        self.run_probe('occupied', NBT_FAKE_USBDI_PREATTACHED='1')
+
     def test_failed_reads_back_off_instead_of_reopening_continuously(self):
         lines = self.run_probe('retry', NBT_FAKE_USBDI_READ_FAIL='1')
         failures = lines.count('READ FAIL')

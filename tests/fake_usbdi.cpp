@@ -141,6 +141,10 @@ void setup() {
         devices[i].instance.config = 1;
         devices[i].plugged = i != kAccessory;
     }
+    if (getenv("NBT_FAKE_USBDI_PREATTACHED")) {
+        devices[kPhone].plugged = false;
+        devices[kAccessory].plugged = true;
+    }
     const uint8_t addresses[2][2] = {{0x81, 0x02}, {0x83, 0x04}};
     for (int i = 0; i < 2; ++i) {
         for (int j = 0; j < 2; ++j) {

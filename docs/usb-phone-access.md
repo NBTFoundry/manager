@@ -63,9 +63,11 @@ Wired Android Auto and Manager USB have one cooperating cross-process lease.
 When starting an accessory application through Manager, Manager yields USB to
 its host and resumes listening once ownership is free. Stop the active accessory
 app or use Release USB when switching outside that flow. An app's host refuses startup if it cannot prepare its declared
-accessory channel. A phone already in an earlier AOA identity needs unplug/replug;
-Manager does not reset or take over that identity. Old accessory hosts predating
-the lease must be stopped before using this candidate.
+accessory channel. A Manager phone already in accessory mode is discovered when
+the listener starts, so opening either app after plugging in does not require
+unplug/replug. An active accessory application's lease is respected; Manager
+retries in the background after the owner releases it. Old accessory hosts
+predating the lease must be stopped before using this candidate.
 
 Implementation: `PhoneChannel` carries bounded framed HTTP over an established
 stream, independent of dial/accept direction; `PhoneUsb` adapts QNX AOA. WebServer

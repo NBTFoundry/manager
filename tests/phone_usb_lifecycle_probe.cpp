@@ -48,6 +48,11 @@ int main(int argc, char **argv) {
 #endif
     const uint64_t began = now();
     uint64_t stopped = 0;
+    nbt::usb::Ownership accessory;
+    const bool occupied = argc == 2 && !strcmp(argv[1], "occupied");
+    if (occupied && !accessory.acquire()) {
+        return 13;
+    }
     {
         nbt::worker::PhoneUsb usb;
         const bool started = usb.start("0123456789abcdef0123456789abcdef");
@@ -57,7 +62,15 @@ int main(int argc, char **argv) {
             return 1;
         }
         const char *log = getenv("NBT_FAKE_USBDI_LOG");
-        for (unsigned i = 0; log && access(log, F_OK) && i < 100; ++i) {
+        if (occupied) {
+            usleep(200000);
+            if (usb.takeStream().valid() || (log && !access(log, F_OK))) {
+                puts("FAIL Manager touched an accessory application's USB session");
+                return 14;
+            }
+            accessory.release();
+        }
+        for (unsigned i = 0; log && access(log, F_OK) && i < 300; ++i) {
             usleep(10000);
         }
         if (log && access(log, F_OK)) {
@@ -68,7 +81,7 @@ int main(int argc, char **argv) {
             usleep(5800000);
         }
         nbt::core::UniqueFd stream;
-        if (argc == 2 && !strcmp(argv[1], "stream")) {
+        if ((argc == 2 && !strcmp(argv[1], "stream")) || occupied) {
             for (unsigned attempt = 0; attempt < 400 && !stream.valid(); ++attempt) {
                 stream = usb.takeStream();
                 if (!stream.valid()) {
