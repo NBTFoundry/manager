@@ -56,13 +56,19 @@ void appMenuView(const UiController &ui, UiView &view) {
             textf(view.lines[0], sizeof(view.lines[0]), T_APP_MOVING, focusedName);
             view.lineCount = 1;
             textf(view.appControls, sizeof(view.appControls), T_APP_MOVE_HINT);
-        } else if (focusedStatus) {
-            textf(view.lines[0], sizeof(view.lines[0]), T_APP_WITH_STATUS, focusedName,
-                  focusedStatus);
-            view.lineCount = 1;
-            textf(view.appControls, sizeof(view.appControls), T_APP_HOLD_HINT);
         } else {
-            appLine(view, text(ui.appCount ? T_APP_HOLD_HINT : T_NO_APPS));
+            if (focusedStatus) {
+                textf(view.lines[0], sizeof(view.lines[0]), T_APP_WITH_STATUS, focusedName,
+                      focusedStatus);
+                view.lineCount = 1;
+            } else if (ui.appCount) {
+                appLine(view, text(T_APP_HOLD_HINT));
+            } else {
+                appLine(view, text(T_NO_APPS));
+            }
+            if (focusedStatus) {
+                textf(view.appControls, sizeof(view.appControls), T_APP_HOLD_HINT);
+            }
         }
     } else {
         appLine(view, text(ui.appCount ? T_MENU_HINT : T_NO_APPS));

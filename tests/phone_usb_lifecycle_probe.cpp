@@ -49,9 +49,13 @@ int main(int argc, char **argv) {
     const uint64_t began = now();
     uint64_t stopped = 0;
     nbt::usb::Ownership accessory;
-    const bool occupied = argc == 2 && !strcmp(argv[1], "occupied");
+    const bool returning = argc == 2 && !strcmp(argv[1], "returning");
+    const bool occupied = returning || (argc == 2 && !strcmp(argv[1], "occupied"));
     if (occupied && !accessory.acquire()) {
         return 13;
+    }
+    if (returning) {
+        accessory.markAccessoryApp();
     }
     {
         nbt::worker::PhoneUsb usb;
@@ -82,7 +86,7 @@ int main(int argc, char **argv) {
         }
         nbt::core::UniqueFd stream;
         if ((argc == 2 && !strcmp(argv[1], "stream")) || occupied) {
-            for (unsigned attempt = 0; attempt < 400 && !stream.valid(); ++attempt) {
+            for (unsigned attempt = 0; attempt < 650 && !stream.valid(); ++attempt) {
                 stream = usb.takeStream();
                 if (!stream.valid()) {
                     usleep(10000);

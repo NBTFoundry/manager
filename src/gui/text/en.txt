@@ -379,7 +379,7 @@ w_manager_busy = NBT Manager is busy
 
 app_icons = Icons
 app_list = List
-app_hold_hint = Hold knob to move · Hold OPTION to stop
+app_hold_hint = OPTION for app settings · Hold to stop · Hold knob to move
 app_move_hint = Turn to move · Push to place · BACK to cancel
 app_moving = Moving {1}
 app_with_status = {1} · {2}

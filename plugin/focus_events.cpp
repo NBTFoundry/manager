@@ -122,7 +122,7 @@ void holdActionsText(unsigned actions, char *out, size_t size) {
         {nbt::gui::HoldSpawn, " spawn"},     {nbt::gui::HoldReopen, " reopen (list, then open)"},
         {nbt::gui::HoldToParent, " open"},   {nbt::gui::HoldFocus, " hold"},
         {nbt::gui::HoldRelease, " release"}, {nbt::gui::HoldAside, " aside"},
-        {nbt::gui::HoldShow, " show"}};
+        {nbt::gui::HoldPause, " pause"},     {nbt::gui::HoldShow, " show"}};
     if (!out || !size) {
         return;
     }

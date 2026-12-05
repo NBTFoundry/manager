@@ -95,7 +95,9 @@ typedef enum {
     /* BACK kept from iDrive while an application holds its screen
      * (nbt/capture/back.h): detail 1 a press held, 3 its release (flags 1
      * held too, the older controller's event; 0 let through, the knob's). */
-    NBT_CAPTURE_DIAG_BACK = 10
+    NBT_CAPTURE_DIAG_BACK = 10,
+    NBT_CAPTURE_DIAG_BLUETOOTH_MEDIA = 11,
+    NBT_CAPTURE_DIAG_NATIVE_KEY = 12
 } nbt_capture_diag_kind;
 
 /* Versioned bounded control record written by GUI and read by shim. */

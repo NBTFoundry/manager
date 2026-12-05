@@ -376,7 +376,7 @@ w_manager_busy = NBT Manager 正忙
 
 app_icons = 图标
 app_list = 列表
-app_hold_hint = 长按旋钮移动，长按 OPTION 停止
+app_hold_hint = OPTION 打开应用设置 · 长按停止 · 长按旋钮移动
 app_move_hint = 旋转移动，按下放置，BACK 取消
 app_moving = 正在移动 {1}
 app_with_status = {1}：{2}

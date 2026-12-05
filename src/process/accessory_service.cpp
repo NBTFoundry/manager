@@ -209,16 +209,24 @@ void AccessoryService::handle(const nbt_accessory_frame &f) {
     }
     const uint8_t gate = !ready_ ? NBT_ACCESSORY_NO_HELLO : NBT_ACCESSORY_OK;
     switch (f.kind) {
-    case NBT_ACCESSORY_SWITCH:
-        tell(NBT_ACCESSORY_SWITCHED, NBT_ACCESSORY_NO_LINK, gate,
-             gate ? 0u : port_.switchPhones(fields_, f.value));
+    case NBT_ACCESSORY_SWITCH: {
+        const unsigned switched = gate ? 0u : port_.switchPhones(fields_, f.value);
+        if (switched) {
+            ownership_.markAccessoryApp();
+        }
+        tell(NBT_ACCESSORY_SWITCHED, NBT_ACCESSORY_NO_LINK, gate, switched);
         break;
-    case NBT_ACCESSORY_OPEN:
-        tell(NBT_ACCESSORY_OPENED, f.link,
-             gate      ? gate
-             : !key[0] ? NBT_ACCESSORY_MALFORMED
-                       : port_.open(f.link, key));
+    }
+    case NBT_ACCESSORY_OPEN: {
+        const uint8_t opened = gate      ? gate
+                               : !key[0] ? NBT_ACCESSORY_MALFORMED
+                                         : port_.open(f.link, key);
+        if (opened == NBT_ACCESSORY_OK) {
+            ownership_.markAccessoryApp();
+        }
+        tell(NBT_ACCESSORY_OPENED, f.link, opened);
         break;
+    }
     case NBT_ACCESSORY_RECEIVE:
         if (gate || !port_.receive(f.link)) {
             static const char kWhy[] = "not open or already receiving";

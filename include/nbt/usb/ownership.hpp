@@ -11,6 +11,8 @@ public:
     Ownership();
     bool acquire();
     void release();
+    void markAccessoryApp() const;
+    bool takeAccessoryApp() const;
     ~Ownership() {
         release();
     }

@@ -435,7 +435,7 @@ int usbd_reset_device(usbd_device *d) {
         pthread_mutex_lock(&mutex);
     }
     devices[kAccessory].instance.generation = 2;
-    events.push_back(kAccessory);
+    events.push_back(getenv("NBT_FAKE_RESET_TO_PHONE") ? kPhone : kAccessory);
     pthread_cond_signal(&wake);
     pthread_mutex_unlock(&mutex);
     return 0;

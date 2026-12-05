@@ -17,26 +17,6 @@ namespace {
 static const size_t kSignalMax = 48;
 static const size_t kLivenessMax = 64;
 
-// iDrive takes event 50 (state 14) only while its parent 15 is on top (dev28), so the
-// parent comes first. After the car starts iDrive ignores 52 from its restored menu
-// (car, 0.5.3: 53 s): from the second try on, back to the entry's list first.
-unsigned focusAgain(HmiHold &hold, uint64_t now) {
-    if (hold.phone && !hold.parent && !hold.blank) {
-        return 0; // shown without a hold (phone_show.hpp)
-    }
-    ++hold.tries;
-    hold.focusMs = now;
-    if (hold.parent || hold.blank) {
-        return HoldFocus;
-    }
-    return hold.tries >= 2 ? HoldReopen : HoldToParent;
-}
-
-unsigned finish(HmiHold &hold) {
-    hold.phase = HoldIdle;
-    return hold.blank || hold.parent ? HoldRelease : 0;
-}
-
 int openShmemChecked(const char *path, bool writing) {
     int flags = (writing ? (O_WRONLY | O_CREAT) : O_RDONLY) | O_NONBLOCK;
 #ifdef O_NOFOLLOW
@@ -113,99 +93,6 @@ bool decimal(const char *text, size_t size, size_t &offset, uint64_t &value) {
 
 } // namespace
 
-HmiHold::HmiHold()
-    : phase(HoldIdle), startedMs(0), focusMs(0), leftMs(0), parentMs(0), tries(0), blank(false),
-      parent(false), seen(false), shown(false), phone(false) {
-}
-
-unsigned HmiHold::entry(uint64_t now, bool running, bool fromPhone) {
-    unsigned actions = HoldPoll;
-    if (phase == HoldStarting) {
-    } else if (running) {
-        phase = HoldOpen;
-    } else {
-        phase = HoldStarting;
-        startedMs = now;
-        actions |= HoldSpawn;
-    }
-    seen = blank;
-    shown = false;     // the GUI shows once iDrive is held on the blank state (poll)
-    phone = fromPhone; // iDrive may show any screen: see focusAgain
-    tries = 0;
-    focusMs = now;
-    return actions | focusAgain(*this, now);
-}
-
-void HmiHold::focus(HoldState state, bool focused, uint64_t now) {
-    if (state == HoldParent) {
-        if (focused && !parent) {
-            parentMs = now;
-        }
-        parent = focused;
-        return;
-    }
-    if (focused && !blank) {
-        seen = true;
-        tries = 0;
-    }
-    if (!focused && blank) {
-        leftMs = now;
-    }
-    blank = focused;
-}
-
-unsigned HmiHold::poll(uint64_t now, bool running) {
-    // A clock read before the last stamp is no time yet (car, 0.18.2: read just
-    // before the phone's entry, it wrapped and ended that hold before any retry).
-    const uint64_t last = focusMs > leftMs ? focusMs : leftMs;
-    now = now > last ? now : last;
-    switch (phase) {
-    case HoldIdle:
-        return 0;
-    case HoldSteppedAside:
-        if (running) {
-            return HoldPoll;
-        }
-        phase = HoldIdle;
-        return 0;
-    case HoldStarting:
-        if (running) {
-            phase = HoldOpen;
-        } else if (now - startedMs >= kHoldStartMs) {
-            return finish(*this);
-        }
-        break;
-    case HoldOpen:
-        if (!running) {
-            return finish(*this);
-        }
-        break;
-    }
-    if (blank) {
-        // Knob, touch and the camera's focus change now reach this inert
-        // state, not iDrive's menus: only from here may the GUI cover iDrive.
-        if (phase == HoldOpen && !shown) {
-            shown = true;
-            return HoldShow | HoldPoll;
-        }
-        return HoldPoll;
-    }
-    if (seen && !parent) {
-        if (phase == HoldOpen && now - leftMs >= 2u * kHoldPollMs) {
-            phase = HoldSteppedAside;
-            shown = false;
-            return HoldAside | HoldPoll;
-        }
-        return HoldPoll;
-    }
-    // iDrive reached the parent since the last event: hold on the blank state now.
-    const bool parentNew = parent && parentMs >= focusMs;
-    if (!parentNew && (now - focusMs < (seen ? kHoldPollMs : 1000u) || tries >= kHoldTries)) {
-        return HoldPoll;
-    }
-    return focusAgain(*this, now) | HoldPoll;
-}
-
 int shmemWriteLine(const char *path, const char *text, size_t length) {
     return path && text ? writeLine(path, text, length) : -1;
 }
@@ -241,6 +128,8 @@ int holdSignalParse(const char *text, size_t size, uint64_t &sequence, HoldSigna
         signal = SignalShow;
     } else if (size - offset == 6 && !memcmp(text + offset, "front\n", 6)) {
         signal = SignalFront;
+    } else if (size - offset == 6 && !memcmp(text + offset, "pause\n", 6)) {
+        signal = SignalPause;
     } else {
         return -1;
     }
@@ -271,12 +160,12 @@ HoldReadResult holdSignalRead(const char *path, uint64_t &sequence, HoldSignal &
 
 int holdSignalWrite(const char *path, uint64_t sequence, HoldSignal signal) {
     char text[kSignalMax];
-    if (!path || (signal != SignalAside && signal != SignalShow && signal != SignalFront)) {
+    static const char *const names[] = {NULL, "aside", "show", "front", "pause"};
+    if (!path || signal < SignalAside || signal > SignalPause) {
         return -1;
     }
-    const int length =
-        snprintf(text, sizeof(text), "%llu %s\n", static_cast<unsigned long long>(sequence),
-                 signal == SignalAside ? "aside" : (signal == SignalShow ? "show" : "front"));
+    const int length = snprintf(text, sizeof(text), "%llu %s\n",
+                                static_cast<unsigned long long>(sequence), names[signal]);
     if (length < 0 || length >= static_cast<int>(sizeof(text))) {
         return -1;
     }

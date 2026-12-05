@@ -68,10 +68,10 @@ its host and resumes listening once ownership is free. Stop the active accessory
 app or use Release USB when switching outside that flow. Every start of an
 application's host hands USB over, the restart after its update included. When
 USB still cannot be had, an application that requires `accessory` is refused; one
-that lists it as optional (Android Auto, wireless too) starts without it. A phone
-left in wired Android Auto's accessory mode needs unplug/replug before Manager
-can use it. A Manager phone already in accessory mode is discovered when
-the listener starts, so opening either app after plugging in does not require
+that lists it as optional (Android Auto, wireless too) starts without it. After
+the wired session releases its lease, Manager resets the leftover Android
+accessory once and sends its own identity again. A Manager phone already in
+accessory mode is discovered when the listener starts, so opening after plugging in does not require
 unplug/replug. An active accessory application's lease is respected; Manager
 retries in the background after the owner releases it. Old accessory hosts
 predating the lease must be stopped before using this candidate.

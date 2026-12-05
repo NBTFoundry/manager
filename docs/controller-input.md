@@ -210,13 +210,16 @@ on how iDrive holds its native CarPlay state; no NBT-AAD code was copied.
   through their own MOST clients, not through iDrive.
   Stopping HmiMain3D is not an option: a stuck HMI makes other processes miss
   their heartbeats within about 20 s and the watchdog resets iDrive.
-- Any other exit from 14 is iDrive's: MENU, NAV, MEDIA and the other hard keys,
-  Check Control warnings, camera views. After 500 ms the plugin writes `aside`
-  to `/dev/shmem/nbt-manager-hmi` and stops holding. The GUI exits and gives
-  iDrive the panel back; during an installation it only does the latter,
-  ignores controller input and keeps the worker running. Selecting the entry
-  again holds again and then writes `show`. Not re-holding here is deliberate:
-  NBT-AAD found that doing so hid warnings.
+- MENU, NAV, MEDIA and the other hard keys, Check Control warnings and camera
+  views can take the screen from state 14. The plugin writes `aside` to
+  `/dev/shmem/nbt-manager-hmi` and gives iDrive the panel. During an installation
+  the GUI stays hidden and the worker keeps running.
+- App Manager can wait briefly for a temporary focus change. The plugin writes
+  `pause` so the GUI hides and releases its input, and writes `show` if iDrive
+  restores focus to state 14. A Bluetooth track or playback update allows one
+  focus request if iDrive has confirmed the same graphical context as before,
+  no native key was used, and the car is out of reverse and park assist.
+  Otherwise a sustained focus loss ends with `aside`.
 - An application the GUI showed is paused there, so it does not keep reading
   the controller or playing sound behind iDrive: the GUI sends its host `SIGUSR2`, and the host stops the application's process
   group (`SIGSTOP`), drops MOST messages and gamepad input for it instead of

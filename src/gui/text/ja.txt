@@ -376,7 +376,7 @@ w_manager_busy = NBT Manager は処理中です
 
 app_icons = アイコン
 app_list = 一覧
-app_hold_hint = ノブ長押しで移動、OPTION 長押しで停止
+app_hold_hint = OPTION でアプリ設定 · 長押しで停止 · ノブ長押しで移動
 app_move_hint = 回して移動、押して配置、BACK で取消
 app_moving = {1} を移動中
 app_with_status = {1}：{2}

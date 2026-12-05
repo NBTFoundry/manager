@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/usb/ownership.hpp"
+#include "nbt/log.h"
 #include "nbt/storage/byte_lock.hpp"
+#include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -15,6 +17,9 @@ namespace usb {
 namespace {
 pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 bool held = false;
+#ifdef __QNX__
+const char kAccessoryApp[] = "/dev/shmem/nbt-manager.aoa-app";
+#endif
 } // namespace
 Ownership::Ownership() : claim_(NULL) {
 }
@@ -66,6 +71,34 @@ void Ownership::release() {
         held = false;
     }
     pthread_mutex_unlock(&mutex);
+}
+
+// Written only under the lease. A stopped app (including one killed before
+// teardown) can leave a phone enumerated with that app's AOA identity.
+void Ownership::markAccessoryApp() const {
+#ifdef __QNX__
+    if (claim_) {
+        core::UniqueFd marker(open(kAccessoryApp, O_WRONLY | O_CREAT | O_EXCL, 0600));
+        if (!marker.valid() && errno != EEXIST) {
+            nbt_logf("USB accessory hand-back marker could not be written (%d)", errno);
+        }
+    }
+#else
+    const char mark = '1';
+    if (fd_.valid() && pwrite(fd_.get(), &mark, 1, 0) != 1) {
+        nbt_logf("USB accessory hand-back marker could not be written (%d)", errno);
+    }
+#endif
+}
+
+bool Ownership::takeAccessoryApp() const {
+#ifdef __QNX__
+    return claim_ && unlink(kAccessoryApp) == 0;
+#else
+    char mark = 0;
+    return fd_.valid() && pread(fd_.get(), &mark, 1, 0) == 1 && mark == '1' &&
+           ftruncate(fd_.get(), 0) == 0;
+#endif
 }
 } // namespace usb
 } // namespace nbt

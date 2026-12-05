@@ -25,7 +25,7 @@ enum HoldState { HoldBlank, HoldParent };
 /* SignalFront: the phone asks for the manager while its GUI runs; one that
  * handed the panel to an application takes it back (the application paused)
  * and returns it when the driver closes the manager. */
-enum HoldSignal { SignalAside = 1, SignalShow = 2, SignalFront = 3 };
+enum HoldSignal { SignalAside = 1, SignalShow = 2, SignalFront = 3, SignalPause = 4 };
 
 enum HoldReadResult { HoldReadError = -1, HoldReadOk = 0, HoldReadAbsent = 1 };
 
@@ -39,8 +39,11 @@ enum HoldAction {
     HoldToParent = 64u, // put iDrive on the parent state 15 first
     // Back to the list holding the entry (event 51), then the parent (52): a
     // fresh start of the move, when iDrive ignored the parent event.
-    HoldReopen = 128u
+    HoldReopen = 128u,
+    HoldPause = 256u
 };
+
+enum HoldInterruption { HoldYield, HoldWait, HoldRecover };
 
 class HmiHold {
 public:
@@ -52,7 +55,7 @@ public:
      * request), from whatever screen iDrive shows. */
     unsigned entry(uint64_t nowMs, bool running, bool fromPhone = false);
     void focus(HoldState state, bool focused, uint64_t nowMs);
-    unsigned poll(uint64_t nowMs, bool running);
+    unsigned poll(uint64_t nowMs, bool running, HoldInterruption interruption = HoldYield);
 
     HoldPhase phase;
     uint64_t startedMs;

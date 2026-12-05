@@ -8,6 +8,10 @@
 #include <utility>
 namespace nbt {
 namespace worker {
+namespace {
+const uint64_t kAccessoryStartupMs = 5000; // the detached host acquires first
+}
+
 bool WebServer::startUsb() {
     usbPaused_ = false;
     char id[33];
@@ -37,7 +41,7 @@ void WebServer::yieldUsbForApp(const char *app, uint64_t now) {
     }
     stopUsb();
     usbPaused_ = false;
-    nextUsbMs_ = now + 30000; // let the application's host acquire ownership first
+    nextUsbMs_ = now + kAccessoryStartupMs;
 }
 bool WebServer::usesAccessory(const char *app) {
     nbt_installed record;
@@ -54,7 +58,7 @@ void WebServer::hostStarting(void *self, const char *app) {
     web.usb_.stop(); // reported as lost: the next pollUsb() closes the channel and its requests
     web.usbEnabled_ = false;
     web.usbPaused_ = false;
-    web.nextUsbMs_ = now + 30000;
+    web.nextUsbMs_ = now + kAccessoryStartupMs;
 }
 void WebServer::yieldUsbForAutostart(uint64_t now) {
     char apps[NBT_APP_LIST_MAX][NBT_APP_NAME_MAX + 1];

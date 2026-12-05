@@ -375,7 +375,7 @@ w_manager_busy = NBT Manager ist beschäftigt
 
 app_icons = Symbole
 app_list = Liste
-app_hold_hint = Knopf halten: verschieben · OPTION halten: beenden
+app_hold_hint = OPTION: App-Einstellungen · Halten: beenden · Knopf halten: verschieben
 app_move_hint = Drehen: verschieben · Drücken: ablegen · BACK: abbrechen
 app_moving = {1} verschieben
 app_with_status = {1} · {2}

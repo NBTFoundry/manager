@@ -158,6 +158,28 @@ static int is_input_message(const nbt_capture_packet *p) {
                                   p->fkt == 0x0C10u || p->fkt == 0x0C20u);
 }
 
+static void observe_focus_events(const nbt_capture_packet *p, nbt_capture_decision decision) {
+    if (!p->has_most || p->op != 0x0Cu || decision != NBT_CAP_DECISION_FORWARD ||
+        nbt_shim_selftesting()) {
+        return;
+    }
+    uint8_t kind;
+    if (p->fblock == 0x24u && p->inst == 0x0Eu && (p->fkt == 0x0C9Du || p->fkt == 0x0C8Fu)) {
+        // AuxIn_CurrentAudioFileInfo and AuxIn_PlayerStatus, Bluetooth instance.
+        kind = NBT_CAPTURE_DIAG_BLUETOOTH_MEDIA;
+    } else if ((p->fblock == 0xE5u &&
+                (p->fkt == 0x0C47u || p->fkt == 0x0C4Fu || p->fkt == 0x0C20u)) ||
+               (p->fblock == NBT_CAPTURE_FBLOCK_CENTER_STACK && p->fkt >= 0x0C02u &&
+                p->fkt <= 0x0C07u)) {
+        kind = NBT_CAPTURE_DIAG_NATIVE_KEY;
+    } else {
+        return;
+    }
+    pthread_mutex_lock(&g_state_lock);
+    nbt_shim_diag_record(kind, p->fblock, p->fkt, p->inst, p->op, nbt_shim_monotonic_ms(), 0, 0, 0);
+    pthread_mutex_unlock(&g_state_lock);
+}
+
 static int evaluate_call(const nbt_dsi_c_stream *stream, uint64_t now_ms, nbt_capture_decision *dec,
                          uint64_t *gen_out, uint8_t *diag_kind, nbt_capture_packet *pkt_out) {
     nbt_capture_control ctrl;
@@ -328,6 +350,7 @@ __attribute__((visibility("default"))) void DSIClientDataResponse(void *client, 
         } else if (hide_route((nbt_dsi_c_stream *)stream, &pre)) {
             dec = NBT_CAP_DECISION_SUPPRESS;
         }
+        observe_focus_events(&pre, dec);
     }
 
 #if NBT_CAPTURE_OBSERVER

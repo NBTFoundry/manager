@@ -375,7 +375,7 @@ w_manager_busy = NBT Manager est occupé
 
 app_icons = Icônes
 app_list = Liste
-app_hold_hint = Maintenir la molette : déplacer · OPTION : arrêter
+app_hold_hint = OPTION : réglages appli · Maintenir : arrêter · Molette : déplacer
 app_move_hint = Tourner : déplacer · Appuyer : placer · BACK : annuler
 app_moving = Déplacement de {1}
 app_with_status = {1} · {2}

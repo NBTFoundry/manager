@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+#include "../plugin/media_focus.hpp"
 #include "nbt/gui/car_data_relay.hpp"
 #include "nbt/gui/hmi_hold.hpp"
 #include "nbt/gui/phone_show.hpp"
@@ -107,6 +108,28 @@ static void test_hard_key_steps_aside(void) {
     h.focus(nbt::gui::HoldBlank, 0, now);
     CHECK(poll_after(&h, 2 * nbt::gui::kHoldPollMs, 1) == (nbt::gui::HoldAside | POLL));
     CHECK(poll_after(&h, nbt::gui::kHoldPollMs, 0) == 0 && h.phase == nbt::gui::HoldIdle);
+}
+
+static void test_bluetooth_media_focus(void) {
+    using namespace nbt::gui;
+    HmiHold h;
+    open_manager(&h);
+    nbt::plugin::MediaFocus media;
+    media.lost(now, 17);
+    h.focus(HoldBlank, false, now);
+    CHECK(h.poll(now + 250, true, media.poll(now + 250, 0, 0, 17, now, true)) ==
+          (HoldPause | POLL));
+    CHECK(media.poll(now + 1000, now + 300, 0, 18, now + 800, true) == HoldWait);
+    CHECK(media.poll(now + 1000, now + 300, 0, 17, now, true) == HoldWait);
+    CHECK(media.poll(now + 1000, now + 300, now - 100, 17, now + 800, true) == HoldYield);
+    CHECK(media.poll(now + 1000, now + 300, 0, 17, now + 800, false) == HoldYield);
+    const HoldInterruption recover = media.poll(now + 1000, now + 300, 0, 17, now + 800, true);
+    CHECK(recover == HoldRecover);
+    CHECK(h.poll(now + 1000, true, recover) == (PARENT | POLL));
+    CHECK(h.poll(now + 1250, true, recover) == POLL);
+    h.focus(HoldBlank, true, now + 1300);
+    CHECK(h.poll(now + 1400, true, recover) == (SHOW | POLL));
+    CHECK(media.poll(now + 2250, now + 300, 0, 17, now + 800, true) == HoldYield);
 }
 
 static void test_refused_focus_and_failed_start(void) {
@@ -604,6 +627,7 @@ int main(void) {
     test_shortcut_record();
     test_back_is_held_and_exit_releases();
     test_hard_key_steps_aside();
+    test_bluetooth_media_focus();
     test_refused_focus_and_failed_start();
     test_phone_open();
     test_phone_show();

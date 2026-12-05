@@ -375,7 +375,7 @@ w_manager_busy = NBT Manager está ocupado
 
 app_icons = Iconos
 app_list = Lista
-app_hold_hint = Mantén el mando para mover u OPTION para detener
+app_hold_hint = OPTION: ajustes de la app · Mantén: detener · Mando: mover
 app_move_hint = Gira: mueve · Pulsa: coloca · BACK: cancela
 app_moving = Moviendo {1}
 app_with_status = {1} · {2}

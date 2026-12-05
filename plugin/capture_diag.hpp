@@ -16,6 +16,7 @@ struct CaptureDiagLogState {
     uint32_t cursor;
     bool initialized;
     unsigned logFile; /* nbt_log_file() when the context was last logged */
+    uint64_t mediaMs, keyMs;
 };
 
 inline const char *captureDiagKind(unsigned kind) {
@@ -45,7 +46,8 @@ inline const char *captureDiagKind(unsigned kind) {
 
 /* `user` non-NULL: replayed into a new log file, already logged before. */
 inline void captureDiagSink(const nbt_capture_diag_slot *slot, void *user) {
-    if (!slot) {
+    if (!slot || slot->kind == NBT_CAPTURE_DIAG_BLUETOOTH_MEDIA ||
+        slot->kind == NBT_CAPTURE_DIAG_NATIVE_KEY) {
         return;
     }
     if (slot->kind == NBT_CAPTURE_DIAG_UNRESOLVED) {
@@ -78,12 +80,22 @@ inline void captureDiagSink(const nbt_capture_diag_slot *slot, void *user) {
              static_cast<unsigned long long>(slot->timestamp_ms), held);
 }
 
-inline void pollCaptureDiag(CaptureDiagLogState &state) {
-    if (!nbt_log_enabled()) {
-        return;
+inline void captureDiagEvent(const nbt_capture_diag_slot *slot, void *user) {
+    CaptureDiagLogState &state = *static_cast<CaptureDiagLogState *>(user);
+    if (slot->kind == NBT_CAPTURE_DIAG_BLUETOOTH_MEDIA) {
+        state.mediaMs = slot->timestamp_ms;
+    } else if (slot->kind == NBT_CAPTURE_DIAG_NATIVE_KEY) {
+        state.keyMs = slot->timestamp_ms;
+    } else if (nbt_log_enabled()) {
+        captureDiagSink(slot, NULL);
     }
+}
+
+inline void pollCaptureDiag(CaptureDiagLogState &state) {
     nbt_capture_diag_shm snap;
     if (nbt_capture_diag_read(NBT_CAPTURE_DIAG_PATH, &snap) != 0) {
+        state.mediaMs = 0;
+        state.keyMs = 0;
         return;
     }
     const unsigned file = nbt_log_file();
@@ -102,8 +114,9 @@ inline void pollCaptureDiag(CaptureDiagLogState &state) {
         state.logFile = file;
     }
     uint32_t missed = 0;
-    nbt_capture_diag_drain(&snap, &state.cursor, &missed, &captureDiagSink, NULL);
+    nbt_capture_diag_drain(&snap, &state.cursor, &missed, &captureDiagEvent, &state);
     if (missed > 0) {
+        state.mediaMs = 0; // the missing events may have included a key
         nbt_logf("capture diag dropped %u ring records", static_cast<unsigned>(missed));
     }
 }

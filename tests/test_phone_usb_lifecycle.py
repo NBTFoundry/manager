@@ -32,10 +32,18 @@ class PhoneUsbLifecycleTests(unittest.TestCase):
         self.run_probe('stream', NBT_TEST_FCNTL_POSITIVE='1')
 
     def test_phone_attached_before_manager_starts_is_available(self):
-        self.run_probe('stream', NBT_FAKE_USBDI_PREATTACHED='1')
+        lines = self.run_probe('stream', NBT_FAKE_USBDI_PREATTACHED='1')
+        self.assertNotIn('RESET', lines)
 
     def test_preconnected_phone_waits_for_accessory_owner(self):
         self.run_probe('occupied', NBT_FAKE_USBDI_PREATTACHED='1')
+
+    def test_phone_returns_to_manager_after_accessory_app_releases_usb(self):
+        lines = self.run_probe('returning', NBT_FAKE_USBDI_PREATTACHED='1',
+                               NBT_FAKE_RESET_TO_PHONE='1')
+        self.assertEqual(lines.count('RESET'), 1)
+        self.assertLess(lines.index('RESET'), lines.index('STRING 0 NBTFoundry'))
+        self.assertLess(lines.index('STRING 1 Manager'), lines.index('START'))
 
     def test_failed_reads_back_off_instead_of_reopening_continuously(self):
         lines = self.run_probe('retry', NBT_FAKE_USBDI_READ_FAIL='1')

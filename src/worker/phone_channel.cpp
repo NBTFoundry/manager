@@ -86,6 +86,8 @@ bool PhoneChannel::frame(WebServer &web, const phonewire::Frame &f, uint64_t now
             txSize_ = txSent_ = bodySize_ = bodySent_ = 0;
             id_ = 0;
             inputClosed_ = ack_ = waitingAck_ = requestEnd_ = replyEnd_ = endSent_ = false;
+        } else {
+            nbt_logf("USB phone handshake received");
         }
         hello_ = helloReply_ = true;
         refusedId_ = 0;

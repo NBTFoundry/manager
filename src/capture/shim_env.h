@@ -8,6 +8,7 @@
 /* Redirects the paths and clock below to `dir` and `clock` for the install
  * self-test; once only. The caller refuses it inside HmiMain3D. */
 int nbt_shim_selftest_set(const char *dir, uint64_t (*clock)(void));
+int nbt_shim_selftesting(void);
 
 const char *nbt_shim_control_path(void);
 const char *nbt_shim_liveness_path(void);

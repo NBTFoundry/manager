@@ -29,6 +29,10 @@ static char g_selftest_control[256], g_selftest_live[256], g_selftest_diag[256];
 static char g_selftest_route[256], g_selftest_table[256];
 static uint64_t (*g_selftest_clock)(void) = NULL;
 
+int nbt_shim_selftesting(void) {
+    return g_selftest;
+}
+
 int nbt_shim_selftest_set(const char *dir, uint64_t (*clock)(void)) {
     if (g_selftest || !dir || !clock ||
         snprintf(g_selftest_control, sizeof(g_selftest_control), "%s/capture-selftest.control",

@@ -1127,9 +1127,11 @@ head unit hosts Android Open Accessory with manufacturer `NBTFoundry`, model
 App Manager must be open; USB phone access holds the cooperating AOA ownership
 lease until Release USB or manager exit. Wired Android Auto uses that same lease.
 A Manager phone already in accessory mode when the listener starts is used as it
-is. A phone left in another application's accessory mode (wired Android Auto)
-needs unplug/replug: Manager neither resets it nor takes over that identity. An old bridge host that predates
-the common lease must be stopped before testing this transport.
+is. After a bridge host releases USB, the listener resets an Android phone still
+in that host's accessory mode once and negotiates Manager's identity again.
+Manager resumes USB after Android Auto stops without a cable replug on phones
+that re-enumerate on reset. An old bridge host that predates the common lease
+must be stopped before testing this transport.
 
 The platform adapter supplies an established bidirectional byte stream. Stream
 establishment direction is independent from protocol roles: the phone requests,

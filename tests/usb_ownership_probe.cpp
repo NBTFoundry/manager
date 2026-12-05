@@ -33,6 +33,7 @@ int main(int argc, char **argv) {
                 return 1;
             }
             if (argv[1][0] == 'k') {
+                owner.markAccessoryApp();
                 kill(getpid(), SIGKILL);
             }
             _exit(0); // no destructor: the kernel must release ownership
@@ -60,7 +61,8 @@ int main(int argc, char **argv) {
         return 4;
     }
     owner.release();
-    if (child(argv[0], "killed") || !owner.acquire()) {
+    if (child(argv[0], "killed") || !owner.acquire() || !owner.takeAccessoryApp() ||
+        owner.takeAccessoryApp()) {
         puts("FAIL USB lease SIGKILL recovery");
         return 5;
     }

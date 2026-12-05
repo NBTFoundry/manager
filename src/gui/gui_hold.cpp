@@ -26,15 +26,24 @@ int GuiSession::pollHoldSignal(bool &shouldExit) {
         return front();
     }
     const bool show = signal == SignalShow;
-    nbt_logf("iDrive signal %s%s", show ? "show" : "aside",
-             !show && !ui_.installing() ? "; closing" : "");
+    const bool closing = signal == SignalAside && !ui_.installing();
+    nbt_logf("iDrive signal %s%s",
+             show                    ? "show"
+             : signal == SignalPause ? "pause"
+                                     : "aside",
+             closing ? "; closing" : "");
     if (!show) {
         endTouch();
         capture_.setOff();
-        nbt_most_input_log_recent("iDrive took the screen");
-        pauseShownApp();
+        if (signal == SignalPause && panel_.active(display::kAppSurface)) {
+            return 0; // the Manager already gave the panel to an application
+        }
+        if (signal == SignalAside) {
+            nbt_most_input_log_recent("iDrive took the screen");
+            pauseShownApp();
+        }
     }
-    if (!show && !ui_.installing()) {
+    if (closing) {
         exitReason_ = "iDrive left the manager";
         shouldExit = true;
         return 0;

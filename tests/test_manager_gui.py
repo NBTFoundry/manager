@@ -166,9 +166,15 @@ open(root + "/stopped", "w").close()
         # iDrive is held: the window is shown.
         signal_file.write_text("6 show\n")
         self.wait_for(lambda: "iDrive signal show" in debug.read_text())
+        signal_file.write_text("7 pause\n")
+        self.wait_for(lambda: "iDrive signal pause" in debug.read_text())
+        self.assertIsNone(process.poll())
+        self.assertFalse((self.root / "stopped").exists())
+        signal_file.write_text("8 show\n")
+        self.wait_for(lambda: debug.read_text().count("iDrive signal show") == 2)
         # The phone asks for the manager while it is shown with no application
         # in front: nothing changes, and it is no "aside".
-        signal_file.write_text("7 front\n")
+        signal_file.write_text("9 front\n")
         self.wait_for(lambda: "iDrive signal front (the phone)" in debug.read_text())
         time.sleep(0.3)
         self.assertIsNone(process.poll())
@@ -180,7 +186,7 @@ open(root + "/stopped", "w").close()
         self.assertIsNone(process.poll())
         # iDrive left the manager's focus state: with no installation running,
         # the GUI closes and its window is cleaned up.
-        signal_file.write_text("9 aside\n")
+        signal_file.write_text("10 aside\n")
         self.assertEqual(process.wait(timeout=5), 0)
         self.assertTrue((self.root / "stopped").exists())
         self.assertEqual(self.log.read_text().splitlines()[-2:], ["destroy-window", "destroy-context"])

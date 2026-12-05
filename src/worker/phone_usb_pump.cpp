@@ -52,7 +52,7 @@ void PhoneUsb::State::run() {
     core::UniqueFd peer;
     uint64_t opened = 0, progress = 0, refusedAt = 0, nextApple = 0;
     size_t readSent = 0;
-    uint64_t nextSwitch = 0, nextOpen = 0, nextConnect = 0;
+    uint64_t nextSwitch = 0, nextOpen = 0, nextConnect = 0, handbackUntil = 0;
     bool active = false;
     for (;;) {
         uint64_t now = 0;
@@ -80,7 +80,9 @@ void PhoneUsb::State::run() {
             nextConnect = now + 2000;
             if (ownership.acquire()) {
                 active = port.start("manager", wakeWrite.get(), true);
-                if (!active) {
+                if (active) {
+                    handbackUntil = ownership.takeAccessoryApp() ? now + 4000 : 0;
+                } else {
                     ownership.release();
                 }
             }
@@ -97,8 +99,8 @@ void PhoneUsb::State::run() {
         }
         if (active && now >= nextSwitch) {
             port.tick();
-            if (!linked) {
-                (void)port.switchPhones(fields, 500);
+            if (!linked && port.switchPhones(fields, 500)) {
+                handbackUntil = 0; // the new enumeration already uses Manager's identity
             }
             nextSwitch = now + 1000;
         }
@@ -106,6 +108,9 @@ void PhoneUsb::State::run() {
             nextOpen = now + 2000;
             usb::AccessoryInfo devices[8];
             const size_t count = port.accessories(devices, 8);
+            if (!count) {
+                nextOpen = now + 250;
+            }
             for (size_t i = 0; i < count; ++i) {
                 // The shared lease excludes an active accessory application.
                 // A Manager phone may already be connected when this worker starts.
@@ -114,6 +119,16 @@ void PhoneUsb::State::run() {
                 const bool iphone = devices[i].vendor == 0x05ac;
                 if (iphone ? now < nextApple : devices[i].product > 0x2d01) {
                     continue;
+                }
+                if (handbackUntil && now < handbackUntil && !iphone && devices[i].presentAtStart) {
+                    // This is the previous owner's Android session. A reset
+                    // returns the phone to normal USB, then switchPhones sends
+                    // our identity. A failed reset is tried only once.
+                    nbt_logf("USB phone returning from an accessory application");
+                    handbackUntil = 0;
+                    nextOpen = now + 1000;
+                    (void)port.reset(devices[i].key);
+                    break;
                 }
                 if (port.open(0, devices[i].key) != NBT_ACCESSORY_OK) {
                     if (iphone) {
