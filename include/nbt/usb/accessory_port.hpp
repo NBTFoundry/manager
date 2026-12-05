@@ -6,7 +6,8 @@
  * 1.19, docs/accessory-bridge.md): io-usb's devices, the switch of a phone to
  * Android Open Accessory (AOA) mode, and the bulk pair of each accessory
  * (Google 18d1:2d00-2d05) as a link. Only accessories are ever opened; other
- * devices are only asked the AOA questions. One per process: libusbdi's
+ * devices are only asked the AOA questions. Manager phone mode additionally
+ * discovers Apple mux interfaces in the current configuration. One per process: libusbdi's
  * callbacks carry no user pointer. */
 
 #include "nbt/accessory_wire.h"
@@ -35,8 +36,9 @@ public:
     /* Connects to io-usb and keeps iDrive's accessory driver away (its path
      * claimed, else the driver stopped once an accessory is plugged in).
      * `wake` gets a byte when a device or a transfer changed. False: no
-     * io-usb here (logged). */
-    bool start(const char *app, int wake);
+     * io-usb here (logged). `phones` also admits Apple mux devices without
+     * Apple driver takeover, configuration changes or control requests. */
+    bool start(const char *app, int wake, bool phones = false);
     /* Closes the links first. */
     void stop();
     /* The application starts over (a new session): its links are closed and
@@ -104,6 +106,7 @@ private:
     Link *links_;
     Claim *claim_;
     int drivers_;     // accessory driver processes at the last tick
+    bool phones_;     // Manager also discovers Apple mux interfaces; no Apple control requests
     bool switchSent_; // an accessory after it is one we switched
     long signalled_[4];
     uint64_t termAt_[4];

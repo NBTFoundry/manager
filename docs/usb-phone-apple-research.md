@@ -1,6 +1,10 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # Future iPhone USB access: usbmux research
 
+Implementation update: [the Apple USB candidate](usb-phone-apple-access.md) now
+implements the app listener and QNX mux adapter. The feasibility and distribution
+gates below remain open; the design-only statements describe the research stage.
+
 Research only, 2026-12-05. Read alongside [the USB phone plan](usb-phone-plan.md).
 No implementation, build, device operation or compatibility test was performed.
 Upstream links below describe the maintained source observed on this date;

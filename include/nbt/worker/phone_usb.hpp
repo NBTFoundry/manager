@@ -5,8 +5,9 @@
 #include <memory>
 namespace nbt {
 namespace worker {
-/* Optional background USB adapter. Its public methods never wait for USB I/O,
- * connection setup or teardown. Offers streams; knows no HTTP or keys. */
+/* Optional background USB adapter: Android AOA and Apple mux. Its public
+ * methods never wait for USB I/O, connection setup or teardown. Offers
+ * streams; knows no HTTP or keys. */
 class PhoneUsb {
 public:
     PhoneUsb();

@@ -47,6 +47,7 @@
 #include "nbt/tap_policy.h"
 #include "nbt/tap_wire.h"
 #include "nbt/touch/input.hpp"
+#include "nbt/usb/apple_mux.hpp"
 #include "nbt/wifi_wire.h"
 #include "nbt/worker/control_protocol.hpp"
 #include "nbt/worker/http.hpp"
@@ -78,6 +79,7 @@ enum Target {
     GamepadSony,
     Http,
     PhoneWire,
+    AppleMux,
     PhoneSignature,
     PhonePair,
     PhoneContext,
@@ -131,6 +133,7 @@ const TargetName kTargets[] = {{"gamepad-wire", GamepadWire},
                                {"gamepad-sony", GamepadSony},
                                {"http", Http},
                                {"phone-wire", PhoneWire},
+                               {"apple-mux", AppleMux},
                                {"phone-signature", PhoneSignature},
                                {"phone-pair", PhonePair},
                                {"phone-context", PhoneContext},
@@ -379,6 +382,13 @@ std::vector<std::vector<uint8_t>> seeds(Target target) {
                       "Content-Type: text/plain\r\nX-NBT-Key: "
                       "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\r\n\r\n");
         break;
+    case AppleMux: {
+        std::vector<uint8_t> seed(20, 0);
+        seed[7] = 20;
+        seed[11] = 2;
+        out.push_back(seed);
+        break;
+    }
     case PhoneWire: {
         uint8_t bytes[nbt::worker::phonewire::kFrame];
         const size_t n =
@@ -758,6 +768,57 @@ void runOne(Target target, const std::vector<uint8_t> &input, FILE *scratch,
     case Http: {
         nbt::worker::http::Request request;
         (void)nbt::worker::http::parseRequest(bytes(input), &request);
+        break;
+    }
+    case AppleMux: {
+        nbt::usb::AppleMux mux;
+        mux.start();
+        mux.sent();
+        if (!input.empty()) {
+            (void)mux.ingest(&input[0], input.size());
+        }
+        // Reach the negotiated parser too, with arbitrarily fragmented packets.
+        mux.start();
+        mux.sent();
+        uint8_t version[20] = {};
+        version[7] = 20;
+        version[11] = 2;
+        (void)mux.ingest(version, sizeof(version));
+        while (!mux.output().empty()) {
+            mux.sent();
+        }
+        for (unsigned phase = 0; phase < 2; ++phase) {
+            for (size_t i = 0; i < input.size(); ++i) {
+                if (!mux.ingest(&input[i], 1)) {
+                    break;
+                }
+            }
+            (void)mux.finish();
+            mux.start();
+            mux.sent();
+            (void)mux.ingest(version, sizeof(version));
+            while (!mux.output().empty()) {
+                mux.sent();
+            }
+            uint8_t synAck[36] = {};
+            synAck[3] = 6;
+            synAck[7] = 36;
+            synAck[8] = 0xfe;
+            synAck[9] = 0xed;
+            synAck[10] = 0xfa;
+            synAck[11] = 0xce;
+            synAck[16] = 0x44;
+            synAck[17] = 0xf3;
+            synAck[18] = 0xc0;
+            synAck[27] = 1;
+            synAck[28] = 0x50;
+            synAck[29] = 18;
+            synAck[30] = 1;
+            (void)mux.ingest(synAck, sizeof(synAck));
+            while (!mux.output().empty()) {
+                mux.sent();
+            }
+        }
         break;
     }
     case PhoneWire: {

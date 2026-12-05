@@ -51,8 +51,8 @@ bool isAccessory(const usbd_device_instance_t &i) {
 
 AccessoryPort::AccessoryPort()
     : app_(), mutex_(), idle_(), connection_(NULL), table_(NULL), wake_(-1), connectedMs_(0),
-      devices_(NULL), links_(NULL), claim_(NULL), drivers_(0), switchSent_(false), signalled_(),
-      termAt_() {
+      devices_(NULL), links_(NULL), claim_(NULL), drivers_(0), phones_(false), switchSent_(false),
+      signalled_(), termAt_() {
     pthread_mutex_init(&mutex_, NULL);
     pthread_cond_init(&idle_, NULL);
 }
@@ -65,11 +65,12 @@ AccessoryPort::~AccessoryPort() {
     pthread_mutex_destroy(&mutex_);
 }
 
-bool AccessoryPort::start(const char *app, int wake) {
+bool AccessoryPort::start(const char *app, int wake, bool phones) {
     const Usbdi *u = table();
     if (connection_ || (g_port && g_port != this) || !u) {
         return false;
     }
+    phones_ = phones;
     snprintf(app_, sizeof(app_), "%s", app);
     if (!devices_) {
         devices_ = new (std::nothrow) Device[kDevicesMax];
@@ -161,7 +162,7 @@ void AccessoryPort::inserted(const void *instance) {
         d->instance = i;
         memcpy(d->key, key, sizeof(key));
         d->pluggedMs = now;
-        d->accessory = isAccessory(i);
+        d->accessory = isAccessory(i) || (phones_ && i.ident.vendor == 0x05ac);
         d->presentAtStart = d->accessory && !switchSent_ &&
                             (!connectedMs_ || now < connectedMs_ + kPresentAtStartMs);
         d->last = -1;
@@ -213,7 +214,8 @@ size_t AccessoryPort::accessories(AccessoryInfo *out, size_t max) {
     for (unsigned n = 0; connection_ && n < kDevicesMax && count < max; ++n) {
         const Device &d = devices_[n];
         if (!d.used || !d.accessory ||
-            !(claim_ || (drivers_ == 0 && now >= d.pluggedMs + kDriverGraceMs))) {
+            !(d.instance.ident.vendor == 0x05ac || claim_ ||
+              (drivers_ == 0 && now >= d.pluggedMs + kDriverGraceMs))) {
             continue;
         }
         memcpy(out[count].key, d.key, sizeof(d.key));
@@ -230,7 +232,7 @@ void AccessoryPort::tick() {
     pthread_mutex_lock(&mutex_);
     bool plugged = false;
     for (unsigned n = 0; devices_ && n < kDevicesMax; ++n) {
-        plugged = plugged || (devices_[n].used && devices_[n].accessory);
+        plugged = plugged || (devices_[n].used && isAccessory(devices_[n].instance));
     }
     const bool due = connection_ && plugged && !claim_;
     pthread_mutex_unlock(&mutex_);

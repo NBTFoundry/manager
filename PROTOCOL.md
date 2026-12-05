@@ -1120,7 +1120,7 @@ return an unsupported-route error. The phone caches it by car, app, and sequence
 
 ## USB phone transport 1
 
-Android USB access uses the same worker routes, P-256 keys, nonces, upload staging,
+USB phone access uses the same worker routes, P-256 keys, nonces, upload staging,
 verification and local approvals as the paired-phone HTTP protocol above. The
 head unit hosts Android Open Accessory with manufacturer `NBTFoundry`, model
 `Manager`, version `1`, and its random `state/manager/car-id` as the serial hint.
@@ -1134,7 +1134,12 @@ the common lease must be stopped before testing this transport.
 The platform adapter supplies an established bidirectional byte stream. Stream
 establishment direction is independent from protocol roles: the phone requests,
 the head unit serves and approves. Future accepted-stream adapters use the same
-contract. No Apple adapter is enabled in this implementation.
+contract. The iPhone adapter accepts a loopback app listener on port 17651;
+the head unit connects over Apple USB mux v1/v2, then the phone sends HELLO
+and requests exactly as below. The Apple adapter opens only ff/fe/02 in the
+current configuration, with no reset, lockdown or OEM driver takeover. Stock
+iPhone/distribution reachability and QNX ownership require bench validation;
+see `docs/usb-phone-apple-access.md`.
 
 Each record is a 12-byte header followed by at most 4096 payload bytes:
 
@@ -1205,7 +1210,7 @@ Signatures cannot be replayed across USB and Wi-Fi, or against a different targe
 This adds no mutual car authentication or encryption.
 
 Local `PHONE OPEN USB` enables/persists USB access and opens a five-minute wait
-for cable, unlock and Android consent; USB opening does not require SESSION,
+for cable, unlock and system accessory consent; USB opening does not require SESSION,
 Wi-Fi credentials or a BSSID. It accepts pairing only on USB. A ready phone's
 valid signed proposal starts the separate 60-second local approval deadline.
 The reply is exactly `PAIR\tpending\tusb\n`. Local PHONE STATUS reports

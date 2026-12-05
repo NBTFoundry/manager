@@ -23,10 +23,12 @@ const unsigned kCloseWaitMs = 3000;
 
 /* The bulk pair of one interface; false when it has none. */
 bool openPair(const Usbdi &u, usbd_device *device, uint8_t config, uint8_t iface, usbd_pipe *&in,
-              usbd_pipe *&out, unsigned &maxPacket) {
+              usbd_pipe *&out, unsigned &maxPacket, bool apple) {
     usbd_desc_node *node = NULL;
     usbd_interface_descriptor_t *d = u.interface_descriptor(device, config, iface, 0, &node);
-    if (!d || d->bInterfaceSubClass == kAdbSubclass) {
+    if (!d || d->bInterfaceSubClass == kAdbSubclass ||
+        (apple && (d->bInterfaceClass != 0xff || d->bInterfaceSubClass != 0xfe ||
+                   d->bInterfaceProtocol != 2))) {
         return false;
     }
     usbd_endpoint_descriptor_t *found[2] = {NULL, NULL}; // in, out
@@ -104,10 +106,12 @@ uint8_t AccessoryPort::open(unsigned link, const char *key) {
         nbt_logf("host %s: accessory: USB %s: usbd_attach failed", app_, key);
         return NBT_ACCESSORY_IO;
     }
+    // Apple must expose mux in its current configuration: never reconfigure OEM USB.
+    const bool apple = instance.ident.vendor == 0x05ac;
     const uint8_t config = static_cast<uint8_t>(instance.config ? instance.config : 1);
     bool paired = false;
-    for (uint8_t iface = 0; iface < 8 && !paired; ++iface) {
-        paired = openPair(u, l.device, config, iface, l.in, l.out, l.maxPacket);
+    for (uint8_t iface = 0; iface < 16 && !paired && (!apple || instance.config); ++iface) {
+        paired = openPair(u, l.device, config, iface, l.in, l.out, l.maxPacket, apple);
     }
     bool memory = paired;
     for (unsigned s = 0; memory && s < kRxSlots; ++s) {
