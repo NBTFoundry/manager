@@ -2,6 +2,7 @@
 #include "nbt/log.h"
 #include "nbt/usb/apple_mux.hpp"
 #include "nbt/util.h"
+#include "nbt/worker/phone_usb_trace.hpp"
 #include "phone_usb_state.hpp"
 #include <errno.h>
 #include <fcntl.h>
@@ -52,6 +53,7 @@ void PhoneUsb::State::run() {
     core::UniqueFd peer;
     uint64_t opened = 0, progress = 0, refusedAt = 0, nextApple = 0;
     size_t readSent = 0;
+    uint64_t fromPhone = 0, toPhone = 0; // for the debug log (phone_usb_trace.hpp)
     uint64_t nextSwitch = 0, nextOpen = 0, nextConnect = 0, handbackUntil = 0;
     bool active = false;
     for (;;) {
@@ -163,6 +165,7 @@ void PhoneUsb::State::run() {
                 linked = true;
                 writing = false;
                 readSent = 0;
+                fromPhone = toPhone = 0;
                 break;
             }
         }
@@ -171,11 +174,13 @@ void PhoneUsb::State::run() {
             // An iPhone's stream is offered once its app answered on the mux.
             if (!offered && (!apple || mux.ready())) {
                 pthread_mutex_lock(&mutex);
-                if (wanted && !quit) {
+                const bool taken = wanted && !quit;
+                if (taken) {
                     pending = std::move(peer);
                     appleLinked = apple;
                 }
                 pthread_mutex_unlock(&mutex);
+                traceTaken(taken);
                 peer.reset();
                 offered = true;
             }
@@ -197,6 +202,7 @@ void PhoneUsb::State::run() {
             uint32_t sequence = 0;
             if (port.received(0, data, size, sequence)) {
                 activity = true;
+                traceFromPhone(fromPhone, readSent, data, size);
                 if (apple) {
                     failed = !mux.ingest(data, size) || failed;
                     port.release(0);
@@ -247,6 +253,7 @@ void PhoneUsb::State::run() {
                     const ssize_t n = recv(stream.get(), out, limit, 0);
                     if (n > 0) {
                         activity = true;
+                        toPhone += static_cast<uint64_t>(n);
                         failed =
                             apple ? !mux.send(out, static_cast<size_t>(n))
                                   : port.write(0, out, static_cast<size_t>(n)) != NBT_ACCESSORY_OK;
@@ -266,6 +273,7 @@ void PhoneUsb::State::run() {
             }
         }
         if (failed) {
+            traceClosed(now - opened, fromPhone, toPhone);
             if (apple) {
                 finishApple(port, mux, writing);
             }

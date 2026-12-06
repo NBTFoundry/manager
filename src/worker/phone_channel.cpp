@@ -55,6 +55,7 @@ void PhoneChannel::attach(core::UniqueFd fd, const char *target, uint64_t now) {
     snprintf(target_, sizeof(target_), "%s", target);
     stream_ = std::move(fd);
     lastMs_ = now;
+    nbt_logf("USB phone channel open; waiting for the phone's handshake");
 }
 void PhoneChannel::sets(fd_set *r, fd_set *w, int *high) {
     watch(stream_.get(), r, high);
@@ -101,6 +102,7 @@ bool PhoneChannel::frame(WebServer &web, const phonewire::Frame &f, uint64_t now
         // a reply that never comes. Nothing is served before HELLO.
         if (f.kind == Open) {
             refusedId_ = f.id;
+            nbt_logf("USB phone request before a handshake: answered RESET");
         }
         return true;
     }
