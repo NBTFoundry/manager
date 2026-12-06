@@ -104,6 +104,8 @@ language_hint = 自動：iDrive の言語に合わせます
 
 # Review and install
 review_update = アップデートを確認
+run_review = アップデート {1}/{2}：インストールですべてを確認
+run_review_last = アップデート {1}/{2}
 review_new = 新しいアプリを確認
 versions = インストール済み：{1}、新規：{2}
 version = バージョン {1}

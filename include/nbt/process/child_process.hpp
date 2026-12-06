@@ -25,7 +25,7 @@ public:
     static core::Result<ChildProcess> startManager(const storage::ManagedRoot &root, unsigned slot,
                                                    int workerFd, uint64_t nowMs);
     core::Result<bool> poll(uint64_t nowMs);
-    bool healthy(uint64_t nowMs) const;
+    bool healthy(uint64_t nowMs, uint64_t forMs = NBT_HEALTHY_MS) const;
     core::Status stop();
     core::Status terminate(uint64_t nowMs);
     core::Result<bool> reap(uint64_t nowMs);
@@ -72,7 +72,7 @@ public:
                                              char *const *environment, int outputFd,
                                              uint64_t nowMs) = 0;
     virtual core::Result<bool> poll(ChildProcess &child, uint64_t nowMs) = 0;
-    virtual bool healthy(const ChildProcess &child, uint64_t nowMs) = 0;
+    virtual bool healthy(const ChildProcess &child, uint64_t nowMs, uint64_t forMs) = 0;
     virtual core::Status stop(ChildProcess &child) = 0;
     virtual core::Status terminate(ChildProcess &child, uint64_t nowMs) = 0;
     virtual core::Result<bool> reap(ChildProcess &child, uint64_t nowMs) = 0;
@@ -84,7 +84,7 @@ public:
                                      char *const *environment, int outputFd,
                                      uint64_t nowMs) override;
     core::Result<bool> poll(ChildProcess &child, uint64_t nowMs) override;
-    bool healthy(const ChildProcess &child, uint64_t nowMs) override;
+    bool healthy(const ChildProcess &child, uint64_t nowMs, uint64_t forMs) override;
     core::Status stop(ChildProcess &child) override;
     core::Status terminate(ChildProcess &child, uint64_t nowMs) override;
     core::Result<bool> reap(ChildProcess &child, uint64_t nowMs) override;

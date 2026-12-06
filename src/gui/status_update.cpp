@@ -45,6 +45,16 @@ void receivingUpdate(UiController &ui, const WorkerStatus &s) {
         ui.go(Review);
         return;
     }
+    if (s.state == W_INSTALLING && s.app[0] && s.runTotal) {
+        // An update of a run the driver approved: no review, its install.
+        strcpy(ui.app, s.app);
+        ui.review = s;
+        ui.installStep = NBT_STEP_DECOMPRESS;
+        ui.stepPercent = 0;
+        textf(ui.message, sizeof(ui.message), T_INSTALLING_APP, s.app, s.proposed);
+        ui.detail[0] = 0;
+        return;
+    }
     if (s.state == W_FAILED) {
         result(ui, T_UPLOAD_REJECTED, s.message);
         ui.queued = R_CANCEL;
@@ -53,6 +63,9 @@ void receivingUpdate(UiController &ui, const WorkerStatus &s) {
     ui.showResult(text(T_UPLOAD_INTERRUPTED), ""); // the phone stopped sending it
 }
 } // namespace
+bool runPending(const UiController &ui) {
+    return ui.review.runTotal && ui.review.runIndex < ui.review.runTotal;
+}
 void updateUiStatus(UiController &ui) {
     const WorkerStatus &s = ui.status;
     if ((ui.screen == Apps || ui.screen == Waiting || ui.screen == Settings ||
@@ -63,8 +76,9 @@ void updateUiStatus(UiController &ui) {
         ui.go(Review);
         return;
     }
+    // A run's next package follows its result without a push.
     if ((ui.screen == Apps || ui.screen == Waiting || ui.screen == Pairing ||
-         ui.screen == Settings || ui.screen == Choice) &&
+         ui.screen == Settings || ui.screen == Choice || (ui.screen == Result && runPending(ui))) &&
         s.state == W_RECEIVING) {
         startReceiving(ui);
         return;
@@ -153,6 +167,9 @@ void updateUiStatus(UiController &ui) {
         }
         return;
     case Result:
+        if (runPending(ui)) { // polled for the run's next package only
+            return;
+        }
         if (s.message[0]) {
             workerText(ui.detail, sizeof(ui.detail), s.message);
         }

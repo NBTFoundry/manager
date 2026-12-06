@@ -90,8 +90,8 @@ int phoneCompanion(Worker &worker, const char *body, bool door, uint64_t nowMs,
     return 200;
 }
 
-int phoneCompanionEvent(Worker &worker, const char *body, bool door, uint64_t nowMs,
-                        core::Span<char> out) {
+int phoneCompanionEvent(Worker &worker, const char *key, const char *body, bool door,
+                        uint64_t nowMs, core::Span<char> out) {
     char text[NBT_ID_MAX + NBT_COMPANION_EVENT_LINE_MAX + 4];
     const size_t length = body ? strlen(body) : 0;
     if (length < 2 || length >= sizeof(text) || body[length - 1] != '\n') {
@@ -109,6 +109,18 @@ int phoneCompanionEvent(Worker &worker, const char *body, bool door, uint64_t no
     if (!nbt_companion_id_valid(id, strlen(id)) ||
         !nbt_companion_value_valid(value, strlen(value))) {
         return 400;
+    }
+    if (!strcmp(text, kManager) && !strcmp(id, "update-all")) {
+        // "Update all": so many packages follow from this phone (update_run.hpp).
+        if (door) {
+            snprintf(out.data(), out.size(), "ERR manager-closed\n");
+            return 409;
+        }
+        if (!updateRunAnnounce(worker.state().run, key, value, nowMs)) {
+            return 400;
+        }
+        snprintf(out.data(), out.size(), "OK\n");
+        return 200;
     }
     if (!strcmp(text, kManager)) { // its one button
         return strcmp(id, "selftest-start") || value[0]

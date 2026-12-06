@@ -278,6 +278,10 @@ void Worker::cancel(uint64_t nowMs, Ended ended) {
     if (busy()) {
         return;
     }
+    if (state_.state == State::Verified) {
+        state_.run = UpdateRun(); // refused or left at its review: the run ends
+    }
+    state_.run.current = false;
     sessionEnd(nowMs, ended);
     if (!removeUpload().ok()) {
         fail("cannot remove upload");

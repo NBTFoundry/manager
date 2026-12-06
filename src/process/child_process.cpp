@@ -68,6 +68,10 @@ int nbt_process_healthy(const nbt_process *child, uint64_t now_ms) {
     return ProcessGroup::healthy(child, now_ms);
 }
 
+int nbt_process_healthy_for(const nbt_process *child, uint64_t now_ms, uint64_t for_ms) {
+    return ProcessGroup::healthy(child, now_ms, for_ms);
+}
+
 int nbt_process_signal(const nbt_process *child, int signal_number) {
     return ProcessGroup::signal(child, signal_number);
 }
@@ -205,8 +209,8 @@ core::Result<bool> ChildProcess::poll(uint64_t nowMs) {
     return core::Result<bool>::success(result == 1);
 }
 
-bool ChildProcess::healthy(uint64_t nowMs) const {
-    return nbt_process_healthy(&child_, nowMs) == 1;
+bool ChildProcess::healthy(uint64_t nowMs, uint64_t forMs) const {
+    return nbt_process_healthy_for(&child_, nowMs, forMs) == 1;
 }
 
 core::Status ChildProcess::stop() {
@@ -241,8 +245,8 @@ core::Result<bool> RealChildRunner::poll(ChildProcess &child, uint64_t nowMs) {
     return child.poll(nowMs);
 }
 
-bool RealChildRunner::healthy(const ChildProcess &child, uint64_t nowMs) {
-    return child.healthy(nowMs);
+bool RealChildRunner::healthy(const ChildProcess &child, uint64_t nowMs, uint64_t forMs) {
+    return child.healthy(nowMs, forMs);
 }
 
 core::Status RealChildRunner::stop(ChildProcess &child) {

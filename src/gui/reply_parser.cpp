@@ -138,10 +138,18 @@ bool ReplyParser::samePackage(const WorkerStatus &a, const WorkerStatus &b) {
 }
 
 int ReplyParser::parseStatus(const char *reply, WorkerStatus &s) {
-    char copy[kReplyMax], *f[10];
+    char copy[kReplyMax], *f[11];
     // The ninth field, the developer key's name, came with developer keys; the
-    // tenth, `perm:<hex>:<hex>`, with permissions (docs/permissions.md).
-    const bool ten = reply && !split(copy, reply, f, 10);
+    // tenth, `perm:<hex>:<hex>`, with permissions (docs/permissions.md); the
+    // eleventh, `run:<index>:<total>`, with update runs (PROTOCOL.md).
+    const bool eleven = reply && !split(copy, reply, f, 11);
+    unsigned runIndex = 0, runTotal = 0;
+    char runEnd = 0;
+    if (eleven && (sscanf(f[10], "run:%2u:%2u%c", &runIndex, &runTotal, &runEnd) != 2 ||
+                   !runIndex || runIndex > runTotal || runTotal > 16)) {
+        return -1;
+    }
+    const bool ten = eleven || (reply && !split(copy, reply, f, 10));
     const bool nine = ten || (reply && !split(copy, reply, f, 9));
     unsigned granted = 0, added = 0;
     if (!reply || (!nine && split(copy, reply, f, 8)) || strcmp(f[0], "STATUS") ||
@@ -151,6 +159,8 @@ int ReplyParser::parseStatus(const char *reply, WorkerStatus &s) {
     memset(&s, 0, sizeof(s));
     s.permissions = granted;
     s.newPermissions = added;
+    s.runIndex = runIndex;
+    s.runTotal = runTotal;
     if (nine && strcmp(f[8], "-")) {
         const size_t n = strlen(f[8]);
         if (!n || n >= sizeof(s.developer) || f[8][0] == ' ' || f[8][n - 1] == ' ' ||

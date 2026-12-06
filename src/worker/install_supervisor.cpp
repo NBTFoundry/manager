@@ -218,9 +218,9 @@ void Worker::poll(uint64_t nowMs) {
             restoreBegin(nowMs);
             return;
         }
-        // The check's share of NBT_HEALTHY_MS.
+        // The check's share of NBT_UPDATE_CHECK_MS.
         nbt_install_step_done(nowMs - state_.installStartedMs);
-        if (children_.healthy(state_.child, nowMs)) {
+        if (children_.healthy(state_.child, nowMs, NBT_UPDATE_CHECK_MS)) {
             char error[128];
             if (nbt_tx_confirm(root_.legacy(), state_.app, error, sizeof(error))) {
                 checkLog_.failed(state_.child, false);

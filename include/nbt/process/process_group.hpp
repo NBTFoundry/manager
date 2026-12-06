@@ -29,7 +29,7 @@ public:
                      int dsiFd = -1, int accessoryFd = -1, int wifiFd = -1, int sppFd = -1,
                      int tapFd = -1, int captureFd = -1, nbt_fs_path_kind leaseKind = NBT_FS_LEASE);
     static int poll(nbt_process *child, uint64_t nowMs);
-    static int healthy(const nbt_process *child, uint64_t nowMs);
+    static int healthy(const nbt_process *child, uint64_t nowMs, uint64_t forMs = NBT_HEALTHY_MS);
     static int signal(const nbt_process *child, int sig);
     static int stop(nbt_process *child);
     static int terminate(nbt_process *child, uint64_t nowMs);

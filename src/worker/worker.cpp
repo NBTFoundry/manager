@@ -188,7 +188,12 @@ core::Status Worker::approve(const unsigned char digest[32], uint64_t nowMs) {
     if (state_.managerUpdate) {
         return approveManager(digest, nowMs);
     }
-    return state_.newApp ? installNew(digest, nowMs) : approveUpdate(digest, nowMs);
+    const core::Status approved =
+        state_.newApp ? installNew(digest, nowMs) : approveUpdate(digest, nowMs);
+    if (approved.ok() && state_.run.current) {
+        state_.run.approved = true; // the run's other updates follow without a review
+    }
+    return approved;
 }
 
 // A new application: nothing runs and nothing needs restoring, so it is

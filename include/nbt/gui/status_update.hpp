@@ -5,6 +5,8 @@
 namespace nbt {
 namespace gui {
 void updateUiStatus(UiController &ui);
-}
+/* A phone's update run with packages still to come after the reviewed one. */
+bool runPending(const UiController &ui);
+} // namespace gui
 } // namespace nbt
 #endif

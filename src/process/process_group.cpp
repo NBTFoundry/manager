@@ -259,9 +259,9 @@ int ProcessGroup::poll(nbt_process *child, uint64_t nowMs) {
     return 1;
 }
 
-int ProcessGroup::healthy(const nbt_process *child, uint64_t nowMs) {
+int ProcessGroup::healthy(const nbt_process *child, uint64_t nowMs, uint64_t forMs) {
     return child && child->pid > 0 && child->ready && nowMs >= child->ready_ms &&
-           nowMs - child->ready_ms >= NBT_HEALTHY_MS && nowMs >= child->last_heartbeat_ms &&
+           nowMs - child->ready_ms >= forMs && nowMs >= child->last_heartbeat_ms &&
            nowMs - child->last_heartbeat_ms <= 3000 && hasLease(child);
 }
 

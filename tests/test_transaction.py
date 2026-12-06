@@ -863,6 +863,84 @@ class TransactionTests(unittest.TestCase):
                 daemon.kill()
                 daemon.communicate()
 
+    def test_an_update_run_is_approved_once(self):
+        # "Update all" from a phone: the driver approves the run's first
+        # package; its other updates install without another review.
+        (self.root / "state/manager").mkdir(mode=0o700)
+        (self.state / "upload").unlink()
+        parent, child = socket.socketpair()
+        try:
+            parent.sendall(b"x")
+            child.recv(1)
+        except PermissionError:
+            parent.close()
+            child.close()
+            self.skipTest("sandbox blocks local socket traffic")
+        parent.settimeout(5)
+        daemon = subprocess.Popen([DAEMON, "--control-fd", str(child.fileno()), "--root", self.root],
+                                  pass_fds=(child.fileno(),), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        child.close()
+        stream = parent.makefile("rb")
+
+        def command(line):
+            parent.sendall(line.encode() + b"\n")
+            return stream.readline().decode().rstrip("\n")
+
+        phone = SoftwarePhone(self.tmp.name)
+
+        def send(sequence):
+            host = command("SESSION lo 0").split("\t")[1]
+            self.assertEqual(phone.request(host, "POST", "/v1/upload", self.package_for("test", sequence))[0], 202)
+            return settled(command)
+
+        def announce(count):
+            host = command("SESSION lo 0").split("\t")[1]
+            reply = phone.request(host, "POST", "/v1/companion/event", b"manager\tupdate-all\t" + count + b"\n")
+            self.assertEqual(command("CANCEL"), "OK")
+            return reply
+
+        try:
+            self.assertEqual(command("HELLO 1"), "HELLO\t1")
+            phone.pair(command, command("SESSION lo 0").split("\t")[1])
+            self.assertEqual(command("CANCEL"), "OK")
+            for bad in (b"1", b"17", b"02", b"x", b""):
+                self.assertEqual(announce(bad)[0], 400, bad)
+            self.assertEqual(announce(b"2"), (200, b"OK\n"))
+            # The first is reviewed, and says where it stands in the run.
+            fields = send(2)
+            self.assertEqual(fields[0:5] + fields[8:], ["STATUS", "2", "test", "v1", "v2", "-", "perm:0:0", "run:1:2"])
+            self.assertEqual(command("APPROVE " + fields[6] + " normal"), "OK installing")
+            # (An ARM fixture on this host: the candidate cannot start and the
+            # previous version comes back. The approval was given all the same.)
+            self.assertEqual(settled(command, ("3",))[1], "5")
+            # The second installs at once: never state 2.
+            fields = send(3)
+            self.assertIn(fields[1], ("3", "5"), fields)
+            if fields[1] == "3":
+                self.assertEqual(fields[10], "run:2:2")
+            self.assertEqual(settled(command, ("3",))[1], "5")
+            # The run is over: a third package is reviewed as always.
+            fields = send(4)
+            self.assertEqual((fields[1], len(fields)), ("2", 8), fields)
+            self.assertEqual(command("CANCEL"), "OK")
+            # A run the driver refuses at its first package ends there.
+            self.assertEqual(announce(b"3"), (200, b"OK\n"))
+            fields = send(5)
+            self.assertEqual((fields[1], fields[10]), ("2", "run:1:3"))
+            self.assertEqual(command("CANCEL"), "OK")
+            fields = send(6)
+            self.assertEqual((fields[1], len(fields)), ("2", 8), fields)
+            self.assertEqual(command("CANCEL"), "OK")
+            self.assertEqual(command("QUIT"), "OK")
+            _, stderr = daemon.communicate(timeout=5)
+            self.assertEqual(daemon.returncode, 0, stderr)
+        finally:
+            stream.close()
+            parent.close()
+            if daemon.poll() is None:
+                daemon.kill()
+                daemon.communicate()
+
     def test_private_client_spawns_and_controls_daemon(self):
         (self.root / "state/manager").mkdir(mode=0o700)
         left, right = socket.socketpair()

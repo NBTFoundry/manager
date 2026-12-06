@@ -119,6 +119,13 @@ void buildReview(const UiController &ui, UiView *v) {
         addText(v, T_DEVELOPER_KEY, ui.review.developer);
     }
     reviewPermissions(ui.review, update, v);
+    if (ui.review.runTotal) { // a phone's "Update all": Install covers the rest of it
+        char index[4], total[4];
+        snprintf(index, sizeof(index), "%u", ui.review.runIndex);
+        snprintf(total, sizeof(total), "%u", ui.review.runTotal);
+        addText(v, ui.review.runIndex < ui.review.runTotal ? T_RUN_REVIEW : T_RUN_REVIEW_LAST,
+                index, total);
+    }
     addItem(v, text(T_CANCEL));
     addItem(v, text(T_INSTALL)); // any version, older ones too
 }

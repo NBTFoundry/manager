@@ -10,10 +10,11 @@ namespace nbt {
 namespace gui {
 
 /* The install screen (PROTOCOL.md "Install progress"): the whole install's bar,
- * then the step under way and its own. The steps: Download, Decompress, Move
- * and Test for an update; no Test for a new application (nothing to restore);
+ * then the step under way and its own. The steps: Download, Decompress and
+ * Test for an update; no Test for a new application (nothing to restore);
  * Download and Move for NBT Manager (its launcher does the rest once the GUI
- * ended); all four while the package arrives, before it is known. */
+ * ended); an update's three while the package arrives, before it is known.
+ * An application's Move takes no time to speak of: it ends its Decompress. */
 void installSteps(const UiController &ui, UiView *v) {
     const bool manager = !ui.receiving && !strcmp(ui.review.app, "manager");
     const bool fresh = !ui.receiving && !ui.review.installed[0];
@@ -22,15 +23,18 @@ void installSteps(const UiController &ui, UiView *v) {
     if (!manager) {
         steps[count++] = NBT_STEP_DECOMPRESS;
     }
-    steps[count++] = NBT_STEP_MOVE;
-    if (!manager && !fresh) {
+    if (manager) {
+        steps[count++] = NBT_STEP_MOVE;
+    } else if (!fresh) {
         steps[count++] = NBT_STEP_TEST;
     }
+    const bool moving = !manager && ui.installStep == NBT_STEP_MOVE;
+    const unsigned step = moving ? NBT_STEP_DECOMPRESS : ui.installStep;
     unsigned index = 0;
-    while (index + 1 < count && steps[index] != ui.installStep) {
+    while (index + 1 < count && steps[index] != step) {
         ++index;
     }
-    if (steps[index] != ui.installStep) {
+    if (steps[index] != step) {
         index = 0;
     }
     static const TextId kNames[NBT_STEPS] = {T_STEP_DOWNLOAD, T_STEP_DECOMPRESS, T_STEP_MOVE,
@@ -41,9 +45,9 @@ void installSteps(const UiController &ui, UiView *v) {
     if (ui.screen == Result) {
         index = count - 1;
     }
-    const unsigned percent = ui.screen == Review || ui.screen == Result ? 100u
-                             : ui.stepPercent > 100u                    ? 100u
-                                                                        : ui.stepPercent;
+    const unsigned percent = ui.screen == Review || ui.screen == Result || moving ? 100u
+                             : ui.stepPercent > 100u                              ? 100u
+                                                                                  : ui.stepPercent;
     v->installCount = count;
     v->installIndex = index;
     for (unsigned i = 0; i < count; ++i) {

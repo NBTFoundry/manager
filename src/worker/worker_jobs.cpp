@@ -74,6 +74,16 @@ bool Worker::finishTask(uint64_t nowMs) {
             cancel(nowMs, ended);
             return true;
         }
+        // An update of a run the driver approved, asking for nothing new
+        // (update_run.hpp): installed without another review.
+        if (state_.state == State::Verified && state_.run.current && state_.run.approved &&
+            !state_.newApp && !state_.managerUpdate && !state_.newPermissions) {
+            clearTask(task_);
+            nbt_logf("update run: %s %s (%u of %u) approved with the run", state_.app,
+                     state_.pending.version, updateRunIndex(state_.run), state_.run.total);
+            (void)approveUpdate(state_.pending.package_hash, nowMs);
+            return true;
+        }
         break;
     case Task::InstallNew:
         installNewDone();

@@ -8,6 +8,7 @@
 #include "nbt/gui/settings_sections.hpp"
 #include "nbt/gui/setup_ui.hpp"
 #include "nbt/gui/shortcut_ui.hpp"
+#include "nbt/gui/status_update.hpp"
 #include "nbt/gui/tools_ui.hpp"
 #include "nbt/gui/ui_controller.hpp"
 #include "nbt/install_progress.h"
@@ -23,7 +24,8 @@ bool polling(const UiController &ui) {
     return ui.screen == PhoneConfirm || (ui.screen == Uninstall && ui.phoneAction[0]) ||
            ui.screen == Waiting || ui.screen == Pairing || ui.screen == Settings ||
            ui.screen == Choice || ui.screen == Review || ui.screen == Progress ||
-           (ui.screen == Apps && ui.stopping) || filesPolling(ui);
+           (ui.screen == Apps && ui.stopping) || (ui.screen == Result && runPending(ui)) ||
+           filesPolling(ui);
 }
 
 } // namespace

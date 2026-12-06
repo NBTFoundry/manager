@@ -10,7 +10,7 @@ Commands in protocol 1:
 | `LIST` | List provisioned application IDs: `APPS`, a count, then the names. A name followed by `\|update` is an application this manager does not run until it is updated ("Disabled until updated"). |
 | `SESSION <app> <interface> <port>` | Open a local install waiting session. Production uses `wfd0:8080`, coordinating MOST `0xA0.03` (`WLANState3` / `SelectWLANState3` / `WLANConfiguration`) and verifying `wfd0` link/IP readiness before replying (`ERR network-unavailable` on failure, leaving CarPlay `0xA0.01` / `uap0` untouched; the group stays on after `CANCEL`, expiry or exit, [docs/android-auto-wifi.md](docs/android-auto-wifi.md)); tests also permit `lo` and an ephemeral port. Reply: `SESSION\t<IPv4:port>`, then `\t<ssid>\t<passphrase>` when available. No HTTP credential is issued. Clear the response after use; show the passphrase only inside the Wi-Fi QR. |
 | `SESSION <interface> <port>` | Generic waiting session: the verified package names the application. A paired phone can also upload while the manager is on its main menu. |
-| `STATUS` | Return manager state, selected app, installed and proposed versions, proposed sequence, package digest and status text. |
+| `STATUS` | Return manager state, selected app, installed and proposed versions, proposed sequence, package digest and status text. A reviewed or installing package may add a ninth field (its developer key's name, `-` for the apps key), a tenth (`perm:<hex>:<hex>`, its permissions) and an eleventh (`run:<index>:<total>`, its place in a phone's update run, "Update runs"; the ninth and tenth are then always there). |
 | `PROGRESS` | The install step under way and its percentage: `PROGRESS\t<step>\t<percent>` ("Install progress"). |
 | `AUTOSTART <app>` | Manager-owned boot preference and guard: `AUTOSTART\t<off|on>\t<ready|blocked>`. Missing records default to off/ready; malformed or unsafe records return `ERR settings`. |
 | `AUTOSTART <app> <off|on>` | Persist the boot preference; replies `OK` or `ERR settings`. Toggling does not reset the guard. Separate from signed app settings and their keys. |
@@ -460,11 +460,37 @@ first byte: a bar for the whole install above, one for the current step below.
   (the upload's bytes), `2` Decompress (the executable written out of the
   package, by stored bytes), `3` Move (on the flash and in its place), `4` Test
   (the health check, by time). The GUI polls it with `STATUS` every 500 ms.
+  An application's Move takes no time to speak of and has no step on the
+  screen: it shows as the end of Decompress.
 - While a phone's upload streams, `STATUS` reports state `7`, "Receiving the
   package", unless a package is verified or installing.
-- Steps shown: an update all four; a new application Download, Decompress,
-  Move; a manager release Download, Move. The top bar is the steps done plus
-  the current step's share.
+- Steps shown: an update Download, Decompress, Test; a new application
+  Download, Decompress; a manager release Download, Move. The top bar is the
+  steps done plus the current step's share.
+
+## Update runs
+
+"Update all" in the phone app sends several updates, with one approval on the
+car.
+
+- The phone announces the run: `POST /v1/companion/event` with
+  `manager\tupdate-all\t<count>\n` (2 to 16 packages; `OK\n`, 400 for another
+  count, 409 `ERR manager-closed\n` from the door). A manager before 0.32.0
+  answers 400: the phone then sends its updates one by one, each reviewed.
+- It then uploads the packages one after the other (`/v1/upload`), each once
+  the one before has ended (`/v1/status`).
+- The first is reviewed as always; its review says "Update 1 of N: Install
+  approves them all" and `STATUS` carries `run:<index>:<total>`.
+- Once the driver chose Install for one of the run's packages, each later
+  package of the run that updates an installed application and asks for no new
+  permission is approved by the worker as soon as it is verified: `STATUS` goes
+  from "Checking the package" to state `3`, never `2`. A new application, an
+  update that adds a permission and NBT Manager itself are reviewed as always.
+- The run ends with its last package, ten minutes after its announcement, when
+  the driver leaves a review without installing, or when another phone sends
+  a package. A failed install does not end it.
+- The car's result screen of a package is followed by the next package's
+  download without a push while the run has packages left.
 
 ## Application settings
 
@@ -643,7 +669,7 @@ limit reject the whole reply. The GUI has its own Language screen for it.
 
 The controller values reported are those in effect: the defaults when `controller.conf` is absent or invalid. Changing one writes the complete configuration in effect, every key included, through `manager/controller.conf.next` (synced, then renamed), so keys set with the desktop installer keep their values and an invalid file is replaced by the defaults plus the change. The GUI reads the controller configuration when it starts, so changes apply the next time the manager opens. Instances and key slots stay with the desktop installer.
 
-Managed executables are invoked with `--ready-fd 3 --lease-fd 4`. Before signalling readiness, an executable takes a shared POSIX read lock on descriptor 4 and keeps it for its lifetime. It writes the byte `R` to descriptor 3 at least once every three seconds, sends its first `R` within five seconds, and exits if the pipe closes. The environment holds `NBT_LAUNCH`, declared bridge grants (above) and the settings: `NBT_LAUNCH=user` when its host started it from the menu, when it may take the screen and the controller until the user leaves it, and `NBT_LAUNCH=check` for the health check of an update, when it must leave the controller to the manager (input it took would end the check). Each declared setting is `NBT_SETTING_<KEY>=<value>`, the key in capitals; a setting whose files cannot be read is left out and the application uses its own default. The worker verifies that the child owns the lock and receives heartbeats. Candidate confirmation requires 10 seconds of continuous healthy operation (`NBT_HEALTHY_MS`). The `NBTFoundry/sdk` library implements this contract for applications. A payload with the SDK's NBT ABI note (bridge `runner`, docs/app-bridge.md section 8) is not executed itself: the host and the health check start the release slot's `nbt-runner` with the same descriptors and environment and `--nbt-payload <path>` after the two descriptor arguments; the runner keeps this contract for it.
+Managed executables are invoked with `--ready-fd 3 --lease-fd 4`. Before signalling readiness, an executable takes a shared POSIX read lock on descriptor 4 and keeps it for its lifetime. It writes the byte `R` to descriptor 3 at least once every three seconds, sends its first `R` within five seconds, and exits if the pipe closes. The environment holds `NBT_LAUNCH`, declared bridge grants (above) and the settings: `NBT_LAUNCH=user` when its host started it from the menu, when it may take the screen and the controller until the user leaves it, and `NBT_LAUNCH=check` for the health check of an update, when it must leave the controller to the manager (input it took would end the check). Each declared setting is `NBT_SETTING_<KEY>=<value>`, the key in capitals; a setting whose files cannot be read is left out and the application uses its own default. The worker verifies that the child owns the lock and receives heartbeats. An application update is confirmed after 3 seconds of continuous healthy operation (`NBT_UPDATE_CHECK_MS`; 10 seconds before 0.32.0), a manager update after 10 (`NBT_HEALTHY_MS`). The `NBTFoundry/sdk` library implements this contract for applications. A payload with the SDK's NBT ABI note (bridge `runner`, docs/app-bridge.md section 8) is not executed itself: the host and the health check start the release slot's `nbt-runner` with the same descriptors and environment and `--nbt-payload <path>` after the two descriptor arguments; the runner keeps this contract for it.
 
 ## Manager GUI controller
 

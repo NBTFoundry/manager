@@ -71,7 +71,7 @@ void Worker::installCopied(uint64_t nowMs) {
         return;
     }
     state_.child = std::move(child.value());
-    nbt_install_step(NBT_STEP_TEST, NBT_HEALTHY_MS);
+    nbt_install_step(NBT_STEP_TEST, NBT_UPDATE_CHECK_MS);
     checkLog_.started(state_.pending.version, state_.pending.sequence, state_.child);
     snprintf(state_.message, sizeof(state_.message), "Checking application health");
 }

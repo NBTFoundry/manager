@@ -14,8 +14,8 @@ int phoneCompanion(Worker &worker, const char *body, bool door, uint64_t nowMs,
                    core::Span<char> output);
 /* /v1/companion/event: "app\tid\tvalue\n" adds the event; 409 while its
  * process does not run. */
-int phoneCompanionEvent(Worker &worker, const char *body, bool door, uint64_t nowMs,
-                        core::Span<char> output);
+int phoneCompanionEvent(Worker &worker, const char *key, const char *body, bool door,
+                        uint64_t nowMs, core::Span<char> output);
 } // namespace worker
 } // namespace nbt
 #endif

@@ -64,6 +64,10 @@ int nbt_process_poll(nbt_process *child, uint64_t now_ms);
  * update (application or manager) is confirmed once its process is healthy. */
 #define NBT_HEALTHY_MS 10000u
 int nbt_process_healthy(const nbt_process *child, uint64_t now_ms);
+/* An application update's check is shorter: the previous version is kept
+ * until it passes, and a start that fails does so in its first seconds. */
+#define NBT_UPDATE_CHECK_MS 3000u
+int nbt_process_healthy_for(const nbt_process *child, uint64_t now_ms, uint64_t for_ms);
 /* Sends `signal_number` to the child's process group when it leads one, else
  * to the child (as stop does); 0 or -1 with errno. */
 int nbt_process_signal(const nbt_process *child, int signal_number);

@@ -103,6 +103,8 @@ language_hint = Automatisch folgt der iDrive-Sprache
 
 # Review and install
 review_update = Update prüfen
+run_review = Update {1} von {2}: Installieren genehmigt alle
+run_review_last = Update {1} von {2}
 review_new = Neue Anwendung prüfen
 versions = Installiert: {1}, neu: {2}
 version = Version {1}

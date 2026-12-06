@@ -139,14 +139,25 @@ core::Status IpcDispatcher::handleStatus() {
         nbt_permissions_format(state.permissions, state.newPermissions, tenth + 1, 23) < 0) {
         tenth[0] = 0;
     }
-    const int length =
-        snprintf(output, sizeof(output), "STATUS\t%d\t%s\t%s\t%s\t%llu\t%s\t%s%s%s%s\n",
-                 stateNumber, app, version, pending, sequence, hash,
-                 state.message[0] ? state.message : "-", developer || permissions ? "\t" : "",
-                 developer     ? state.developer
-                 : permissions ? "-"
-                               : "",
-                 tenth);
+    // An eleventh, `run:<index>:<total>`, for a package of an update run
+    // (update_run.hpp); the ninth and tenth are then always there.
+    char eleventh[24] = "";
+    const bool run = reviewed && updateRunIndex(state.run) != 0;
+    if (run) {
+        snprintf(eleventh, sizeof(eleventh), "\trun:%u:%u", updateRunIndex(state.run),
+                 state.run.total);
+        if (!tenth[0]) {
+            snprintf(tenth, sizeof(tenth), "\tperm:0:0");
+        }
+    }
+    const int length = snprintf(
+        output, sizeof(output), "STATUS\t%d\t%s\t%s\t%s\t%llu\t%s\t%s%s%s%s%s\n", stateNumber, app,
+        version, pending, sequence, hash, state.message[0] ? state.message : "-",
+        developer || permissions || run ? "\t" : "",
+        developer            ? state.developer
+        : permissions || run ? "-"
+                             : "",
+        tenth, eleventh);
     return length < 0 || length >= static_cast<int>(sizeof(output))
                ? core::Status::error(ERANGE, "status response too large")
                : control_.respond(output);

@@ -134,6 +134,7 @@ int PhoneApi::finishUpload(const http::Request &request, uint64_t now, core::Spa
     char closed[32];
     (void)actions_.local("PHONE CLOSE", now, core::Span<char>(closed, sizeof(closed)));
     actions_.uploaded(request.keyId, now);
+    updateRunUpload(worker_.state().run, request.keyId, now);
     if (!worker_.uploadEnd(now).ok() || worker_.state().state == State::Failed) {
         return 400;
     }
@@ -227,7 +228,7 @@ int PhoneApi::execute(const http::Request &request, const char *body, uint64_t n
     case http::Companion:
         return phoneCompanion(worker_, body, door_, now, out);
     case http::CompanionEvent:
-        return phoneCompanionEvent(worker_, body, door_, now, out);
+        return phoneCompanionEvent(worker_, request.keyId, body, door_, now, out);
     default:
         return 400;
     }

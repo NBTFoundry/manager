@@ -12,6 +12,7 @@
 #include "nbt/storage/managed_root.hpp"
 #include "nbt/worker/install_check_log.hpp"
 #include "nbt/worker/session.hpp"
+#include "nbt/worker/update_run.hpp"
 #include "nbt/worker/worker_job.hpp"
 #include "nbt/worker/worker_tasks.hpp"
 
@@ -54,6 +55,7 @@ struct WorkerState {
     char developer[33] = {};
     // The pending package's permissions, and those an update adds (nbt/permissions.h).
     unsigned permissions = 0, newPermissions = 0;
+    UpdateRun run; // "Update all" from a phone (update_run.hpp)
     nbt_package pending;
     char app[NBT_ID_MAX + 1];
     char hostApp[NBT_ID_MAX + 1];

@@ -104,6 +104,8 @@ language_hint = 自动：跟随 iDrive 的语言
 
 # Review and install
 review_update = 查看更新
+run_review = 更新 {1}/{2}：安装即确认全部更新
+run_review_last = 更新 {1}/{2}
 review_new = 查看新应用
 versions = 已安装：{1}，新版本：{2}
 version = 版本 {1}

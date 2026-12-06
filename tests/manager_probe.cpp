@@ -56,7 +56,8 @@ public:
         return Result<bool>::success(true);
     }
 
-    bool healthy(const ChildProcess &child, uint64_t nowMs) override {
+    bool healthy(const ChildProcess &child, uint64_t nowMs, uint64_t forMs) override {
+        (void)forMs;
         return nowMs >= child.legacy().ready_ms && nowMs - child.legacy().ready_ms >= 30000;
     }
 

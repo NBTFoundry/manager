@@ -1033,20 +1033,21 @@ static void test_install_flow(void) {
     /* Two bars: the whole install (Download done: a quarter), then its step. */
     exchange(&ui, "STATUS", "STATUS\t3\ttest\tv1\tv2\t2\t" DIGEST_A "\tStopping application");
     UiView bars = view(&ui);
-    CHECK(view_contains(&ui, "Stopping application") && bars.progress == 25 &&
-          bars.stepProgress == 0 && !strcmp(bars.stepLabel, "Unpack (2/4)"));
+    CHECK(view_contains(&ui, "Stopping application") && bars.progress == 33 &&
+          bars.stepProgress == 0 && !strcmp(bars.stepLabel, "Unpack (2/3)"));
     progress = "PROGRESS\t2\t60";
     poll_status(&ui, "STATUS\t3\ttest\tv1\tv2\t2\t" DIGEST_A "\tInstalling update");
     bars = view(&ui);
-    CHECK(bars.progress == 40 && bars.stepProgress == 60);
+    CHECK(bars.progress == 53 && bars.stepProgress == 60);
     progress = "PROGRESS\t3\t0";
     poll_status(&ui, "STATUS\t3\ttest\tv1\tv2\t2\t" DIGEST_A "\tInstalling update");
-    CHECK(!strcmp(view(&ui).stepLabel, "Install (3/4)") && view(&ui).progress == 50);
+    // Put in its place: no step of its own, the end of Unpack.
+    CHECK(!strcmp(view(&ui).stepLabel, "Unpack (2/3)") && view(&ui).progress == 66);
     /* The health check: the worker's share of it. */
     progress = "PROGRESS\t4\t50";
     poll_status(&ui, "STATUS\t3\ttest\tv1\tv2\t2\t" DIGEST_A "\tChecking application health");
     bars = view(&ui);
-    CHECK(bars.progress == 87 && bars.stepProgress == 50 && !strcmp(bars.stepLabel, "Check (4/4)"));
+    CHECK(bars.progress == 83 && bars.stepProgress == 50 && !strcmp(bars.stepLabel, "Check (3/3)"));
     progress = "PROGRESS\t4\t100";
     poll_status(&ui, "STATUS\t3\ttest\tv1\tv2\t2\t" DIGEST_A "\tStopping application");
     CHECK(view(&ui).progress == 100);
@@ -1064,6 +1065,55 @@ static void test_install_flow(void) {
     CHECK(home(&ui) == 1 && wantsExit(&ui) && home(NULL) == 0);
 }
 
+/* "Update all" from a phone: the first package's review says so, the others
+ * install without one and follow each result without a push. */
+static void test_update_run(void) {
+    UiController ui;
+    loaded(&ui, "APPS\t2\tother\ttest", "RUNNING\t0");
+    menuStatus = "STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package";
+    now += nbt::gui::kPollMs;
+    exchange(&ui, "RUNNING status", "RUNNING\t0");
+    menuStatus = "STATUS\t0\t-\t-\t-\t0\t-\tIdle";
+    CHECK(ui.screen == nbt::gui::Progress && ui.receiving);
+    poll_status(&ui, "STATUS\t2\ttest\tv1\tv2\t2\t" DIGEST_A
+                     "\tPackage verified; approve in iDrive\t-\tperm:0:0\trun:1:2");
+    CHECK(ui.screen == nbt::gui::Review &&
+          lines_contain(&ui, "Update 1 of 2: Install approves them all"));
+    press(&ui, nbt::gui::KeyUp, 1);
+    press(&ui, nbt::gui::KeySelect, 1);
+    exchange(&ui, "APPROVE " DIGEST_A " normal", "OK installing");
+    poll_status(&ui, "STATUS\t3\ttest\tv1\tv2\t2\t" DIGEST_A
+                     "\tInstalling update\t-\tperm:0:0\trun:1:2");
+    poll_status(&ui, "STATUS\t4\ttest\tv2\t-\t0\t-\tUpdate installed");
+    CHECK(ui.screen == nbt::gui::Result);
+    /* Its result is polled: the run's next package takes the screen. */
+    progress = "PROGRESS\t1\t10";
+    poll_status(&ui, "STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package");
+    CHECK(ui.screen == nbt::gui::Progress && ui.receiving);
+    progress = "PROGRESS\t1\t100";
+    poll_status(&ui, "STATUS\t1\t-\t-\t-\t0\t-\tChecking the package");
+    progress = "PROGRESS\t2\t0";
+    poll_status(&ui, "STATUS\t3\tother\tv1\tv2\t2\t" DIGEST_A
+                     "\tInstalling update\t-\tperm:0:0\trun:2:2");
+    CHECK(ui.screen == nbt::gui::Progress && !ui.receiving && !strcmp(ui.app, "other") &&
+          !strcmp(view(&ui).stepLabel, "Unpack (2/3)") && view_contains(&ui, "other"));
+    progress = "PROGRESS\t0\t0";
+    poll_status(&ui, "STATUS\t4\tother\tv2\t-\t0\t-\tUpdate installed");
+    CHECK(ui.screen == nbt::gui::Result && view_contains(&ui, "Update installed"));
+    /* The run's last: nothing more is polled for. */
+    char command[nbt::gui::kCommandMax];
+    unsigned timeout = 0;
+    now += nbt::gui::kPollMs;
+    CHECK(nextRequest(&ui, now, command, sizeof(command), &timeout) == 0);
+    /* A malformed run field is a protocol error. */
+    nbt::gui::WorkerStatus parsed;
+    CHECK(nbt::gui::ReplyParser::parseStatus(
+              "STATUS\t2\ttest\tv1\tv2\t2\t" DIGEST_A "\tm\t-\tperm:0:0\trun:3:2", parsed) == -1);
+    CHECK(nbt::gui::ReplyParser::parseStatus(
+              "STATUS\t2\ttest\tv1\tv2\t2\t" DIGEST_A "\tm\t-\tperm:0:0\trun:2:2", parsed) == 0 &&
+          parsed.runIndex == 2 && parsed.runTotal == 2);
+}
+
 /* A paired phone's upload shows from its first byte: the install screen with
  * its download, then the review; a failed or broken upload says so. */
 static void test_upload_progress(void) {
@@ -1076,15 +1126,15 @@ static void test_upload_progress(void) {
     menuStatus = "STATUS\t0\t-\t-\t-\t0\t-\tIdle";
     CHECK(ui.screen == nbt::gui::Progress && ui.receiving && ui.updating());
     UiView v = view(&ui);
-    CHECK(view_contains(&ui, "Receiving a package") && v.progress == 10 && v.stepProgress == 40 &&
-          !strcmp(v.stepLabel, "Receive (1/4)") && v.itemCount == 0);
+    CHECK(view_contains(&ui, "Receiving a package") && v.progress == 13 && v.stepProgress == 40 &&
+          !strcmp(v.stepLabel, "Receive (1/3)") && v.itemCount == 0);
     progress = "PROGRESS\t1\t90";
     poll_status(&ui, "STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package");
-    CHECK(view(&ui).stepProgress == 90 && view(&ui).progress == 22);
+    CHECK(view(&ui).stepProgress == 90 && view(&ui).progress == 30);
     progress = "PROGRESS\t1\t100";
     poll_status(&ui, "STATUS\t1\t-\t-\t-\t0\t-\tChecking the package");
     CHECK(view_contains(&ui, "Checking the package") && view(&ui).stepProgress == 100);
-    /* A first install has no health check: three steps. */
+    /* A first install has no health check: two steps. */
     poll_status(&ui,
                 "STATUS\t2\tfresh\t-\tv1\t1\t" DIGEST_A "\tPackage verified; approve in iDrive");
     CHECK(ui.screen == nbt::gui::Review && !ui.receiving && !strcmp(ui.app, "fresh"));
@@ -1095,7 +1145,7 @@ static void test_upload_progress(void) {
     progress = "PROGRESS\t2\t30";
     exchange(&ui, "STATUS", "STATUS\t3\tfresh\t-\tv1\t1\t" DIGEST_A "\tInstalling application");
     v = view(&ui);
-    CHECK(!strcmp(v.stepLabel, "Unpack (2/3)") && v.progress == 43 && v.stepProgress == 30);
+    CHECK(!strcmp(v.stepLabel, "Unpack (2/2)") && v.progress == 65 && v.stepProgress == 30);
     progress = "PROGRESS\t0\t0";
     poll_status(&ui, "STATUS\t4\tfresh\tv1\t-\t0\t-\tApplication installed");
     CHECK(ui.screen == nbt::gui::Result);
@@ -2796,6 +2846,7 @@ int main(void) {
     test_shortcut_launch_screen();
     test_install_flow();
     test_upload_progress();
+    test_update_run();
     test_older_and_reject();
     test_package_change_requires_new_review();
     test_pairing_exits();

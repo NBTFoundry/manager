@@ -111,6 +111,7 @@ struct WorkerStatus {
     char message[128];
     char developer[33];                   // the developer key's name; empty for the apps key
     unsigned permissions, newPermissions; // NBT_PERM_*, and those an update adds
+    unsigned runIndex, runTotal;          // its place in a phone's update run; 0 outside one
 };
 
 struct Request {
