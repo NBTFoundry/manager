@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/launcher/manager_crash.hpp"
 
+#include "nbt/gui/gui_stage.hpp"
 #include "nbt/log/crash_report.hpp"
+#include "nbt/process.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -50,14 +52,52 @@ void logCrashMarker(const char *record, size_t used) {
     }
 }
 
+const char *faultName(int guiFault) {
+    switch (guiFault) {
+    case NBT_PROCESS_FAULT_NOT_READY:
+        return "not-ready";
+    case NBT_PROCESS_FAULT_HEARTBEAT:
+        return "heartbeat";
+    case NBT_PROCESS_FAULT_PROTOCOL:
+        return "protocol";
+    case NBT_PROCESS_FAULT_RELEASED:
+        return "lease";
+    default:
+        return NULL;
+    }
+}
+
 } // namespace
 
 void reportManagerCrash(storage::ManagedRoot &root, const nbt_manager_state &state,
-                        const char *reason) {
+                        const char *reason, pid_t guiPid, int guiFault) {
     char record[512];
-    const size_t recordSize =
-        readManagerFile(root, NBT_FS_MANAGER_CRASH, record, sizeof(record), false);
+    size_t recordSize =
+        readManagerFile(root, NBT_FS_MANAGER_CRASH, record, sizeof(record) - 1, false);
     logCrashMarker(record, recordSize);
+    char stage[64];
+    const nbt_fs *legacyRoot = root.legacy();
+    const bool hasStage = guiPid > 0 && legacyRoot &&
+                          gui::guiStageRead(legacyRoot->root, guiPid, stage, sizeof(stage));
+    const char *fault = faultName(guiFault);
+    char stageLine[128];
+    size_t stageLen = 0;
+    if (hasStage && fault) {
+        const int n =
+            snprintf(stageLine, sizeof(stageLine), "[manager] stage: %s (%s)\n", stage, fault);
+        stageLen =
+            (n > 0 && static_cast<size_t>(n) < sizeof(stageLine)) ? static_cast<size_t>(n) : 0;
+    } else if (hasStage) {
+        const int n = snprintf(stageLine, sizeof(stageLine), "[manager] stage: %s\n", stage);
+        stageLen =
+            (n > 0 && static_cast<size_t>(n) < sizeof(stageLine)) ? static_cast<size_t>(n) : 0;
+    } else if (fault) {
+        const int n =
+            snprintf(stageLine, sizeof(stageLine), "[manager] stage: unknown (%s)\n", fault);
+        stageLen =
+            (n > 0 && static_cast<size_t>(n) < sizeof(stageLine)) ? static_cast<size_t>(n) : 0;
+    }
+    logCrashMarker(stageLine, stageLen);
     static const size_t kDebugTail = 16 * 1024;
     char *debug = static_cast<char *>(malloc(kDebugTail));
     const size_t debugSize =
@@ -68,9 +108,20 @@ void reportManagerCrash(storage::ManagedRoot &root, const nbt_manager_state &sta
                                    UINT64_MAX, reason};
     log::CrashSection sections[2];
     size_t count = 0;
-    if (recordSize) {
-        const log::CrashSection marker = {
-            "The GUI's crash record", {record, NULL}, {recordSize, 0}};
+    if (recordSize || stageLen) {
+        log::CrashSection marker = {"The GUI's crash record", {NULL, NULL}, {0, 0}};
+        size_t slot = 0;
+        if (recordSize) {
+            if (stageLen && record[recordSize - 1] != '\n') {
+                record[recordSize++] = '\n';
+            }
+            marker.data[slot] = record;
+            marker.size[slot++] = recordSize;
+        }
+        if (stageLen) {
+            marker.data[slot] = stageLine;
+            marker.size[slot++] = stageLen;
+        }
         sections[count++] = marker;
     }
     if (debugSize) {

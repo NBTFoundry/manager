@@ -102,7 +102,8 @@ void CaptureLink::setOff() {
     (void)writeNow();
 }
 
-void flushEscapeStop(WorkerChannel &channel, UiController &ui) {
+void flushEscapeStop(WorkerChannel &channel, UiController &ui, void (*beat)(void *),
+                     void *beatContext) {
     if (!ui.target[0] || !ui.faultStop) {
         return;
     }
@@ -122,6 +123,9 @@ void flushEscapeStop(WorkerChannel &channel, UiController &ui) {
     bool ok = false;
     bool sent = false;
     for (;;) {
+        if (beat) {
+            beat(beatContext);
+        }
         if (channel.take(replyText, sizeof(replyText), &ok, cmd, sizeof(cmd)) && sent) {
             break;
         }

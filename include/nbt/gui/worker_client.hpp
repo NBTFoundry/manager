@@ -23,7 +23,8 @@ public:
     /* Takes over the launcher's channel to a running worker and says HELLO.
      * The worker is not this process's child: it is never signalled. */
     core::Status attach(int fd);
-    core::Status request(const char *command, core::Span<char> reply, unsigned timeoutMs);
+    core::Status request(const char *command, core::Span<char> reply, unsigned timeoutMs,
+                         int cancelFd = -1);
     void close();
     void terminate();
     bool connected() const {

@@ -404,7 +404,7 @@ tsan:
 		$(TSAN_BUILD_DIR)/libfake_dsi.so
 	@set -e; rm -f $(TSAN_BUILD_DIR)/tsan-report.*; \
 	export TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1 log_path=$(TSAN_BUILD_DIR)/tsan-report"; \
-	for run in 1 2 3 4 5; do $(TSAN_BUILD_DIR)/client-probe keepalive; done; \
+	for run in 1 2 3 4 5; do $(TSAN_BUILD_DIR)/client-probe keepalive && $(TSAN_BUILD_DIR)/client-probe stop; done; \
 	cd tests && NBT_BUILD_DIR=$(TSAN_BUILD_DIR) python3 -m unittest -q test_wifi_direct test_transaction; \
 	if ls $(TSAN_BUILD_DIR)/tsan-report.* >/dev/null 2>&1; then cat $(TSAN_BUILD_DIR)/tsan-report.*; exit 1; fi; \
 	echo "tsan: OK"

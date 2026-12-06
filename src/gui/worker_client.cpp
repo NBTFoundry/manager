@@ -147,10 +147,10 @@ core::Status WorkerClient::fail(int code) {
     return core::Status::error(code, "worker channel failed");
 }
 
-core::Status WorkerClient::request(const char *command, core::Span<char> reply,
-                                   unsigned timeoutMs) {
-    if (!fd_.valid() || fd_.get() >= FD_SETSIZE || !command || !reply.data() || reply.size() < 2 ||
-        !timeoutMs) {
+core::Status WorkerClient::request(const char *command, core::Span<char> reply, unsigned timeoutMs,
+                                   int cancelFd) {
+    if (!fd_.valid() || fd_.get() >= FD_SETSIZE || cancelFd < -1 || cancelFd >= FD_SETSIZE ||
+        !command || !reply.data() || reply.size() < 2 || !timeoutMs) {
         return core::Status::error(EINVAL, "invalid worker request");
     }
     const size_t length = strlen(command);
@@ -194,12 +194,21 @@ core::Status WorkerClient::request(const char *command, core::Span<char> reply,
         } else {
             FD_SET(fd_.get(), &readfds);
         }
-        const int result = select(fd_.get() + 1, &readfds, &writefds, NULL, &wait);
+        int highest = fd_.get();
+        if (cancelFd >= 0) {
+            FD_SET(cancelFd, &readfds);
+            highest = cancelFd > highest ? cancelFd : highest;
+        }
+        const int result = select(highest + 1, &readfds, &writefds, NULL, &wait);
         if (result < 0 && errno == EINTR) {
             continue;
         }
         if (result <= 0) {
             return fail(result ? errno : ETIMEDOUT);
+        }
+        if (cancelFd >= 0 && FD_ISSET(cancelFd, &readfds)) {
+            fd_.reset();
+            return core::Status::error(ECANCELED, "worker request cancelled");
         }
         if (FD_ISSET(fd_.get(), &writefds)) {
             const char *data = sent < length ? command + sent : "\n";

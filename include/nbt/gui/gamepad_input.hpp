@@ -14,7 +14,7 @@ public:
     /* The panel may go to the application at once: the GUI keeps the pads
      * and the application's host relays them (gamepad/relay.hpp). */
     bool takeHandover();
-    void stop();
+    bool stop(unsigned waitMs = 0);
 #ifdef NBT_TESTING
     void attachForTesting(int fd) {
         input_.reset(fd);

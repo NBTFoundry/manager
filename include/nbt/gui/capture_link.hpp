@@ -44,7 +44,8 @@ private:
 };
 
 /* Flushes a queued STOP <app> fault synchronously when 5s escape closes GUI. */
-void flushEscapeStop(WorkerChannel &channel, UiController &ui);
+void flushEscapeStop(WorkerChannel &channel, UiController &ui, void (*beat)(void *) = NULL,
+                     void *beatContext = NULL);
 
 } // namespace gui
 } // namespace nbt

@@ -107,6 +107,9 @@ private:
     int servicePanel(bool &shouldExit);
     int stepWorkerAndUi();
     int sendReadyHeartbeat();
+    void setStage(const char *stage);
+    void refreshShutdownHeartbeat();
+    int finishRun(int result);
     /* Both heartbeats while a LayerManagerControl call blocks the loop. */
     static void beatWhileWaiting(void *session);
     int waitInput();
@@ -144,6 +147,9 @@ private:
     bool hidden_; // the manager's own screen is not wanted on the panel
     char frontApp_[sizeof(UiController::target)] = {}; // the app the phone put the manager over
     bool updating_;
+    bool readySent_;
+    bool closing_;
+    bool closed_;
     const char *exitReason_;
 };
 

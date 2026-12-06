@@ -60,7 +60,7 @@ private:
     enum Phase { Idle, Pending, Running, Done };
     static void *run(void *self);
     void loop();
-    bool ping(uint64_t nowMs);
+    bool ping(uint64_t nowMs, bool &cancelled);
     /* The connection is gone: a queued or running request fails, the UI wakes. */
     void lost();
     void wake(int fd);
@@ -81,6 +81,7 @@ private:
     uint64_t deadlineMs_;
     int toThread_[2];
     int toUi_[2];
+    int stopPipe_[2];
 };
 
 } // namespace gui

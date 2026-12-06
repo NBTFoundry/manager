@@ -886,5 +886,19 @@ class TransactionTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
 
+    def test_worker_channel_stops_promptly_while_busy(self):
+        left, right = socket.socketpair()
+        try:
+            left.sendall(b"x")
+            right.recv(1)
+        except PermissionError:
+            self.skipTest("sandbox blocks local socket traffic")
+        finally:
+            left.close()
+            right.close()
+        result = run(CLIENT, "stop")
+        self.assertEqual(result.returncode, 0, result.stderr.decode())
+
+
 if __name__ == "__main__":
     unittest.main()

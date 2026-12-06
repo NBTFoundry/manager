@@ -87,9 +87,10 @@ enum class Ended { Failed, Closed, Update };
  * says what failed and the GUI is stopped. */
 core::Status watch(process::ChildProcess &gui, ManagerWorker &worker, SlotStore &store,
                    nbt_manager_state &state, bool &trial, UpdateHandover &handover, Ended &ended,
-                   char *reason, size_t size) {
+                   char *reason, size_t size, int &fault) {
     bool readyLogged = false;
     ended = Ended::Failed;
+    fault = 0;
     const struct timespec pauseTime = {0, 100000000};
     for (;;) {
         uint64_t now;
@@ -98,6 +99,7 @@ core::Status watch(process::ChildProcess &gui, ManagerWorker &worker, SlotStore 
         }
         core::Result<bool> running = gui.poll(now);
         if (!running.ok()) {
+            fault = gui.legacy().fault;
             snprintf(reason, size, "%s",
                      gui.ready() ? "manager GUI heartbeat or lease lost"
                                  : "manager GUI not ready within 5 s");
@@ -214,6 +216,8 @@ core::Status Supervisor::run(storage::ManagedRoot &root) {
         char reason[96];
         reason[0] = 0;
         Ended ended = Ended::Failed;
+        pid_t guiPid = 0;
+        int guiFault = 0;
         ManagerWorker worker;
         core::Result<core::UniqueFd> channel = worker.start(root, state.active.slot);
         if (!channel.ok()) {
@@ -238,9 +242,10 @@ core::Status Supervisor::run(storage::ManagedRoot &root) {
                          strerror(started.status().code()));
             } else {
                 process::ChildProcess gui = std::move(started.value());
-                nbt_logf("GUI started, pid %d", static_cast<int>(gui.pid()));
+                guiPid = gui.pid();
+                nbt_logf("GUI started, pid %d", static_cast<int>(guiPid));
                 status = watch(gui, worker, store, state, trial, handover, ended, reason,
-                               sizeof(reason));
+                               sizeof(reason), guiFault);
                 // However the GUI ended, iDrive gets the panel back, from an app too.
                 if (display::restore()) {
                     nbt_logf("GUI left a surface on the panel; iDrive restored");
@@ -277,7 +282,7 @@ core::Status Supervisor::run(storage::ManagedRoot &root) {
             nbt_logf("manager closed");
             return state.restarts ? store.clearRestarts() : core::Status();
         }
-        reportManagerCrash(root, state, reason);
+        reportManagerCrash(root, state, reason, guiPid, guiFault);
         status = restart(store, trial, reason);
         if (!status.ok()) {
             return status;

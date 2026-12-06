@@ -10,6 +10,7 @@
 #include <assert.h>
 #include <fcntl.h>
 #include <new>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -311,6 +312,88 @@ static void service() {
     assert(!rmdir(path));
     assert(!rmdir(root));
 }
+class BlockingUsb : public UsbTransport {
+public:
+    BlockingUsb(int enteredFd, int unblockFd)
+        : enteredFd_(enteredFd), unblockFd_(unblockFd), entered_(false) {
+    }
+    bool start() override {
+        return true;
+    }
+    void stop() override {
+    }
+    int poll(uint8_t[64], size_t &) override {
+        if (!entered_) {
+            entered_ = true;
+            const char byte = 'e';
+            if (::write(enteredFd_, &byte, 1) != 1) {
+                return -1;
+            }
+        }
+        struct pollfd pfd = {unblockFd_, POLLIN, 0};
+        (void)::poll(&pfd, 1, 5000);
+        return -1;
+    }
+    bool write(const uint8_t *, size_t) override {
+        return true;
+    }
+    Family family() const override {
+        return DualShock4;
+    }
+    unsigned vendor() const override {
+        return 0x054c;
+    }
+    unsigned product() const override {
+        return 0x09cc;
+    }
+
+private:
+    int enteredFd_;
+    int unblockFd_;
+    bool entered_;
+};
+static void boundedStop() {
+    char root[] = "/tmp/nbt-gamepad-stop-XXXXXX", path[256], error[128];
+    assert(mkdtemp(root));
+    snprintf(path, sizeof(path), "%s/state", root);
+    assert(!mkdir(path, 0700));
+    snprintf(path, sizeof(path), "%s/state/manager", root);
+    assert(!mkdir(path, 0700));
+    nbt_fs fs;
+    assert(!nbt_fs_init(&fs, root, error, sizeof(error)));
+    int enteredPipe[2] = {-1, -1}, unblockPipe[2] = {-1, -1};
+    assert(!pipe(enteredPipe) && !pipe(unblockPipe));
+    int a = -1, b = -1;
+    assert(Service::socket(a, b));
+    Service svc;
+    assert(svc.start(&fs, a,
+                     std::unique_ptr<UsbTransport>(new (std::nothrow)
+                                                       BlockingUsb(enteredPipe[1], unblockPipe[0])),
+                     NULL));
+    char marker = 0;
+    assert(read(enteredPipe[0], &marker, 1) == 1 && marker == 'e');
+    uint64_t startMs = 0, endMs = 0;
+    assert(!nbt_monotonic_ms(&startMs));
+    assert(!svc.stop(100));
+    assert(!nbt_monotonic_ms(&endMs));
+    assert(endMs - startMs < 500);
+    const char wake = 'w';
+    assert(write(unblockPipe[1], &wake, 1) == 1);
+    assert(svc.stop());
+    assert(!svc.report().running);
+    close(enteredPipe[0]);
+    close(enteredPipe[1]);
+    close(unblockPipe[0]);
+    close(unblockPipe[1]);
+    close(b);
+    snprintf(path, sizeof(path), "%s/state/manager/gamepad.lock", root);
+    assert(!unlink(path));
+    snprintf(path, sizeof(path), "%s/state/manager", root);
+    assert(!rmdir(path));
+    snprintf(path, sizeof(path), "%s/state", root);
+    assert(!rmdir(path));
+    assert(!rmdir(root));
+}
 static void records() {
     nbt_gamepad_wire_state s = {};
     s.connected = 1;
@@ -461,6 +544,7 @@ int main(int argc, char **argv) {
     reports();
     input();
     service();
+    boundedStop();
     records();
     guiInput();
     puts("gamepad tests: OK");

@@ -50,7 +50,7 @@ WorkerChannel::WorkerChannel(WorkerClient &client)
     reply_[0] = 0;
     request_.command[0] = 0;
     request_.timeoutMs = 0;
-    toThread_[0] = toThread_[1] = toUi_[0] = toUi_[1] = -1;
+    toThread_[0] = toThread_[1] = toUi_[0] = toUi_[1] = stopPipe_[0] = stopPipe_[1] = -1;
 }
 
 WorkerChannel::~WorkerChannel() {
@@ -61,7 +61,7 @@ core::Status WorkerChannel::start() {
     if (started_ || !client_.connected()) {
         return core::Status::error(EINVAL, "worker channel cannot start");
     }
-    if (!privatePipe(toThread_) || !privatePipe(toUi_)) {
+    if (!privatePipe(toThread_) || !privatePipe(toUi_) || !privatePipe(stopPipe_)) {
         const core::Status status = core::Status::fromErrno("worker channel pipes failed");
         stop();
         return status;
@@ -94,12 +94,14 @@ void WorkerChannel::stop() {
             core::LockGuard guard(mutex_);
             stopping_ = true;
         }
+        wake(stopPipe_[1]);
         wake(toThread_[1]);
         (void)pthread_join(thread_, NULL);
         started_ = false;
     }
-    int *const fds[4] = {&toThread_[0], &toThread_[1], &toUi_[0], &toUi_[1]};
-    for (size_t i = 0; i < 4; ++i) {
+    int *const fds[6] = {&toThread_[0], &toThread_[1], &toUi_[0],
+                         &toUi_[1],     &stopPipe_[0], &stopPipe_[1]};
+    for (size_t i = 0; i < 6; ++i) {
         if (*fds[i] >= 0) {
             close(*fds[i]);
             *fds[i] = -1;
@@ -186,10 +188,15 @@ void WorkerChannel::loop() {
         }
         if (haveRequest) {
             char reply[kReplyMax];
-            const bool ok = client_
-                                .request(request.command, core::Span<char>(reply, sizeof(reply)),
-                                         request.timeoutMs)
-                                .ok();
+            const core::Status status =
+                client_.request(request.command, core::Span<char>(reply, sizeof(reply)),
+                                request.timeoutMs, stopPipe_[0]);
+            if (status.code() == ECANCELED) {
+                core::LockGuard guard(mutex_);
+                connected_ = false;
+                return;
+            }
+            const bool ok = status.ok();
             if (!ok) {
                 client_.terminate();
             }
@@ -210,7 +217,11 @@ void WorkerChannel::loop() {
         const uint64_t now = nowOr(lastActivityMs);
         if (pingNow || (now >= lastActivityMs && now - lastActivityMs >= kPingIdleMs)) {
             pingNow = false;
-            if (!ping(now)) {
+            bool cancelled = false;
+            if (!ping(now, cancelled)) {
+                if (cancelled) {
+                    return;
+                }
                 break;
             }
             lastActivityMs = nowOr(now);
@@ -247,11 +258,18 @@ void WorkerChannel::lost() {
 }
 
 /* LIST while idle: the worker is alive and answering. */
-bool WorkerChannel::ping(uint64_t nowMs) {
+bool WorkerChannel::ping(uint64_t nowMs, bool &cancelled) {
     char reply[kReplyMax];
-    const bool ok =
-        client_.request("LIST", core::Span<char>(reply, sizeof(reply)), kPingTimeoutMs).ok() &&
-        !strncmp(reply, "APPS\t", 5);
+    cancelled = false;
+    const core::Status status = client_.request("LIST", core::Span<char>(reply, sizeof(reply)),
+                                                kPingTimeoutMs, stopPipe_[0]);
+    if (status.code() == ECANCELED) {
+        cancelled = true;
+        core::LockGuard guard(mutex_);
+        connected_ = false;
+        return false;
+    }
+    const bool ok = status.ok() && !strncmp(reply, "APPS\t", 5);
     if (!ok) {
         client_.terminate();
     }

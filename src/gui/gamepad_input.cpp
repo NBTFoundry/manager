@@ -155,9 +155,10 @@ bool GamepadInput::takeHandover() {
     pending_ = false;
     return true;
 }
-void GamepadInput::stop() {
-    service_.stop();
+bool GamepadInput::stop(unsigned waitMs) {
+    const bool stopped = service_.stop(waitMs);
     input_.reset();
+    return stopped;
 }
 } // namespace gui
 } // namespace nbt

@@ -3,6 +3,7 @@
 #include "nbt/gui/gui_session.hpp"
 
 #include "nbt/core/system.hpp"
+#include "nbt/gui/gui_stage.hpp"
 
 #include <errno.h>
 #include <sys/select.h>
@@ -15,14 +16,44 @@ namespace gui {
  * thread knows; a request in flight within its deadline counts). A silent
  * worker stops the beat, and the launcher restarts both. */
 int GuiSession::sendReadyHeartbeat() {
-    if (config_.readyFd < 0 || nowMs_ < heartbeatMs_ || !channel_.alive(nowMs_)) {
+    const bool canBeat = closing_ ? readySent_ : channel_.alive(nowMs_);
+    if (config_.readyFd < 0 || nowMs_ < heartbeatMs_ || !canBeat) {
         return 0;
     }
     if (write(config_.readyFd, "R", 1) != 1) {
         return -1;
     }
+    readySent_ = true;
     heartbeatMs_ = nowMs_ + 1000u;
     return 0;
+}
+
+void GuiSession::setStage(const char *stage) {
+    guiStageWrite(config_.root, getpid(), stage);
+}
+
+void GuiSession::refreshShutdownHeartbeat() {
+    if (config_.readyFd < 0 || !readySent_) {
+        return;
+    }
+    const core::Result<uint64_t> now = core::monotonicMs();
+    if (now.get()) {
+        if (now.value() > nowMs_) {
+            nowMs_ = now.value();
+        }
+        if (!updating_) {
+            (void)plugin_.beat(nowMs_);
+        }
+    }
+    (void)!write(config_.readyFd, "R", 1);
+    heartbeatMs_ = nowMs_ + 1000u;
+}
+
+int GuiSession::finishRun(int result) {
+    closing_ = true;
+    setStage("closing.input");
+    refreshShutdownHeartbeat();
+    return result;
 }
 
 void GuiSession::beatWhileWaiting(void *session) {
@@ -30,7 +61,9 @@ void GuiSession::beatWhileWaiting(void *session) {
     const core::Result<uint64_t> now = core::monotonicMs();
     if (now.get() && now.value() > self->nowMs_) {
         self->nowMs_ = now.value(); // a failed beat is seen again by the loop
-        (void)self->plugin_.beat(self->nowMs_);
+        if (!self->updating_) {
+            (void)self->plugin_.beat(self->nowMs_);
+        }
         (void)self->sendReadyHeartbeat();
     }
 }

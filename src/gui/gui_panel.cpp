@@ -61,10 +61,11 @@ int GuiSession::servicePanel(bool &shouldExit) {
         } else if (nowMs_ >= backHoldMs_ + kEscapeHoldMs) {
             backHoldMs_ = 0;
             capture_.latchEscape();
+            setStage("running.escape");
             if (ui_.target[0] && (panel_.active(display::kAppSurface) || ui_.appRun)) {
                 nbt_logf("forced escape from %s; stopping", ui_.target);
                 ui_.abortApp(T_STOPPING_APP);
-                flushEscapeStop(channel_, ui_);
+                flushEscapeStop(channel_, ui_, &GuiSession::beatWhileWaiting, this);
             } else {
                 nbt_logf("forced escape; closing");
             }

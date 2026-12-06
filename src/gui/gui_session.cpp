@@ -27,7 +27,7 @@ GuiSession::GuiSession()
       touchApp_(), touchTarget_(), touchConnectMs_(0), touchSinceMs_(0), touchSequence_(0),
       touchResetPending_(false), touchFrames_(), touchTracker_(60, 24, 320), nowMs_(0),
       deadlineMs_(0), heartbeatMs_(0), backHoldMs_(0), pacer_(), inputFd_(-1), hidden_(true),
-      updating_(false), exitReason_("error") {
+      updating_(false), readySent_(false), closing_(false), closed_(false), exitReason_("error") {
 }
 
 GuiSession::~GuiSession() {
@@ -102,6 +102,7 @@ core::Status GuiSession::startWorker() {
 }
 
 int GuiSession::start(bool &workerStarted) {
+    setStage("start.init");
     const core::Result<uint64_t> startMs = core::monotonicMs();
     language_.start(config_.root, config_.languagePath, ui_); // before any text is shown
     theme_.start(config_.root, config_.makePath);
@@ -117,6 +118,7 @@ int GuiSession::start(bool &workerStarted) {
     }
     // At least 640x240: the panel's size over the largest whole scale, drawn at
     // density 2 (1440x540 on a 1440x540 panel); two buffers: none shown half drawn.
+    setStage("start.screen");
     core::Status status = screen_.open(640, 240, display::kManagerSurface, false, 0, 0, 2, 2);
     if (!status.ok()) {
         nbt_logf("screen window: %s (errno %d)", status.message(), status.code());
@@ -140,6 +142,7 @@ int GuiSession::start(bool &workerStarted) {
     // Hidden, input ignored, until the plugin says iDrive is held on its
     // inert state: never over iDrive's menus, the camera or a warning.
     nbt_logf("window ready; shown once iDrive holds its focus");
+    setStage("start.worker");
     status = startWorker();
     workerStarted = status.ok();
     if (!workerStarted) {
@@ -207,10 +210,11 @@ int GuiSession::run(int inputFd, const volatile sig_atomic_t &stopping) {
     }
     nowMs_ = heartbeatMs_ = startNow.value();
     display::setWaitHook(&GuiSession::beatWhileWaiting, this);
+    setStage("running");
     deadlineMs_ =
         nowMs_ + (inputFd_ >= 0 ? kIdleMs : (config_.readyFd >= 0 ? kHealthCheckMs : kPreviewMs));
     if (showHandedOver()) {
-        return 1;
+        return finishRun(1);
     }
     while (!stopping && !wantsExit()) {
         // Each way out on an error says which (car, 0.10.0: a bare "exit (error)").
@@ -219,7 +223,7 @@ int GuiSession::run(int inputFd, const volatile sig_atomic_t &stopping) {
         if (!now.get() || !plugin_.beat(now.value())) {
             nbt_logf("GUI loop: %s (errno %d)", now.get() ? "liveness not written" : "no clock",
                      errno);
-            return 1;
+            return finishRun(1);
         }
         nowMs_ = now.value();
         bool shouldExit = false;
@@ -230,7 +234,7 @@ int GuiSession::run(int inputFd, const volatile sig_atomic_t &stopping) {
                                                                   : NULL;
         if (failed) {
             nbt_logf("GUI loop: %s failed (errno %d)", failed, errno);
-            return 1;
+            return finishRun(1);
         }
         if (shouldExit) {
             break;
@@ -249,32 +253,45 @@ int GuiSession::run(int inputFd, const volatile sig_atomic_t &stopping) {
         errno = 0;
         if (sendReadyHeartbeat()) {
             nbt_logf("GUI loop: heartbeat not written (errno %d)", errno);
-            return 1;
+            return finishRun(1);
         }
         if (waitInput()) {
             nbt_logf("GUI loop: wait failed (errno %d)", errno);
-            return 1;
+            return finishRun(1);
         }
     }
     exitReason_ = stopping ? "signal" : (ui_.wantsExit() ? "closed by the user" : exitReason_);
-    return 0;
+    return finishRun(0);
 }
 
 void GuiSession::closeSession() {
+    if (closed_) {
+        return;
+    }
+    closed_ = true;
+    closing_ = true;
+    refreshShutdownHeartbeat();
     endTouch();
-    gamepad_.stop();
+    setStage("closing.gamepad");
+    (void)gamepad_.stop(500);
+    refreshShutdownHeartbeat();
     capture_.setOff();
     ui_.clearSecrets();
     if (inputFd_ >= 0) {
         close(inputFd_);
         inputFd_ = -1;
     }
+    setStage("closing.panel");
     panel_.clear();
     display::setWaitHook(NULL, NULL);
+    setStage("closing.screen");
     volumeOsd_.stop();
     screen_.close();
+    refreshShutdownHeartbeat();
+    setStage("closing.worker");
     channel_.stop();
     client_.close();
+    setStage("closing.done");
 }
 
 } // namespace gui

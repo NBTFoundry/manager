@@ -693,6 +693,105 @@ os._exit(0)
         process.terminate()
         self.assertEqual(process.wait(timeout=10), 0)
 
+    def test_gui_exits_promptly_while_worker_request_is_in_flight(self):
+        try:
+            left, right = socket.socketpair()
+        except PermissionError:
+            self.skipTest("sandbox blocks local socket traffic")
+        left.close()
+        right.close()
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+        probe.close()
+        debug = self.root / "manager" / "debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.addCleanup(sender.close)
+        seq = [0]
+
+        def touch(x, y, state):
+            for datagram in self.touch_datagrams(x, y, state, seq[0]):
+                sender.sendto(datagram, ("127.0.0.1", port))
+            seq[0] += 12
+            time.sleep(0.03)
+
+        slow_worker = Path(self.tmp.name) / "slow-worker"
+        slow_worker.write_text('''#!/usr/bin/python3
+import os, select, sys
+fd = int(sys.argv[2])
+root = sys.argv[4]
+request = b""
+while not request.endswith(b"\\n"):
+    data = os.read(fd, 1)
+    if not data:
+        sys.exit(1)
+    request += data
+if request != b"HELLO 1\\n":
+    sys.exit(1)
+os.write(fd, b"HELLO\\t1\\n")
+pending = b""
+while True:
+    data = os.read(fd, 1024)
+    if not data:
+        break
+    pending += data
+    while b"\\n" in pending:
+        line, pending = pending.split(b"\\n", 1)
+        if line == b"LIST":
+            os.write(fd, b"APPS\\t0\\n")
+        elif line == b"RUNNING status":
+            os.write(fd, b"RUNNING\\t0\\n")
+        elif line == b"SERVICES":
+            os.write(fd, b"SERVICES\\t0\\n")
+        elif line == b"PHONE STATUS":
+            os.write(fd, b"PHONE\\tnone\\n")
+        elif line == b"SETUP":
+            os.write(fd, b"SETUP\\tcurrent\\n")
+        elif line == b"STATUS":
+            os.write(fd, b"STATUS\\t0\\t-\\t-\\t-\\t0\\t-\\tIdle\\n")
+        elif line.startswith(b"SETTINGS "):
+            open(root + "/slow-settings", "w").close()
+            if select.select([fd], [], [], 10)[0]:
+                os.read(fd, 1)
+            sys.exit(0)
+        else:
+            sys.exit(1)
+''')
+        slow_worker.chmod(0o700)
+        lease = os.open(self.root / "lease", os.O_CREAT | os.O_RDWR, 0o600)
+        reader, writer = os.pipe()
+        try:
+            process = subprocess.Popen([GUI, "--test-root", self.root, "--test-worker", slow_worker,
+                                        "--ready-fd", str(writer), "--lease-fd", str(lease)],
+                                       pass_fds=(writer, lease),
+                                       env=dict(self.env, NBT_TEST_TOUCH_PORT=str(port)))
+            self.processes.append(process)
+            os.close(writer)
+            writer = -1
+            self.assertTrue(select.select([reader], [], [], 8)[0])
+            self.assertEqual(os.read(reader, 1), b"R")
+            self.wait_for(lambda: "touch: taken while the manager is shown" in debug.read_text()
+                          and "screen loading -> apps" in debug.read_text())
+            for _ in range(20):
+                touch(1400, 40, 1)
+                touch(1400, 40, 3)
+                time.sleep(0.05)
+                if (self.root / "slow-settings").exists():
+                    break
+            self.assertTrue((self.root / "slow-settings").exists())
+            started = time.monotonic()
+            process.terminate()
+            self.assertEqual(process.wait(timeout=4), 0)
+            self.assertLess(time.monotonic() - started, 1.5)
+            self.assertEqual((self.root / "gui-stage").read_text(),
+                             f"{process.pid} closing.done\n")
+        finally:
+            for fd in (reader, writer, lease):
+                if fd >= 0:
+                    os.close(fd)
+
 
 if __name__ == "__main__":
     unittest.main()

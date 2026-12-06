@@ -21,7 +21,7 @@ public:
     /* Takes fd and transport ownership, including on failure. `statePath`
      * NULL: nothing published. */
     bool start(nbt_fs *fs, int fd, std::unique_ptr<UsbTransport> usb, const char *statePath);
-    void stop();
+    bool stop(unsigned waitMs = 0);
     /* For the manager's Status page; any thread. */
     struct Report {
         bool running;     // the service thread runs
@@ -49,7 +49,7 @@ private:
     std::unique_ptr<UsbTransport> usb_;
     nbt_fs *fs_;
     pthread_t thread_;
-    bool started_, stopping_, connected_;
+    bool started_, stopping_, connected_, done_;
     uint64_t retryAt_, sentAt_;
     uint32_t sequence_;
     StateWriter published_;

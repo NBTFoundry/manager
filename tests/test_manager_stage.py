@@ -1402,6 +1402,40 @@ while True:
             process.wait(timeout=15)
             self.wait_for(lambda: (self.root / "worker-stopped").exists())
 
+    def test_gui_heartbeat_loss_records_stage_and_fault_in_crash_report(self):
+        self.baseline()
+        gui = Path(self.tmp.name) / "gui-stalls"
+        gui.write_text('''#!/usr/bin/python3
+import fcntl, os, pathlib, sys, time
+root = pathlib.Path(sys.argv[sys.argv.index("--test-root") + 1])
+ready_fd = int(sys.argv[sys.argv.index("--ready-fd") + 1])
+lease_fd = int(sys.argv[sys.argv.index("--lease-fd") + 1])
+fcntl.lockf(lease_fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+first = root / "first-stalled"
+if not first.exists():
+    first.write_text("1\\n")
+    (root / "gui-stage").write_text(f"{os.getpid()} closing.worker\\n")
+    os.write(ready_fd, b"R")
+    time.sleep(10)
+else:
+    (root / "restarted").write_text("1\\n")
+    while True:
+        os.write(ready_fd, b"R")
+        time.sleep(0.5)
+''')
+        gui.chmod(0o700)
+        process = self.launch(self.worker(True), gui)
+        try:
+            self.wait_for(lambda: (self.root / "restarted").exists(), timeout=15)
+            text = (self.root / "state/manager/crash.0").read_text()
+            header, _, body = text.partition("\n\n")
+            self.assertIn("Ended: manager GUI heartbeat or lease lost", header.splitlines())
+            self.assertIn("[manager] stage: closing.worker (heartbeat)", body)
+        finally:
+            if process.poll() is None:
+                process.send_signal(signal.SIGTERM)
+                process.wait(timeout=10)
+
 
 if __name__ == "__main__":
     unittest.main()

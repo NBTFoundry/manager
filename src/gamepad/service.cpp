@@ -37,8 +37,8 @@ bool nonBlockingPrivate(int fd, const char *step) {
 } // namespace
 Service::Service()
     : mutex_(), socket_(), lock_(), usb_(), fs_(NULL), thread_(), started_(false), stopping_(false),
-      connected_(false), retryAt_(0), sentAt_(0), sequence_(0), published_(), warned_(0), state_(),
-      gip_(), report_() {
+      connected_(false), done_(false), retryAt_(0), sentAt_(0), sequence_(0), published_(),
+      warned_(0), state_(), gip_(), report_() {
 }
 Service::~Service() {
     stop();
@@ -76,6 +76,7 @@ bool Service::start(nbt_fs *fs, int fd, std::unique_ptr<UsbTransport> usb, const
     }
     fs_ = fs;
     stopping_ = false;
+    done_ = false;
     retryAt_ = sentAt_ = 0;
     if (statePath && !published_.open(statePath)) {
         (void)failed("opening the shared pad state (applications get no pad)");
@@ -95,19 +96,39 @@ bool Service::start(nbt_fs *fs, int fd, std::unique_ptr<UsbTransport> usb, const
     nbt_logf("gamepad: service ready for the GUI and the applications");
     return true;
 }
-void Service::stop() {
+bool Service::stop(unsigned waitMs) {
     if (!started_) {
-        return;
+        return true;
     }
     {
         core::LockGuard guard(mutex_);
         stopping_ = true;
+    }
+    if (waitMs > 0) {
+        uint64_t start = 0;
+        if (!nbt_monotonic_ms(&start)) {
+            for (;;) {
+                {
+                    core::LockGuard guard(mutex_);
+                    if (done_) {
+                        break;
+                    }
+                }
+                uint64_t now = 0;
+                if (nbt_monotonic_ms(&now) || now < start || now - start >= waitMs) {
+                    nbt_logf("gamepad: service stop timed out after %u ms", waitMs);
+                    return false;
+                }
+                (void)poll(NULL, 0, 10);
+            }
+        }
     }
     NBT_CHECK(pthread_join(thread_, NULL) == 0);
     started_ = false;
     usb_.reset();
     socket_.reset();
     lock_.reset();
+    return true;
 }
 Service::Report Service::report() const {
     core::LockGuard guard(mutex_);
@@ -255,6 +276,7 @@ void Service::run() {
     disconnect();
     core::LockGuard guard(mutex_);
     memset(&report_, 0, sizeof(report_));
+    done_ = true;
 }
 } // namespace gamepad
 } // namespace nbt

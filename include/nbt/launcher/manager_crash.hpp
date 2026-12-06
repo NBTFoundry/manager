@@ -2,6 +2,8 @@
 #ifndef NBT_LAUNCHER_MANAGER_CRASH_HPP
 #define NBT_LAUNCHER_MANAGER_CRASH_HPP
 
+#include <sys/types.h>
+
 #include "nbt/manager_state.h"
 #include "nbt/storage/managed_root.hpp"
 
@@ -14,7 +16,7 @@ namespace launcher {
  * (nbt/log/crash_report.hpp): `reason`, that record, and the debug log's
  * newest 16 KiB while it is on. */
 void reportManagerCrash(storage::ManagedRoot &root, const nbt_manager_state &state,
-                        const char *reason);
+                        const char *reason, pid_t guiPid = 0, int guiFault = 0);
 
 } // namespace launcher
 } // namespace nbt
