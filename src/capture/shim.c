@@ -264,11 +264,12 @@ static int evaluate_call(const nbt_dsi_c_stream *stream, uint64_t now_ms, nbt_ca
  * audio connection lives, without it (iDrive would switch to that source's
  * own screen). 1: hold the message. */
 static int hide_route(nbt_dsi_c_stream *stream, const nbt_capture_packet *pre) {
-    static nbt_capture_table published;
+    static nbt_capture_table published, shown;
     nbt_capture_table table;
     int32_t pid = 0;
     uint16_t conn = 0;
     nbt_capture_table_result found;
+    int whole, held = 0;
     /* nbt_capture_inspect_stream found a message: the stream's fields are sane. */
     unsigned char *bytes = (unsigned char *)(uintptr_t)stream->buffer + stream->read_pos;
     const size_t length = stream->populated - stream->read_pos;
@@ -276,12 +277,28 @@ static int hide_route(nbt_dsi_c_stream *stream, const nbt_capture_packet *pre) {
         pre->fkt != NBT_CAPTURE_FKT_CONNECTION_TABLE || pre->op != 0x0Cu) {
         return 0;
     }
-    if (nbt_capture_table_rows(bytes, length, &table) == 0) {
+    whole = nbt_capture_table_rows(bytes, length, &table) == 0;
+    if (whole) {
         pthread_mutex_lock(&g_state_lock);
         (void)nbt_capture_table_publish(nbt_shim_table_path(), &table, &published);
         pthread_mutex_unlock(&g_state_lock);
     }
     if (nbt_capture_route_read(nbt_shim_route_path(), &pid, &conn) != 0 || !gui_alive(pid)) {
+        conn = 0;
+    }
+    if (whole) { /* what iDrive is told: never that the driver's source left for ours */
+        pthread_mutex_lock(&g_state_lock);
+        held = nbt_capture_table_shown(&table, NBT_CAPTURE_OBSERVER ? 0 : conn, &shown);
+        if (held) {
+            nbt_shim_diag_record(NBT_CAPTURE_DIAG_ROUTE_HIDDEN, pre->fblock, pre->fkt, pre->inst,
+                                 pre->op, nbt_shim_monotonic_ms(), 0, 0, 3);
+        }
+        pthread_mutex_unlock(&g_state_lock);
+    }
+    if (held) {
+        return 1;
+    }
+    if (!conn) {
         return 0;
     }
     found = nbt_capture_table_hide(bytes, length, conn, NBT_CAPTURE_OBSERVER ? 0 : 1);

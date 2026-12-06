@@ -385,6 +385,58 @@ static int test_route_note_and_table(void) {
     return 0;
 }
 
+/* What iDrive is told while a connection is hidden: never that the driver's
+ * source left for it, nor that it came back (car, 0.31.2). */
+static nbt_capture_table table_of(const uint16_t *rows, uint32_t count) {
+    nbt_capture_table t;
+    memset(&t, 0, sizeof(t));
+    t.known = 1;
+    t.count = count;
+    for (uint32_t i = 0; i < count; ++i) {
+        t.rows[i] = rows[i];
+    }
+    return t;
+}
+static int test_table_shown(void) {
+    nbt_capture_table shown;
+    memset(&shown, 0, sizeof(shown));
+    const uint16_t bt[] = {0xc7}, ours[] = {0x1d0}, radio[] = {0x1d0, 0x05}, two[] = {0xc7, 0x1d0};
+    nbt_capture_table t = table_of(bt, 1);
+    /* Before anything is hidden: forwarded, and remembered. */
+    CHECK(nbt_capture_table_shown(&t, 0, &shown) == 0 && shown.count == 1 && shown.rows[0] == 0xc7);
+    /* Ours next to the driver's: forwarded without ours, nothing new for iDrive. */
+    t = table_of(two, 2);
+    CHECK(nbt_capture_table_shown(&t, 0x1d0, &shown) == 0 && shown.count == 1);
+    /* Ours took its place, then nothing at all, then ours again: all held. */
+    t = table_of(ours, 1);
+    CHECK(nbt_capture_table_shown(&t, 0x1d0, &shown) == 1 && shown.rows[0] == 0xc7);
+    t = table_of(NULL, 0);
+    CHECK(nbt_capture_table_shown(&t, 0x1d0, &shown) == 1);
+    t = table_of(ours, 1);
+    CHECK(nbt_capture_table_shown(&t, 0x1d0, &shown) == 1 && shown.count == 1);
+    /* The driver's source built again: as iDrive knew it, forwarded. */
+    t = table_of(bt, 1);
+    CHECK(nbt_capture_table_shown(&t, 0x1d0, &shown) == 0 && shown.count == 1);
+    /* The driver chose another source meanwhile: iDrive is told. */
+    t = table_of(radio, 2);
+    CHECK(nbt_capture_table_shown(&t, 0x1d0, &shown) == 0 && shown.count == 1 &&
+          shown.rows[0] == 0x05);
+    /* No note: every table as it is, an empty one too. */
+    t = table_of(NULL, 0);
+    CHECK(nbt_capture_table_shown(&t, 0, &shown) == 0 && shown.known && shown.count == 0);
+    /* Nothing known yet: forwarded. */
+    memset(&shown, 0, sizeof(shown));
+    t = table_of(ours, 1);
+    CHECK(nbt_capture_table_shown(&t, 0x1d0, &shown) == 0 && shown.known && shown.count == 0);
+    /* Told of the connection itself before its note: hiding it is no loss. */
+    t = table_of(two, 2);
+    CHECK(nbt_capture_table_shown(&t, 0, &shown) == 0 && shown.count == 2 &&
+          nbt_capture_table_shown(&t, 0x1d0, &shown) == 0 && shown.count == 1);
+    CHECK(nbt_capture_table_shown(NULL, 0x1d0, &shown) == 0 &&
+          nbt_capture_table_shown(&t, 0x1d0, NULL) == 0);
+    return 0;
+}
+
 /* The table as it is, published for the hidden connection's holder: the rows
  * of a whole table only, written when they change. */
 static int test_table_published(void) {
@@ -582,7 +634,7 @@ static int test_back_keep(void) {
 int main(void) {
     if (test_control_format_parse_and_shmem() || test_classifier_and_escape() ||
         test_diag_ring_overrun() || test_capture_watch() || test_route_note_and_table() ||
-        test_table_published() || test_key_for_idrive() || test_back_keep()) {
+        test_table_published() || test_table_shown() || test_key_for_idrive() || test_back_keep()) {
         return 1;
     }
     puts("capture-test: OK");

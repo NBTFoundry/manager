@@ -159,6 +159,16 @@ holds iDrive itself (`hold`; `src/process/bridge_environment.cpp`):
   shortened; iDrive then reads the table as it was before. That row sent
   alone (position > 0): held. Anything else is forwarded untouched. This is
   the one message the shim changes.
+- **The driver's source stays.** The noted connection takes the place of the
+  driver's music in the table (`0x1d0 took the place of 0xc7`), and its
+  holder builds that one again at the end. Told of either, iDrive counts a
+  new entertainment source and switches to its screen (car, 0.31.2: the
+  manager closed half a second after `0xc7 ... built again`, each time a
+  game's sound ended). While the note holds, a whole table that only lost
+  rows iDrive was told of is held back (`nbt_capture_table_shown`), so iDrive
+  reads the driver's source as playing throughout; a table with a new row
+  (the driver chose another source) is forwarded. The holder keeps its note
+  until the table shows the source built again.
 - **The table as it is.** Each whole table that differs from the last is
   written, hidden rows included, to `/dev/shmem/nbt-audio-table`:
   `NBTTABLE1[ <connection, hex>]...` and the line's end (one write, then the
@@ -170,7 +180,7 @@ holds iDrive itself (`hold`; `src/process/bridge_environment.cpp`):
 - **iDrive's own use** of that connection (BMW's online radio) is untouched
   while no note names it.
 - The diagnostic ring records each one (`audio connection hidden`, detail 1
-  rewritten, 2 held); the observer build records and changes nothing.
+  rewritten, 2 held, 3 a whole table held); the observer build records and changes nothing.
 - Android Auto's daemon builds its connection itself and writes no note.
 
 ## A key for iDrive

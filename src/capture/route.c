@@ -195,6 +195,44 @@ int nbt_capture_table_rows(const unsigned char *bytes, size_t length, nbt_captur
     return 0;
 }
 
+static int table_has(const nbt_capture_table *table, uint16_t conn) {
+    uint32_t r;
+    for (r = 0; r < table->count; ++r) {
+        if (table->rows[r] == conn) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int nbt_capture_table_shown(const nbt_capture_table *table, uint16_t conn,
+                            nbt_capture_table *shown) {
+    nbt_capture_table next;
+    uint32_t r;
+    int fresh = 0;
+    if (!table || !shown || table->count > NBT_CAPTURE_TABLE_ROWS_MAX) {
+        return 0;
+    }
+    memset(&next, 0, sizeof(next));
+    next.known = 1;
+    for (r = 0; r < table->count; ++r) {
+        if (conn && table->rows[r] == conn) {
+            continue;
+        }
+        next.rows[next.count++] = table->rows[r];
+        fresh = fresh || !shown->known || !table_has(shown, table->rows[r]);
+    }
+    if (conn && shown->known && shown->count <= NBT_CAPTURE_TABLE_ROWS_MAX && !fresh) {
+        for (r = 0; r < shown->count; ++r) {
+            if (shown->rows[r] != conn && !table_has(&next, shown->rows[r])) {
+                return 1; /* a row iDrive knows left, nothing came: its place was taken */
+            }
+        }
+    }
+    *shown = next;
+    return 0;
+}
+
 int nbt_capture_table_format(const nbt_capture_table *table, char *out, size_t size) {
     size_t used;
     uint32_t r;

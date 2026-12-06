@@ -50,6 +50,17 @@ typedef struct {
  * nbt_capture_table_hide takes them, in their order: 0, or -1 for any other
  * message (`out` unchanged). */
 int nbt_capture_table_rows(const unsigned char *bytes, size_t length, nbt_capture_table *out);
+/* What iDrive is to be told of a whole table while `conn` (0: none) is
+ * hidden. `table` is the table as it is, `shown` what iDrive was last told.
+ * Building the hidden connection takes the driver's source out of the table,
+ * and releasing it brings that source back: told of either, iDrive counts a
+ * new entertainment source and switches to its screen (car, 0.31.2: the
+ * manager closed half a second after `0xc7 ... built again`). So a table that
+ * only lost rows iDrive knows is held back, and iDrive keeps reading the
+ * source as playing. 1: hold the message. 0: forward it (without `conn`);
+ * `shown` then follows. */
+int nbt_capture_table_shown(const nbt_capture_table *table, uint16_t conn,
+                            nbt_capture_table *shown);
 /* "NBTTABLE1[ <connection, hex>]...\n": its length, or -1. */
 int nbt_capture_table_format(const nbt_capture_table *table, char *out, size_t size);
 /* Writes `table` to `path` (with the checks of the shim's other /dev/shmem
