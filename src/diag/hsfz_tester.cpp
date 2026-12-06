@@ -100,8 +100,15 @@ HsfzTester::~HsfzTester() {
 
 bool HsfzTester::connect(uint32_t ip, uint16_t port, int timeoutMs) {
     close();
-    const int fd = socket(AF_INET, SOCK_STREAM, 0);
     connectError_ = 0;
+    if (cancelFd_ >= 0) {
+        struct pollfd cancel = {cancelFd_, POLLIN, 0};
+        if (poll(&cancel, 1, 0) > 0) {
+            connectError_ = ECANCELED;
+            return false;
+        }
+    }
+    const int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) {
         connectError_ = errno;
         return false;
@@ -115,16 +122,18 @@ bool HsfzTester::connect(uint32_t ip, uint16_t port, int timeoutMs) {
     address.sin_addr.s_addr = ip;
     int error = 0;
     socklen_t size = sizeof(error);
-    struct pollfd p = {fd, POLLOUT, 0};
     errno = 0;
     if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) ||
         (::connect(fd, reinterpret_cast<const sockaddr *>(&address), sizeof(address)) &&
          errno != EINPROGRESS)) {
         connectError_ = errno ? errno : EIO;
-    } else if (poll(&p, 1, timeoutMs) != 1) {
-        connectError_ = ETIMEDOUT;
-    } else if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &size) || error) {
-        connectError_ = error ? error : EIO;
+    } else {
+        const int waited = pollWait(fd, POLLOUT, timeoutMs);
+        if (waited != 1) {
+            connectError_ = waited < 0 ? errno : ETIMEDOUT;
+        } else if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &size) || error) {
+            connectError_ = error ? error : EIO;
+        }
     }
     if (connectError_) {
         ::close(fd);
@@ -151,6 +160,33 @@ void HsfzTester::close() {
     length_ = consumed_ = 0;
 }
 
+int HsfzTester::pollWait(int fd, short events, int timeoutMs) const {
+    if (fd < 0 || timeoutMs < 0) {
+        errno = EINVAL;
+        return -1;
+    }
+    for (;;) {
+        struct pollfd ready[2] = {{fd, events, 0}, {cancelFd_, POLLIN, 0}};
+        const nfds_t count = cancelFd_ >= 0 ? 2 : 1;
+        const int n = poll(ready, count, timeoutMs);
+        if (n < 0 && errno == EINTR) {
+            continue;
+        }
+        if (n <= 0) {
+            return n;
+        }
+        if (cancelFd_ >= 0 && (ready[1].revents & (POLLIN | POLLERR | POLLHUP | POLLNVAL))) {
+            errno = ECANCELED;
+            return -1;
+        }
+        if (ready[0].revents) {
+            return 1;
+        }
+        errno = EIO;
+        return -1;
+    }
+}
+
 bool HsfzTester::sendAll(const uint8_t *data, size_t size) {
     const uint64_t deadline = after(1000);
     while (size) {
@@ -160,9 +196,12 @@ bool HsfzTester::sendAll(const uint8_t *data, size_t size) {
             size -= static_cast<size_t>(n);
             continue;
         }
-        struct pollfd p = {fd_, POLLOUT, 0};
-        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) &&
-            remaining(deadline) > 0 && poll(&p, 1, remaining(deadline)) >= 0) {
+        const int left = remaining(deadline);
+        if (n < 0 && errno == EINTR && left > 0) {
+            continue;
+        }
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) && left > 0 &&
+            pollWait(fd_, POLLOUT, left) == 1) {
             continue;
         }
         return false;
@@ -171,10 +210,9 @@ bool HsfzTester::sendAll(const uint8_t *data, size_t size) {
 }
 
 bool HsfzTester::fill(int timeoutMs) {
-    struct pollfd p = {fd_, POLLIN, 0};
-    const int ready = poll(&p, 1, timeoutMs);
+    const int ready = pollWait(fd_, POLLIN, timeoutMs);
     if (ready <= 0) {
-        return ready == 0 || errno == EINTR;
+        return ready == 0;
     }
     if (consumed_) {
         memmove(buffer_, buffer_ + consumed_, length_ - consumed_);

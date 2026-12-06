@@ -14,7 +14,7 @@ namespace {
 
 const uint64_t kGatewayRetryMs = 60000;
 // Through the MOST tunnel, the gateway's retry waits less for its answer.
-const int kConnectMs = 1500, kRetryConnectMs = 400;
+const int kConnectMs = 500, kRetryConnectMs = 400;
 // The tunnel refuses with 31 21 (busy, repeat the request) while it still
 // waits for a unit's answer we gave up on (car, 1 Dec: five units refused
 // within 0.2 s after a gearbox's silent OBD request). Asked again every
@@ -24,6 +24,12 @@ const int kBusyRetryMs = 200;
 const uint64_t kBusyWaitMinMs = 2000;
 
 } // namespace
+
+bool DiagService::stopping() const {
+    struct pollfd p[2] = {{wake_[0], POLLIN, 0}, {fd_, 0, 0}};
+    const nfds_t count = fd_ >= 0 ? 2 : 1;
+    return poll(p, count, 0) > 0;
+}
 
 bool DiagService::useGateway(uint64_t now) {
     if (hsfz_.connected()) {
@@ -39,6 +45,9 @@ bool DiagService::useGateway(uint64_t now) {
             nbt_logf("host %s: diag: the gateway answers again; the MOST tunnel is left", app_);
         }
         return true;
+    }
+    if (stopping()) {
+        return false;
     }
     if (!viaMost_) {
         // Once a minute: say what was tried, and look for the gateway.
@@ -66,7 +75,7 @@ void DiagService::answerViaMost(const nbt_diag_request &request, unsigned kind) 
     const uint64_t budget =
         request.timeout_ms > kBusyWaitMinMs ? request.timeout_ms : kBusyWaitMinMs;
     unsigned busy = 0;
-    while (viaMost_) {
+    while (viaMost_ && !stopping()) {
         result = nbt_most_tunnel_request(request.ecu, request.uds, request.size, answer,
                                          sizeof(answer), &size, request.timeout_ms, &code);
         if (result != NBT_MOST_TUNNEL_REFUSED || code != kTunnelBusy || nbt_monotonic_ms(&now)) {
@@ -76,7 +85,10 @@ void DiagService::answerViaMost(const nbt_diag_request &request, unsigned kind) 
         if (now - start + kBusyRetryMs > budget) {
             break;
         }
-        (void)poll(NULL, 0, kBusyRetryMs);
+        struct pollfd stopWatch = {wake_[0], POLLIN, 0};
+        if (poll(&stopWatch, 1, kBusyRetryMs) > 0) {
+            break;
+        }
     }
     const bool stillBusy = result == NBT_MOST_TUNNEL_REFUSED && code == kTunnelBusy;
     if (busy) {

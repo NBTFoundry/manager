@@ -3094,6 +3094,111 @@ event("exit")
         self.assertIn("faults=1\n", guard.read_text())
         self.assertEqual(command("QUIT"), "OK")
 
+    def test_diag_gateway_search_respects_budget_and_aborts_on_stop(self):
+        import re
+        import threading
+
+        def open_silent(hosts):
+            socks = []
+            conns = []
+            running = [True]
+            port = 0
+            for host in hosts:
+                s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                s.bind((host, port))
+                s.listen(4)
+                if port == 0:
+                    port = s.getsockname()[1]
+                socks.append(s)
+
+                def accept_loop(sock=s):
+                    while running[0]:
+                        try:
+                            c, _ = sock.accept()
+                            conns.append(c)
+                        except OSError:
+                            return
+
+                threading.Thread(target=accept_loop, daemon=True).start()
+
+            def close_all():
+                running[0] = False
+                for s in socks:
+                    s.close()
+                for c in conns:
+                    try:
+                        c.close()
+                    except OSError:
+                        pass
+
+            self.addCleanup(close_all)
+            return port
+
+        # 1. Five silent neighbours: overall findGateway() stalls at its budget instead of >15 s.
+        hosts = ["127.0.0.2", "127.0.0.3", "127.0.0.4", "127.0.0.5", "127.0.0.6"]
+        port = open_silent(hosts)
+        self.enterContext(mock.patch.dict(os.environ, {
+            "NBT_DIAG_GATEWAY": f"127.0.0.9:{port}",
+            "NBT_TEST_DIAG_LINK": "",
+            "NBT_TEST_DIAG_LINKS": "vlan73=127.0.0.1," + ",".join(hosts)}))
+        self.script_app(
+            "import socket, struct\n"
+            "os.write(3, b'R')\n"
+            "link = socket.socket(fileno=10)\n"
+            "t0 = time.monotonic()\n"
+            "link.send(bytes([1, 0x12]) + struct.pack('<HH', 1, 0) + bytes.fromhex('22f40c'))\n"
+            "reply = link.recv(8192)\n"
+            "ms = int((time.monotonic() - t0) * 1000)\n"
+            "print('done %d status %d' % (ms, reply[4]), flush=True)\n"
+            "while True:\n    time.sleep(0.5)\n    os.write(3, b'R')\n")
+        record = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE6\n")
+        record += "bridge=1.8\nbridge-uses=\nbridge-optional=diag\nbridge-diag=12:read\n"
+        (self.root / "state/test/installed").write_text(record)
+        debug = self.root / "manager/debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        self.wait_for(lambda: "done " in self.app_log(), seconds=6)
+        match = re.search(r"done (\d+) status (\d+)", self.app_log())
+        self.assertIsNotNone(match, self.app_log())
+        self.assertEqual(int(match.group(2)), 3)
+        self.assertLess(int(match.group(1)), 3500)
+        self.assertIn("gateway search budget exhausted", debug.read_text())
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: command("STATUS").split("\t")[7] == "Application stopped")
+        self.assertEqual(command("QUIT"), "OK")
+
+        # 2. Stopping the application aborts an in-flight gateway search immediately.
+        port2 = open_silent(["127.0.0.20"])
+        self.enterContext(mock.patch.dict(os.environ, {
+            "NBT_DIAG_GATEWAY": f"127.0.0.9:{port2}",
+            "NBT_TEST_DIAG_LINK": "",
+            "NBT_TEST_DIAG_LINKS": "vlan73=127.0.0.1,127.0.0.20"}))
+        self.script_app(
+            "import socket, struct\n"
+            "os.write(3, b'R')\n"
+            "link = socket.socket(fileno=10)\n"
+            "print('asking', flush=True)\n"
+            "link.send(bytes([1, 0x12]) + struct.pack('<HH', 1, 0) + bytes.fromhex('22f40c'))\n"
+            "link.recv(8192)\n"
+            "while True:\n    time.sleep(0.5)\n    os.write(3, b'R')\n")
+        record = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE6\n")
+        record += "bridge=1.8\nbridge-uses=\nbridge-optional=diag\nbridge-diag=12:read\n"
+        (self.root / "state/test/installed").write_text(record)
+        debug.write_text("")
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        self.wait_for(lambda: "asking" in self.app_log())
+        self.wait_for(lambda: "did not answer" in debug.read_text())
+        stop_started = time.monotonic()
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: command("STATUS").split("\t")[7] == "Application stopped", seconds=3)
+        self.assertLess(time.monotonic() - stop_started, 1.5)
+        self.assertIn("diag: gateway search stopped", debug.read_text())
+        self.assertEqual(command("QUIT"), "OK")
+
 
 if __name__ == "__main__":
     unittest.main()

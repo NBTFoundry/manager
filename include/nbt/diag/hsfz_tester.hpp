@@ -54,6 +54,9 @@ public:
     void setDoipTester(uint16_t tester) {
         doipTester_ = tester;
     }
+    void setCancelFd(int fd) {
+        cancelFd_ = fd;
+    }
     uint16_t doipTester() const {
         return doipTester_;
     }
@@ -94,6 +97,7 @@ private:
     HsfzTester(const HsfzTester &);
     HsfzTester &operator=(const HsfzTester &);
     bool sendAll(const uint8_t *data, size_t size);
+    int pollWait(int fd, short events, int timeoutMs) const;
     bool fill(int timeoutMs);
     /* The next complete frame in the buffer: its control word and payload. */
     bool nextFrame(uint16_t *control, const uint8_t **payload, size_t *size);
@@ -105,6 +109,7 @@ private:
                        size_t capacity, size_t *answerSize, int timeoutMs);
 
     int fd_;
+    int cancelFd_ = -1;
     int connectError_ = 0;
     uint8_t tester_ = kTesterAddress;
     uint16_t refusal_ = 0;

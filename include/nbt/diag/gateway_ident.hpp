@@ -30,7 +30,7 @@ struct Identified {
 /* The DoIP port, TCP and UDP (NBT_TEST_DIAG_DOIP_PORT in tests). */
 uint16_t doipPort();
 size_t identifyGateways(const LinkFacts *links, size_t count, int *sendError, int timeoutMs,
-                        Identified *out, size_t max);
+                        Identified *out, size_t max, int cancelFd = -1);
 
 } // namespace diag
 } // namespace nbt

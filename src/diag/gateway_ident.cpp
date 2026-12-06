@@ -89,7 +89,7 @@ uint16_t doipPort() {
 }
 
 size_t identifyGateways(const LinkFacts *links, size_t count, int *sendError, int timeoutMs,
-                        Identified *out, size_t max) {
+                        Identified *out, size_t max, int cancelFd) {
     static const uint8_t kRequest[] = {0, 0, 0, 0, 0, 0x11};
     static const uint8_t kDoipRequest[] = {0x02, 0xFD, 0x00, 0x01, 0, 0, 0, 0};
     int fds[kCarLinksMax];
@@ -129,7 +129,7 @@ size_t identifyGateways(const LinkFacts *links, size_t count, int *sendError, in
     }
     const uint64_t deadline = nowMs() + static_cast<uint64_t>(timeoutMs > 0 ? timeoutMs : 0);
     for (;;) {
-        struct pollfd ready[kCarLinksMax];
+        struct pollfd ready[kCarLinksMax + 1];
         size_t watched[kCarLinksMax], n = 0;
         for (size_t i = 0; i < count && i < kCarLinksMax; ++i) {
             if (fds[i] >= 0) {
@@ -139,8 +139,23 @@ size_t identifyGateways(const LinkFacts *links, size_t count, int *sendError, in
                 watched[n++] = i;
             }
         }
+        if (!n) {
+            break;
+        }
+        nfds_t total = static_cast<nfds_t>(n);
+        if (cancelFd >= 0) {
+            ready[total].fd = cancelFd;
+            ready[total].events = POLLIN;
+            ready[total].revents = 0;
+            ++total;
+        }
         const uint64_t now = nowMs();
-        if (!n || now >= deadline || poll(ready, n, static_cast<int>(deadline - now)) <= 0) {
+        if (now >= deadline) {
+            break;
+        }
+        const int polled = poll(ready, total, static_cast<int>(deadline - now));
+        if (polled <= 0 ||
+            (cancelFd >= 0 && (ready[n].revents & (POLLIN | POLLERR | POLLHUP | POLLNVAL)))) {
             break;
         }
         for (size_t k = 0; k < n; ++k) {

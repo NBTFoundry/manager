@@ -4,9 +4,11 @@
 #include "nbt/diag/hsfz_tester.hpp"
 #include "nbt/log.h"
 #include "nbt/process/diag_service.hpp"
+#include "nbt/util.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
+#include <limits.h>
 #include <netinet/in.h>
 #include <stdio.h>
 #include <string.h>
@@ -16,7 +18,17 @@ namespace nbt {
 namespace process {
 namespace {
 
-const int kTryMs = 400, kAnswerMs = 600, kRouteMs = 2500;
+const int kTryMs = 350, kAnswerMs = 450, kRouteMs = 1000;
+
+int clampBudget(int wantMs, uint64_t deadline) {
+    uint64_t now = 0;
+    if (nbt_monotonic_ms(&now) || now >= deadline) {
+        return 0;
+    }
+    const uint64_t diff = deadline - now;
+    const int left = diff > static_cast<uint64_t>(INT_MAX) ? INT_MAX : static_cast<int>(diff);
+    return wantMs < left ? wantMs : left;
+}
 // The gateway's own diagnostic address: it answers a tester present there,
 // another control unit does not route it. A host that does not answer there
 // but for the engine computer forwards to it, which is all diagnostics need.
@@ -42,18 +54,22 @@ void DiagService::testerText(char *out, size_t size) const {
 
 // On the connection open: whether the gateway, or a host forwarding to the
 // engine computer, answers. *badTester when it refused the tester address.
-bool DiagService::proves(uint32_t address, const char *why, bool *badTester) {
+bool DiagService::proves(uint32_t address, const char *why, bool *badTester, uint64_t deadline) {
     static const uint8_t kPresent[] = {0x3E, 0x00};
     const uint8_t targets[] = {kGatewayEcu, kEngineEcu};
     const int waits[] = {kAnswerMs, kRouteMs};
     char name[16], tester[24];
     *badTester = false;
     testerText(tester, sizeof(tester));
-    for (size_t i = 0; i < sizeof(targets) && hsfz_.connected(); ++i) {
+    for (size_t i = 0; i < sizeof(targets) && hsfz_.connected() && !stopping(); ++i) {
+        const int waitMs = clampBudget(waits[i], deadline);
+        if (waitMs <= 0) {
+            return false;
+        }
         uint8_t answer[16];
         size_t size = 0;
         const diag::HsfzTester::Result result = hsfz_.request(
-            targets[i], kPresent, sizeof(kPresent), answer, sizeof(answer), &size, waits[i]);
+            targets[i], kPresent, sizeof(kPresent), answer, sizeof(answer), &size, waitMs);
         const unsigned refusal = result == diag::HsfzTester::Refused ? hsfz_.refusal() : 0;
         nbt_logf("host %s: diag: %s (%s) takes the connection; tester present to 0x%02x from "
                  "%s: %s (refusal 0x%04x)",
@@ -80,19 +96,23 @@ bool DiagService::proves(uint32_t address, const char *why, bool *badTester) {
 // 2: the gateway (or a host forwarding to the engine computer); 1: takes the
 // connection, not proven; 0: nobody there.
 int DiagService::tryGateway(uint32_t address, uint16_t port, bool doip, const char *why,
-                            bool verbose) {
+                            bool verbose, uint64_t deadline) {
     char name[16];
     int took = 0;
     hsfz_.setProtocol(doip ? diag::HsfzTester::Doip : diag::HsfzTester::Hsfz);
     const size_t testers = doip ? sizeof(diag::kDoipTesters) / sizeof(diag::kDoipTesters[0])
                                 : sizeof(diag::kTesterAddresses);
-    for (size_t t = 0; t < testers; ++t) {
+    for (size_t t = 0; t < testers && !stopping(); ++t) {
+        const int tryMs = clampBudget(kTryMs, deadline);
+        if (tryMs <= 0) {
+            break;
+        }
         if (doip) {
             hsfz_.setDoipTester(diag::kDoipTesters[t]);
         } else {
             hsfz_.setTester(diag::kTesterAddresses[t]);
         }
-        if (!hsfz_.connect(address, port, kTryMs)) {
+        if (!hsfz_.connect(address, port, tryMs)) {
             if (doip && hsfz_.activation() >= 0) {
                 took = 1;
                 nbt_logf("host %s: diag: %s (%s) refuses DoIP tester 0x%04X (routing activation "
@@ -112,7 +132,7 @@ int DiagService::tryGateway(uint32_t address, uint16_t port, bool doip, const ch
         }
         took = 1;
         bool badTester = false;
-        if (proves(address, why, &badTester)) {
+        if (proves(address, why, &badTester, deadline)) {
             return 2;
         }
         hsfz_.close();

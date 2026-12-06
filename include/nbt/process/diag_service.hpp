@@ -42,6 +42,7 @@ private:
     void reply(uint8_t ecu, uint16_t id, uint8_t status, uint8_t transport, const uint8_t *uds,
                size_t size);
     bool parked() const;
+    bool stopping() const;
     bool lease(uint64_t now);
     void unlease();
     bool waiterSeen();
@@ -55,8 +56,9 @@ private:
      * when one answered: connected, used and remembered from then on. */
     bool findGateway();
     // One address, over HSFZ or DoIP (diag_gateway_try.cpp).
-    int tryGateway(uint32_t address, uint16_t port, bool doip, const char *why, bool verbose);
-    bool proves(uint32_t address, const char *why, bool *badTester);
+    int tryGateway(uint32_t address, uint16_t port, bool doip, const char *why, bool verbose,
+                   uint64_t deadline);
+    bool proves(uint32_t address, const char *why, bool *badTester, uint64_t deadline);
     void testerText(char *out, size_t size) const;
     /* The gateway a search found earlier (state/manager/diag-gateway); reading
      * it sets the tester's protocol and address. */

@@ -31,12 +31,6 @@ const uint16_t kLoopbackLock = 42861;
 const uint64_t kIdleMs = 150, kHoldMs = 1000;
 const int kLeaseWaitMs = 2000;
 
-void pauseMs(unsigned ms) {
-    const struct timespec t = {static_cast<time_t>(ms / 1000),
-                               static_cast<long>(ms % 1000) * 1000000L};
-    nanosleep(&t, NULL);
-}
-
 } // namespace
 
 DiagService::DiagService()
@@ -89,8 +83,10 @@ bool DiagService::start(nbt_fs *fs, const char *app, const nbt_diag_policy &poli
     (void)fcntl(fd_, F_SETFD, FD_CLOEXEC);
     (void)fcntl(wake_[0], F_SETFD, FD_CLOEXEC);
     (void)fcntl(wake_[1], F_SETFD, FD_CLOEXEC);
+    hsfz_.setCancelFd(wake_[0]);
     running_ = pthread_create(&thread_, NULL, &DiagService::main, this) == 0;
     if (!running_) {
+        hsfz_.setCancelFd(-1);
         close(wake_[0]);
         close(wake_[1]);
         wake_[0] = wake_[1] = -1;
@@ -108,6 +104,7 @@ void DiagService::stop() {
         pthread_join(thread_, NULL);
         running_ = false;
     }
+    hsfz_.setCancelFd(-1);
     int *const fds[] = {&fd_, &wake_[0], &wake_[1]};
     for (unsigned i = 0; i < 3; ++i) {
         if (*fds[i] >= 0) {
@@ -221,7 +218,11 @@ bool DiagService::lease(uint64_t now) {
             leasedMs_ = now + static_cast<uint64_t>(waited);
             return true;
         }
-        pauseMs(20);
+        struct pollfd stopWatch = {wake_[0], POLLIN, 0};
+        if (poll(&stopWatch, 1, 20) > 0) {
+            unlease();
+            return false;
+        }
     }
     unlease();
     return false;
@@ -263,7 +264,10 @@ void DiagService::answer(const uint8_t *data, size_t size, uint64_t now) {
     }
     if (lockFd_ >= 0 && now - leasedMs_ > kHoldMs && waiterSeen()) {
         unlease(); // another tester waits: its turn first
-        pauseMs(20);
+        struct pollfd stopWatch = {wake_[0], POLLIN, 0};
+        if (poll(&stopWatch, 1, 20) > 0) {
+            return;
+        }
     }
     if (lockFd_ < 0 && !lease(now)) {
         reply(request.ecu, request.id, NBT_DIAG_BUSY, NBT_DIAG_VIA_NONE, NULL, 0);

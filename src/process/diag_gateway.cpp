@@ -23,10 +23,12 @@
 #include "nbt/diag/link_facts.hpp"
 #include "nbt/log.h"
 #include "nbt/process/diag_service.hpp"
+#include "nbt/util.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <netinet/in.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,7 +39,8 @@ namespace nbt {
 namespace process {
 namespace {
 
-const int kTryMs = 400, kIdentifyMs = 700;
+const int kTryMs = 350, kIdentifyMs = 400;
+const uint64_t kFindBudgetMs = 1800;
 const uint8_t kGatewayEcu = 0x10;
 // The usual gateway on the OBD link (docs/engine-diagnostics.md).
 const char kUsualGateway[] = "169.254.21.3:6801";
@@ -63,6 +66,15 @@ struct Candidate {
     const char *link;
     bool obd; // on the OBD link: may stand in when nothing proves a gateway
 };
+
+int budgetLeft(uint64_t deadline) {
+    uint64_t now = 0;
+    if (nbt_monotonic_ms(&now) || now >= deadline) {
+        return 0;
+    }
+    const uint64_t diff = deadline - now;
+    return diff > static_cast<uint64_t>(INT_MAX) ? INT_MAX : static_cast<int>(diff);
+}
 
 struct Candidates {
     Candidate items[kCandidatesMax];
@@ -93,6 +105,9 @@ struct Candidates {
 } // namespace
 
 bool DiagService::findGateway() {
+    uint64_t startMs = 0;
+    (void)nbt_monotonic_ms(&startMs);
+    const uint64_t deadline = startMs + kFindBudgetMs;
     char name[16], facts[240];
     const int error = hsfz_.connectError();
     diag::LinkName names[diag::kCarLinksMax];
@@ -121,8 +136,12 @@ bool DiagService::findGateway() {
     int sendError[diag::kCarLinksMax];
     diag::Identified identified[kCandidatesMax];
     const size_t answered = count ? diag::identifyGateways(links, count, sendError, kIdentifyMs,
-                                                           identified, kCandidatesMax)
+                                                           identified, kCandidatesMax, wake_[0])
                                   : 0;
+    if (stopping()) {
+        nbt_logf("host %s: diag: gateway search stopped", app_);
+        return false;
+    }
     for (size_t i = 0; i < count; ++i) {
         if (sendError[i]) {
             nbt_logf("host %s: diag: %s: vehicle identification not sent (errno %d)", app_,
@@ -180,11 +199,20 @@ bool DiagService::findGateway() {
     // link that takes the port.
     const Candidate *open = NULL;
     for (size_t i = 0; i < list.count; ++i) {
+        if (stopping()) {
+            nbt_logf("host %s: diag: gateway search stopped", app_);
+            return false;
+        }
+        if (budgetLeft(deadline) <= 0) {
+            nbt_logf("host %s: diag: gateway search budget exhausted after %u of %u addresses",
+                     app_, static_cast<unsigned>(i), static_cast<unsigned>(list.count));
+            break;
+        }
         const Candidate &c = list.items[i];
         char why[48];
         snprintf(why, sizeof(why), "%s on %s", c.why, c.link);
         const int found =
-            tryGateway(c.address, c.port, c.doip, why, strcmp(c.why, "neighbour") != 0);
+            tryGateway(c.address, c.port, c.doip, why, strcmp(c.why, "neighbour") != 0, deadline);
         if (found == 2) {
             ip_ = c.address;
             port_ = c.port;
@@ -199,9 +227,14 @@ bool DiagService::findGateway() {
             open = &c;
         }
     }
+    if (stopping()) {
+        nbt_logf("host %s: diag: gateway search stopped", app_);
+        return false;
+    }
     hsfz_.setProtocol(diag::HsfzTester::Hsfz);
     hsfz_.setTester(diag::kTesterAddress);
-    if (open && hsfz_.connect(open->address, open->port, kTryMs)) {
+    const int openWait = budgetLeft(deadline) < kTryMs ? budgetLeft(deadline) : kTryMs;
+    if (open && openWait > 0 && hsfz_.connect(open->address, open->port, openWait)) {
         ip_ = open->address;
         port_ = open->port;
         nbt_logf("host %s: diag: using %s, the one address that takes the port", app_,
