@@ -597,7 +597,8 @@ resets the guard. A paired phone reads and switches the same preference with
 Active application executables started through `ProcessGroup::start` run inside
 a per-child OS sandbox (`src/process/child_sandbox.cpp`): own process group
 (`setpgid(0, 0)`, signaled as `-pid` when stopping), reset signal handlers and
-signal mask, lowered scheduling priority (`setpriority`, plus QNX
+signal mask, for a service a lowered scheduling priority (an application keeps
+its host's and is stopped while iDrive is shown; `setpriority`, plus QNX
 `sched_setscheduler(SCHED_OTHER)` and QNX APS partition `"nbt_apps"` lookup/join
 when configured on the target), and bounded `setrlimit` caps (`RLIMIT_CORE=0`,
 `RLIMIT_NOFILE=128`, `RLIMIT_FSIZE=128 MiB`, `RLIMIT_DATA=256 MiB`, plus QNX

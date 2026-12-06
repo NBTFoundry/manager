@@ -127,7 +127,7 @@ class GamepadOwnershipTests(unittest.TestCase):
         self.assertTrue(self.state(relayed, 1))
         # The application's surface left the panel: no pad either.
         lm_state.write_text(json.dumps({"order": [256], "visible": {"256": 1}, "bound_after": 0}))
-        self.assertTrue(self.state(relayed, 0))
+        self.assertTrue(self.state(relayed, 0, timeout=5))  # asked every 3 s while shown
 
     def test_relay_keeps_the_pad_while_layer_manager_is_slow_or_silent(self):
         # dev122: the relay asked LayerManager itself every 250 ms, sent nothing
@@ -147,7 +147,7 @@ class GamepadOwnershipTests(unittest.TestCase):
         self.assertTrue(self.steady(relayed, 1.5))
         # An answer still counts: iDrive on the panel stops the pad.
         lm_state.write_text(json.dumps({"order": [256], "visible": {"256": 1}, "bound_after": 0}))
-        self.assertTrue(self.state(relayed, 0))
+        self.assertTrue(self.state(relayed, 0, timeout=5))  # asked every 3 s while shown
 
     def test_the_pads_family_reaches_only_bridge_1_5_applications(self):
         env = fake_layer_manager(self.tmp.name)

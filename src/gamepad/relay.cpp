@@ -13,6 +13,10 @@ namespace {
 // LayerManagerControl is a process per question: twice a second is enough to
 // stop the pad when iDrive covers the application, and cheap next to a game.
 const uint64_t kWatchMs = 500;
+// While the application is shown: each question starts LayerManagerControl, a
+// process every half second next to a game. Losing the panel is noticed later
+// (the host stops the application then anyway); getting it back, as before.
+const uint64_t kShownWatchMs = 3000;
 bool same(const nbt_gamepad_wire_state &a, const nbt_gamepad_wire_state &b) {
     return a.connected == b.connected && a.buttons == b.buttons && a.lx == b.lx && a.ly == b.ly &&
            a.rx == b.rx && a.ry == b.ry && a.lt == b.lt && a.rt == b.rt && a.family == b.family;
@@ -102,13 +106,13 @@ void Relay::watch() {
             break;
         }
         if (active && (!wasActive || now >= askAt)) {
-            askAt = now + kWatchMs;
             // -1: LayerManager gave no answer (busy, a failed spawn): keep the last one.
             const int holds = display::holds(display::kAppSurface);
             if (holds >= 0) {
                 core::LockGuard guard(mutex_);
                 focused_ = active_ && holds > 0;
             }
+            askAt = now + (holds > 0 ? kShownWatchMs : kWatchMs);
         }
         wasActive = active;
         (void)poll(NULL, 0, 20);

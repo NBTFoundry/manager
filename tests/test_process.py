@@ -61,6 +61,20 @@ while True:
 """
         self.run_probe("gamepad", program)
 
+    def test_an_application_started_by_its_host_keeps_the_hosts_priority(self):
+        # Two below iDrive, a game got what the head unit left (car, 0.31.2);
+        # only services and bare starts are lowered now.
+        program = f"""#!/usr/bin/python3
+import fcntl, os, socket, time
+assert os.nice(0) == {os.nice(0)}, os.nice(0)
+socket.socket(fileno=7).send(b"gamepad")
+fcntl.lockf(4, fcntl.LOCK_SH)
+while True:
+    os.write(3, b"R")
+    time.sleep(0.2)
+"""
+        self.run_probe("gamepad", program)
+
     def test_start_health_contract_and_stop(self):
         self.run_probe("stop")
 

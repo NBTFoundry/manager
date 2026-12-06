@@ -64,8 +64,10 @@ int UiController::reply(const char *replyText, uint64_t nowMs) {
         if (screen == Apps && !queued && !holding) {
             // SETUP first, so a manager on trial shows its check at once, the
             // menu busy until the answer (setup_ui.hpp); else which applications
-            // run only their service.
-            queued = setupNow(*this, nowMs) ? R_SETUP : R_SERVICES;
+            // run only their service: nothing the menu shows while an
+            // application has the panel, so not asked then (the worker lists
+            // the applications folder for it, every second).
+            queued = setupNow(*this, nowMs) ? R_SETUP : appRun ? R_PHONE_STATUS : R_SERVICES;
         }
         return 0;
     case R_SERVICES:

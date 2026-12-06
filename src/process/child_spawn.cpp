@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/process/child_spawn.hpp"
+#include "nbt/log.h"
 #include "nbt/process/sandbox_limits.hpp"
 
 #include <errno.h>
@@ -125,12 +126,16 @@ int spawnSandboxedChild(const char *path, char *const argv[], char *const env[],
     sigemptyset(&inherit.sigmask);
     struct sched_param current;
     const int minimum = sched_get_priority_min(SCHED_OTHER);
-    if (sandbox->lowerPriority && minimum >= 0 && sched_getparam(0, &current) == 0) {
+    const bool known = sched_getparam(0, &current) == 0;
+    int priority = known ? current.sched_priority : -1;
+    if (sandbox->lowerPriority && minimum >= 0 && known) {
         inherit.flags |= SPAWN_EXPLICIT_SCHED;
         inherit.policy = SCHED_OTHER;
-        inherit.param.sched_priority =
-            current.sched_priority - 2 > minimum ? current.sched_priority - 2 : minimum;
+        priority = current.sched_priority - 2 > minimum ? current.sched_priority - 2 : minimum;
+        inherit.param.sched_priority = priority;
     }
+    // For the next report of late frames: what the application competes at.
+    nbt_logf("process: priority %d (its host's %d)", priority, known ? current.sched_priority : -1);
     const pid_t child =
         ::spawn(path, static_cast<int>(count), fdmap, &inherit, argv, env ? env : empty);
     if (child < 0) {

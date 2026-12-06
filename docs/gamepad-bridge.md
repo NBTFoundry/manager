@@ -81,7 +81,8 @@ An application's host relays the record (`src/gamepad/relay.cpp`) on
 `NBT_GAMEPAD_FD` unchanged, on change and at least every 100 ms. The pad counts as
 connected only while the host is active (a surface, not paused) and the
 application's surface holds the panel. A second thread asks LayerManager that
-every 500 ms (a child process, up to 3 s); the sending thread never waits for
+every 500 ms, every 3 s while the surface holds the panel (a child process each
+time, up to 3 s); the sending thread never waits for
 it, and a question with no answer keeps the last one (dev122: the pad came and
 went several times a second and held buttons dropped). A record read while the
 GUI rewrites it (its two counts differ) is read again; a malformed or stale one
