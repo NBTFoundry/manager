@@ -34,8 +34,16 @@ cannot reveal its lock state conclusively. The initial wait is five minutes;
 local approval gets its own 60 seconds after the proposal arrives. Detach removes
 an unapproved proposal while preserving the initial wait. Unlock without detach
 can resume; detach/reconnect may require retrying Pair via USB on the phone.
-A foreground heartbeat detects a silent/background app within ten seconds; a
-returning native app re-handshakes even if USB never re-enumerated.
+A heartbeat detects a silent app within ten seconds; a returning native app
+re-handshakes even if USB never re-enumerated.
+The phone app opens the accessory once per plugging in and keeps that stream:
+a read on an Android accessory cannot be interrupted, so a stream closed under
+it leaves the accessory unusable, or the old read takes the car's next answer
+(the phone then says "Plug in the USB cable", seen in a car). Ending a session
+on the phone (a failed request, the idle release) keeps the stream and its
+heartbeat; the next action sends HELLO again on it. Android keeps the cable in
+the background as it keeps Wi-Fi, so saving a log through another app does not
+cut it. Only a stream that failed is closed and opened again.
 The phone cannot see App Manager close: a session it still holds when App
 Manager reopens is refused with RESET on its next request, and the phone
 handshakes again on the retry.
@@ -86,7 +94,9 @@ The iPhone adapter listens on loopback TCP port 17651 while a cable action is ac
 The car connects through the Apple vendor interface ff/fe/02 using an original
 bounded mux v1/v2 implementation. USB transfers carry complete mux packets; the
 same framed HTTP, local approvals, per-car selection and signing domain are used.
-The app closes its listener and stream on backgrounding or protected-data lock.
+The app keeps its listener and the car's stream while it is in front, and sends
+HELLO again on that stream for a new session; it closes both on backgrounding
+or protected-data lock, as iOS requires.
 
 iPhones are left to iDrive until the driver asks for one: Apple devices are
 listed and opened only while Add Phone → USB shows, and from then on once an

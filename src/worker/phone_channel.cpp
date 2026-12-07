@@ -84,7 +84,10 @@ bool PhoneChannel::frame(WebServer &web, const phonewire::Frame &f, uint64_t now
         if (hello_) {
             web.usbDetached(now);
             request_.reset();
-            txSize_ = txSent_ = bodySize_ = bodySent_ = 0;
+            if (!txSent_) {
+                txSize_ = 0; // a frame partly sent is finished: cutting it would break the framing
+            }
+            bodySize_ = bodySent_ = 0;
             id_ = 0;
             inputClosed_ = ack_ = waitingAck_ = requestEnd_ = replyEnd_ = endSent_ = false;
         } else {

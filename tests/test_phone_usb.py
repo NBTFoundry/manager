@@ -212,6 +212,37 @@ class UsbTests(unittest.TestCase):
         self.peer.send(7, 0)
         self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/keys')[0], 200)
 
+    def test_a_handshake_in_the_middle_of_a_reply_starts_over_on_the_same_stream(self):
+        # The phone ended its session (app sent to the background, a request given up) and
+        # keeps the stream: the car drops the old request and serves the next one.
+        self.pair()
+        (self.root / 'manager').mkdir(mode=0o700, exist_ok=True)
+        log = self.root / 'manager/debug.log'
+        log.write_bytes(b'log line\n' * 8192)
+        log.chmod(0o600)
+        sent = []
+        http = self.peer.http
+        def abandoned(host, method, path, body=b'', headers=None):
+            if path != '/v1/logs/manager':
+                return http(host, method, path, body, headers)
+            self.peer.id += 1
+            self.peer.send(2, self.peer.id)
+            head = f'POST {path} HTTP/1.1\r\n'.encode() + b''.join(f'{key}: {value}\r\n'.encode()
+                for key, value in dict(headers, Host=host, **{'Content-Length': '0'}).items()) + b'\r\n'
+            self.peer.send(3, self.peer.id, head)
+            self.assertEqual(self.peer.read()[0], 6)
+            self.peer.send(4, self.peer.id)
+            sent.append(self.peer.read())  # the reply's first part, never acknowledged
+            raise ConnectionError('given up')
+        self.phone.http = abandoned
+        with self.assertRaises(ConnectionError):
+            self.phone.request(TARGET, 'POST', '/v1/logs/manager')
+        self.assertEqual(sent[0][0], 3)
+        self.peer = Peer(self.raw)
+        self.phone.http = self.peer.http
+        self.phone.nonces.clear()
+        self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/apps')[0], 200)
+
     def test_large_bodies_and_replies_keep_the_next_request_usable(self):
         self.pair()
         (self.root / 'manager').mkdir(mode=0o700, exist_ok=True)
