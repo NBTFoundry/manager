@@ -5,7 +5,8 @@
 namespace nbt {
 namespace usb {
 namespace {
-const size_t kLimit = 65536, kChunk = 4096;
+// kChunk: more than a whole channel frame (4108 bytes), so none is cut in two.
+const size_t kLimit = 65536, kChunk = 8192;
 const uint16_t kSource = 49152;
 uint32_t get32(const uint8_t *p) {
     return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | p[3];
@@ -186,8 +187,12 @@ bool AppleMux::packet(const uint8_t *data, size_t size) {
     return !payload || tcp(16, NULL, 0);
 }
 size_t AppleMux::writable() const {
-    return ready() && tx_ == acknowledged_ && output_.empty() ? std::min(size_t(window_), kChunk)
-                                                              : 0;
+    // Segments follow one another without waiting for the phone's acknowledgement, as
+    // far as its window allows: the cable loses nothing, so none is ever sent again.
+    const uint32_t flying = tx_ - acknowledged_;
+    return ready() && output_.empty() && flying < window_
+               ? std::min(size_t(window_ - flying), kChunk)
+               : 0;
 }
 bool AppleMux::send(const uint8_t *data, size_t size) {
     if (!size || size > writable() || !tcp(16, data, size)) {

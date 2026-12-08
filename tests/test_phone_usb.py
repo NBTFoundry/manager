@@ -2,6 +2,7 @@
 """Cable contract against real framing, HTTP parser, signatures, stores and approval."""
 import os
 from pathlib import Path
+import select
 import socket
 import struct
 import subprocess
@@ -14,10 +15,16 @@ BUILD = Path(os.environ.get('NBT_BUILD_DIR', Path(__file__).resolve().parents[1]
 TARGET = 'usb:0123456789abcdef0123456789abcdef:worker'
 
 class Peer:
-    def __init__(self, stream):
+    """A phone. `window`: it asks for that many DATA frames in flight, as the app does;
+    without, it is an older app, one frame at a time."""
+    def __init__(self, stream, window=1):
         self.stream = stream
         self.stream.settimeout(3)
         self.id = 0
+        self.base = 0x57000000 | window << 16 if window > 1 else 0
+        self.window = window
+        self.granted = 1
+        self.most = 0  # the most reply frames the car sent before an ACK
         self.send(1, 0)
         assert self.read() == (1, 0, TARGET.encode())
 
@@ -43,7 +50,8 @@ class Peer:
 
     def http(self, host, method, path, body=b'', headers=None):
         self.id += 1
-        self.send(2, self.id)
+        request = self.base + self.id
+        self.send(2, request)
         headers = dict(headers or {}, Host=host, Connection='close')
         if method == 'POST':
             headers['Content-Length'] = str(len(body))
@@ -51,24 +59,39 @@ class Peer:
             f'{key}: {value}\r\n'.encode() for key, value in headers.items()) + b'\r\n' + body
         reply = bytearray()
         ended = False
+        unanswered = held = 0
         def receive():
-            nonlocal ended
-            kind, request, data = self.read()
-            assert request == self.id
+            nonlocal ended, unanswered, held
+            # Reply frames are answered late, a window at a time, as a busy phone would.
+            if held and (held >= self.granted or not select.select([self.stream], [], [], 0.05)[0]):
+                for _ in range(held):
+                    self.send(6, request)
+                held = 0
+            kind, got, data = self.read()
+            if kind == 7:  # the car grants the window this phone asked for
+                assert self.window > 1 and self.granted == 1 and 1 < got <= self.window
+                self.granted = got
+                return kind
+            assert got == request
             if kind == 3:
                 reply.extend(data)
-                self.send(6, self.id)
+                held += 1
+                self.most = max(self.most, held)
+            elif kind == 6:
+                unanswered -= 1
+                assert unanswered >= 0
             elif kind == 4:
                 ended = True
             return kind
         for offset in range(0, len(wire), 4096):
             if reply:  # early HTTP refusal: stop the remaining upload
                 break
-            self.send(3, self.id, wire[offset:offset+4096])
-            while receive() != 6:
-                pass
-        self.send(4, self.id)
-        while not ended:
+            while unanswered >= self.granted:
+                receive()
+            self.send(3, request, wire[offset:offset+4096])
+            unanswered += 1
+        self.send(4, request)
+        while not ended or unanswered:  # every frame is answered, also after an early reply
             receive()
         head, data = bytes(reply).split(b'\r\n\r\n', 1)
         fields = head.decode().split('\r\n')
@@ -254,6 +277,43 @@ class UsbTests(unittest.TestCase):
         # Authentication and staging run on the shared worker; invalid packages still fail verification.
         self.assertEqual(self.phone.request(TARGET, 'POST', '/v1/upload', b'x' * 65536)[0], 400)
         self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/apps')[0], 200)
+
+    def test_a_phone_that_asks_sends_and_gets_a_window_of_frames(self):
+        self.peer = Peer(self.raw, window=16)
+        self.phone.http = self.peer.http
+        self.pair()
+        self.assertEqual(self.peer.granted, 16)
+        (self.root / 'manager').mkdir(mode=0o700, exist_ok=True)
+        content = bytes(range(256)) * 1024
+        log = self.root / 'manager/debug.log'
+        log.write_bytes(content)
+        log.chmod(0o600)
+        self.assertEqual(self.phone.request(TARGET, 'POST', '/v1/logs/manager'), (200, content))
+        self.assertEqual(self.peer.most, 16)
+        self.assertEqual(self.phone.request(TARGET, 'POST', '/v1/upload', b'x' * 300000)[0], 400)
+        self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/apps')[0], 200)
+        # A phone asking for more gets the car's own limit; the next session starts at one again.
+        self.peer = Peer(self.raw, window=200)
+        self.phone.http = self.peer.http
+        self.phone.nonces.clear()
+        self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/apps')[0], 200)
+        self.assertEqual(self.peer.granted, 16)
+        self.peer = Peer(self.raw)
+        self.phone.http = self.peer.http
+        self.phone.nonces.clear()
+        self.assertEqual(self.phone.request(TARGET, 'POST', '/v1/logs/manager'), (200, content))
+        self.assertEqual((self.peer.granted, self.peer.most), (1, 1))
+
+    def test_more_frames_than_the_window_close_the_channel(self):
+        self.pair()
+        self.peer.id += 1
+        self.peer.send(2, self.peer.id)
+        # An older phone's window is one frame; three arrive in one piece.
+        frame = struct.pack('!4sBBHI', b'NBU1', 3, 0, 4, self.peer.id) + b'POST'
+        with self.assertRaises(ConnectionError):
+            self.raw.sendall(frame * 3)
+            while True:
+                self.peer.read()
 
     def test_stale_phone_session_is_reset_at_once_and_handshakes_again(self):
         # App Manager reopened while the phone kept its session: nothing was served

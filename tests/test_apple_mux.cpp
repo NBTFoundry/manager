@@ -69,17 +69,26 @@ static bool run() {
         drain(mux);
         TEST_CHECK(feed(mux, segment(v, 18, 123, 1)) && mux.ready());
         drain(mux);
-        TEST_CHECK(mux.writable() == 4096);
+        TEST_CHECK(mux.writable() == 8192);
         const uint8_t body[] = {1, 2, 3};
         TEST_CHECK(mux.send(body, 3) && !mux.writable());
         drain(mux);
+        // The next segment does not wait for the phone's acknowledgement.
+        TEST_CHECK(mux.writable() == 8192);
         TEST_CHECK(feed(mux, segment(v, 16, 124, 4, 3)));
         TEST_CHECK(mux.input().size() == 3 && mux.input()[0] == 'x');
         drain(mux);
-        TEST_CHECK(mux.consumed(3) && mux.input().empty() && mux.writable() == 4096);
+        TEST_CHECK(mux.consumed(3) && mux.input().empty() && mux.writable() == 8192);
         TEST_CHECK(!mux.consumed(1));
         TEST_CHECK(feed(mux, segment(v, 16, 127, 4, 0, 0)) && !mux.writable());
         TEST_CHECK(feed(mux, segment(v, 16, 127, 4)) && mux.writable());
+        // Never more in flight than the window the phone gave.
+        TEST_CHECK(feed(mux, segment(v, 16, 127, 4, 0, 1)) && mux.writable() == 256);
+        const std::vector<uint8_t> much(200, 7);
+        TEST_CHECK(mux.send(&much[0], much.size()));
+        drain(mux);
+        TEST_CHECK(mux.writable() == 56 && !mux.send(&much[0], much.size()));
+        TEST_CHECK(feed(mux, segment(v, 16, 127, 204, 0, 1)) && mux.writable() == 256);
         TEST_CHECK(!feed(mux, segment(v, 16, 127, 5))); // forged future ACK
         mux.start();
         drain(mux);

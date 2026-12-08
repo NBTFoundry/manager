@@ -90,6 +90,19 @@ supplies each logical request's immutable target/transport context to the shared
 phone API. `UsbAccessoryLink`, `UsbWire` and `UsbHttp` adapt Android consent, native
 buffering and streams. `car/transport.ts` owns per-car method selection and shared
 operation lifetime. Signing and all feature operations share existing sessions.
+
+Speed: every DATA frame (4 KiB at most) is answered by one ACK, and a side
+leaves at most a window of them unanswered. The window is one frame unless the
+phone asks for more: the id of a session's first OPEN is `0x57000000` + its
+window in bits 16 to 23 + 1 (an older manager takes it as any id and stays at
+one), and a manager that knows answers with a HEARTBEAT frame whose id is the
+window both sides use for that session, 16 at most. An app that does not ask
+gets none, so each side works with an older other side. The streams between
+the USB pump, the channel and the web server have room for a window of whole
+frames, and an iPhone's stream carries segments up to its window without
+waiting for each acknowledgement. The debug log has one line for each request
+of 256 KiB or more (`USB phone request: ... bytes in, ... out, ... ms`): what
+the cable carried and how long it took.
 The iPhone adapter listens on loopback TCP port 17651 while a cable action is active.
 The car connects through the Apple vendor interface ff/fe/02 using an original
 bounded mux v1/v2 implementation. USB transfers carry complete mux packets; the

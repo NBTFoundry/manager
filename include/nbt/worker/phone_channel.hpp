@@ -8,7 +8,11 @@ namespace nbt {
 namespace worker {
 class WebServer;
 /* An established byte stream, regardless of which platform dialled/accepted it.
- * One logical HTTP request at a time; stop-and-wait DATA credits bound memory. */
+ * One logical HTTP request at a time. Each DATA frame is answered by one ACK;
+ * a side keeps at most a window of them unanswered, which bounds memory. The
+ * window is 1 unless the phone asks for more: the id of a session's first
+ * OPEN is kWindowOffer | its window (an older manager takes it as any id), and
+ * the answer is a HEARTBEAT frame whose id is the window both sides then use. */
 class PhoneChannel {
 public:
     PhoneChannel();
@@ -29,12 +33,21 @@ private:
     void queue(uint8_t kind, const uint8_t *data = NULL, size_t size = 0);
     core::UniqueFd stream_, request_;
     char target_[64];
-    uint8_t rx_[phonewire::kFrame], tx_[phonewire::kFrame], body_[phonewire::kPayload];
-    size_t rxSize_, txSize_, txSent_, bodySize_, bodySent_;
+    void request();
+    void finished(uint64_t now);
+    // Frames from the phone wait here, whole, until the request's socket takes them.
+    uint8_t rx_[2 * phonewire::kFrame], tx_[phonewire::kFrame];
+    uint8_t body_[phonewire::kWindow][phonewire::kPayload];
+    uint16_t bodySize_[phonewire::kWindow];
+    size_t rxSize_, txSize_, txSent_, bodySent_;
+    unsigned bodyHead_, bodyCount_; // the frames waiting in body_, oldest first
+    unsigned acks_;                 // frames passed on whose ACK is still to send
+    unsigned unacked_;              // DATA frames sent that the phone has not answered
+    unsigned window_, grant_;       // grant_: the window still to announce
     uint32_t id_, refusedId_;
-    uint64_t lastMs_, peerMs_;
+    uint64_t lastMs_, peerMs_, openedMs_, bytesIn_, bytesOut_;
     bool inputClosed_;
-    bool hello_, helloReply_, ack_, waitingAck_, requestEnd_, replyEnd_, endSent_;
+    bool hello_, helloReply_, requestEnd_, requestShut_, replyEnd_, endSent_;
 };
 } // namespace worker
 } // namespace nbt

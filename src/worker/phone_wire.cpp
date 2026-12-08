@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/worker/phone_wire.hpp"
 #include <string.h>
+#include <sys/socket.h>
 namespace nbt {
 namespace worker {
 namespace phonewire {
@@ -26,6 +27,11 @@ int decode(const uint8_t *p, size_t n, Frame &f) {
     f.data = p + kHeader;
     f.size = size;
     return static_cast<int>(kHeader + size);
+}
+void roomy(int fd) {
+    const int room = 65536;
+    (void)setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &room, sizeof(room));
+    (void)setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &room, sizeof(room));
 }
 size_t encode(uint8_t *out, uint8_t kind, uint32_t id, const uint8_t *data, size_t size) {
     if (!out || size > kPayload || (size && !data)) {

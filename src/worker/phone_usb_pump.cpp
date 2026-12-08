@@ -3,6 +3,7 @@
 #include "nbt/usb/apple_mux.hpp"
 #include "nbt/util.h"
 #include "nbt/worker/phone_usb_trace.hpp"
+#include "nbt/worker/phone_wire.hpp"
 #include "phone_usb_state.hpp"
 #include <errno.h>
 #include <fcntl.h>
@@ -145,6 +146,8 @@ void PhoneUsb::State::run() {
                 }
                 stream.reset(sockets[0]);
                 peer.reset(sockets[1]);
+                phonewire::roomy(sockets[0]);
+                phonewire::roomy(sockets[1]);
                 if (stream.get() >= FD_SETSIZE || fcntl(stream.get(), F_SETFL, O_NONBLOCK) < 0 ||
                     fcntl(stream.get(), F_SETFD, FD_CLOEXEC) < 0 ||
                     fcntl(peer.get(), F_SETFD, FD_CLOEXEC) < 0 || !port.receive(0)) {
