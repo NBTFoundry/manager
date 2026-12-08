@@ -117,7 +117,7 @@ ParseResult parseRequest(core::Span<const uint8_t> data, Request *request) {
                 return Invalid;
             }
             core::Result<uint64_t> length = core::parseU64(core::StringRef(number), false);
-            if (!length.ok() || length.value() > kBodyMax) {
+            if (!length.ok() || length.value() > bodyMax(request->route)) {
                 return Invalid;
             }
             request->contentLength = length.value();

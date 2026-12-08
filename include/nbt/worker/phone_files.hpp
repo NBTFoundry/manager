@@ -35,7 +35,7 @@ public:
     /* Entries per listing page; a page fits the 4 KiB reply. */
     static const unsigned kPage = 20;
     /* Phone transfers carry at most a package's size; larger files come by USB. */
-    static const uint64_t kPhoneMax = UINT64_C(64) * 1024 * 1024;
+    static const uint64_t kPhoneMax = UINT64_C(1024) * 1024 * 1024;
     static const uint64_t kTicketMs = 60000;
 
     explicit PhoneFiles(Worker &worker);

@@ -8,6 +8,8 @@ namespace worker {
 namespace http {
 static const size_t kHeaderMax = 8192;
 static const uint64_t kBodyMax = UINT64_C(64) * 1024 * 1024 + 4096;
+// A file for an application's folder (`/v1/files/data`): up to 1 GiB.
+static const uint64_t kFilesBodyMax = UINT64_C(1024) * 1024 * 1024 + 4096;
 enum Method { Get, Post };
 enum Route {
     Nonce,
@@ -41,6 +43,9 @@ enum Route {
     AppIcon,  // POST /v1/apps/icon: installed app icon at an exact sequence
     Theme     // GET /v1/theme: the theme the car shows (nbt/model/theme.hpp)
 };
+inline uint64_t bodyMax(Route route) {
+    return route == FilesData ? kFilesBodyMax : kBodyMax;
+}
 /* Routes whose body is streamed to a file rather than read into memory. */
 inline bool streamed(Route route) {
     return route == Upload || route == FilesData;

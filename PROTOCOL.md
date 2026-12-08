@@ -858,9 +858,11 @@ The worker hashes an upload while receiving it into bounded private staging.
 Only after its exact length and signature verify does it enter the install
 session and verify the signed package. An invalid signature cannot replace an
 existing reviewed package or alter installed state. The staging cap is
-64 MiB + 4096 bytes; all other bodies are at most 2048 bytes. There are four
+64 MiB + 4096 bytes (`/v1/files/data`: 1 GiB + 4096 bytes, a file for an
+application's folder, written to it as it arrives); all other bodies are at
+most 2048 bytes. There are four
 connections, a 5-second header deadline, a 15-second inactivity timeout and a
-10-minute total request deadline. Each request owns its connection; no pipelining.
+total request deadline of 10 minutes plus 1 ms per KiB of body. Each request owns its connection; no pipelining.
 
 ### Routes and replies
 

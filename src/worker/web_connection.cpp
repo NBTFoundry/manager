@@ -160,7 +160,10 @@ core::Status WebConnection::body(PhoneApi &api, const unsigned char *data, size_
                                                : "ERR request\n");
 }
 core::Status WebConnection::readClient(const char *host, PhoneApi &api, uint64_t now) {
-    if (now < startedMs_ || now - startedMs_ > (phase_ == Phase::Header ? 5000u : 600000u)) {
+    // A body has 10 minutes, and 1 ms more per KiB (a 1 GiB file: 27 minutes in all).
+    const uint64_t allowed =
+        phase_ == Phase::Header ? 5000u : 600000u + request_.contentLength / 1024u;
+    if (now < startedMs_ || now - startedMs_ > allowed) {
         return core::Status::error(ETIMEDOUT, "connection deadline");
     }
     const size_t offset = phase_ == Phase::Header ? used_ : 0;

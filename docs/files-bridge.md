@@ -99,8 +99,8 @@ Four signed routes, refused to the door listener. No prompt on the car: the
 signed policy bounds what a file can be, and files are data, never run. The
 phone app asks before it deletes. One transfer at a time, none while the worker
 is busy (an install, a removal, a USB import) or the application is being
-updated. Phone transfers carry at most 64 MiB, a package's limit; larger files
-come by USB.
+updated. Phone transfers carry at most 1 GiB (with 10 minutes plus 1 ms per KiB to
+arrive); larger files come by USB stick.
 
 | Route | Body | Reply |
 | --- | --- | --- |

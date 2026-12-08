@@ -129,7 +129,7 @@ class PhoneFilesTests(unittest.TestCase):
         # A zip is unpacked on the car: one that is not an archive is refused.
         self.assertEqual(self.send('snes', 'game.zip', b'x'), (400, b'ERR archive\n'))
         self.assertEqual(self.send('snes', 'big.sfc', b'x', announced=MIB + 1), (413, b'ERR size\n'))
-        self.assertEqual(self.send('snes', 'huge.sfc', b'x', announced=65 * MIB),
+        self.assertEqual(self.send('snes', 'huge.sfc', b'x', announced=1025 * MIB),
                          (413, b'ERR phone-size\n'))
         for name in ('../escape.sfc', 'a/b.sfc', '.hidden.sfc', 'tab\there.sfc'):
             self.assertEqual(self.send('snes', name, b'x')[0], 400, name)
