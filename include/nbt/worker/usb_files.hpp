@@ -62,6 +62,9 @@ public:
     /* The loop, before a task: whose files, and which to import. */
     void prepare(const char *app, const AppFiles &files);
     bool select(int index);
+    /* A phone's .zip at `path`, sent as `name`: its one match, selected for
+     * import(); false when it holds nothing the application takes. */
+    bool prepareArchive(const char *app, const AppFiles &files, const char *path, const char *name);
     const char *app() const {
         return app_;
     }
@@ -124,7 +127,8 @@ private:
     // usb_sets.cpp: game folders and archives.
     bool accepted(const char *name, char out[NBT_FILES_NAME_MAX + 1]) const;
     void addFolder(const char *path, size_t length, unsigned files, uint64_t bytes);
-    void probeArchive(const char *path, size_t length);
+    /* `name`: the archive's own name when `path` is not (a phone's upload). */
+    void probeArchive(const char *path, size_t length, const char *name = NULL);
     int importFolder(UsbMatch &match);
     int importArchive(UsbMatch &match);
     int importArchiveFiles(UsbMatch &match);

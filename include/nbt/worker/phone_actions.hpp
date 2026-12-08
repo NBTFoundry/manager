@@ -29,6 +29,11 @@ public:
     int status(const char *key, uint64_t now, const char *bssid, const char *host,
                core::Span<char> out);
     bool local(const char *command, uint64_t now, core::Span<char> out);
+    /* Work for `key` with no car prompt (a phone's archive unpacking): /v1/status
+     * says waiting with `message`, then what finished() says, unless another
+     * action took over. */
+    void working(const char *key, const char *message, uint64_t now);
+    void finished(const char *key, const char *result, const char *message);
 
 private:
     bool confirm(const char *id, bool yes, uint64_t now);

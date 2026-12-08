@@ -27,16 +27,25 @@ const char *lastSlash(const char *path, size_t length) {
 
 } // namespace
 
-void UsbFiles::probeArchive(const char *path, size_t length) {
+bool UsbFiles::prepareArchive(const char *app, const AppFiles &files, const char *path,
+                              const char *name) {
+    prepare(app, files);
+    count_ = 0;
+    phase_ = Phase::Idle;
+    probeArchive(path, strlen(path), name);
+    return count_ == 1 && select(0);
+}
+
+void UsbFiles::probeArchive(const char *path, size_t length, const char *name) {
     UsbMatch &match = matches_[count_];
     const char *slash = lastSlash(path, length);
     char folder[NBT_FILES_FOLDER_MAX + 1], own[NBT_FILES_NAME_MAX + 1],
         stored[NBT_FILES_NAME_MAX + 1];
     storage::ZipArchive zip;
-    const size_t named = slash ? length - static_cast<size_t>(slash + 1 - path) : 0;
-    if (count_ >= kMatches || !slash || length >= sizeof(match.path) ||
-        !storedFolderName(slash + 1, named - 4, folder) || !storedName(slash + 1, own) ||
-        !zip.open(path)) {
+    const char *base = name ? name : slash ? slash + 1 : "";
+    const size_t named = strlen(base);
+    if (count_ >= kMatches || named <= 4 || length >= sizeof(match.path) ||
+        !storedFolderName(base, named - 4, folder) || !storedName(base, own) || !zip.open(path)) {
         return;
     }
     unsigned files = 0;

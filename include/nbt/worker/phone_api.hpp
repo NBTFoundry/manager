@@ -40,9 +40,15 @@ public:
     core::Result<core::UniqueFd> filesStart(const http::Request &request, uint64_t now) {
         return files_.dataStart(request, now);
     }
-    int filesFinish(const http::Request &request, const unsigned char hash[32],
+    /* An archive the car unpacks: OK now, its outcome through /v1/status. */
+    int filesFinish(const http::Request &request, const unsigned char hash[32], uint64_t now,
                     core::Span<char> out) {
-        return files_.dataFinish(request, hash, out);
+        const int status = files_.dataFinish(request, hash, out);
+        if (status != 202) {
+            return status;
+        }
+        actions_.working(request.keyId, "Unpacking the archive", now);
+        return 200;
     }
     void filesAbort() {
         files_.dataAbort();

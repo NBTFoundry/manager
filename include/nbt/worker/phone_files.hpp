@@ -7,7 +7,12 @@
  * 60 s, from the same phone) and remove. No prompt on the car: the signed
  * policy bounds what a file can be, and files are data, never run. One
  * transfer at a time, none while the worker is busy (an install, a removal,
- * a USB import). Replies are `OK`, a listing, or `ERR <reason>`. */
+ * a USB import). Replies are `OK`, a listing, or `ERR <reason>`.
+ *
+ * A .zip the application does not take as such is an archive: once received
+ * it is unpacked as from a USB stick (usb_files.hpp), on the worker's job,
+ * and its outcome is the phone's /v1/status (PROTOCOL.md "Applications'
+ * files"). */
 
 #include "nbt/core/span.hpp"
 #include "nbt/core/unique_fd.hpp"
@@ -15,12 +20,14 @@
 #include "nbt/package.h"
 #include "nbt/worker/app_files.hpp"
 #include "nbt/worker/http.hpp"
+#include "nbt/worker/usb_files.hpp"
 
 #include <stdint.h>
 
 namespace nbt {
 namespace worker {
 
+class PhoneActions;
 class Worker;
 
 class PhoneFiles {
@@ -38,8 +45,11 @@ public:
     /* The data route: allowed for the ticket's phone and size, then staged. */
     bool dataAllowed(const http::Request &request, uint64_t now) const;
     core::Result<core::UniqueFd> dataStart(const http::Request &request, uint64_t now);
+    /* 202 for an archive now unpacking (the caller starts its /v1/status). */
     int dataFinish(const http::Request &request, const unsigned char hash[32],
                    core::Span<char> out);
+    /* An archive's unpacking ended: its outcome for the phone that sent it. */
+    void settle(PhoneActions &actions);
     void dataAbort();
     bool receiving() const {
         return receiving_;
@@ -53,15 +63,20 @@ private:
         uint64_t size;
         unsigned char sha256[32];
         uint64_t deadline;
+        bool archive;
     };
 
     bool busy(const char *app) const;
+    int unpack(const Ticket &ticket, core::Span<char> out);
     int refuse(int status, const char *reason, core::Span<char> out) const;
 
     Worker &worker_;
     AppFiles files_;
     Ticket ticket_;
     bool receiving_;
+    UsbFiles unpack_;    // a phone's archive being unpacked
+    char unpackKey_[65]; // the phone that sent it
+    bool unpacking_;
 };
 
 } // namespace worker

@@ -4,10 +4,12 @@
 #include "nbt/core/text.hpp"
 #include "nbt/log.h"
 #include "nbt/util.h"
+#include "nbt/worker/phone_actions.hpp"
 #include "nbt/worker/worker.hpp"
 
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 namespace nbt {
 namespace worker {
@@ -43,14 +45,20 @@ bool copyBody(const char *body, char *text, size_t size) {
     return true;
 }
 
+bool zipName(const char *name) {
+    const size_t n = strlen(name);
+    return n > 4 && !strcasecmp(name + n - 4, ".zip");
+}
+
 } // namespace
 
-PhoneFiles::PhoneFiles(Worker &worker) : worker_(worker), files_(), ticket_(), receiving_(false) {
+PhoneFiles::PhoneFiles(Worker &worker)
+    : worker_(worker), files_(), ticket_(), receiving_(false), unpackKey_(), unpacking_(false) {
 }
 
 bool PhoneFiles::busy(const char *app) const {
     const WorkerState &state = worker_.state();
-    return worker_.busy() || worker_.taskPending() ||
+    return unpacking_ || worker_.busy() || worker_.taskPending() ||
            (state.updateLock.valid() && !strcmp(app, state.app));
 }
 
@@ -123,7 +131,13 @@ int PhoneFiles::put(const char *key, const char *body, uint64_t now, core::Span<
         return refuse(opened, opened == 503 ? "unavailable" : "app", out);
     }
     const core::Status admitted = files_.root.admit(part[0], files_.policy, part[1], size.value());
-    if (!admitted.ok()) {
+    // A .zip it does not take as such: an archive of its files, unpacked once here.
+    ticket.archive = !admitted.ok() && !strcmp(filesReason(admitted), "type") && zipName(part[1]);
+    const core::Result<uint64_t> free = files_.root.freeBytes();
+    if (ticket.archive && (!free.ok() || free.value() < size.value())) {
+        return refuse(507, "space", out);
+    }
+    if (!admitted.ok() && !ticket.archive) {
         return refuse(filesHttpStatus(admitted), filesReason(admitted), out);
     }
     memcpy(ticket.key, key, strlen(key) + 1);
@@ -160,6 +174,9 @@ int PhoneFiles::dataFinish(const http::Request &request, const unsigned char has
         files_.root.discard(ticket.app, storage::FilesSource::Phone);
         return refuse(400, "digest", out);
     }
+    if (ticket.archive) {
+        return unpack(ticket, out);
+    }
     // Admitted again: the files may have changed since the ticket.
     core::Status status = files_.root.admit(ticket.app, files_.policy, ticket.name, ticket.size);
     if (status.ok()) {
@@ -173,6 +190,44 @@ int PhoneFiles::dataFinish(const http::Request &request, const unsigned char has
              static_cast<unsigned long long>(ticket.size));
     snprintf(out.data(), out.size(), "OK\n");
     return 200;
+}
+
+int PhoneFiles::unpack(const Ticket &ticket, core::Span<char> out) {
+    char path[NBT_PATH_MAX];
+    if (!files_.root
+             .stagingPath(ticket.app, storage::FilesSource::Phone,
+                          core::Span<char>(path, sizeof(path)))
+             .ok() ||
+        !unpack_.prepareArchive(ticket.app, files_, path, ticket.name)) {
+        files_.root.discard(ticket.app, storage::FilesSource::Phone);
+        return refuse(400, "archive", out); // nothing in it the application takes
+    }
+    if (!worker_.startFiles(unpack_, true, 0)) {
+        files_.root.discard(ticket.app, storage::FilesSource::Phone);
+        return refuse(409, "busy", out);
+    }
+    memcpy(unpackKey_, ticket.key, sizeof(unpackKey_));
+    unpacking_ = true;
+    nbt_logf("files %s: unpacking an archive (%llu bytes)", ticket.app,
+             static_cast<unsigned long long>(ticket.size));
+    snprintf(out.data(), out.size(), "OK\n");
+    return 202;
+}
+
+void PhoneFiles::settle(PhoneActions &actions) {
+    if (!unpacking_) {
+        return;
+    }
+    (void)worker_.collectTask(0); // the loop's poll may not have collected it yet
+    if (unpack_.running()) {
+        return;
+    }
+    unpacking_ = false;
+    files_.root.discard(unpack_.app(), storage::FilesSource::Phone);
+    const bool done = unpack_.phase() == UsbFiles::Phase::Imported;
+    nbt_logf("files %s: archive %s", unpack_.app(), done ? "unpacked" : unpack_.reason());
+    actions.finished(unpackKey_, done ? "installed" : "failed",
+                     done ? "Files unpacked" : unpack_.reason());
 }
 
 void PhoneFiles::dataAbort() {

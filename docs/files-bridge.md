@@ -116,6 +116,15 @@ not the ones announced) and `unavailable` (503, the disk). A data request
 without a valid ticket is refused before its body (403). Sizes and the quota
 are bytes; `<free>` is what the disk can still take.
 
+From NBT Manager 0.35.0, a `.zip` the application does not declare is an
+archive of its files: `put` admits it when the disk has room for it, `data`
+answers `OK\n` once it is received, and the car unpacks it on the worker's job
+as an archive from a USB stick (below: a game folder or files one by one,
+each admitted), then removes it. The phone follows `/v1/status`: `waiting`
+"Unpacking the archive", then `installed` "Files unpacked" or `failed` with a
+files reason. An archive holding nothing the application takes, or no zip
+at all, is refused at `data` with `archive` (400).
+
 ## From a USB stick, on the car
 
 An application's settings page offers **Files** when it is granted `files`

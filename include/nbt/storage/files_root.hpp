@@ -79,6 +79,8 @@ public:
      * game folder of that name. */
     core::Status commitFolder(const char *app, FilesSource source, const char *folder) const;
     void discardFolder(const char *app, FilesSource source) const;
+    /* The staging file's path (a phone's archive is unpacked from there). */
+    core::Status stagingPath(const char *app, FilesSource source, core::Span<char> out) const;
     /* The application's folder and staging files (uninstall). */
     core::Status removeApp(const char *app) const;
 
@@ -87,7 +89,6 @@ private:
     core::Status filePath(const char *app, const char *name, core::Span<char> out) const;
     core::Status folderPath(const char *app, const char *folder, core::Span<char> out) const;
     core::Status removeFolder(const char *path) const;
-    core::Status stagingPath(const char *app, FilesSource source, core::Span<char> out) const;
 
     nbt_fs fs_;
     bool valid_;

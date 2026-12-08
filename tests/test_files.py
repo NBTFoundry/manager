@@ -2,6 +2,7 @@
 """Applications' files from a paired phone (capability `files`), against the
 real host worker and a temporary files root (docs/files-bridge.md)."""
 import hashlib
+import io
 import os
 from pathlib import Path
 import socket
@@ -124,7 +125,9 @@ class PhoneFilesTests(unittest.TestCase):
 
     def test_the_policy_quota_and_names_are_enforced(self):
         self.phone.pair(self.command, self.host)
-        self.assertEqual(self.send('snes', 'game.zip', b'x'), (400, b'ERR type\n'))
+        self.assertEqual(self.send('snes', 'game.exe', b'x'), (400, b'ERR type\n'))
+        # A zip is unpacked on the car: one that is not an archive is refused.
+        self.assertEqual(self.send('snes', 'game.zip', b'x'), (400, b'ERR archive\n'))
         self.assertEqual(self.send('snes', 'big.sfc', b'x', announced=MIB + 1), (413, b'ERR size\n'))
         self.assertEqual(self.send('snes', 'huge.sfc', b'x', announced=65 * MIB),
                          (413, b'ERR phone-size\n'))
@@ -379,6 +382,48 @@ class PhoneFilesTests(unittest.TestCase):
         self.phone.pair(self.command, self.host)
         self.assertEqual(self.send('arcade', 'sf2.zip', b'PK\5\6' + bytes(18)), (200, b'OK\n'))
         self.assertTrue((games / 'sf2.zip').is_file())
+
+    def zipped(self, entries):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+            for name, data in entries.items():
+                archive.writestr(name, data)
+        return buffer.getvalue()
+
+    def phone_status(self):
+        deadline = time.monotonic() + 10
+        while True:
+            reply = self.phone.request(self.host, 'GET', '/v1/status')[1].decode().rstrip('\n')
+            if not reply.startswith('STATUS\twaiting') or time.monotonic() > deadline:
+                return reply.split('\t')
+            time.sleep(0.02)
+
+    def test_a_phone_archive_is_unpacked_on_the_car(self):
+        # A .zip the application does not take as such: unpacked as from a stick.
+        self.phone.pair(self.command, self.host)
+        mario = os.urandom(1000)
+        archive = self.zipped({'Roms/Super Mario World.sfc': mario, 'readme.txt': b'x'})
+        self.assertEqual(self.send('snes', 'Mario.ZIP', archive), (200, b'OK\n'))
+        self.assertEqual(self.phone_status(), ['STATUS', 'installed', 'Files unpacked'])
+        self.assertEqual(self.stored(), ['Super Mario World.sfc'])
+        self.assertEqual((self.files / 'files/snes/Super Mario World.sfc').read_bytes(), mario)
+        self.assertFalse(any((self.files / 'staging').iterdir()))
+        # A game folder for an application declaring `|folders`.
+        crash = os.urandom(2000)
+        archive = self.zipped({'Crash/Crash.cue': b'cue', 'Crash/Crash.bin': crash})
+        self.assertEqual(self.send('psx', 'Crash Bandicoot.zip', archive), (200, b'OK\n'))
+        self.assertEqual(self.phone_status()[1], 'installed')
+        self.assertEqual(sorted(p.name for p in (self.files / 'files/psx/Crash Bandicoot').iterdir()),
+                         ['Crash.bin', 'Crash.cue'])
+        # Nothing it takes: refused, nothing kept.
+        self.assertEqual(self.send('snes', 'Notes.zip', self.zipped({'a.txt': b'x'})),
+                         (400, b'ERR archive\n'))
+        # Not a zip, or another type: refused as before.
+        self.assertEqual(self.send('snes', 'Broken.zip', b'not a zip'), (400, b'ERR archive\n'))
+        self.assertEqual(self.send('snes', 'game.rar', b'x')[0], 400)
+        self.assertFalse(any((self.files / 'staging').iterdir()))
+        # An application without files takes no archive.
+        self.assertEqual(self.send('plain', 'a.zip', archive)[0], 404)
 
     def test_a_game_folder_counts_against_the_quota(self):
         self.stick({f'umass0/Big/disc{i}.bin': b'\x22' * (900 * 1024) for i in range(5)})

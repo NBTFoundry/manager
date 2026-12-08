@@ -182,6 +182,7 @@ int PhoneApi::logs(const http::Request &request, const char *body, uint64_t now,
 int PhoneApi::execute(const http::Request &request, const char *body, uint64_t now,
                       core::Span<char> out) {
     actions_.expire(now);
+    files_.settle(actions_);
     switch (request.route) {
     case http::Nonce:
         snprintf(out.data(), out.size(), "%s\n", usb_ ? "NBT-REQ-USB-1" : "NBT-REQ-1");

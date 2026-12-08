@@ -139,7 +139,7 @@ core::Status WebConnection::body(PhoneApi &api, const unsigned char *data, size_
         }
         const core::Span<char> out(output, sizeof(output));
         status = request_.route == http::Upload ? api.finishUpload(request_, now, out)
-                                                : api.filesFinish(request_, hash, out);
+                                                : api.filesFinish(request_, hash, now, out);
     } else if (request_.route == http::LogsApp || request_.route == http::LogsSystem ||
                request_.route == http::LogsManager || request_.route == http::CrashesRead ||
                request_.route == http::AppIcon) {
