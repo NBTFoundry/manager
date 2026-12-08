@@ -22,12 +22,6 @@ namespace {
  * (focus_events.cpp). How long a wake may take before the phone hears busy and
  * a manager that never got the screen is sent away: */
 const uint64_t kOpeningMs = 20000;
-uint64_t clockMs() {
-    struct timespec ts;
-    return clock_gettime(CLOCK_MONOTONIC, &ts) ? 0
-                                               : static_cast<uint64_t>(ts.tv_sec) * 1000 +
-                                                     static_cast<uint64_t>(ts.tv_nsec) / 1000000;
-}
 /* On unless the driver switched it off (Settings, Open from phone): no file is
  * on, "off" is off, and a file the manager would not have written is off. */
 bool enabled() {
@@ -49,13 +43,6 @@ bool enabled() {
     return n == 3 && !memcmp(text, "on\n", 3);
 }
 } // namespace
-/* Car data the phone's rule reads: subscribed, and asked for once a second. */
-const PhoneRuntime::Watch PhoneRuntime::kWatch[PhoneRuntime::kWatched] = {
-    {"driving.speedActual", &PhoneRuntime::onSpeed},
-    {"hmi.graphicalContext", &PhoneRuntime::onContext},
-    {"driving.gear", &PhoneRuntime::onGear},
-    {"sensors.PDCStatus", &PhoneRuntime::onPdc},
-};
 void PhoneRuntime::start(bmw::PluginApp *instance, uint64_t now) {
     app = instance;
     boot = now;
@@ -63,8 +50,7 @@ void PhoneRuntime::start(bmw::PluginApp *instance, uint64_t now) {
     nextDoor = now + 15000;
     speedKnown = contextSafe = opening = false;
     bare.reset();
-    overApp[0] = 0;
-    overSeen = false;
+    call[0] = call[1] = false;
     speedMs = contextMs = doorHealthyMs = 0;
     guardReset = shimChecked = autostartAsked = false;
     display.fd = -1;
@@ -91,60 +77,6 @@ void PhoneRuntime::stop() {
         app->cdsRemovePropertyChangedEventHandler(name);
     }
     app = NULL;
-}
-bool PhoneRuntime::onSpeed(void *self, const bmw::BasicString<unsigned short> &value) {
-    PhoneRuntime &runtime = *static_cast<PhoneRuntime *>(self);
-    CarData::offer("driving.speedActual", value);
-    char text[65];
-    unsigned speed = 0;
-    if (!gui::phoneCarText(value.data(), text, sizeof(text)) || !gui::phoneSpeed(text, speed)) {
-        runtime.speedKnown = false;
-        return true;
-    }
-    if (!runtime.speedKnown || speed != runtime.speed) {
-        nbt_logf("phone wake speed %u", speed);
-    }
-    runtime.speed = speed;
-    runtime.speedKnown = true;
-    runtime.speedMs = clockMs();
-    return true;
-}
-bool PhoneRuntime::onContext(void *self, const bmw::BasicString<unsigned short> &value) {
-    PhoneRuntime &runtime = *static_cast<PhoneRuntime *>(self);
-    CarData::offer("hmi.graphicalContext", value);
-    char text[2049];
-    const bool read = gui::phoneCarText(value.data(), text, sizeof(text));
-    runtime.contextSafe = read && gui::phoneContextSafe(text);
-    if (!read || !gui::phoneContextRead(text, runtime.context)) {
-        runtime.context = -1;
-    }
-    runtime.contextMs = clockMs();
-    return true;
-}
-bool PhoneRuntime::onGear(void *self, const bmw::BasicString<unsigned short> &value) {
-    CarData::offer("driving.gear", value);
-    static_cast<PhoneRuntime *>(self)->carValue(value, "gear",
-                                                static_cast<PhoneRuntime *>(self)->gear);
-    return true;
-}
-bool PhoneRuntime::onPdc(void *self, const bmw::BasicString<unsigned short> &value) {
-    CarData::offer("sensors.PDCStatus", value);
-    static_cast<PhoneRuntime *>(self)->carValue(value, "PDCStatus",
-                                                static_cast<PhoneRuntime *>(self)->pdc);
-    return true;
-}
-void PhoneRuntime::carValue(const bmw::BasicString<unsigned short> &value, const char *key,
-                            int &into) {
-    char text[65];
-    unsigned number = 0;
-    const int was = into;
-    into =
-        gui::phoneCarText(value.data(), text, sizeof(text)) && gui::phoneCarValue(text, key, number)
-            ? static_cast<int>(number)
-            : -1;
-    if (into != was) {
-        nbt_logf("phone wake %s %d", key, into);
-    }
 }
 bool PhoneRuntime::shimCheckDue(uint64_t now) {
     if (!app || shimChecked || now < boot || now - boot < 60000) {
@@ -211,19 +143,7 @@ PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool runnin
                                               : "iDrive needs its screen; the manager aside",
                  context, gear, pdc);
         if (over == gui::PhoneShow::Aside) {
-            overApp[0] = 0; // iDrive's screen first (a camera): no application asked back
             return PhoneAside;
-        }
-    }
-    if (overApp[0]) {
-        // The manager opened over an application of ours: once it has closed
-        // (or never came), that application is asked to come back.
-        overSeen = overSeen || hold.phase != gui::HoldIdle;
-        if (overSeen && !opening && hold.phase == gui::HoldIdle && !running) {
-            if (safe) {
-                return PhoneReturnApp; // the plugin takes overApp
-            }
-            overApp[0] = 0; // a camera view or reverse took the screen: not asked back
         }
     }
     if (now >= nextSample) {
@@ -298,13 +218,11 @@ PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool runnin
     request = wake;
     opening = true;
     openingMs = now;
-    snprintf(overApp, sizeof(overApp), "%s", heldApp ? heldApp : "");
-    overSeen = false;
     nbt_logf("phone wake: opening the manager (screen %d%s%s)", context, heldApp ? ", over " : "",
              heldApp ? heldApp : "");
     return PhoneOpen;
 }
-void returnApp(char *app) {
+void returnApp(const char *app) {
     const int fd = gui::privateRecordOpen(gui::kReturnAppPath, true);
     const size_t length = strlen(app);
     const bool written = fd >= 0 && pwrite(fd, app, length, 0) == static_cast<ssize_t>(length) &&
@@ -312,12 +230,10 @@ void returnApp(char *app) {
     if (fd >= 0) {
         close(fd);
     }
-    nbt_logf("phone: the manager closed; %s asked to come back%s", app,
-             written ? "" : " (record not written)");
+    nbt_logf("%s asked to come back%s", app, written ? "" : " (record not written)");
     if (written) {
         (void)spawnLauncher("--return-app", false);
     }
-    app[0] = 0;
 }
 void PhoneRuntime::openFailed() {
     if (opening) {

@@ -456,6 +456,8 @@ then these rows. NBT-AAD's notes are the reference for what differs.
 | Controller and buttons | Which hard keys reach the manager; MENU closes it, BACK goes back |
 | Phone opens the manager | App Manager closed, car stopped, an install from the phone with iDrive on home, navigation, media and the welcome screen in turn: the manager shows each time with no key press (`the manager shown over iDrive's screen <n>`), BACK returns to that screen (from the welcome screen: iDrive's menu, after `MENU ... handed to it` and `key for iDrive` pressed and released; Bluetooth connects while the manager is open); over Android Auto (ours): closing returns to it (`asked to come back`); an application started from the list on screen: the manager comes in front (`iDrive signal front`), closing returns to the application; reverse with the manager open: aside at once; a second try right after a refused one is tried anew; Top View: `phone wake busy`, iDrive untouched |
 | Camera views | Top View (context 692 in NBT-AAD) and reverse take the screen over an app, and the app comes back after |
+| Reverse, then a call, over Gauges or an emulator (started from the list) | Each takes the screen; the application comes back by itself, continued, about 1 s after it passed (plugin: `<app> comes back: ...`) |
+| NAV or MENU over Gauges | iDrive's screen stays; BACK to the manager's blank state brings Gauges back |
 | Self test | Every row passes or skips with a reason; the report shared from the phone |
 | Theme | Automatic shows the Supra theme (orange-red glow line): the log's `theme auto, car supra`. `car unknown`: record whether `/var/opt/conn/carplay/carplay.ini` exists |
 | Android Auto | Car make `auto` resolves to Toyota from `carplay.ini`; Cluster `j29` shows turns |

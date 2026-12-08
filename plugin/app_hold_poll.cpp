@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "app_hold_poll.hpp"
 
+#include "focus_events.hpp"
 #include "hmi_key.hpp"
 #include "launcher_spawn.hpp"
 #include "nbt/log.h"
@@ -13,6 +14,7 @@ namespace {
 
 uint64_t answerSequence = 0;
 gui::HeldBack heldBack; // zero-initialized, no constructor
+bool stuckHandled = false;
 
 } // namespace
 
@@ -54,6 +56,25 @@ unsigned pollAppHold(gui::AppHold &hold, bool manager, uint64_t now, bool &open)
 
 void resetAppHoldPoll() {
     heldBack.leaveMs = 0;
+}
+
+bool holdsStuck(gui::HmiHold &hold, gui::AppHold &appHold) {
+    if (!focusStuck()) {
+        stuckHandled = false;
+        return false;
+    }
+    if (stuckHandled) {
+        return false;
+    }
+    stuckHandled = true;
+    nbt_logf("iDrive does not answer; hold dropped, manager aside");
+    hold.reset();
+    if (appHold.active()) {
+        answerApp(appHold.app(), gui::AnswerAside);
+    }
+    appHold.reset();
+    resetAppHoldPoll();
+    return true;
 }
 
 } // namespace plugin

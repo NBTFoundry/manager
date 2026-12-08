@@ -108,6 +108,13 @@ public:
     const char *app() const {
         return app_;
     }
+    /* The last poll told app() aside because iDrive took the screen. */
+    bool idriveTook() const {
+        return idriveTook_;
+    }
+    /* `app`, told aside, is held again on its current request
+     * (gui::AppReturn), as on a new one. */
+    void readmit(const char *app);
 
 private:
     unsigned stepAside(char answerApp[NBT_HOLD_APP_MAX + 1], AppAnswer &answer);
@@ -116,6 +123,7 @@ private:
     char app_[NBT_HOLD_APP_MAX + 1];
     uint64_t sequence_;
     bool active_;
+    bool idriveTook_;
     bool asideKnown_;
     uint64_t asideSequence_;
     char asideApp_[NBT_HOLD_APP_MAX + 1];

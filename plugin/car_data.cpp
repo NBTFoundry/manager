@@ -13,8 +13,10 @@ namespace plugin {
 namespace {
 CarData *running = NULL;
 /* Subscribed elsewhere in the plugin (phone_runtime.cpp, car_language.cpp). */
-const char *const kShared[] = {"driving.speedActual", "hmi.graphicalContext", "driving.gear",
-                               "sensors.PDCStatus", "vehicle.language"};
+const char *const kShared[] = {
+    "driving.speedActual", "hmi.graphicalContext",      "driving.gear",
+    "sensors.PDCStatus",   "communication.callStatus0", "communication.callStatus1",
+    "vehicle.language"};
 bool shared(const char *name) {
     for (size_t i = 0; i < sizeof(kShared) / sizeof(kShared[0]); ++i) {
         if (!strcmp(name, kShared[i])) {

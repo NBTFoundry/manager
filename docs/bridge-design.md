@@ -138,8 +138,9 @@ has the screen, the manager or one application:
   Other exits (MENU, NAV, MEDIA, a warning, a camera) are iDrive's: the
   plugin stops holding and writes `/dev/shmem/nbt-bridge1-<app>.hmi`,
   `<sequence> aside`, which the application reads, as the manager's GUI
-  reads `aside`. Phone calls: NBT-AAD re-holds after a call screen;
-  the rule needs `communication.callStatus*` from component 4.
+  reads `aside`. After reverse, park assist, a camera view or a call the
+  manager brings it back, as any application of ours ("Coming back after an
+  interruption" in [controller-input.md](controller-input.md)).
 - The manager's own hold keeps priority: opening the manager while an
   application holds hands the hold to the manager, and the application is
   told `aside`. The manager closes for an application the driver chose in

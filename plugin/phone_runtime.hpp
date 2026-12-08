@@ -13,17 +13,9 @@ namespace plugin {
  * manager it opened that never got on the panel; show the manager's window over
  * iDrive's screen without a hold (nbt/gui/phone_show.hpp), or send it aside;
  * bring a running manager in front of the application it handed the panel to
- * (gui::SignalFront); ask the application the manager opened over to come
- * back (launcher --return-app) once the manager closed. */
-enum PhoneStep {
-    PhoneNothing,
-    PhoneOpen,
-    PhoneGiveUp,
-    PhoneShowBare,
-    PhoneAside,
-    PhoneFront,
-    PhoneReturnApp
-};
+ * (gui::SignalFront). An application the manager opens over comes back once
+ * it closed (nbt/gui/app_return.hpp). */
+enum PhoneStep { PhoneNothing, PhoneOpen, PhoneGiveUp, PhoneShowBare, PhoneAside, PhoneFront };
 struct PhoneRuntime {
     bmw::PluginApp *app;
     uint64_t boot, nextSample, nextDoor, speedMs, contextMs, openingMs, doorHealthyMs;
@@ -31,12 +23,9 @@ struct PhoneRuntime {
     unsigned speed;
     int context;   // iDrive's visible context, -1 unknown (for the log)
     int gear, pdc; // driving.gear, sensors.PDCStatus; -1 unknown
+    bool call[2];  // communication.callStatus0/1: a call on that line
     bool speedKnown, contextSafe, opening;
     gui::PhoneShow bare; // the manager's window over iDrive's screen, without a hold
-    // The application of ours on the panel when the phone opened the manager
-    // over it (its hold), "" if none; `overSeen`: the manager's hold since.
-    char overApp[NBT_HOLD_APP_MAX + 1];
-    bool overSeen;
     gui::PhoneWake request;
     PhoneDisplayProbe display;
     void start(bmw::PluginApp *instance, uint64_t now);
@@ -58,22 +47,28 @@ struct PhoneRuntime {
         return display.fd >= 0;
     }
     void openFailed();
+    /* The car needs iDrive's screen: reverse gear, park assist, a camera view
+     * or a call (gui::AppReturn waits for it to pass). */
+    bool carNeedsScreen() const;
     void answer(gui::PhoneWake &wake, gui::PhoneWakeState state, const char *why);
     static bool onSpeed(void *, const bmw::BasicString<unsigned short> &);
     static bool onContext(void *, const bmw::BasicString<unsigned short> &);
     static bool onGear(void *, const bmw::BasicString<unsigned short> &);
     static bool onPdc(void *, const bmw::BasicString<unsigned short> &);
+    static bool onCall0(void *, const bmw::BasicString<unsigned short> &);
+    static bool onCall1(void *, const bmw::BasicString<unsigned short> &);
+    void callValue(const bmw::BasicString<unsigned short> &value, unsigned line);
     void carValue(const bmw::BasicString<unsigned short> &value, const char *key, int &into);
     struct Watch {
         const char *name;
         bool (*handler)(void *, const bmw::BasicString<unsigned short> &);
     };
-    enum { kWatched = 4 };
+    enum { kWatched = 6 };
     static const Watch kWatch[kWatched];
 };
-/* The manager opened over `app` has closed: the launcher's --return-app asks
- * it to come back (its host's show). Clears `app`. */
-void returnApp(char *app);
+/* An application holding iDrive itself comes back (gui::AppReturn): the
+ * launcher's --return-app asks its host to show it. */
+void returnApp(const char *app);
 } // namespace plugin
 } // namespace nbt
 #endif

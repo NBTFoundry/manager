@@ -9,8 +9,14 @@ namespace nbt {
 namespace gui {
 
 AppHold::AppHold()
-    : hold_(), app_(), sequence_(0), active_(false), asideKnown_(false), asideSequence_(0),
-      asideApp_() {
+    : hold_(), app_(), sequence_(0), active_(false), idriveTook_(false), asideKnown_(false),
+      asideSequence_(0), asideApp_() {
+}
+
+void AppHold::readmit(const char *app) {
+    if (asideKnown_ && app && !strcmp(asideApp_, app)) {
+        asideKnown_ = false;
+    }
 }
 
 void AppHold::reset() {
@@ -36,6 +42,7 @@ unsigned AppHold::poll(uint64_t now, const AppRequest *request, bool manager,
                        char answerApp[NBT_HOLD_APP_MAX + 1], AppAnswer &answer) {
     answer = AnswerNone;
     answerApp[0] = 0;
+    idriveTook_ = false;
     const bool wants =
         request && (request->word == NBT_HOLD_HOLD || request->word == NBT_HOLD_PEEK);
     if (active_) {
@@ -65,6 +72,7 @@ unsigned AppHold::poll(uint64_t now, const AppRequest *request, bool manager,
             }
             if (actions & HoldAside) {
                 stepAside(answerApp, answer);
+                idriveTook_ = true;
                 return HoldPoll;
             }
             return actions & ~static_cast<unsigned>(HoldShow);

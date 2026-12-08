@@ -366,8 +366,8 @@ popup, then event 54 from it): iDrive refuses that while its welcome screen
   goes on to its menu under the manager ("A key for iDrive" in
   [input-capture.md](input-capture.md)).
 - An application of ours on the panel (its hold): the manager opens over it,
-  which tells it `aside`; once the manager has closed, the launcher's
-  `--return-app` asks its host to show it again, as an App shortcut does.
+  which tells it `aside`; once the manager has closed, it comes back ("Coming
+  back after an interruption" below).
 - A manager already open with an application in front (started from its
   list): the plugin signals `front`; the GUI pauses the application, shows its
   list, and hands the panel back to it when the driver closes the manager.
@@ -379,6 +379,33 @@ popup, then event 54 from it): iDrive refuses that while its welcome screen
 Log: `phone wake: opening the manager (screen <n>[, over <app>])`, `phone wake:
 the manager shown over iDrive's screen <n>, iDrive left there`, `phone wake open`,
 then on the way out `phone wake: iDrive needs its screen; the manager aside`,
-`phone: the manager closed; <app> asked to come back`, `iDrive signal front
+`<app> comes back: the manager closed`, `iDrive signal front
 (the phone)`. See [phone-access.md](phone-access.md) and the signed commands in
 [PROTOCOL.md](../PROTOCOL.md).
+
+## Coming back after an interruption
+
+Every application of ours that left the screen for something that passes
+comes back by itself, the same way for all of them (`nbt/gui/app_return.hpp`,
+`plugin/app_return_poll.cpp`):
+
+- iDrive took the screen for the car: reverse gear, park assist, a camera view
+  (`hmi.graphicalContext`), a call (`communication.callStatus0/1`, "state" not
+  0). The application comes back 1 s after the car no longer needs the screen,
+  or as soon as iDrive returns to the manager's blank state by itself (it does
+  after reverse).
+- iDrive took the screen with no such car event within 2.5 s (NAV, MENU, a
+  warning): the driver's choice; it comes back only if iDrive returns to the
+  blank state by itself.
+- The phone opened the manager over it: it comes back once the manager closed.
+- Shown by the manager (`show`): the GUI paused it and named it in
+  `/dev/shmem/nbt-manager.app-return`; the manager opens and starts it again
+  as an App shortcut does, which continues it. Within 110 s: its host stops a
+  paused application after 2 minutes.
+- Holding iDrive itself (`hold`, Android Auto): held again on its request and
+  its host asked to show it (`--return-app`). Within 30 minutes.
+- The driver opening the manager, or an application taking iDrive, ends the
+  wait.
+
+Log (plugin): `<app> left the screen (iDrive took it)`, `<app> comes back: the
+car no longer needs the screen`, `call on line <n>: started`.

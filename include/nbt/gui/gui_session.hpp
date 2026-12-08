@@ -103,7 +103,9 @@ private:
     void serviceHeldApp(bool &shouldExit);
     /* iDrive took the screen from the application shown: its host pauses it
      * (nbt/process/app_pause.hpp). */
-    void pauseShownApp();
+    /* `toReturn`: iDrive took the screen; the plugin brings it back
+     * (nbt/gui/app_return.hpp). */
+    void pauseShownApp(bool toReturn = false);
     int servicePanel(bool &shouldExit);
     int stepWorkerAndUi();
     int sendReadyHeartbeat();

@@ -16,6 +16,7 @@
 #endif
 
 #include "app_hold_poll.hpp"
+#include "app_return_poll.hpp"
 #include "capture_diag.hpp"
 #include "car_data.hpp"
 #include "car_language.hpp"
@@ -62,12 +63,18 @@ nbt::plugin::CarData carData;
 nbt::plugin::CaptureDiagLogState captureDiagState;
 nbt::plugin::MediaFocus mediaFocus;
 bool requestOpen(bmw::PluginApp *app, bool phone = false);
+bool openToReturn() { // an application the manager shows comes back (app_return_poll.hpp)
+    return requestOpen(instance, false);
+}
 
 void signalGui(nbt::gui::HoldSignal signal) {
     uint64_t now = nowMs();
     signalSequence = now > signalSequence ? now : signalSequence + 1;
     if (nbt::gui::holdSignalWrite(nbt::gui::kHoldSignalPath, signalSequence, signal)) {
         logError("cannot signal the manager window", errno);
+    }
+    if (signal == nbt::gui::SignalAside) {
+        nbt::plugin::appReturnAside(now); // the GUI names what it paused
     }
 }
 
@@ -113,8 +120,12 @@ void applyApp(bmw::PluginApp *app, unsigned actions) {
 
 void pollAppHold(bmw::PluginApp *app) {
     bool open = false;
-    applyApp(app,
-             nbt::plugin::pollAppHold(*appHold, hold->phase != nbt::gui::HoldIdle, nowMs(), open));
+    const uint64_t now = nowMs();
+    applyApp(app, nbt::plugin::pollAppHold(*appHold, hold->phase != nbt::gui::HoldIdle, now, open));
+    if (appHold->idriveTook()) {
+        nbt::plugin::appReturnLeft(appHold->app(), nbt::gui::ReturnHeld, nbt::gui::ReturnForCar,
+                                   now);
+    }
     if (open && !requestOpen(app, false)) {
         sendFocus(app, nbt::gui::HoldRelease); // iDrive back to a screen of its own
     }
@@ -122,29 +133,13 @@ void pollAppHold(bmw::PluginApp *app) {
 
 void runnableNoop(void *) {
 }
-// iDrive has not answered a focus event for 3 s: stop holding and send the
-// manager window aside, so nothing waits hidden on a hold that never comes.
-bool stuckHandled = false;
-void checkStuck() {
-    if (!nbt::plugin::focusStuck()) {
-        stuckHandled = false;
-    } else if (!stuckHandled) {
-        stuckHandled = true;
-        nbt_logf("iDrive does not answer; hold dropped, manager aside");
-        hold->reset();
-        signalGui(nbt::gui::SignalAside);
-        if (appHold->active()) {
-            nbt::plugin::answerApp(appHold->app(), nbt::gui::AnswerAside);
-        }
-        appHold->reset();
-        nbt::plugin::resetAppHoldPoll();
-    }
-}
 
 void runnablePoll(void *) {
     polling = false;
     if (instance && hold) {
-        checkStuck();
+        if (nbt::plugin::holdsStuck(*hold, *appHold)) {
+            signalGui(nbt::gui::SignalAside);
+        }
         const uint64_t now = nowMs();
         const bool running = guiRunning();
         if (phoneRuntime.doorDue(now, running)) {
@@ -156,16 +151,16 @@ void runnablePoll(void *) {
         if (phoneRuntime.autostartDue(now)) { // with iDrive's preloads: applications draw
             (void)spawnLauncher("--autostart");
         }
-        const nbt::plugin::PhoneStep step =
-            phoneRuntime.poll(now, *hold, running, appHold->active() ? appHold->app() : NULL);
+        const char *held = appHold->active() ? appHold->app() : NULL;
+        const nbt::plugin::PhoneStep step = phoneRuntime.poll(now, *hold, running, held);
         if (step == nbt::plugin::PhoneOpen && !requestOpen(instance, true)) {
             phoneRuntime.openFailed();
+        } else if (step == nbt::plugin::PhoneOpen && held) {
+            nbt::plugin::appReturnLeft(held, nbt::gui::ReturnHeld, nbt::gui::ReturnForManager, now);
         } else if (step == nbt::plugin::PhoneShowBare || step == nbt::plugin::PhoneFront) {
             hold->shown = true; // nbt/gui/phone_show.hpp
             signalGui(step == nbt::plugin::PhoneFront ? nbt::gui::SignalFront
                                                       : nbt::gui::SignalShow);
-        } else if (step == nbt::plugin::PhoneReturnApp) {
-            nbt::plugin::returnApp(phoneRuntime.overApp);
         } else if (step == nbt::plugin::PhoneAside ||
                    (step == nbt::plugin::PhoneGiveUp && !hold->shown)) {
             const bool ours = hold->blank || hold->parent;
@@ -183,6 +178,10 @@ void runnablePoll(void *) {
             (void)requestOpen(instance, false);
         }
         pollAppHold(instance);
+        nbt::plugin::pollAppReturn(*appHold, now, phoneRuntime.carNeedsScreen(),
+                                   running || hold->phase != nbt::gui::HoldIdle ||
+                                       phoneRuntime.opening,
+                                   hold->blank && hold->phase == nbt::gui::HoldIdle, &openToReturn);
         nbt::plugin::pollShortcutEntries(instance, now);
         carLanguage.poll(now);
         carData.poll(now);
@@ -198,6 +197,7 @@ void runnablePoll(void *) {
 
 bool requestOpen(bmw::PluginApp *app, bool phone) {
     (void)nbt_log_open_path(NBT_LOG_PATH, "plugin");
+    nbt::plugin::appReturnCancel(); // the phone's open names what it opens over after
     const bool running = guiRunning();
     nbt_logf("%s; manager %s", phone ? "opening for the phone" : "entry selected",
              running ? "running" : "not running");

@@ -40,7 +40,7 @@ int GuiSession::pollHoldSignal(bool &shouldExit) {
         }
         if (signal == SignalAside) {
             nbt_most_input_log_recent("iDrive took the screen");
-            pauseShownApp();
+            pauseShownApp(true);
         }
     }
     if (closing) {

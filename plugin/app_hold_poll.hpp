@@ -19,6 +19,10 @@ void answerApp(const char *name, gui::AppAnswer answer);
 unsigned pollAppHold(gui::AppHold &hold, bool manager, uint64_t nowMs, bool &open);
 /* Forgets a pending opening (iDrive not answering, the plugin's end). */
 void resetAppHoldPoll();
+/* iDrive has not answered a focus event for 3 s: both holds dropped, the
+ * application told aside, once; true when the manager window must go aside
+ * too, so that nothing waits hidden on a hold that never comes. */
+bool holdsStuck(gui::HmiHold &hold, gui::AppHold &appHold);
 
 } // namespace plugin
 } // namespace nbt
