@@ -292,6 +292,9 @@ core::Status IpcDispatcher::dispatch(char *line, uint64_t nowMs) {
     if (!strcmp(name, "APPROVE")) {
         return handleApprove(cursor, nowMs);
     }
+    if (!strcmp(name, "BATCH")) {
+        return cursor ? control_.respond("ERR invalid-command\n") : handleBatch();
+    }
     if (!strcmp(name, "SETUP")) {
         return handleSystem(true, cursor);
     }

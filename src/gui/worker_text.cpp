@@ -35,7 +35,11 @@ const TextId kWorkerTexts[] = {T_W_INSTALLING_UPDATE,
                                T_W_RECOVERED,
                                T_W_UPDATE_FAILED_RESTORED,
                                T_W_STOPPED_UNEXPECTEDLY,
-                               T_W_MANAGER_BUSY};
+                               T_W_MANAGER_BUSY,
+                               T_W_PACKAGE_CHECKED,
+                               T_W_UPDATES_INSTALLED,
+                               T_W_NOT_INSTALLED,
+                               T_W_NO_UPDATE_CHECKED};
 
 /* `message` as `english`, with {1} matching any non-empty text, written to `filler`. */
 bool matches(const char *message, const char *english, char *filler, size_t size) {

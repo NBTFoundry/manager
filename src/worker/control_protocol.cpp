@@ -110,6 +110,16 @@ core::Status IpcDispatcher::handleStatus() {
         state.state != State::Installing) {
         return control_.respond("STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package\n");
     }
+    const UpdateBatch &batch = state.batch;
+    if (batch.phase != BatchPhase::None) {
+        const core::Result<bool> handled = batchStatus(output, sizeof(output));
+        if (!handled.get()) {
+            return handled.status();
+        }
+        if (handled.value()) {
+            return control_.respond(output);
+        }
+    }
     int stateNumber = static_cast<int>(state.state);
     if (state.state == State::Session && state.session.opened()) {
         stateNumber = 6;

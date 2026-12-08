@@ -185,6 +185,9 @@ core::Status Worker::stop(const char *app, uint64_t nowMs) {
 }
 
 core::Status Worker::approve(const unsigned char digest[32], uint64_t nowMs) {
+    if (state_.batch.phase == BatchPhase::Review) {
+        return batchApprove(digest, nowMs);
+    }
     if (state_.managerUpdate) {
         return approveManager(digest, nowMs);
     }

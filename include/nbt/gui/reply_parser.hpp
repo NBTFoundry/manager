@@ -19,6 +19,8 @@ public:
     /* SETTINGS (settings_reply.cpp). */
     static int parseSettings(UiController &ui, const char *reply);
     static int parseSession(UiController &ui, const char *reply);
+    /* BATCH: a phone's "Update all" batch, into ui.batch. */
+    static int parseBatch(UiController &ui, const char *reply);
     /* PROGRESS\t<step>\t<percent>: the install's step (NBT_STEP_*) and its percentage. */
     static int parseProgress(const char *reply, unsigned &step, unsigned &percent);
     /* `reply`'s tab-separated fields, exactly `want` of them, in `copy`

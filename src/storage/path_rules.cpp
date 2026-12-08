@@ -50,7 +50,8 @@ bool PathPolicy::canUnlink(PathKind kind) {
            kind == NBT_FS_CAPTURE_STARTER_ORIG || kind == NBT_FS_CAPTURE_TX ||
            kind == NBT_FS_HMI_ENV || kind == NBT_FS_SHIM_STATE || kind == NBT_FS_CAPTURE_SHIM ||
            kind == NBT_FS_CRASH_REPORT || kind == NBT_FS_DATA_SELFTEST || kind == NBT_FS_BACKUP ||
-           kind == NBT_FS_ENTRIES_GUARD || (canCreate(kind) && kind != NBT_FS_MANAGER_LOG);
+           kind == NBT_FS_ENTRIES_GUARD || kind == NBT_FS_BATCH_RELEASE ||
+           (canCreate(kind) && kind != NBT_FS_MANAGER_LOG);
 }
 
 bool PathPolicy::canReplace(PathKind from, PathKind to) {
@@ -105,6 +106,10 @@ bool PathPolicy::canRename(PathKind from, PathKind to, const char *app) {
            (from == NBT_FS_ACTIVE && to == NBT_FS_BACKUP) ||
            (from == NBT_FS_SESSION_UPLOAD && to == NBT_FS_UPLOAD && app &&
             strcmp(app, "manager")) ||
+           (from == NBT_FS_SESSION_UPLOAD && to == NBT_FS_BATCH_RELEASE && app &&
+            !strcmp(app, "manager")) ||
+           (from == NBT_FS_BATCH_RELEASE && to == NBT_FS_SESSION_UPLOAD && app &&
+            !strcmp(app, "manager")) ||
            (from == NBT_FS_SESSION_UPLOAD && to == NBT_FS_MANAGER_UPLOAD && app &&
             !strcmp(app, "manager")) ||
            (from == NBT_FS_CANDIDATE && to == NBT_FS_ACTIVE);

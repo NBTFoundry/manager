@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/status_update.hpp"
+#include "nbt/gui/batch_ui.hpp"
 #include "nbt/gui/reply_parser.hpp"
 #include "nbt/gui/view_builder.hpp"
 #include "nbt/gui/worker_text.hpp"
@@ -39,6 +40,14 @@ void receivingUpdate(UiController &ui, const WorkerStatus &s) {
         return;
     }
     ui.receiving = false;
+    if (batchReviewStatus(s)) { // a batch's last package checked: its review
+        enterBatchReview(ui, s);
+        return;
+    }
+    if (s.batchDone) { // a batch with nothing to review
+        result(ui, T_UPLOAD_REJECTED, s.message);
+        return;
+    }
     if (s.state == W_VERIFIED && s.app[0]) {
         strcpy(ui.app, s.app);
         ui.review = s;
@@ -68,6 +77,12 @@ bool runPending(const UiController &ui) {
 }
 void updateUiStatus(UiController &ui) {
     const WorkerStatus &s = ui.status;
+    if ((ui.screen == Apps || ui.screen == Waiting || ui.screen == Settings ||
+         ui.screen == Choice) &&
+        batchReviewStatus(s)) {
+        enterBatchReview(ui, s);
+        return;
+    }
     if ((ui.screen == Apps || ui.screen == Waiting || ui.screen == Settings ||
          ui.screen == Choice) &&
         s.state == W_VERIFIED && s.app[0]) {
@@ -137,6 +152,10 @@ void updateUiStatus(UiController &ui) {
         if (ReplyParser::samePackage(s, ui.review)) {
             return;
         }
+        if (ui.inBatch() && batchReviewStatus(s)) { // its list changed
+            enterBatchReview(ui, s);
+            return;
+        }
         if (s.state == W_VERIFIED && ours) {
             ui.review = s;
             ui.go(Review);
@@ -148,6 +167,10 @@ void updateUiStatus(UiController &ui) {
     case Progress:
         if (ui.receiving) {
             receivingUpdate(ui, s);
+            return;
+        }
+        if (ui.inBatch()) {
+            batchProgress(ui, s);
             return;
         }
         if (s.state == W_RECEIVING && runPending(ui)) {

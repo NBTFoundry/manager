@@ -110,11 +110,40 @@ int phoneCompanionEvent(Worker &worker, const char *key, const char *body, bool 
         !nbt_companion_value_valid(value, strlen(value))) {
         return 400;
     }
+    if (!strcmp(text, kManager) && !strcmp(id, "update-batch")) {
+        // "Update all" at once: so many packages follow, one review (update_batch.hpp).
+        if (door) {
+            snprintf(out.data(), out.size(), "ERR manager-closed\n");
+            return 409;
+        }
+        const BatchPhase phase = worker.state().batch.phase;
+        if (worker.busy() || phase == BatchPhase::Installing ||
+            worker.state().state == State::Installing) {
+            snprintf(out.data(), out.size(), "ERR busy\n");
+            return 409;
+        }
+        if (phase == BatchPhase::Review) {
+            worker.cancel(nowMs); // a new batch replaces the one at its review
+        }
+        worker.batchEnd();
+        worker.state().run = UpdateRun();
+        if (!updateBatchAnnounce(worker.state().batch, key, value, nowMs)) {
+            return 400;
+        }
+        snprintf(out.data(), out.size(), "OK\n");
+        return 200;
+    }
     if (!strcmp(text, kManager) && !strcmp(id, "update-all")) {
         // "Update all": so many packages follow from this phone (update_run.hpp).
         if (door) {
             snprintf(out.data(), out.size(), "ERR manager-closed\n");
             return 409;
+        }
+        if (worker.state().batch.phase == BatchPhase::Review) {
+            worker.cancel(nowMs); // a run replaces a batch at its review
+        }
+        if (worker.state().batch.phase != BatchPhase::Installing) {
+            worker.batchEnd();
         }
         if (!updateRunAnnounce(worker.state().run, key, value, nowMs)) {
             return 400;

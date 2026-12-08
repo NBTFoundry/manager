@@ -7,6 +7,8 @@
 #include "nbt/permissions.h"
 #include "nbt/util.h"
 
+#include <ctype.h>
+#include <stdio.h>
 #include <string.h>
 
 namespace nbt {
@@ -141,12 +143,23 @@ int ReplyParser::parseStatus(const char *reply, WorkerStatus &s) {
     char copy[kReplyMax], *f[11];
     // The ninth field, the developer key's name, came with developer keys; the
     // tenth, `perm:<hex>:<hex>`, with permissions (docs/permissions.md); the
-    // eleventh, `run:<index>:<total>`, with update runs (PROTOCOL.md).
+    // eleventh, `run:<index>:<total>`, with update runs, or `batch:<count>`
+    // (a batch's review) and `batch:<count>:<installed>` (its end) with update
+    // batches (PROTOCOL.md).
     const bool eleven = reply && !split(copy, reply, f, 11);
-    unsigned runIndex = 0, runTotal = 0;
+    unsigned runIndex = 0, runTotal = 0, batchTotal = 0, batchInstalled = 0;
+    bool batchDone = false;
     char runEnd = 0;
-    if (eleven && (sscanf(f[10], "run:%2u:%2u%c", &runIndex, &runTotal, &runEnd) != 2 ||
-                   !runIndex || runIndex > runTotal || runTotal > 16)) {
+    if (eleven && !strncmp(f[10], "batch:", 6)) {
+        const int n = sscanf(f[10], "batch:%2u:%2u%c", &batchTotal, &batchInstalled, &runEnd);
+        batchDone = n == 2;
+        if ((n != 1 && n != 2) || (!batchTotal && !batchDone) || batchTotal > 16 ||
+            batchInstalled > batchTotal || !isdigit(static_cast<unsigned char>(f[10][6])) ||
+            (batchDone && !isdigit(static_cast<unsigned char>(f[10][strlen(f[10]) - 1])))) {
+            return -1;
+        }
+    } else if (eleven && (sscanf(f[10], "run:%2u:%2u%c", &runIndex, &runTotal, &runEnd) != 2 ||
+                          !runIndex || runIndex > runTotal || runTotal > 16)) {
         return -1;
     }
     const bool ten = eleven || (reply && !split(copy, reply, f, 10));
@@ -161,6 +174,9 @@ int ReplyParser::parseStatus(const char *reply, WorkerStatus &s) {
     s.newPermissions = added;
     s.runIndex = runIndex;
     s.runTotal = runTotal;
+    s.batchTotal = batchTotal;
+    s.batchInstalled = batchInstalled;
+    s.batchDone = batchDone;
     if (nine && strcmp(f[8], "-")) {
         const size_t n = strlen(f[8]);
         if (!n || n >= sizeof(s.developer) || f[8][0] == ' ' || f[8][n - 1] == ' ' ||
@@ -192,7 +208,16 @@ int ReplyParser::parseStatus(const char *reply, WorkerStatus &s) {
     if (strcmp(f[7], "-")) {
         strcpy(s.message, f[7]);
     }
-    if (s.state == W_VERIFIED || s.state == W_INSTALLING) {
+    if (batchTotal && !batchDone) { // a batch's review: its digest, no application
+        if (s.state != W_VERIFIED || s.app[0] || s.proposed[0] || !s.digest[0] || s.sequence) {
+            return -1;
+        }
+    } else if (s.batchDone) { // a batch's end
+        if ((s.state != W_INSTALLED && s.state != W_FAILED) || s.proposed[0] || s.digest[0] ||
+            s.sequence) {
+            return -1;
+        }
+    } else if (s.state == W_VERIFIED || s.state == W_INSTALLING) {
         if (!s.app[0] || !s.proposed[0] || !s.digest[0]) {
             return -1;
         }

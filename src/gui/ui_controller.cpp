@@ -150,10 +150,11 @@ size_t UiController::itemCount() const {
     case PhoneConfirm:
     case PhoneForget:
     case RestartIdrive:
-    case Review:
     case Uninstall:
     case SshConfirm:
         return 2;
+    case Review: // a batch's rows, Cancel, then Install all once listed
+        return inBatch() ? batchRows() + (batch.count ? 2u : 1u) : 2u;
     case PairMethod:
         return 4;
     case Phones:

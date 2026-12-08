@@ -66,6 +66,7 @@ core::Status Worker::openSession(const char *app, uint64_t nowMs) {
         return core::Status::error(EBUSY, "installation in progress");
     }
     watchEnd();
+    batchClose(BatchPhase::Done);
     if (state_.session.active(0) || state_.app[0] || state_.generic) {
         state_.session.end();
         if (!removeUpload().ok()) {
@@ -139,8 +140,10 @@ core::Status Worker::reject(const char *reason) {
 }
 
 core::Status Worker::bindUpload() {
+    state_.batch.naming[0] = 0;
     if (uploadIsManagerRelease()) {
-        return bindManager();
+        return batchAdmits("manager", 1).ok() ? bindManager()
+                                              : core::Status::error(EINVAL, "left out");
     }
     core::Result<core::UniqueFd> upload =
         root_.open(NBT_FS_SESSION_UPLOAD, "manager", NULL, NBT_FS_READ);
@@ -158,6 +161,10 @@ core::Status Worker::bindUpload() {
     const int installed = nbt_fs_exists(root_.legacy(), NBT_FS_PROFILE, app, NULL);
     if (!strcmp(app, "manager") || nbt_app_bundled(app) || installed < 0) {
         return reject("not an application package");
+    }
+    const core::Status admitted = batchAdmits(app, installed);
+    if (!admitted.ok()) {
+        return admitted;
     }
     if (!installed) {
         return bindNewApp(app);
@@ -216,11 +223,13 @@ core::Status Worker::uploadEnd(uint64_t nowMs) {
         return core::Status::error(EPERM, "upload unavailable");
     }
     if (state_.generic && !bindUpload().ok()) {
+        batchLeaveOut(nowMs); // in a batch only
         return core::Status::error(EINVAL, "upload binding failed");
     }
     if (state_.managerUpdate) {
         state_.state = State::Verified;
         snprintf(state_.message, sizeof(state_.message), "Package verified; approve in iDrive");
+        batchKeep(nowMs); // in a batch only
         return core::Status();
     }
     if (!state_.newApp) {
@@ -281,6 +290,7 @@ void Worker::cancel(uint64_t nowMs, Ended ended) {
     if (state_.state == State::Verified) {
         state_.run = UpdateRun(); // refused or left at its review: the run ends
     }
+    batchClose(BatchPhase::Review); // refused, left at its review, or its packages stopped coming
     state_.run.current = false;
     sessionEnd(nowMs, ended);
     if (!removeUpload().ok()) {

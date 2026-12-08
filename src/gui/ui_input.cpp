@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/autostart_ui.hpp"
+#include "nbt/gui/batch_ui.hpp"
 #include "nbt/gui/files_ui.hpp"
 #include "nbt/gui/language_ui.hpp"
 #include "nbt/gui/menu_keys.hpp"
@@ -61,7 +62,8 @@ int UiController::press(Key key) {
     if (key == KeyUp || key == KeyDown) {
         holding = 0;
         // Review draws Install (1) to the left of the default Cancel (0).
-        const bool previous = (key == KeyUp) != (screen == Review);
+        // A batch's review is a list: rows, Cancel, Install all.
+        const bool previous = (key == KeyUp) != (screen == Review && !inBatch());
         if (previous && focus > 0) {
             --focus;
             return 1;
@@ -168,6 +170,9 @@ int UiController::press(Key key) {
         textf(message, sizeof(message), T_UNINSTALLING_APP, target);
         return 1;
     case Review:
+        if (inBatch()) {
+            return batchReviewPress(*this, key);
+        }
         if (key == KeyBack || focus == 0) {
             leaveSession(text(T_UPDATE_REJECTED));
             return 1;

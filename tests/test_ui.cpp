@@ -1122,6 +1122,84 @@ static void test_update_run(void) {
           parsed.runIndex == 2 && parsed.runTotal == 2);
 }
 
+/* "Update all" as one batch: the packages arrive and are checked one after the
+ * other, one review lists them all, Install all installs them in order. */
+static void test_update_batch(void) {
+    UiController ui;
+    loaded(&ui, "APPS\t3\tgauges\tother\ttest", "RUNNING\t0");
+    menuStatus = "STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package";
+    now += nbt::gui::kPollMs;
+    exchange(&ui, "RUNNING status", "RUNNING\t0");
+    menuStatus = "STATUS\t0\t-\t-\t-\t0\t-\tIdle";
+    CHECK(ui.screen == nbt::gui::Progress && ui.receiving);
+    poll_status(&ui, "STATUS\t1\t-\t-\t-\t0\t-\tPackage checked");
+    CHECK(ui.screen == nbt::gui::Progress && ui.receiving);
+    poll_status(&ui, "STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package");
+    poll_status(&ui, "STATUS\t2\t-\t-\t-\t0\t" DIGEST_A
+                     "\tPackage verified; approve in iDrive\t-\tperm:0:0\tbatch:2");
+    CHECK(ui.screen == nbt::gui::Review && ui.inBatch() && ui.itemCount() == 1);
+    exchange(&ui, "BATCH",
+             "BATCH\t3\ttest|v1|v2|0|-|kept\tother|v1|v2|4|-|kept"
+             "\tgauges|-|-|0|-|left:signature invalid");
+    UiView v = view(&ui);
+    CHECK(!strcmp(v.title, "Update all: 2 updates") && v.itemCount == 4 && v.focus == 2 &&
+          !strcmp(v.items[0], "test: v1 to v2") && !strcmp(v.items[1], "other: v1 to v2") &&
+          !strcmp(v.items[2], "Cancel") && !strcmp(v.items[3], "Install all 2") &&
+          lines_contain(&ui, "gauges not checked: signature invalid") &&
+          lines_contain(&ui, "other: new permissions"));
+    press(&ui, nbt::gui::KeyUp, 1); /* a package's row does nothing */
+    press(&ui, nbt::gui::KeySelect, 1);
+    CHECK(ui.screen == nbt::gui::Review && !ui.queued);
+    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeyDown, 1);
+    press(&ui, nbt::gui::KeySelect, 1);
+    CHECK(ui.screen == nbt::gui::Progress);
+    exchange(&ui, "APPROVE " DIGEST_A " normal", "OK installing");
+    poll_status(&ui, "STATUS\t3\ttest\tv1\tv2\t0\t" DIGEST_A
+                     "\tInstalling update\t-\tperm:0:0\trun:1:2");
+    CHECK(ui.screen == nbt::gui::Progress && view_contains(&ui, "Installing test v2") &&
+          view_contains(&ui, "Update 1 of 2"));
+    poll_status(&ui,
+                "STATUS\t3\tother\tv1\tv2\t0\t" DIGEST_A "\tChecking health\t-\tperm:0:0\trun:2:2");
+    CHECK(ui.screen == nbt::gui::Progress && view_contains(&ui, "Installing other v2") &&
+          view_contains(&ui, "Update 2 of 2"));
+    poll_status(&ui, "STATUS\t5\t-\t-\t-\t0\t-\tNot installed: other\t-\tperm:0:0\tbatch:2:1");
+    CHECK(ui.screen == nbt::gui::Result && view_contains(&ui, "1 of 2 updates installed") &&
+          view_contains(&ui, "other") && !ui.inBatch());
+    press(&ui, nbt::gui::KeySelect, 1);
+    exchange(&ui, "LIST", "APPS\t3\tgauges\tother\ttest");
+    exchange(&ui, "RUNNING status", "RUNNING\t0");
+    idle(&ui);
+
+    /* Back on the review leaves the batch. */
+    menuStatus = "STATUS\t2\t-\t-\t-\t0\t" DIGEST_A
+                 "\tPackage verified; approve in iDrive\t-\tperm:0:0\tbatch:1";
+    now += nbt::gui::kPollMs;
+    exchange(&ui, "RUNNING status", "RUNNING\t0");
+    menuStatus = "STATUS\t0\t-\t-\t-\t0\t-\tIdle";
+    CHECK(ui.screen == nbt::gui::Review && ui.inBatch());
+    exchange(&ui, "BATCH", "BATCH\t1\tmanager|v1|v2|0|-|kept");
+    CHECK(view_contains(&ui, "NBT Manager: v1 to v2") && view(&ui).focus == 1);
+    press(&ui, nbt::gui::KeyBack, 1);
+    exchange(&ui, "CANCEL", "OK");
+    CHECK(ui.screen == nbt::gui::Apps && view_contains(&ui, "Update rejected"));
+
+    /* Malformed batch fields are protocol errors. */
+    nbt::gui::WorkerStatus parsed;
+    CHECK(nbt::gui::ReplyParser::parseStatus(
+              "STATUS\t2\t-\t-\t-\t0\t" DIGEST_A "\tm\t-\tperm:0:0\tbatch:0", parsed) == -1);
+    CHECK(nbt::gui::ReplyParser::parseStatus(
+              "STATUS\t2\ttest\tv1\tv2\t0\t" DIGEST_A "\tm\t-\tperm:0:0\tbatch:1", parsed) == -1);
+    CHECK(nbt::gui::ReplyParser::parseStatus("STATUS\t4\t-\t-\t-\t0\t-\tm\t-\tperm:0:0\tbatch:2:3",
+                                             parsed) == -1);
+    CHECK(nbt::gui::ReplyParser::parseStatus("STATUS\t5\t-\t-\t-\t0\t-\tm\t-\tperm:0:0\tbatch:0:0",
+                                             parsed) == 0 &&
+          parsed.batchDone);
+    CHECK(nbt::gui::ReplyParser::parseBatch(ui, "BATCH\t1\ttest|v1|v2|0|-|bogus") == -1);
+    CHECK(nbt::gui::ReplyParser::parseBatch(ui, "BATCH\t1\ttest|v1|v2|0|-") == -1);
+    CHECK(nbt::gui::ReplyParser::parseBatch(ui, "BATCH\t0") == 0 && !ui.batch.count);
+}
+
 /* A paired phone's upload shows from its first byte: the install screen with
  * its download, then the review; a failed or broken upload says so. */
 static void test_upload_progress(void) {
@@ -2855,6 +2933,7 @@ int main(void) {
     test_install_flow();
     test_upload_progress();
     test_update_run();
+    test_update_batch();
     test_older_and_reject();
     test_package_change_requires_new_review();
     test_pairing_exits();

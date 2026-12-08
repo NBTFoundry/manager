@@ -63,6 +63,7 @@ enum RequestKind {
     R_UNBLOCK,
     R_SERVICES,
     R_PROGRESS, // PROGRESS: the install screen's step and its percentage
+    R_BATCH,    // BATCH: a phone's "Update all" batch, listed on its review
     R_PHONE_STATUS,
     R_PHONE_OPEN,
     R_PHONE_USB_OFF,
@@ -112,6 +113,25 @@ struct WorkerStatus {
     char developer[33];                   // the developer key's name; empty for the apps key
     unsigned permissions, newPermissions; // NBT_PERM_*, and those an update adds
     unsigned runIndex, runTotal;          // its place in a phone's update run; 0 outside one
+    // A phone's "Update all" batch (PROTOCOL.md "Update batches"): at its review
+    // `batch:<count>`, at its end `batch:<count>:<installed>` (batchDone).
+    unsigned batchTotal, batchInstalled;
+    bool batchDone;
+};
+
+/* A batch's packages as BATCH lists them, for its review. */
+struct BatchItem {
+    char app[kIdMax + 1];
+    char installed[kIdMax + 1];
+    char version[kIdMax + 1];
+    unsigned permissions, newPermissions;
+    char developer[33];
+    bool kept; // listed for the install; else left out, `reason` says why
+    char reason[41];
+};
+struct BatchList {
+    unsigned count;
+    BatchItem items[16];
 };
 
 struct Request {
@@ -185,6 +205,19 @@ public:
         }
         memcpy(wifiSsid, ssid, strlen(ssid) + 1);
         return true;
+    }
+    /* A phone's "Update all" batch under review or installing (PROTOCOL.md
+     * "Update batches"): its review lists the packages, one Install for all. */
+    bool inBatch() const {
+        return review.batchTotal && !review.batchDone;
+    }
+    /* The batch review's package rows, before its Cancel and Install all. */
+    size_t batchRows() const {
+        size_t n = 0;
+        for (unsigned i = 0; i < batch.count; ++i) {
+            n += batch.items[i].kept;
+        }
+        return n;
     }
     bool hasWifi() const {
         return wifiSsid[0] != 0;
@@ -343,6 +376,7 @@ public:
     int shortcutPick = 0;    // the entry being saved (R_SHORTCUT)
     int settingsUpdate = 0;  // settingsApp is disabled until updated (SETTINGS "+update")
     char settingsVersion[kIdMax + 1] = {}; // its installed version ("+version:")
+    BatchList batch = BatchList();         // a batch's review list (R_BATCH); count 0 until read
     StatusFacts facts;                     // Settings > Status and the gamepad test (gatherStatus)
     // An application's files (files_ui.hpp). Not "= {}": GCC 4.8 (QNX) flags that
     // with missing-field-initializers.

@@ -220,7 +220,11 @@ typedef enum {
     NBT_FS_APP_ICON,
     NBT_FS_APP_NAME,
     NBT_FS_REVIEW_PRESENTATION,
-    NBT_FS_REVIEW_PRESENTATION_NEXT
+    NBT_FS_REVIEW_PRESENTATION_NEXT,
+    /* An NBT Manager release a phone's "Update all" sent with applications:
+     * kept here, out of the session's upload, until its turn (the batch's
+     * last), then renamed back (update_batch.hpp). */
+    NBT_FS_BATCH_RELEASE
 } nbt_fs_path_kind;
 
 /* NBT_FS_APPEND opens an existing debug log (NBT_FS_MANAGER_LOG) for

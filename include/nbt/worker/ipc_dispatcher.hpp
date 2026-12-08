@@ -35,6 +35,8 @@ public:
 private:
     core::Status handlePhone(const char *command, uint64_t now);
     core::Status handleStatus();
+    core::Result<bool> batchStatus(char *output, size_t size);
+    core::Status handleBatch();
     core::Status handleList();
     core::Status handleRunning(char *cursor);
     core::Status handleServices();

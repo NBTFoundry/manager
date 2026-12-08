@@ -200,7 +200,18 @@ int PhoneActions::status(const char *key, uint64_t now, const char *bssid, const
     const WorkerState &state = worker_.state();
     const char *code = result_[0] ? result_ : "waiting";
     const char *message = result_[0] ? resultMessage_ : state.message;
-    if (!result_[0]) {
+    const UpdateBatch &batch = state.batch;
+    char batchMessage[sizeof(state.message) + 16];
+    if (!result_[0] && batch.phase == BatchPhase::Receiving && !batch.uploading && batch.received) {
+        code = state.state == State::Failed ? "failed" : "staged"; // kept, or left out
+    } else if (!result_[0] && batch.phase == BatchPhase::Installing) {
+        // One install after the other: "installing" until the batch's end.
+        code = "installing";
+        resultDeadline_ = now + 300000;
+        snprintf(batchMessage, sizeof(batchMessage), "%s (%u of %u)",
+                 batch.entries[batch.current].app, updateBatchIndex(batch), updateBatchKept(batch));
+        message = batchMessage;
+    } else if (!result_[0]) {
         if (state.state == State::Verified) {
             code = "verified";
         } else if (state.state == State::Installing) {

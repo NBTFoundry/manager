@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: MPL-2.0
+#include "nbt/gui/batch_ui.hpp"
+
+#include "nbt/gui/app_icons.hpp"
+#include "nbt/gui/reply_parser.hpp"
+#include "nbt/gui/restart_ui.hpp"
+#include "nbt/gui/view_builder.hpp"
+#include "nbt/gui/worker_text.hpp"
+#include "nbt/install_progress.h"
+
+#include <stdio.h>
+#include <string.h>
+
+namespace nbt {
+namespace gui {
+namespace {
+
+/* Its name as the menu shows it. */
+const char *displayName(const char *app) {
+    if (!strcmp(app, "manager")) {
+        return "NBT Manager";
+    }
+    const char *name = appIconName(appIcon(app));
+    return name && name[0] ? name : app;
+}
+
+void line(UiView &v, TextId id, const char *a = NULL, const char *b = NULL) {
+    if (v.lineCount < kLines) {
+        textf(v.lines[v.lineCount++], sizeof(v.lines[0]), id, a, b);
+    }
+}
+
+void item(UiView &v, const char *label) {
+    if (v.itemCount < kItems) {
+        ViewBuilder::formatText(v.items[v.itemCount++], sizeof(v.items[0]), "%s", label);
+    }
+}
+
+} // namespace
+
+bool batchReviewStatus(const WorkerStatus &s) {
+    return s.state == W_VERIFIED && s.batchTotal && !s.batchDone;
+}
+
+void enterBatchReview(UiController &ui, const WorkerStatus &s) {
+    ui.receiving = false;
+    ui.app[0] = 0;
+    ui.review = s;
+    ui.batch = BatchList();
+    ui.go(Review); // Cancel alone until the list is read
+    ui.queued = R_BATCH;
+}
+
+void batchProgress(UiController &ui, const WorkerStatus &s) {
+    if (s.state == W_INSTALLING && s.app[0] && s.runTotal) {
+        char index[4], total[4];
+        snprintf(index, sizeof(index), "%u", s.runIndex);
+        snprintf(total, sizeof(total), "%u", s.runTotal);
+        if (strcmp(ui.app, s.app)) { // the next one: its bars from the start
+            snprintf(ui.app, sizeof(ui.app), "%s", s.app);
+            ui.installStep = strcmp(s.app, "manager") ? NBT_STEP_DECOMPRESS : NBT_STEP_MOVE;
+            ui.stepPercent = 0;
+        }
+        textf(ui.message, sizeof(ui.message), T_INSTALLING_APP, displayName(s.app), s.proposed);
+        textf(ui.detail, sizeof(ui.detail), T_RUN_REVIEW_LAST, index, total);
+        return;
+    }
+    if (!s.batchDone) {
+        if (s.state == W_VERIFIED && ReplyParser::samePackage(s, ui.review)) {
+            return; // approved; the worker starts in a moment
+        }
+        char why[sizeof(ui.detail)];
+        workerText(why, sizeof(why), s.message);
+        ui.showResult(text(T_UPDATE_NOT_INSTALLED), why);
+        ui.review = WorkerStatus();
+        return;
+    }
+    char why[sizeof(ui.detail)];
+    workerText(why, sizeof(why), s.message);
+    ui.review = WorkerStatus();
+    if (s.state == W_INSTALLED && !strcmp(s.app, "manager")) {
+        restartForUpdate(ui, why); // NBT Manager, the last: it starts again
+        return;
+    }
+    char installed[4], total[4], title[kTextMax + 1];
+    snprintf(installed, sizeof(installed), "%u", s.batchInstalled);
+    snprintf(total, sizeof(total), "%u", s.batchTotal);
+    textf(title, sizeof(title), T_BATCH_DONE, installed, total);
+    ui.showResult(title, s.state == W_FAILED ? why : "");
+}
+
+int batchReviewPress(UiController &ui, Key key) {
+    const size_t rows = ui.batchRows();
+    if (key == KeyBack || ui.focus == rows || !ui.batch.count) {
+        ui.leaveSession(text(T_UPDATE_REJECTED));
+        return 1;
+    }
+    if (ui.focus < rows) {
+        return 1; // a package's row: nothing to do
+    }
+    if (!ReplyParser::samePackage(ui.status, ui.review)) {
+        if (!batchReviewStatus(ui.status)) {
+            ui.leaveSession(text(T_SESSION_ENDED));
+            return 1;
+        }
+        enterBatchReview(ui, ui.status); // changed: read and shown again
+        return 1;
+    }
+    ui.go(Progress);
+    ui.receiving = false;
+    ui.app[0] = 0;
+    ui.installStep = NBT_STEP_DECOMPRESS;
+    ui.stepPercent = 0;
+    ui.queued = R_APPROVE;
+    char count[4];
+    snprintf(count, sizeof(count), "%u", ui.review.batchTotal);
+    textf(ui.message, sizeof(ui.message), T_BATCH_TITLE, count);
+    ui.detail[0] = 0;
+    return 1;
+}
+
+void batchReviewView(const UiController &ui, UiView &v) {
+    char count[4], label[kTextMax + 1], versions[kTextMax + 1];
+    snprintf(count, sizeof(count), "%u", ui.review.batchTotal);
+    textf(v.title, sizeof(v.title), T_BATCH_TITLE, count);
+    const BatchList &list = ui.batch;
+    // What the driver must know before Install all: left out, keys, permissions.
+    for (unsigned i = 0; i < list.count; ++i) {
+        const BatchItem &e = list.items[i];
+        if (!e.kept) {
+            char reason[kTextMax + 1];
+            workerText(reason, sizeof(reason), e.reason);
+            line(v, T_BATCH_LEFT_OUT, e.app[0] ? displayName(e.app) : "-", reason);
+        }
+    }
+    for (unsigned i = 0; i < list.count; ++i) {
+        const BatchItem &e = list.items[i];
+        if (e.kept && e.developer[0]) {
+            line(v, T_BATCH_DEVELOPER, displayName(e.app), e.developer);
+        }
+    }
+    for (unsigned i = 0; i < list.count; ++i) {
+        const BatchItem &e = list.items[i];
+        if (e.kept && e.newPermissions) {
+            line(v, T_BATCH_ROW_NEW, displayName(e.app));
+            WorkerStatus added = WorkerStatus();
+            added.newPermissions = e.newPermissions;
+            added.permissions = e.newPermissions;
+            reviewPermissions(added, true, &v);
+        }
+    }
+    for (unsigned i = 0; i < list.count; ++i) {
+        const BatchItem &e = list.items[i];
+        if (!e.kept) {
+            continue;
+        }
+        if (e.installed[0]) {
+            textf(versions, sizeof(versions), T_BATCH_VERSIONS, e.installed, e.version);
+        } else {
+            snprintf(versions, sizeof(versions), "%s", e.version);
+        }
+        textf(label, sizeof(label), T_BATCH_ROW, displayName(e.app), versions);
+        item(v, label);
+    }
+    item(v, text(T_CANCEL));
+    if (list.count) {
+        snprintf(count, sizeof(count), "%u", static_cast<unsigned>(ui.batchRows()));
+        textf(label, sizeof(label), T_BATCH_INSTALL, count);
+        if (v.itemCount < kItems) {
+            v.itemStyle[v.itemCount] = ItemAction;
+        }
+        item(v, label);
+    }
+}
+
+} // namespace gui
+} // namespace nbt

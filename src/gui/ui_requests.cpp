@@ -128,6 +128,11 @@ int UiController::reply(const char *replyText, uint64_t nowMs) {
         }
         return 0;
     }
+    case R_BATCH: // on Cancel once listed
+        if (!ReplyParser::parseBatch(*this, replyText)) {
+            return 0;
+        }
+        break;
     case R_START:
         if (selfTestStarted(*this, replyText)) {
             return 0;

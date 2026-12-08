@@ -74,6 +74,20 @@ bool Worker::finishTask(uint64_t nowMs) {
             cancel(nowMs, ended);
             return true;
         }
+        if (state_.batch.phase == BatchPhase::Installing) { // checked again: its install
+            clearTask(task_);
+            batchChecked(nowMs);
+            return true;
+        }
+        if (state_.batch.uploading) { // kept for the batch's review, or left out
+            clearTask(task_);
+            if (state_.state == State::Verified) {
+                batchKeep(nowMs);
+            } else {
+                batchLeaveOut(nowMs);
+            }
+            return true;
+        }
         // An update of a run the driver approved, asking for nothing new
         // (update_run.hpp): installed without another review.
         if (state_.state == State::Verified && state_.run.current && state_.run.approved &&

@@ -74,6 +74,7 @@ const KindPath kManagerPaths[] = {
     {NBT_FS_MANAGER_THEME_NEXT, "manager/theme.next"},
     {NBT_FS_REVIEW_PRESENTATION, "state/manager/presentation"},
     {NBT_FS_REVIEW_PRESENTATION_NEXT, "state/manager/presentation.next"},
+    {NBT_FS_BATCH_RELEASE, "state/manager/batch-release.upload"},
     {NBT_FS_MANAGER_APP_MENU, "manager/app-menu"},
     {NBT_FS_MANAGER_APP_MENU_NEXT, "manager/app-menu.next"},
     {NBT_FS_MANAGER_LOG, "manager/debug.log"},

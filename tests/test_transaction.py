@@ -941,6 +941,106 @@ class TransactionTests(unittest.TestCase):
                 daemon.kill()
                 daemon.communicate()
 
+    def test_an_update_batch_is_reviewed_once_as_a_list(self):
+        # "Update all" at once: every package arrives and is checked first,
+        # then one review lists them; Install approves exactly that list.
+        (self.root / "state/manager").mkdir(mode=0o700)
+        (self.state / "upload").unlink()
+        parent, child = socket.socketpair()
+        try:
+            parent.sendall(b"x")
+            child.recv(1)
+        except PermissionError:
+            parent.close()
+            child.close()
+            self.skipTest("sandbox blocks local socket traffic")
+        parent.settimeout(5)
+        daemon = subprocess.Popen([DAEMON, "--control-fd", str(child.fileno()), "--root", self.root],
+                                  pass_fds=(child.fileno(),), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        child.close()
+        stream = parent.makefile("rb")
+
+        def command(line):
+            parent.sendall(line.encode() + b"\n")
+            return stream.readline().decode().rstrip("\n")
+
+        phone = SoftwarePhone(self.tmp.name)
+        host = None
+
+        def announce(count):
+            return phone.request(host, "POST", "/v1/companion/event", b"manager\tupdate-batch\t" + count + b"\n")
+
+        def send(app, sequence):
+            return phone.request(host, "POST", "/v1/upload", self.package_for(app, sequence))
+
+        def phone_status():
+            deadline = time.monotonic() + 10
+            while True:
+                reply = phone.request(host, "GET", "/v1/status")[1].decode()
+                if not reply.startswith("STATUS\twaiting") or time.monotonic() > deadline:
+                    return reply.rstrip("\n").split("\t")
+                time.sleep(0.02)
+
+        try:
+            self.assertEqual(command("HELLO 1"), "HELLO\t1")
+            host = command("SESSION lo 0").split("\t")[1]
+            phone.pair(command, host)
+            self.assertEqual(command("CANCEL"), "OK")
+            host = command("SESSION lo 0").split("\t")[1]
+            for bad in (b"0", b"17", b"02", b"x", b""):
+                self.assertEqual(announce(bad)[0], 400, bad)
+            self.assertEqual(announce(b"3"), (200, b"OK\n"))
+            # Each is checked as it arrives and kept: no review yet.
+            self.assertEqual(send("test", 2)[0], 202)
+            self.assertEqual(phone_status()[1], "staged")
+            fields = settled(command)
+            self.assertEqual(fields[1:3] + fields[7:], ["1", "-", "Package checked"])
+            self.assertTrue((self.state / "upload").exists())
+            # A new application and the same one twice are left out.
+            self.assertEqual(send("other", 2)[0], 400)
+            self.assertEqual(phone_status()[1], "failed")
+            self.assertEqual(send("test", 3)[0], 400)
+            # The last arrived: one review for the list.
+            fields = settled(command, ("1", "6"))
+            self.assertEqual(fields[0:6] + fields[7:], ["STATUS", "2", "-", "-", "-", "0",
+                                                        "Package verified; approve in iDrive", "-",
+                                                        "perm:0:0", "batch:1"])
+            self.assertEqual(phone_status()[1], "verified")
+            listed = command("BATCH").split("\t")
+            self.assertEqual(listed[0:3], ["BATCH", "3", "test|v1|v2|0|-|kept"])
+            self.assertTrue(listed[3].startswith("other|-|-|0|-|left:"), listed)
+            self.assertEqual(listed[4], "test|-|-|0|-|left:sent twice")
+            # Its approval is the list's digest, never one package's.
+            self.assertEqual(command("APPROVE " + "00" * 32 + " normal"), "ERR install")
+            self.assertEqual(command("APPROVE " + fields[6] + " normal"), "OK installing")
+            # (An ARM fixture on this host: the candidate cannot start and the
+            # previous version comes back.)
+            fields = settled(command, ("3",), timeout=20)
+            self.assertEqual(fields[1], "5", fields)
+            self.assertEqual(fields[10], "batch:1:0")
+            self.assertEqual(fields[7], "Not installed: test, other")
+            self.assertEqual(phone_status()[1], "failed")
+            self.assertEqual(command("BATCH").split("\t")[2], "test|v1|v2|0|-|failed")
+            # A batch left at its review ends, and what it kept goes.
+            host = command("SESSION lo 0").split("\t")[1]
+            self.assertEqual(announce(b"1"), (200, b"OK\n"))
+            self.assertEqual(send("test", 4)[0], 202)
+            fields = settled(command, ("1", "6"))
+            self.assertEqual((fields[1], fields[10]), ("2", "batch:1"))
+            self.assertTrue((self.state / "upload").exists())
+            self.assertEqual(command("CANCEL"), "OK")
+            self.assertFalse((self.state / "upload").exists())
+            self.assertEqual(command("BATCH"), "BATCH\t0")
+            self.assertEqual(command("QUIT"), "OK")
+            _, stderr = daemon.communicate(timeout=5)
+            self.assertEqual(daemon.returncode, 0, stderr)
+        finally:
+            stream.close()
+            parent.close()
+            if daemon.poll() is None:
+                daemon.kill()
+                daemon.communicate()
+
     def test_private_client_spawns_and_controls_daemon(self):
         (self.root / "state/manager").mkdir(mode=0o700)
         left, right = socket.socketpair()

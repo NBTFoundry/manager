@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/view_builder.hpp"
 #include "nbt/gui/autostart_ui.hpp"
+#include "nbt/gui/batch_ui.hpp"
 #include "nbt/gui/files_ui.hpp"
 #include "nbt/gui/install_view.hpp"
 #include "nbt/gui/language_ui.hpp"
@@ -115,6 +116,10 @@ void buildSettings(const UiController &ui, UiView *v) {
 // What the driver acts on: application, versions, key, fault-code clearing.
 // The approval stays bound to the package's SHA-256 (APPROVE), never shown.
 void buildReview(const UiController &ui, UiView *v) {
+    if (ui.inBatch()) {
+        batchReviewView(ui, *v);
+        return;
+    }
     const bool update = ui.review.installed[0] != 0;
     textf(v->title, sizeof(v->title), update ? T_REVIEW_UPDATE : T_REVIEW_NEW);
     installIdentity(ui, *v);

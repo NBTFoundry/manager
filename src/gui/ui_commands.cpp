@@ -26,6 +26,9 @@ int UiController::formatCommand(int kind, char *command, size_t size) {
     case R_PROGRESS:
         n = snprintf(command, size, "PROGRESS");
         break;
+    case R_BATCH:
+        n = snprintf(command, size, "BATCH");
+        break;
     case R_CANCEL:
         n = snprintf(command, size, "CANCEL");
         break;

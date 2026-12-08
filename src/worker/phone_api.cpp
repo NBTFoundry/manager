@@ -123,6 +123,11 @@ void PhoneApi::uploadAbort() {
 }
 int PhoneApi::finishUpload(const http::Request &request, uint64_t now, core::Span<char> out) {
     receiving_ = false;
+    UpdateBatch &batch = worker_.state().batch;
+    const bool batched = updateBatchTakes(batch, request.keyId, now);
+    if (!batched && (batch.phase == BatchPhase::Receiving || batch.phase == BatchPhase::Review)) {
+        worker_.batchEnd(); // another phone's package, or one after its time: the batch ends
+    }
     if (!worker_.openSession(NULL, now).ok() ||
         nbt_fs_rename(root_.legacy(), NBT_FS_PHONE_UPLOAD, NBT_FS_SESSION_UPLOAD, "manager",
                       NULL)) {
@@ -135,8 +140,14 @@ int PhoneApi::finishUpload(const http::Request &request, uint64_t now, core::Spa
     (void)actions_.local("PHONE CLOSE", now, core::Span<char>(closed, sizeof(closed)));
     actions_.uploaded(request.keyId, now);
     updateRunUpload(worker_.state().run, request.keyId, now);
+    worker_.state().batch.uploading = batched;
     if (!worker_.uploadEnd(now).ok() || worker_.state().state == State::Failed) {
         return 400;
+    }
+    if (batched) { // checked on the worker's job, then kept (/v1/status: "staged")
+        snprintf(out.data(), out.size(), "STATUS\t%s\t%s\n",
+                 worker_.state().batch.uploading ? "waiting" : "staged", worker_.state().message);
+        return 202;
     }
     // Verification runs on the worker's job (inline without a thread): until it
     // ends, "waiting"; /v1/status reports its outcome.

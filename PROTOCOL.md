@@ -10,7 +10,8 @@ Commands in protocol 1:
 | `LIST` | List provisioned application IDs: `APPS`, a count, then the names. A name followed by `\|update` is an application this manager does not run until it is updated ("Disabled until updated"). |
 | `SESSION <app> <interface> <port>` | Open a local install waiting session. Production uses `wfd0:8080`, coordinating MOST `0xA0.03` (`WLANState3` / `SelectWLANState3` / `WLANConfiguration`) and verifying `wfd0` link/IP readiness before replying (`ERR network-unavailable` on failure, leaving CarPlay `0xA0.01` / `uap0` untouched; the group stays on after `CANCEL`, expiry or exit, [docs/android-auto-wifi.md](docs/android-auto-wifi.md)); tests also permit `lo` and an ephemeral port. Reply: `SESSION\t<IPv4:port>`, then `\t<ssid>\t<passphrase>` when available. No HTTP credential is issued. Clear the response after use; show the passphrase only inside the Wi-Fi QR. |
 | `SESSION <interface> <port>` | Generic waiting session: the verified package names the application. A paired phone can also upload while the manager is on its main menu. |
-| `STATUS` | Return manager state, selected app, installed and proposed versions, proposed sequence, package digest and status text. A reviewed or installing package may add a ninth field (its developer key's name, `-` for the apps key), a tenth (`perm:<hex>:<hex>`, its permissions) and an eleventh (`run:<index>:<total>`, its place in a phone's update run, "Update runs"; the ninth and tenth are then always there). |
+| `STATUS` | Return manager state, selected app, installed and proposed versions, proposed sequence, package digest and status text. A reviewed or installing package may add a ninth field (its developer key's name, `-` for the apps key), a tenth (`perm:<hex>:<hex>`, its permissions) and an eleventh (`run:<index>:<total>`, its place in a phone's update run, "Update runs", or in an update batch's installs; `batch:<count>` at a batch's review and `batch:<count>:<installed>` at its end, "Update batches"; the ninth and tenth are then always there). |
+| `BATCH` | A phone's update batch ("Update batches"): `BATCH`, a count, then one `<app>\|<installed>\|<version>\|<added permissions>\|<developer key>\|<outcome>` field per package sent, in order; `-` for none, permissions in hex (`0` for none), the outcome `kept`, `installed`, `failed` or `left:<reason>` (left out after its check). |
 | `PROGRESS` | The install step under way and its percentage: `PROGRESS\t<step>\t<percent>` ("Install progress"). |
 | `AUTOSTART <app>` | Manager-owned boot preference and guard: `AUTOSTART\t<off|on>\t<ready|blocked>`. Missing records default to off/ready; malformed or unsafe records return `ERR settings`. |
 | `AUTOSTART <app> <off|on>` | Persist the boot preference; replies `OK` or `ERR settings`. Toggling does not reset the guard. Separate from signed app settings and their keys. |
@@ -492,6 +493,38 @@ car.
   a package. A failed install does not end it.
 - The car's result screen of a package is followed by the next package's
   download without a push while the run has packages left.
+
+## Update batches
+
+"Update all" in the phone app from NBT Manager 0.34.0: every package is sent
+and checked first, then one review lists them all.
+
+- The phone announces the batch: `POST /v1/companion/event` with
+  `manager\tupdate-batch\t<count>\n` (1 to 16 packages; `OK\n`, 400 for
+  another count or a manager before 0.34.0, then "Update runs"; 409
+  `ERR manager-closed\n` from the door, 409 `ERR busy\n` during an install).
+  A new announcement replaces a batch still receiving or at its review.
+- It uploads the packages back to back (`/v1/upload`): each is checked as it
+  arrives (signature, version, permissions) and kept, never installed yet.
+  The upload's reply, then `/v1/status`, says `staged` once it is kept,
+  `failed` when it is left out (its reason); the next is sent after either.
+  Only updates of installed applications join; NBT Manager must come last;
+  an application sent twice is left out.
+- After the last, the car shows one review: every package with its versions,
+  then those left out, developer keys and new permissions; Cancel (the
+  default) and Install all. `STATUS` is state `2` with no application, the
+  batch digest (SHA-256 of the kept packages' SHA-256s, in order) and
+  `batch:<kept>`; `BATCH` lists the packages. `/v1/status` says `verified`.
+- `APPROVE <batch digest> normal` installs them one after the other, NBT
+  Manager last, each checked again and installed only if its bytes are those
+  reviewed. `STATUS` is state `3` for each with `run:<index>:<kept>`;
+  `/v1/status` says `installing` with `<app> (<index> of <kept>)`.
+- At the end `STATUS` is `4` "Updates installed" or `5`
+  "Not installed: <apps>" (those that failed and those left out, once each),
+  with `batch:<kept>:<installed>`, and `/v1/status` `installed` or `failed`. NBT Manager, when it came, starts again instead.
+- The batch ends at its review's Cancel, ten minutes after its announcement
+  while packages are still to come, when another phone sends a package, or
+  after its last install; what it kept and did not install is removed.
 
 ## Application settings
 

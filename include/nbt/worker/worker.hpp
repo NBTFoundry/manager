@@ -12,6 +12,7 @@
 #include "nbt/storage/managed_root.hpp"
 #include "nbt/worker/install_check_log.hpp"
 #include "nbt/worker/session.hpp"
+#include "nbt/worker/update_batch.hpp"
 #include "nbt/worker/update_run.hpp"
 #include "nbt/worker/worker_job.hpp"
 #include "nbt/worker/worker_tasks.hpp"
@@ -55,7 +56,8 @@ struct WorkerState {
     char developer[33] = {};
     // The pending package's permissions, and those an update adds (nbt/permissions.h).
     unsigned permissions = 0, newPermissions = 0;
-    UpdateRun run; // "Update all" from a phone (update_run.hpp)
+    UpdateRun run;     // "Update all" from a phone (update_run.hpp)
+    UpdateBatch batch; // "Update all" as one batch (update_batch.hpp)
     nbt_package pending;
     char app[NBT_ID_MAX + 1];
     char hostApp[NBT_ID_MAX + 1];
@@ -143,6 +145,9 @@ public:
     bool collectTask(uint64_t nowMs) {
         return finishTask(nowMs);
     }
+    /* "Update all" as one batch (update_batch.cpp): its review's digest, its end. */
+    bool batchDigest(unsigned char digest[32]) const;
+    void batchEnd();
 
 private:
     core::Status fail(const char *message);
@@ -177,6 +182,15 @@ private:
     bool finishTask(uint64_t nowMs);
     void verified();
     void installNewDone();
+    void batchKeep(uint64_t nowMs);
+    core::Status batchAdmits(const char *app, int installed);
+    void batchClose(BatchPhase upTo);
+    void batchLeaveOut(uint64_t nowMs);
+    void batchReceived(uint64_t nowMs);
+    core::Status batchApprove(const unsigned char digest[32], uint64_t nowMs);
+    void batchStart(uint64_t nowMs);
+    void batchChecked(uint64_t nowMs);
+    void batchAdvance(uint64_t nowMs);
     void installCopied(uint64_t nowMs);
 
     storage::ManagedRoot &root_;

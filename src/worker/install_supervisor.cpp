@@ -196,6 +196,7 @@ void Worker::continueOperation(uint64_t nowMs) {
 void Worker::poll(uint64_t nowMs) {
     (void)finishTask(nowMs);
     expire(nowMs);
+    batchAdvance(nowMs);
     if (checkLog_.active()) { // until the candidate is gone, after the check too
         if (state_.child.running()) {
             checkLog_.drain();
