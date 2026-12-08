@@ -18,7 +18,8 @@ namespace gui {
  * popup, then a focus event from it). iDrive refuses such a move while its
  * welcome screen or one of its popups is on top, and each attempt broke on
  * another detail in the car. The entry's opening still holds iDrive
- * (hmi_hold.hpp); a phone's never needs to.
+ * (hmi_hold.hpp); a phone's never needs to. An entry's opening that iDrive
+ * never answered (HmiHold::unanswered) shows this way too.
  *
  * Without that hold iDrive does not tell the manager when it needs its
  * screen; the plugin watches instead: a camera view, reverse gear or park

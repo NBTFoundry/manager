@@ -29,7 +29,7 @@ unsigned finish(HmiHold &hold) {
 
 HmiHold::HmiHold()
     : phase(HoldIdle), startedMs(0), focusMs(0), leftMs(0), parentMs(0), tries(0), blank(false),
-      parent(false), seen(false), shown(false), phone(false) {
+      parent(false), seen(false), shown(false), phone(false), unanswered(false) {
 }
 
 unsigned HmiHold::entry(uint64_t now, bool running, bool fromPhone) {
@@ -45,12 +45,16 @@ unsigned HmiHold::entry(uint64_t now, bool running, bool fromPhone) {
     seen = blank;
     shown = false;     // the GUI shows once iDrive is held on the blank state (poll)
     phone = fromPhone; // iDrive may show any screen: see focusAgain
+    unanswered = false;
     tries = 0;
     focusMs = now;
     return actions | focusAgain(*this, now);
 }
 
 void HmiHold::focus(HoldState state, bool focused, uint64_t now) {
+    if (focused) {
+        unanswered = false; // iDrive answers: the hold goes on as usual
+    }
     if (state == HoldParent) {
         if (focused && !parent) {
             parentMs = now;
@@ -126,6 +130,10 @@ unsigned HmiHold::poll(uint64_t now, bool running, HoldInterruption interruption
     // iDrive reached the parent since the last event: hold on the blank state now.
     const bool parentNew = parent && parentMs >= focusMs;
     if (!parentNew && (now - focusMs < (seen ? kHoldPollMs : 1000u) || tries >= kHoldTries)) {
+        if (tries >= kHoldTries && !seen && !parent && !phone && phase == HoldOpen &&
+            now - focusMs >= 1000u) {
+            unanswered = true; // the last try had its second too: show without a hold
+        }
         return HoldPoll;
     }
     return focusAgain(*this, now) | HoldPoll;

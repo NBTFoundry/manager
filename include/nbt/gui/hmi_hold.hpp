@@ -71,6 +71,10 @@ public:
     // parent or the blank state already (an application of ours held it); the
     // window covers iDrive without a hold (phone_show.hpp).
     bool phone;
+    // The entry's focus events all went unanswered while the GUI runs (car,
+    // 0.35.2: after a USB phone left, iDrive moved to neither state): the
+    // window covers iDrive's screen without a hold, as for a phone.
+    bool unanswered;
 };
 
 /* An application's focus hold (capability `hold`, bridge 1.6): its host relays

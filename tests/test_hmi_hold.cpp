@@ -136,15 +136,38 @@ static void test_refused_focus_and_failed_start(void) {
     nbt::gui::HmiHold h;
     h.reset();
     /* iDrive ignores the parent event (a popup is open, or after a start its
-     * restored menu): retry from the entry's list, then give up. Never held,
-     * the GUI is never told to show. */
+     * restored menu): retry from the entry's list, then give up holding. Never
+     * held, the GUI is never told to show by the hold: once the last try had
+     * its second, `unanswered` has the window shown over iDrive's screen as
+     * for a phone (car, 0.35.2: after a USB phone left). */
     CHECK(h.entry(now, false) == (nbt::gui::HoldSpawn | PARENT | POLL));
     CHECK(poll_after(&h, nbt::gui::kHoldPollMs, 1) == POLL);
     CHECK(poll_after(&h, 1000, 1) == (nbt::gui::HoldReopen | POLL));
     CHECK(poll_after(&h, 1000, 1) == (nbt::gui::HoldReopen | POLL));
     CHECK(poll_after(&h, 1000, 1) == (nbt::gui::HoldReopen | POLL));
-    CHECK(h.tries == nbt::gui::kHoldTries);
-    CHECK(poll_after(&h, 1000, 1) == POLL && poll_after(&h, 5000, 1) == POLL);
+    CHECK(h.tries == nbt::gui::kHoldTries && !h.unanswered);
+    CHECK(poll_after(&h, 999, 1) == POLL && !h.unanswered);
+    CHECK(poll_after(&h, 1, 1) == POLL && h.unanswered);
+    CHECK(poll_after(&h, 5000, 1) == POLL && h.unanswered);
+    /* A late answer: the hold goes on as usual. */
+    h.focus(nbt::gui::HoldParent, 1, now);
+    CHECK(!h.unanswered);
+    CHECK(poll_after(&h, nbt::gui::kHoldPollMs, 1) == (FOCUS | POLL));
+    /* Selecting the entry again starts over. */
+    h.reset();
+    CHECK(h.entry(now, true) == (PARENT | POLL));
+    for (int i = 0; i < 4; ++i) {
+        (void)poll_after(&h, 1000, 1);
+    }
+    CHECK(h.unanswered);
+    CHECK(h.entry(now, true) == (PARENT | POLL) && !h.unanswered);
+    /* Without a GUI it never shows: the start timeout ends the hold. */
+    h.reset();
+    CHECK(h.entry(now, false) & nbt::gui::HoldSpawn);
+    for (int i = 0; i < 5; ++i) {
+        (void)poll_after(&h, 1000, 0);
+    }
+    CHECK(!h.unanswered);
     /* The reopen worked: the parent opens, the blank state follows, shown. */
     h.reset();
     CHECK(h.entry(now, true) == (PARENT | POLL));
@@ -161,6 +184,7 @@ static void test_refused_focus_and_failed_start(void) {
     CHECK(poll_after(&h, 1000, 1) == (FOCUS | POLL));
     CHECK(poll_after(&h, 1000, 1) == (FOCUS | POLL));
     CHECK(poll_after(&h, 1000, 1) == POLL && poll_after(&h, 5000, 1) == POLL);
+    CHECK(!h.unanswered); /* on the parent: iDrive answered */
     h.reset();
     CHECK(poll_after(&h, nbt::gui::kHoldPollMs, 0) == 0 && h.phase == nbt::gui::HoldIdle);
 

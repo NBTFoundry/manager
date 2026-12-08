@@ -132,8 +132,11 @@ PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool runnin
     // camera (the wake's gate wanted a safe one before opening).
     const bool safe = !parking && (contextSafe || context < 0);
     const gui::PhoneShow::Action over =
-        bare.poll(now, opening, ready, hold.parent || hold.blank, safe, context);
+        bare.poll(now, opening || hold.unanswered, ready, hold.parent || hold.blank, safe, context);
     if (over == gui::PhoneShow::Show) {
+        if (!opening) {
+            nbt_logf("hold: iDrive answered none of the entry's focus events; shown over its screen");
+        }
         shownOver(context); // plugin/hmi_key.hpp
         return PhoneShowBare;
     }
