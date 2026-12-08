@@ -43,7 +43,7 @@ whatever builds on the release, what taking it costs.
 | SDK (tag) | A new API, capability or build variable | An application must change its sources or Makefile to build with it |
 | Toolchain (`VERSION`, tag) | A new host, library or compiler release | The SDK must change more than its pin; what it builds no longer loads on a released manager |
 | Installer (`Cargo.toml`, tag) | A feature or platform | A manager release or head unit it handled is refused |
-| Phone app (`app.config.ts`, `package.json`) | A screen or feature | A manager release it worked with is refused; an Android version dropped |
+| Phone app (`app.config.ts`, `package.json`, tag) | A screen or feature | A manager release it worked with is refused; an Android version dropped |
 
 - **Pins:** a moved pin takes the level of what it changes here, not the
   level of the release it moves to. An SDK minor that only fixes an
@@ -54,7 +54,9 @@ whatever builds on the release, what taking it costs.
   began on other numbers and carry on from them by these rules.
 - **Phone app:** an update between store builds (`yarn ota`) keeps the
   number, which is part of the runtime. The next store build takes the
-  level of everything since the last one.
+  level of everything since the last one and ships from a `vX.Y.Z` tag with
+  store build number `X*1000000 + Y*1000 + Z` (distinct from local kit APK
+  sequences).
 - **Other numbers** have their own rules and do not follow `X.Y.Z`: the
   bridge version (skill `bridge-change`), the module ABI, Android version
   codes, test packages (`0.0.N`, sequence `N`, before the first release).

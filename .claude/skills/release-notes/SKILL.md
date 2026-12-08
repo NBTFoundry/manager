@@ -1,6 +1,6 @@
 ---
 name: release-notes
-description: Write the notes of a release for car owners - NBT Manager, an nf-* application, the SDK, the installer - where the file lives, what it says, how it reaches the GitHub release, and how to add or correct the notes of a release already published. Use before every release tag and whenever the user asks for release notes.
+description: Write the notes of a release for car owners - NBT Manager, an nf-* application, the SDK, the installer, the phone app - where the file lives, what it says, how it reaches the GitHub release, and how to add or correct the notes of a release already published. Use before every release tag and whenever the user asks for release notes.
 ---
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # Release notes
@@ -13,6 +13,7 @@ manager `release/notes/README.md`.
 | NBT Manager | manager `release/notes/X.Y.Z.md` | `release.yml`: the build fails without it |
 | An application (nf-*, a repository from `template`) | its `release/notes/X.Y.Z.md`, next to `package.args` (`examples`: `<folder>/release/notes/`) | `app-release.yml`: the build fails without it |
 | `community-apps` | the developer's repository, same path, at the listed commit | used when present |
+| Phone app | mobile-app `release/notes/X.Y.Z.md` | `release.yml`: the build fails without it |
 | SDK, installer, toolchains | none | by hand, right after publishing (below) |
 
 1. **Collect** since the last tag: `git log --format='%h %s%n%b' <last tag>..HEAD`.
