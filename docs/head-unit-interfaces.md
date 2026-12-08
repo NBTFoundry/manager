@@ -423,6 +423,48 @@ iDrive's screen ([controller-input.md](controller-input.md)). Event 54, popup
 53 and its state stay declared, unused, so the plugin's states keep their
 numbers.
 
+### iDrive's call screen
+
+Static findings (NBTevo_Y21432J, strings and disassembly; nothing here is
+confirmed at run time yet). Question: can the capture shim keep iDrive's
+call screen from covering an application (Android Auto shows its own call
+card) without losing the call?
+
+- **Who owns the call:** `Connectivity` (`/opt/conn/bin`) implements the
+  Telephone FBlock 0x50 (`CHBDeviceTelephoneImpl::SendMostProperty...`:
+  `CallState` 0x253, `CallInfo` 0x25A, `CallDuration` 0x254, ...). Call audio
+  is switched there too: the Bluetooth side asks its own
+  `TelAudioService` (`SwitchTelAudioMode`, `CPTelAudioController` with its own
+  `ConnectionMaster` client). iDrive's HMI holds none of the call audio
+  (`HmiMain3D` has no `SwitchTelAudio` path).
+- **How iDrive learns of a call:** `HmiMain3D` is a MOST proxy of Telephone
+  0x50 (`CPxyTelephone::CCallState`, two instances, "1. Inst" / "2. Inst"),
+  so `CallState` reaches it as MOST status messages through
+  `DSYSMOSTServer`, past the capture shim's hook. `CLM::onCallState` keeps a
+  call table by UCID.
+- **The popup:** `PCS::updateCallTables` (around `0xec9000`) decides on each
+  new ringing call: a running voice teleservice call is accepted without a
+  popup (check at `0xe06c58`); otherwise "open incoming call popup" is
+  `canMPC && noNADCall`, then a variant check, then the popup request.
+  Outgoing calls have their own screen (`openOutgoingcallstate`). With a
+  CarPlay phone, calls open CarPlay's telephone instead
+  (`CICTelephoneController.openCarPlayTelephone`).
+- **What else reads iDrive's call state:** the steering-wheel phone button
+  (`onTelephoneButtonPressed: getCallState`, then `AcceptCallStd` /
+  `HangupCallStd`), the cluster's call display (`CICActiveCallController`,
+  `CICIncomingCallController`), car data `communication.callStatus0/1`
+  (`CCdsAdapterPhone::getCallState`).
+
+So: the shim could drop Telephone 0x50 `CallState` (and `CallInfo`) status
+messages to iDrive for a call that starts while an application holds the
+screen, until that call ends. The call and its audio would stay with
+`Connectivity`; iDrive would show no call screen, and its phone button,
+cluster call display and `callStatus` car data would not see that call.
+Unknown until a car run: the payload of `CallState` (per-call UCID and
+state), whether iDrive polls it (`Get`) and so needs its answers hidden too,
+and whether the audio really needs nothing from iDrive. First step: the shim
+records Telephone 0x50 messages (diag) during a call.
+
 ### Other firmware versions
 
 ID6 Apps (MIT, `source/docs/COMPATIBILITY.md`) compared the framework
