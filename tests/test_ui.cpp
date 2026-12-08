@@ -1084,6 +1084,13 @@ static void test_update_run(void) {
     exchange(&ui, "APPROVE " DIGEST_A " normal", "OK installing");
     poll_status(&ui, "STATUS\t3\ttest\tv1\tv2\t2\t" DIGEST_A
                      "\tInstalling update\t-\tperm:0:0\trun:1:2");
+    /* The phone sends the next package as soon as this one ended: its
+     * download, never "Update not installed". */
+    poll_status(&ui, "STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package");
+    CHECK(ui.screen == nbt::gui::Progress && ui.receiving &&
+          !view_contains(&ui, "Update not installed"));
+    poll_status(&ui, "STATUS\t3\ttest\tv1\tv2\t2\t" DIGEST_A
+                     "\tInstalling update\t-\tperm:0:0\trun:1:2");
     poll_status(&ui, "STATUS\t4\ttest\tv2\t-\t0\t-\tUpdate installed");
     CHECK(ui.screen == nbt::gui::Result);
     /* Its result is polled: the run's next package takes the screen. */

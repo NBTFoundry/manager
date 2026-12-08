@@ -150,6 +150,12 @@ void updateUiStatus(UiController &ui) {
             receivingUpdate(ui, s);
             return;
         }
+        if (s.state == W_RECEIVING && runPending(ui)) {
+            // The phone sends the run's next package once this one ended: the
+            // worker then reports the download, not this outcome.
+            startReceiving(ui);
+            return;
+        }
         if (s.state == W_INSTALLING && ours) {
             workerText(ui.detail, sizeof(ui.detail), s.message);
             return;
