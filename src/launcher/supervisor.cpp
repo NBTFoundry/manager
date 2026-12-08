@@ -106,7 +106,9 @@ core::Status watch(process::ChildProcess &gui, ManagerWorker &worker, SlotStore 
             return gui.stop();
         }
         if (!running.value()) {
-            if (!trial && gui.exitStatus() == 0 && !gui.exitSignal()) {
+            // A ready GUI can be closed before its trial has run long enough.
+            // Leave that trial unconfirmed so the next open rolls it back.
+            if (gui.exitStatus() == 0 && !gui.exitSignal() && (!trial || gui.ready())) {
                 nbt_logf("GUI closed");
                 ended = Ended::Closed;
                 return core::Status();

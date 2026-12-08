@@ -1093,10 +1093,7 @@ open(root + "/worker-stopped", "w").close()
         self.assertEqual(run(STORE, self.root, "restart", 1, 1004).returncode, 0)
         self.assertEqual(int(self.state()["restarts"]), 1)
 
-    def test_gui_closing_its_pipe_just_before_exit_is_a_close(self):
-        # A GUI the user closes drops its heartbeat pipe and lease a moment
-        # before it can be reaped; dev32 took that for a crash and restarted.
-        self.baseline()
+    def assert_gui_closes_without_restart(self):
         gui = Path(self.tmp.name) / "gui-closes"
         gui.write_text('''#!/usr/bin/python3
 import fcntl, os, sys, time
@@ -1119,7 +1116,27 @@ time.sleep(0.3)
             if process.poll() is None:
                 process.kill()
                 process.wait(timeout=10)
-        self.assertEqual((self.root / "gui-starts").read_text(), "start\n")  # no restart
+        self.assertFalse((self.root / "state/manager/crash.0").exists())
+        self.assertEqual((self.root / "gui-starts").read_text(), "start\n")
+
+    def test_gui_closing_its_pipe_just_before_exit_is_a_close(self):
+        # A GUI the user closes drops its heartbeat pipe and lease a moment
+        # before it can be reaped; dev32 took that for a crash and restarted.
+        self.baseline()
+        self.assert_gui_closes_without_restart()
+
+    def test_clean_close_during_trial_leaves_rollback_for_next_launch(self):
+        self.baseline()
+        self.upload(2)
+        self.assertEqual(self.stage("update").returncode, 0)
+        self.assert_gui_closes_without_restart()
+        state = self.state()
+        self.assertEqual((state["phase"], state["slot"], int(state["restarts"])), ("trial", "1", 0))
+
+        (self.root / "gui-starts").unlink()
+        self.assert_gui_closes_without_restart()
+        state = self.state()
+        self.assertEqual((state["phase"], state["slot"], int(state["sequence"])), ("stable", "0", 1))
 
     def test_interrupted_trial_rolls_back_before_launch(self):
         self.baseline()
