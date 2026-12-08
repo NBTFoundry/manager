@@ -34,7 +34,8 @@ class ShortcutTests(unittest.TestCase):
         return path.read_text().split(" ", 1)[1].strip() if path.exists() else None
 
     def flags(self, command):
-        return command("SETTINGS test live").split("\t")[2].split("+")
+        return [f for f in command("SETTINGS test live").split("\t")[2].split("+")
+                if not f.startswith("version:")]
 
     def test_entries_are_assigned_from_the_applications_page(self):
         _, command = self.worker()

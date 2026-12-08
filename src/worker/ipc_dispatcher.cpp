@@ -60,6 +60,7 @@ core::Status IpcDispatcher::handleSettings(bool setting, char *cursor) {
     nbt_autostart autostart = {0, 0};
     int mode = 0, live = 0, files = 0, update = 0; // update: disabled until updated (app_compat.h)
     char shortcut = 0;                             // its App shortcut entry, '1'-'3'
+    char version[NBT_VERSION_MAX + 1] = "";        // the installed version, its page shows
     char *app = word(&cursor);
     char *key = setting ? word(&cursor) : NULL;
     char *val = setting ? word(&cursor) : NULL;
@@ -106,6 +107,12 @@ core::Status IpcDispatcher::handleSettings(bool setting, char *cursor) {
         if (nbt_tx_installed(root_.legacy(), app, &installed)) {
             return control_.respond("ERR settings\n");
         }
+        // "+version:<v>": a plain version only (never a '+', a tab or a space).
+        if (installed.version[0] && strspn(installed.version, "0123456789abcdefghijklmnopqrstuvwxyz"
+                                                              "ABCDEFGHIJKLMNOPQRSTUVWXYZ.-_~") ==
+                                        strlen(installed.version)) {
+            snprintf(version, sizeof(version), "%s", installed.version);
+        }
         update = nbt_bridge_check(&installed.bridge, &provider, provider.versions[0].caps, &grant,
                                   NULL, 0) != 0;
         live = !update && nbt_bridge_cap_has(grant.caps, "live-settings");
@@ -123,13 +130,14 @@ core::Status IpcDispatcher::handleSettings(bool setting, char *cursor) {
     const bool paused = autostart.failures >= NBT_AUTOSTART_FAILURE_LIMIT;
     char list[2048];
     const char shortcutFlag[] = {'+', 's', 'h', 'o', 'r', 't', 'c', 'u', 't', shortcut, 0};
-    int length = snprintf(list, sizeof(list), "SETTINGS\t%u%s%s%s%s%s%s",
+    int length = snprintf(list, sizeof(list), "SETTINGS\t%u%s%s%s%s%s%s%s%s",
                           static_cast<unsigned>(settings.count), mode ? "\t" : "",
                           mode ? (live ? "live" : "restart") : "", files ? "+files" : "",
                           !autostart.enabled ? ""
                           : paused           ? "+autostart-paused"
                                              : "+autostart",
-                          shortcut ? shortcutFlag : "", update ? "+update" : "");
+                          shortcut ? shortcutFlag : "", update ? "+update" : "",
+                          version[0] ? "+version:" : "", version);
     if (length < 0 || length >= static_cast<int>(sizeof(list))) {
         return core::Status::error(ERANGE, "settings too large");
     }

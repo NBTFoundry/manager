@@ -72,6 +72,10 @@ void buildSettings(const UiController &ui, UiView *v) {
     }
     textf(v->title, sizeof(v->title), T_APP_SETTINGS, ui.settingsApp);
     char label[kTextMax + 1];
+    if (ui.settingsVersion[0]) {
+        textf(label, sizeof(label), T_VERSION, ui.settingsVersion);
+        addLine(v, label);
+    }
     if (ui.message[0]) {
         addLine(v, ui.message);
     }

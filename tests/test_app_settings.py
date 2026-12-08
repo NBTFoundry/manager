@@ -166,7 +166,7 @@ class AppSettingsTests(unittest.TestCase):
         command = self.worker()
         reply = command("SETTINGS test live")
         self.assertGreater(len(reply), 1024)
-        self.assertTrue(reply.startswith("SETTINGS\t12\tlive\t"), reply)
+        self.assertTrue(reply.startswith("SETTINGS\t12\tlive+version:v1\t"), reply)
         self.assertEqual(command("SET test key0000000000011 fghijklmnopq"), "OK")
         values = (self.root / "data/test/settings").read_text()
         self.assertIn("key0000000000011=fghijklmnopq\n", values)

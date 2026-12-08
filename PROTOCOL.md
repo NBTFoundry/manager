@@ -359,7 +359,8 @@ Refusals are `ERR <reason>`: `app`, `busy`, `unavailable`, `invalid-command`
 or a files reason (`quota`, `space`, `count`, `size`, `type`, `name`,
 `missing`). `SETTINGS <app> live` answers `live+files` or `restart+files` (and
 `+autostart` or `+autostart-paused`, "Autostart") for
-an application granted `files`.
+an application granted `files`, and `+version:<version>` with the installed
+version its page shows.
 
 ## Package information
 

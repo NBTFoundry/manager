@@ -866,12 +866,14 @@ while not stopping:
                 self.assertEqual(command("START test"), "ERR incompatible")
                 self.assertEqual(command("STATUS").split("\t")[7], "Application needs an update")
                 # Its page still opens, to uninstall it; it offers no live settings or files.
-                self.assertEqual(command("SETTINGS test live"), "SETTINGS\t0\trestart+update")
+                self.assertRegex(command("SETTINGS test live"),
+                                 r"^SETTINGS\t0\trestart\+update\+version:[0-9A-Za-z._~-]+$")
                 self.assertFalse(lock_holder(self.host_lock) or lock_holder(self.lease))
         # An update declaring what this manager runs enables it again.
         record.write_text(declared + "bridge=1.5\nbridge-uses=\nbridge-optional=\n")
         self.assertEqual(command("LIST"), "APPS\t1\ttest")
-        self.assertEqual(command("SETTINGS test live"), "SETTINGS\t0\trestart")
+        # Its page shows the installed version.
+        self.assertRegex(command("SETTINGS test live"), r"^SETTINGS\t0\trestart\+version:[0-9A-Za-z._~-]+$")
         self.assertEqual(command("START test"), "OK")
         self.wait_for(lambda: lock_holder(self.lease))
         self.assertEqual(command("QUIT"), "OK")

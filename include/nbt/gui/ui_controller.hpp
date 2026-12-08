@@ -342,7 +342,8 @@ public:
     int shortcut = 0;        // settingsApp's App shortcut entry, 0 none (+shortcut<n>)
     int shortcutPick = 0;    // the entry being saved (R_SHORTCUT)
     int settingsUpdate = 0;  // settingsApp is disabled until updated (SETTINGS "+update")
-    StatusFacts facts;       // Settings > Status and the gamepad test (gatherStatus)
+    char settingsVersion[kIdMax + 1] = {}; // its installed version ("+version:")
+    StatusFacts facts;                     // Settings > Status and the gamepad test (gatherStatus)
     // An application's files (files_ui.hpp). Not "= {}": GCC 4.8 (QNX) flags that
     // with missing-field-initializers.
     FilesState files = FilesState();

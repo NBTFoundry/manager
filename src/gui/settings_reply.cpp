@@ -7,6 +7,7 @@
 #include "nbt/settings.h"
 #include "nbt/util.h"
 
+#include <stdio.h>
 #include <string.h>
 
 namespace nbt {
@@ -31,11 +32,12 @@ int ReplyParser::parseSettings(UiController &ui, const char *reply) {
         return -1;
     }
     // "live" or "restart", then any of "+files", "+autostart", "+autostart-paused",
-    // "+shortcut<1-3>", "+update".
+    // "+shortcut<1-3>", "+update", "+version:<installed version>".
     char *rest = NULL, *token = strtok_r(f[2], "+", &rest);
     const bool live = token && !strcmp(token, "live");
     bool files = false, autostart = false, paused = false, update = false;
     int shortcut = 0;
+    char version[sizeof(ui.settingsVersion)] = "";
     if (!live && (!token || strcmp(token, "restart"))) {
         return -1;
     }
@@ -47,6 +49,13 @@ int ReplyParser::parseSettings(UiController &ui, const char *reply) {
         const bool entry = !strncmp(token, "shortcut", 8) && token[8] >= '1' &&
                            token[8] <= '0' + NBT_SHORTCUTS && !token[9];
         shortcut = entry ? token[8] - '0' : shortcut;
+        if (!strncmp(token, "version:", 8)) {
+            if (!token[8]) {
+                return -1;
+            }
+            snprintf(version, sizeof(version), "%s", token + 8); // a longer one, cut
+            continue;
+        }
         if (strcmp(token, "files") && strcmp(token, "autostart") &&
             strcmp(token, "autostart-paused") && strcmp(token, "update") && !entry) {
             return -1;
@@ -65,6 +74,7 @@ int ReplyParser::parseSettings(UiController &ui, const char *reply) {
     ui.autostartPaused = paused;
     ui.shortcut = shortcut;
     ui.settingsUpdate = update;
+    strcpy(ui.settingsVersion, version);
     return 0;
 }
 

@@ -710,9 +710,10 @@ static void test_hold_stops_and_option_opens_settings(void) {
     CHECK(!strcmp(view(&ui).items[1], "test"));
     /* Nothing to set and not running: Start with the car and Uninstall; BACK leaves. */
     press(&ui, nbt::gui::KeyUp, 1);
-    options(&ui, "SETTINGS demo live", "SETTINGS\t0\trestart");
+    options(&ui, "SETTINGS demo live", "SETTINGS\t0\trestart+version:1.2.3-beta");
     v = view(&ui);
-    CHECK(!strcmp(v.title, "demo settings") && view_contains(&ui, "demo has no settings"));
+    CHECK(!strcmp(v.title, "demo settings") && view_contains(&ui, "demo has no settings") &&
+          view_contains(&ui, "Version 1.2.3-beta"));
     CHECK(v.itemCount == 2 && !strcmp(v.items[0], "Start with the car: off") &&
           !strcmp(v.items[1], "Uninstall demo") && v.itemStyle[1] == nbt::gui::ItemAction);
     press(&ui, nbt::gui::KeyBack, 1);
