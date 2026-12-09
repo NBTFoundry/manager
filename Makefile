@@ -28,7 +28,9 @@ NBT_CXXFLAGS = -std=c++11 -fno-exceptions -fno-rtti -fstack-protector-all -fstac
 LDLIBS += -lcrypto -lz
 # The SDK's UI kit (its pages, QR code and frame areas) and text core
 # (nbt/ui/text.hpp, behind src/gui/text.cpp): a program takes what it uses.
-SDK_KIT_LIBS = $(BUILD_DIR)/sdk/lib/libnbt-ui-host.a $(BUILD_DIR)/sdk/lib/libnbt-ui-text-host.a
+SDK_UI_LIB = $(BUILD_DIR)/sdk/lib/libnbt-ui-host.a
+SDK_TEXT_LIB = $(BUILD_DIR)/sdk/lib/libnbt-ui-text-host.a
+SDK_KIT_LIBS = $(SDK_UI_LIB) $(SDK_TEXT_LIB)
 LDLIBS += $(SDK_KIT_LIBS)
 BUILD_DIR ?= build
 # Always absolute: dependency files name their targets as built, and a
@@ -164,6 +166,15 @@ $(LAUNCHER_TESTING_LIB): $(LAUNCHER_TESTING_OBJ) $(SDK_KIT_LIBS) | $(BUILD_DIR)
 	rm -f $@
 	$(AR) rcs $@ $(filter %.o,$^)
 
+# The release image builds one host program, nbt-verify-release, and has no GL
+# headers for the kit's host library, which it does not use: it links our
+# objects from an archive that needs only the text core.
+HOST_CORE_LIB = $(BUILD_DIR)/libnbt-core.a
+
+$(HOST_CORE_LIB): $(HOST_OBJ) $(SDK_TEXT_LIB) | $(BUILD_DIR)
+	rm -f $@
+	$(AR) rcs $@ $(filter %.o,$^)
+
 LVGL_CFLAGS = $(CFLAGS) -fstack-protector-all -w
 LVGL_DEPS = $(NBT_SDK_DIR)/ui/lvgl/lv_conf.h $(NBT_SDK_DIR)/ui/lvgl/nbt_lvgl_neon.h $(LVGL_DIR)/lvgl.h
 
@@ -256,8 +267,8 @@ $(BUILD_DIR)/target-test: $(OBJ_DIR)/host/tests/test_target.o $(HOST_LIB)
 	$(HOST_LINK)
 $(BUILD_DIR)/nbt-verify: $(OBJ_DIR)/host/tools/verify.o $(HOST_LIB)
 	$(HOST_LINK)
-$(BUILD_DIR)/nbt-verify-release: $(OBJ_DIR)/host/tools/verify_release.o $(HOST_LIB)
-	$(HOST_LINK)
+$(BUILD_DIR)/nbt-verify-release: $(OBJ_DIR)/host/tools/verify_release.o $(HOST_CORE_LIB)
+	$(CXX) $(LDFLAGS) -o $@ $^ $(filter-out $(SDK_UI_LIB),$(LDLIBS))
 $(BUILD_DIR)/release-copy-probe: $(OBJ_DIR)/host/tests/release_copy_probe.o $(HOST_LIB)
 	$(HOST_LINK)
 $(BUILD_DIR)/manager-state-test: $(OBJ_DIR)/host/tests/test_manager_state.o $(HOST_LIB)
