@@ -28,7 +28,9 @@ the same placeholders.
    `sources` (SHA-256 and revision: Montserrat 9.000 from
    github.com/JulietaUla/Montserrat `fonts/ttf`, Noto Sans CJK 2.004). Then
    `git diff --stat src/gui/fonts`: only the `sc`/`jp` fonts and
-   `glyphs.json` change, unless Latin characters were added.
+   `glyphs.json` change, unless Latin characters were added. The fonts
+   hold the SDK kit's texts too (`make_fonts.py` runs the SDK's
+   `make_ui_fonts.py`): regenerate after an `sdk.ref` bump that changed them.
 4. `tests/test_gui_text.py` (part of `make test`) fails while the generated
    files or the fonts are stale.
 

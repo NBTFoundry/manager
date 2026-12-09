@@ -53,6 +53,12 @@ class GuiTextTests(unittest.TestCase):
                 missing = sorted({c for text in entries.values() for c in text if ord(c) not in have})
                 self.assertEqual(missing, [], f"{code} at {size} px: run tools/make_fonts.py")
 
+    def test_fonts_have_the_kit_texts(self):
+        # The SDK kit's texts too (pages the manager draws with the kit).
+        result = subprocess.run([sys.executable, str(ROOT / "tools" / "make_fonts.py"), "--check"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_fonts_fall_back_to_latin(self):
         for size in (14, 18, 24):
             for face in ("sc", "jp"):

@@ -179,12 +179,13 @@ $(SDK_LIB)/libnbt-lvgl-qnx-sdp.a: $(LVGL_DEPS) FORCE
 $(SDK_LIB)/libnbt-ui-text-host.a $(SDK_LIB)/libnbt-ui-text-qnx-sdp.a: FORCE
 	+$(SDK_MAKE) $@
 
-# The GUI's fonts in its languages (tools/make_fonts.py), built as LVGL is.
+# The GUI's fonts in its languages (tools/make_fonts.py), built as LVGL is;
+# nbt_font.c is their set for the SDK's kit (nbt/ui/font_set.h).
 GUI_FONT_SRC = $(sort $(wildcard src/gui/fonts/*.c))
 
 $(BUILD_DIR)/gui-fonts/%.o: src/gui/fonts/%.c $(LVGL_DEPS) $(call stamp,lvgl)
 	@mkdir -p $(dir $@)
-	$(CC) $(LVGL_CPPFLAGS) -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE $(LVGL_CFLAGS) -MMD -MP -c $< -o $@
+	$(CC) $(LVGL_CPPFLAGS) -idirafter $(NBT_SDK_DIR)/include -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE $(LVGL_CFLAGS) -MMD -MP -c $< -o $@
 
 $(BUILD_DIR)/libgui-fonts.a: $(patsubst src/gui/fonts/%.c,$(BUILD_DIR)/gui-fonts/%.o,$(GUI_FONT_SRC))
 	rm -f $@
@@ -508,7 +509,7 @@ $(QNX_LIB): $(QNX_OBJ) | $(BUILD_DIR)
 
 $(BUILD_DIR)/gui-fonts-qnx/%.o: src/gui/fonts/%.c $(LVGL_DEPS) $(call stamp,lvgl-qnx)
 	@mkdir -p $(dir $@)
-	$(QNX_LVGL_COMPILE) -c $< -o $@
+	$(QNX_LVGL_COMPILE) -Wc,-idirafter,$(NBT_SDK_DIR)/include -c $< -o $@
 
 $(BUILD_DIR)/libgui-fonts-qnx.a: $(patsubst src/gui/fonts/%.c,$(BUILD_DIR)/gui-fonts-qnx/%.o,$(GUI_FONT_SRC))
 	rm -f $@
