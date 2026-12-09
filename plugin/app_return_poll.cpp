@@ -13,8 +13,6 @@ namespace {
 
 gui::AppReturn tracker;
 uint64_t asideMs = 0; // the manager sent aside, the GUI's note awaited; 0 none
-// The GUI writes its note right after the aside signal: wait this long for it.
-const uint64_t kNoteMs = 3000;
 
 const char *causeText(gui::ReturnCause cause, bool blank) {
     return blank                            ? "iDrive came back to the manager's screen"
@@ -51,7 +49,7 @@ void pollAppReturn(gui::AppHold &appHold, uint64_t now, bool busy, bool ours, bo
             note.word = gui::ShortcutTaken;
             (void)gui::shortcutRecordWrite(gui::kAppReturnPath, note);
             asideMs = 0;
-        } else if (now < asideMs || now - asideMs > kNoteMs) {
+        } else if (gui::returnNoteWaitOver(asideMs, now)) {
             asideMs = 0; // nothing of ours was on the panel
         }
     }
