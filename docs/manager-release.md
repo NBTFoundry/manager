@@ -210,8 +210,9 @@ verifies the uploaded release, verifies the current signed slot and its GUI and
 worker before touching the inactive slot, and re-verifies the staged bytes
 before recording a pending update. It refuses to stage while the GUI lock is
 held. The launcher verifies the signed slots, records a trial before launch and
-confirms it after 10 seconds of healthy GUI and worker operation. Closing a
-ready GUI during a trial ends the session without a crash report or restart.
+confirms it after 10 seconds of healthy GUI and worker operation. A GUI that
+ends with status 0 during a trial (closed, or ended before it was ready) ends the session
+without a crash report or restart.
 An interrupted trial is rolled back on the next launch, and staging a newer
 release drops a candidate that never confirmed (staged but never opened, or a trial cut short)
 for the known-good slot first, as that launch would. The launcher and staging core serialize

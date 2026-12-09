@@ -1093,7 +1093,7 @@ open(root + "/worker-stopped", "w").close()
         self.assertEqual(run(STORE, self.root, "restart", 1, 1004).returncode, 0)
         self.assertEqual(int(self.state()["restarts"]), 1)
 
-    def assert_gui_closes_without_restart(self):
+    def assert_gui_closes_without_restart(self, beats=5):
         gui = Path(self.tmp.name) / "gui-closes"
         gui.write_text('''#!/usr/bin/python3
 import fcntl, os, sys, time
@@ -1101,13 +1101,13 @@ root = sys.argv[sys.argv.index("--test-root") + 1]
 with open(root + "/gui-starts", "a") as output:
     output.write("start\\n")
 fcntl.lockf(4, fcntl.LOCK_SH | fcntl.LOCK_NB)
-for _ in range(5):
+for _ in range(%d):
     os.write(3, b"R")
     time.sleep(0.2)
 os.close(3)
 os.close(4)
 time.sleep(0.3)
-''')
+''' % beats)
         gui.chmod(0o700)
         process = self.launch(self.worker(True), gui)
         try:
@@ -1132,6 +1132,26 @@ time.sleep(0.3)
         self.assert_gui_closes_without_restart()
         state = self.state()
         self.assertEqual((state["phase"], state["slot"], int(state["restarts"])), ("trial", "1", 0))
+
+        (self.root / "gui-starts").unlink()
+        self.assert_gui_closes_without_restart()
+        state = self.state()
+        self.assertEqual((state["phase"], state["slot"], int(state["sequence"])), ("stable", "0", 1))
+
+    def test_gui_ending_before_ready_during_trial_is_a_close(self):
+        # crash-intake#15: a trial GUI that ends with status 0 before its first
+        # 'R' (LayerManager silent, another GUI running) was reported as a crash
+        # and restarted. It is a close; the unconfirmed trial still rolls back.
+        self.baseline()
+        debug = self.root / "manager/debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        self.upload(2)
+        self.assertEqual(self.stage("update").returncode, 0)
+        self.assert_gui_closes_without_restart(beats=0)
+        state = self.state()
+        self.assertEqual((state["phase"], state["slot"], int(state["restarts"])), ("trial", "1", 0))
+        self.assertIn("GUI closed before it was ready", debug.read_text())
 
         (self.root / "gui-starts").unlink()
         self.assert_gui_closes_without_restart()

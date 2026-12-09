@@ -106,10 +106,12 @@ core::Status watch(process::ChildProcess &gui, ManagerWorker &worker, SlotStore 
             return gui.stop();
         }
         if (!running.value()) {
-            // A ready GUI can be closed before its trial has run long enough.
-            // Leave that trial unconfirmed so the next open rolls it back.
-            if (gui.exitStatus() == 0 && !gui.exitSignal() && (!trial || gui.ready())) {
-                nbt_logf("GUI closed");
+            // Status 0 is the GUI's own clean end, never restarted: closed by
+            // the user, idle, or ended at start (LayerManager silent, another
+            // GUI running) before it said ready. A trial that has not run long
+            // enough stays unconfirmed, so the next open rolls it back.
+            if (gui.exitStatus() == 0 && !gui.exitSignal()) {
+                nbt_logf(gui.ready() ? "GUI closed" : "GUI closed before it was ready");
                 ended = Ended::Closed;
                 return core::Status();
             }
