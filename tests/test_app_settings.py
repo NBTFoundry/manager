@@ -15,7 +15,7 @@ import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_app_host import BUILD, DAEMON, TEST_APP, lock_holder  # noqa: E402
+from test_app_host import BUILD, DAEMON, TEST_APP, app_holder, lock_holder  # noqa: E402
 
 
 SCHEMA = ("NBTSETTINGS1\nsetting=background|Background color|blue|blue,red,green,black\n"
@@ -181,7 +181,7 @@ class AppSettingsTests(unittest.TestCase):
         record = (self.state / "installed").read_text().replace("bridge-uses=\n", "bridge-uses=show,status\n")
         self.private("state/test/installed", record)
         self.assertEqual(command("START test"), "OK screen")
-        self.wait_for(lambda: lock_holder(self.state / "lease"))
+        self.wait_for(lambda: app_holder(self.state / "lease"))
         env = [e for e in Path(f"/proc/{lock_holder(self.state / 'lease')}/environ").read_bytes().split(b"\0") if e]
         # Plus NBT-AAD's PATH and whichever HMI runtime variables are set.
         self.assertEqual(len(env), 21 + len(hmi_runtime()))
@@ -208,7 +208,7 @@ class AppSettingsTests(unittest.TestCase):
             self.assertEqual(reader.read(), b"NBTVALUES1\nbackground=red\nsize=small\n")
         snapshot.write_text("interrupted snapshot")
         self.assertEqual(command("START test"), "OK")
-        self.wait_for(lambda: lock_holder(self.state / "lease"))
+        self.wait_for(lambda: app_holder(self.state / "lease"))
         self.assertEqual(snapshot.read_text(), (self.state / "settings").read_text())
         env = Path(f"/proc/{lock_holder(self.state / 'lease')}/environ").read_bytes().split(b"\0")
         self.assertIn(f"NBT_SETTINGS_FILE={snapshot}".encode(), env)
@@ -396,7 +396,7 @@ class AppSettingsTests(unittest.TestCase):
 
         def shown():
             self.assertEqual(command("START plain"), "OK")
-            self.wait_for(lambda: lock_holder(lease))
+            self.wait_for(lambda: app_holder(lease))
             env = Path(f"/proc/{lock_holder(lease)}/environ").read_bytes().split(b"\0")
             values = [e for e in env if e.startswith(b"NBT_LANGUAGE=")]
             self.assertEqual(len(values), 1)
@@ -427,7 +427,7 @@ class AppSettingsTests(unittest.TestCase):
         command = self.worker()
         self.assertEqual(command("SET test background green"), "OK")
         self.assertEqual(command("START test"), "OK")
-        self.wait_for(lambda: lock_holder(self.state / "lease"))
+        self.wait_for(lambda: app_holder(self.state / "lease"))
         application = lock_holder(self.state / "lease")
         environment = Path(f"/proc/{application}/environ").read_bytes().split(b"\0")
         self.assertEqual(sorted(e for e in environment if e),
@@ -439,7 +439,7 @@ class AppSettingsTests(unittest.TestCase):
         # Without a declaration only the launch mode is passed, with the HMI's runtime.
         self.assertEqual(command("START plain"), "OK")
         plain_lease = self.root / "state/plain/lease"
-        self.wait_for(lambda: lock_holder(plain_lease))
+        self.wait_for(lambda: app_holder(plain_lease))
         environment = Path(f"/proc/{lock_holder(plain_lease)}/environ").read_bytes().split(b"\0")
         self.assertEqual(sorted(e for e in environment if e),
                          sorted([f"NBT_DATA_DIR={self.root}/data/plain".encode(), b"NBT_LAUNCH=user", b"NBT_LANGUAGE=en"] +

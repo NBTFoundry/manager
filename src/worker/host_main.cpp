@@ -15,6 +15,7 @@
 #include "nbt/manager_store.h"
 #include "nbt/process/runner_path.hpp"
 #include "nbt/process/sandbox_limits.hpp"
+#include "nbt/process/spawn.hpp"
 #include "nbt/transaction.h"
 #include "nbt/worker/shortcut_dispatch.hpp"
 #include "nbt/worker/storage_report.hpp"
@@ -31,16 +32,24 @@ namespace worker {
 int hostMain(const char *root, int argc, char **argv) {
     storage::ManagedRoot rootObject;
 #ifdef NBT_TESTING
-    if (argc == 5 && !strcmp(argv[3], "--root")) {
-        root = argv[4];
-    } else if (argc != 3) {
-        return 2;
-    }
-#else
-    if (argc != 3) {
-        return 2;
-    }
+    const char *testRoot = NULL; // its hosts get the same --root
 #endif
+    if (argc < 3) {
+        return 2;
+    }
+    // Then options in pairs: "--started-fd 3" from a start that waits for
+    // the lock (spawn::detachStarted), "--root <folder>" in the tests.
+    for (int i = 3; i < argc; i += 2) {
+        if (i + 1 < argc && !strcmp(argv[i], "--started-fd") && !strcmp(argv[i + 1], "3")) {
+            process::spawn::setStarted(process::spawn::kStartedFd);
+#ifdef NBT_TESTING
+        } else if (i + 1 < argc && !strcmp(argv[i], "--root")) {
+            root = testRoot = argv[i + 1];
+#endif
+        } else {
+            return 2;
+        }
+    }
     if (!rootObject.initialize(root).ok()) {
         return 1;
     }
@@ -55,7 +64,7 @@ int hostMain(const char *root, int argc, char **argv) {
 #endif
     // An application host starts its service's host (docs/service-bridge.md).
 #ifdef NBT_TESTING
-    (void)nbt_app_host_set_self(argv[0], argc == 5 ? root : NULL);
+    (void)nbt_app_host_set_self(argv[0], testRoot);
 #else
     (void)nbt_app_host_set_self(argv[0], NULL);
 #endif

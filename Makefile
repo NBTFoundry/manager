@@ -205,7 +205,7 @@ HOST_BINS = phone-test most-monitor core-test bridge-test most-test target-test 
 HOST_BINS += apple-mux-test touch-test app-log-test crash-report-test controller-feed-test gamepad-test usb-gamepad-test focus-test app-pause-test input-trace-test capture-test capture-shim-test capture-install-probe hmi-restart-test language-test theme-test redraw-test plugin-texts
 HOST_BINS += phone-usb-probe usb-ownership-probe phone-usb-lifecycle-probe apple-port-probe
 HOST_BINS += app-menu-test focus-order-test
-HOST_BINS += app-artwork-test presentation-probe
+HOST_BINS += app-artwork-test presentation-probe spawn-started-probe
 
 host: $(addprefix $(BUILD_DIR)/,$(HOST_BINS)) $(BUILD_DIR)/libfake_dsi.so $(BUILD_DIR)/libfake_dsi_services.so $(BUILD_DIR)/libfake_dsi_base.so $(BUILD_DIR)/libfake_usbdi.so $(BUILD_DIR)/libnbt-capture-observer.so $(BUILD_DIR)/libnbt-capture-active.so
 
@@ -339,6 +339,8 @@ $(BUILD_DIR)/app-log-test: $(OBJ_DIR)/testing/tests/test_app_log.o $(TESTING_LIB
 $(BUILD_DIR)/crash-report-test: $(OBJ_DIR)/testing/tests/test_crash_report.o $(TESTING_LIB)
 	$(HOST_LINK)
 $(BUILD_DIR)/process-probe: $(OBJ_DIR)/testing/tests/process_probe.o $(TESTING_LIB)
+	$(HOST_LINK)
+$(BUILD_DIR)/spawn-started-probe: $(OBJ_DIR)/testing/tests/spawn_started_probe.o $(TESTING_LIB)
 	$(HOST_LINK)
 $(BUILD_DIR)/manager-probe: $(OBJ_DIR)/testing/tests/manager_probe.o $(TESTING_LIB)
 	$(HOST_LINK) -pthread -ldl
@@ -589,11 +591,19 @@ $(BUILD_DIR)/redraw-test-qnx: $(OBJ_DIR)/qnx/tests/test_redraw.o $(QNX_LIBS) $(G
 	$(QCC) $(QNX_VARIANT) -lang-c++ $^ -lm -o $@
 
 # Each digest the desktop prints, the car's build must print too: the same pixels.
-vm-test: $(BUILD_DIR)/redraw-test-qnx $(BUILD_DIR)/redraw-test
+# Also an application host's start as the car runs it (spawn(): the start pipe
+# reaches the host, tests/spawn_started_probe.cpp), with the car's pipe server.
+vm-test: $(BUILD_DIR)/redraw-test-qnx $(BUILD_DIR)/redraw-test $(BUILD_DIR)/spawn-started-probe-qnx
 	$(BUILD_DIR)/redraw-test --digests >$(BUILD_DIR)/redraw-digests.txt
 	set --; while read -r line; do set -- "$$@" -x "$$line"; done <$(BUILD_DIR)/redraw-digests.txt; \
 	QEMU_RUN_SECS=600 $(NBT_SDK_DIR)/tools/qnx65-vm/run.sh -c "redraw-test-qnx --digests" \
-		-c "redraw-test-qnx" "$$@" -x 'redraw-test: OK' $<
+		-c "redraw-test-qnx" -c "pipe &" -c "waitfor /dev/pipe 4" \
+		-c "spawn-started-probe-qnx /proc/boot/spawn-started-probe-qnx" \
+		"$$@" -x 'redraw-test: OK' -x 'spawn started: OK' $< $(BUILD_DIR)/spawn-started-probe-qnx \
+		$(QNX_TARGET)/armle-v7/sbin/pipe
+
+$(BUILD_DIR)/spawn-started-probe-qnx: $(OBJ_DIR)/qnx/tests/spawn_started_probe.o $(QNX_LIBS)
+	$(QCC) $(QNX_VARIANT) -lang-c++ $^ -lsocket -o $@
 
 # Exercise target ownership semantics: /dev/shmem differs from a host filesystem.
 $(BUILD_DIR)/usb-ownership-probe-qnx: $(OBJ_DIR)/qnx/tests/usb_ownership_probe.o $(QNX_LIBS)

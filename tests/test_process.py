@@ -210,5 +210,16 @@ while True:
         self.run_probe("stubborn", STUBBORN)
 
 
+
+class SpawnStartedTest(unittest.TestCase):
+    def test_a_start_waits_for_the_child_to_say_it_started(self):
+        """spawn::detachStarted(): the start pipe reaches the child as
+        descriptor 3; the start returns when the child closes it or ends, or
+        gives up after its time (the same probe runs in the QNX VM: vm-test)."""
+        probe = (BUILD / "spawn-started-probe").resolve()
+        result = subprocess.run([probe, str(probe)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("spawn started: OK", result.stdout)
+
 if __name__ == "__main__":
     unittest.main()

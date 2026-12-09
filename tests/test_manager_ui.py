@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 from phone_client import SoftwarePhone
+from test_app_host import app_holder
 import fcntl
 import hashlib
 import os
@@ -554,7 +555,7 @@ class ManagerUiTests(unittest.TestCase):
             self.assertEqual(view.lines, ["Push to start, hold to stop; OPTION for settings"])
             self.assertFalse(view.modal_title)
             deadline = time.monotonic() + 8
-            while not self.lock_holder(self.root / "state/test/lease") and time.monotonic() < deadline:
+            while not app_holder(self.root / "state/test/lease") and time.monotonic() < deadline:
                 time.sleep(0.05)
             self.assertTrue(self.lock_holder(host_lock))
             for _ in range(10):

@@ -39,6 +39,23 @@ def lock_holder(path):
         os.close(fd)
 
 
+def app_holder(path):
+    """The pid of the application holding its lease `path`, or 0. The
+    application's lock is shared (F_RDLCK); its host holds the lease alone
+    (F_WRLCK) while it prepares the start, before the application exists."""
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except FileNotFoundError:
+        return 0
+    try:
+        request = struct.pack("hhqqi", fcntl.F_WRLCK, os.SEEK_SET, 0, 0, 0)
+        reply = fcntl.fcntl(fd, fcntl.F_GETLK, request + b"\0" * 4)
+        kind, _, _, _, pid = struct.unpack("hhqqi", reply[:struct.calcsize("hhqqi")])
+        return pid if kind == fcntl.F_RDLCK else 0
+    finally:
+        os.close(fd)
+
+
 def byte_lock_holder(path, byte):
     """The pid holding a write lock on `byte` of `path`, or 0."""
     try:
@@ -701,7 +718,7 @@ while not stopping:
                 self.traced_app(uses, optional)
                 daemon, command = self.worker()
                 self.assertEqual(command("START test"), "OK")
-                self.wait_for(lambda: lock_holder(self.lease))
+                self.wait_for(lambda: app_holder(self.lease))
                 host, application = lock_holder(self.host_lock), lock_holder(self.lease)
                 self.assertFalse(show_holder(self.host_lock))
                 self.assertIn("surface=absent", self.events())
@@ -752,7 +769,7 @@ while not stopping:
         self.traced_app(uses="", optional="show", ready_delay=1.5)
         _, command = self.worker()
         self.assertEqual(command("START test"), "OK screen")
-        self.wait_for(lambda: lock_holder(self.lease))
+        self.wait_for(lambda: app_holder(self.lease))
         self.assertFalse(show_holder(self.host_lock))
         self.assertEqual(command("START test"), "ERR running")
         self.wait_for(lambda: show_holder(self.host_lock))
@@ -788,7 +805,7 @@ while not stopping:
         self.traced_app()  # no show handler in the child
         _, command = self.worker()
         self.assertEqual(command("START test"), "OK")
-        self.wait_for(lambda: lock_holder(self.lease))
+        self.wait_for(lambda: app_holder(self.lease))
         host, application = lock_holder(self.host_lock), lock_holder(self.lease)
         code = ("import fcntl, os, sys, time; fd=os.open(sys.argv[1], os.O_RDONLY); "
                 "fcntl.lockf(fd, fcntl.LOCK_SH, 1, 1); print('ready', flush=True); time.sleep(20)")
@@ -831,7 +848,7 @@ while not stopping:
         daemon, command = self.worker()
         self.assertEqual(command("RUNNING"), "RUNNING\t0")
         self.assertEqual(command("START test"), "OK")
-        self.wait_for(lambda: lock_holder(self.lease) and command("RUNNING") == "RUNNING\t1\ttest")
+        self.wait_for(lambda: app_holder(self.lease) and command("RUNNING") == "RUNNING\t1\ttest")
         self.assertEqual(command("START test"), "ERR running")
         self.assertEqual(command("STATUS").split("\t")[7], "Application already running")
         host = lock_holder(self.host_lock)
@@ -875,13 +892,13 @@ while not stopping:
         # Its page shows the installed version.
         self.assertRegex(command("SETTINGS test live"), r"^SETTINGS\t0\trestart\+version:[0-9A-Za-z._~-]+$")
         self.assertEqual(command("START test"), "OK")
-        self.wait_for(lambda: lock_holder(self.lease))
+        self.wait_for(lambda: app_holder(self.lease))
         self.assertEqual(command("QUIT"), "OK")
 
     def test_application_ends_with_its_host(self):
         _, command = self.worker()
         self.assertEqual(command("START test"), "OK")
-        self.wait_for(lambda: lock_holder(self.lease))
+        self.wait_for(lambda: app_holder(self.lease))
         host = lock_holder(self.host_lock)
         os.kill(host, signal.SIGKILL)
         # Its heartbeat pipe closes, and by contract the application exits.
@@ -889,7 +906,7 @@ while not stopping:
         self.assertEqual(command("RUNNING"), "RUNNING\t0")
         # A second host for the same application is refused while one runs.
         self.assertEqual(command("START test"), "OK")
-        self.wait_for(lambda: lock_holder(self.lease))
+        self.wait_for(lambda: app_holder(self.lease))
         result = subprocess.run([DAEMON, "--host", "test", "--root", self.root], timeout=10)
         self.assertEqual(result.returncode, 3)
         self.assertEqual(command("QUIT"), "OK")
@@ -2749,6 +2766,24 @@ event("exit")
             self.assertEqual(command("QUIT"), "OK")
         subprocess.run(["pkill", "-f", f"{runner} --mixer"], check=False)
 
+    def test_a_stop_right_after_a_start_stops_the_application(self):
+        """START answers once the application's host holds its lock, so a STOP
+        sent at once finds it running and stops it. It used to answer
+        "Application stopped" while the host came up, which then ran on and
+        refused the next START ("ERR running")."""
+        self.script_app("os.write(3, b'R')\n"
+                        "while True:\n    time.sleep(0.5)\n    os.write(3, b'R')\n")
+        _, command = self.worker()
+        for _ in range(3):
+            self.assertEqual(command("START test"), "OK")
+            self.assertEqual(command("STOP test"), "OK")
+            self.wait_for(lambda: command("STATUS").split("\t")[7] == "Application stopped")
+            # Time for a host that was still coming up to hold its lock.
+            time.sleep(0.5)
+            self.assertEqual(lock_holder(self.host_lock), 0)
+            self.assertEqual(lock_holder(self.lease), 0)
+        self.assertEqual(command("QUIT"), "OK")
+
     def test_a_changed_audio_connection_starts_a_new_mixer_when_nobody_plays(self):
         """The mixer keeps the audio connection it was started with: after the
         Native audio setting changed, the host asks it to end ("NBTMIXE") and
@@ -3030,7 +3065,7 @@ event("exit")
             "while True:\n    os.write(3, b'R')\n    time.sleep(0.5)\n")
         _, command = self.worker()
         self.assertEqual(command("START test"), "OK")
-        self.wait_for(lambda: lock_holder(self.lease))
+        self.wait_for(lambda: app_holder(self.lease))
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: "stopped by the manager" in self.app_log())
         self.assertIn("closing line 1399", self.app_log())
@@ -3049,7 +3084,7 @@ event("exit")
         # A healthy application the manager stops, then one that exits.
         self.script_app("while True:\n    os.write(3, b'R')\n    time.sleep(0.5)\n")
         self.assertEqual(command("START test"), "OK")
-        self.wait_for(lambda: lock_holder(self.lease))
+        self.wait_for(lambda: app_holder(self.lease))
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: "stopped by the manager" in self.app_log())
         self.wait_for(lambda: command("RUNNING") == "RUNNING\t0")
@@ -3091,7 +3126,7 @@ event("exit")
         # Forced fault-stop also increments the fault counter, while healthy running clears it.
         self.script_app("while True:\n    os.write(3, b'R')\n    time.sleep(0.5)\n")
         self.assertEqual(command("START test"), "OK")
-        self.wait_for(lambda: lock_holder(self.lease))
+        self.wait_for(lambda: app_holder(self.lease))
         self.assertEqual(command("STOP test fault"), "OK")
         self.wait_for(lambda: command("RUNNING") == "RUNNING\t0")
         self.assertIn("faults=1\n", guard.read_text())

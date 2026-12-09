@@ -9,6 +9,7 @@
 #include "nbt/process/host_control.hpp"
 #include "nbt/process/host_signals.hpp"
 #include "nbt/process/host_start.hpp"
+#include "nbt/process/spawn.hpp"
 #include "nbt/transaction.h"
 #include "nbt/util.h"
 
@@ -37,7 +38,9 @@ int AppHostSupervisor::run() {
     if (!output_.start()) {
         nbt_app_output_to_log(fs_); // its messages then go to the debug log, while on
     }
-    const int startCode = lockHost() >= 0 ? exitCode_ : spawnChild();
+    const int locked = lockHost();
+    spawn::started(); // a start waiting on it now finds this host running
+    const int startCode = locked >= 0 ? exitCode_ : spawnChild();
     if (startCode >= 0) {
         return startCode;
     }
