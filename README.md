@@ -198,7 +198,8 @@ and `NBT_SIM_CAR_MAKE=supra` the car's make.
 
 **Texts and fonts.** The GUI's texts are `src/gui/text/<code>.txt`, English
 defining the keys; `python3 tools/gui_text.py` turns them into
-`src/gui/text_tables.cpp`, and the fonts hold only the Chinese and Japanese
+`src/gui/text_tables.cpp` with the SDK's `tools/ui_text.py` (its text core,
+`nbt/ui/text.hpp`), and the fonts hold only the Chinese and Japanese
 characters they use (`src/gui/fonts/README.md`, `tools/make_fonts.py`).
 `tests/test_gui_text.py` fails when either is out of date.
 

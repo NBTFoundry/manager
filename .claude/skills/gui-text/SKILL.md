@@ -16,7 +16,9 @@ the same placeholders.
    the same keys. The panel shows about 40 characters in a title and 70 in a
    line; it cuts the rest.
 2. `python3 tools/gui_text.py` regenerates `include/nbt/gui/text_id.hpp` and
-   `src/gui/text_tables.cpp`; never edit those by hand.
+   `src/gui/text_tables.cpp` with the SDK's `tools/ui_text.py` (`../sdk`, or
+   `NBT_SDK_DIR`); never edit those by hand. A `#@ max N` line in `en.txt`
+   limits the texts after it to N bytes (120 by default).
 3. Chinese or Japanese text changed: regenerate the fonts (needs Pillow and fontTools):
    ```sh
    python3 tools/make_fonts.py --montserrat <Montserrat-Medium.ttf> \

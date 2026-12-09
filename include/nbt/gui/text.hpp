@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 /* The manager GUI's texts in its languages (src/gui/text/<code>.txt, generated
  * into text_id.hpp and text_tables.cpp by tools/gui_text.py), and UTF-8
- * helpers for the fixed-size buffers they are written into.
+ * helpers for the fixed-size buffers they are written into: the SDK's text
+ * core (nbt/ui/text.hpp, libnbt-ui-text) under the manager's names.
  *
- * The language shown is process state, set by the session (LanguageWatch)
- * and the Language screen; English until then. Texts take {1} and {2},
- * replaced by strings only, so a translation cannot change argument types. */
+ * The language shown is process state (nbt::ui::language), set by the
+ * session (LanguageWatch) and the Language screen; English until then. Texts
+ * take {1} and {2}, replaced by strings only, so a translation cannot change
+ * argument types. */
 #ifndef NBT_GUI_TEXT_HPP
 #define NBT_GUI_TEXT_HPP
 

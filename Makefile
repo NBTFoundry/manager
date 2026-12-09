@@ -12,9 +12,12 @@ export CC CXX
 
 CPPFLAGS += -Iinclude -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE
 # The NBT App SDK checkout (sdk.ref; CI checks that commit out): nbt-runner,
-# the test applications, and the GUI's LVGL with its configuration (the SDK's
-# UI kit, its docs/ui.md), built into $(BUILD_DIR)/sdk.
+# the test applications, and the GUI's LVGL with its configuration and text
+# core (the SDK's UI kit, its docs/ui.md), built into $(BUILD_DIR)/sdk. Its
+# headers come after ours: both have nbt/sdk/*.h and some nbt/*/ headers.
 NBT_SDK_DIR ?= $(abspath ../sdk)
+export NBT_SDK_DIR
+CPPFLAGS += -idirafter $(NBT_SDK_DIR)/include
 LVGL_DIR = $(NBT_SDK_DIR)/third_party/lvgl
 LVGL_CPPFLAGS = -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE -I$(NBT_SDK_DIR)/ui/lvgl -isystem $(LVGL_DIR)
 CPPFLAGS += $(LVGL_CPPFLAGS)
@@ -23,6 +26,9 @@ CXXFLAGS ?= -O2 -g
 NBT_CFLAGS = -std=c99 -Wall -Wextra -Werror -Wno-deprecated-declarations -fstack-protector-all
 NBT_CXXFLAGS = -std=c++11 -fno-exceptions -fno-rtti -fstack-protector-all -fstack-usage -Wall -Wextra -Werror -Wshadow -Wformat=2 -Wcast-align -Wconversion -Wsign-conversion -Wno-deprecated-declarations
 LDLIBS += -lcrypto -lz
+# The SDK's text core (nbt/ui/text.hpp) behind src/gui/text.cpp.
+SDK_TEXT_LIB = $(BUILD_DIR)/sdk/lib/libnbt-ui-text-host.a
+LDLIBS += $(SDK_TEXT_LIB)
 BUILD_DIR ?= build
 # Always absolute: dependency files name their targets as built, and a
 # relative and an absolute spelling of one object never match (dev32's kit,
@@ -140,20 +146,22 @@ $(OBJ_DIR)/testing/%.o: %.c $(call stamp,host)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(NBT_CFLAGS) -DNBT_TESTING -MMD -MP -c $< -o $@
 
-$(HOST_LIB): $(HOST_OBJ) | $(BUILD_DIR)
+# Each program links the SDK's text core after them (LDLIBS); a newer one
+# rebuilds them, so the programs relink.
+$(HOST_LIB): $(HOST_OBJ) $(SDK_TEXT_LIB) | $(BUILD_DIR)
 	rm -f $@
-	$(AR) rcs $@ $^
+	$(AR) rcs $@ $(filter %.o,$^)
 
-$(TESTING_LIB): $(TESTING_OBJ) | $(BUILD_DIR)
+$(TESTING_LIB): $(TESTING_OBJ) $(SDK_TEXT_LIB) | $(BUILD_DIR)
 	rm -f $@
-	$(AR) rcs $@ $^
+	$(AR) rcs $@ $(filter %.o,$^)
 
 LAUNCHER_TESTING_OBJ = $(filter-out $(OBJ_DIR)/testing/src/gui/ui_renderer.o $(OBJ_DIR)/testing/src/gui/gui_session.o,$(TESTING_OBJ))
 LAUNCHER_TESTING_LIB = $(BUILD_DIR)/libnbt-launcher-testing.a
 
-$(LAUNCHER_TESTING_LIB): $(LAUNCHER_TESTING_OBJ) | $(BUILD_DIR)
+$(LAUNCHER_TESTING_LIB): $(LAUNCHER_TESTING_OBJ) $(SDK_TEXT_LIB) | $(BUILD_DIR)
 	rm -f $@
-	$(AR) rcs $@ $^
+	$(AR) rcs $@ $(filter %.o,$^)
 
 LVGL_CFLAGS = $(CFLAGS) -fstack-protector-all -w
 LVGL_DEPS = $(NBT_SDK_DIR)/ui/lvgl/lv_conf.h $(NBT_SDK_DIR)/ui/lvgl/nbt_lvgl_neon.h $(LVGL_DIR)/lvgl.h
@@ -167,6 +175,8 @@ SDK_MAKE = $(MAKE) --no-print-directory -C "$(NBT_SDK_DIR)" BUILD_DIR=$(BUILD_DI
 $(SDK_LIB)/libnbt-lvgl-host.a: $(LVGL_DEPS) FORCE
 	+$(SDK_MAKE) $@
 $(SDK_LIB)/libnbt-lvgl-qnx-sdp.a: $(LVGL_DEPS) FORCE
+	+$(SDK_MAKE) $@
+$(SDK_LIB)/libnbt-ui-text-host.a $(SDK_LIB)/libnbt-ui-text-qnx-sdp.a: FORCE
 	+$(SDK_MAKE) $@
 
 # The GUI's fonts in its languages (tools/make_fonts.py), built as LVGL is.
@@ -451,7 +461,7 @@ QNX_VARIANT = -Vgcc_ntoarmv7le_gpp
 # compiler's output, so -auxbase-strip puts each .su file beside its object
 # (stack-report) instead of in the current directory.
 QNX_LVGL_CPPFLAGS = -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE -I$(NBT_SDK_DIR)/ui/lvgl -Wc,-isystem,$(LVGL_DIR)
-QNX_CXXFLAGS = $(QNX_VARIANT) -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -fstack-protector-all -fstack-usage -Wc,-auxbase-strip,$@ -O2 -D_QNX_SOURCE -Wc,-Wall -Wc,-Wextra -Wc,-Werror -Iinclude $(QNX_LVGL_CPPFLAGS) -Wc,-isystem,$(ZSTD_DIR)
+QNX_CXXFLAGS = $(QNX_VARIANT) -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -fstack-protector-all -fstack-usage -Wc,-auxbase-strip,$@ -O2 -D_QNX_SOURCE -Wc,-Wall -Wc,-Wextra -Wc,-Werror -Iinclude -Wc,-idirafter,$(NBT_SDK_DIR)/include $(QNX_LVGL_CPPFLAGS) -Wc,-isystem,$(ZSTD_DIR)
 QNX_AR ?= ntoarmv7-ar
 QNX_READELF ?= ntoarmv7-readelf
 QNX_NM ?= ntoarmv7-nm
@@ -468,6 +478,8 @@ QNX_DEPFLAGS = -Wp,-MMD,$(@:.o=.d) -Wp,-MP -Wp,-MT,$@
 QNX_ZSTD_OBJ = $(patsubst $(ZSTD_DIR)/%.c,$(OBJ_DIR)/qnx/zstd/%.o,$(ZSTD_SRC))
 QNX_OBJ = $(patsubst %.cpp,$(OBJ_DIR)/qnx/%.o,$(NBT_SRC)) $(patsubst %.c,$(OBJ_DIR)/qnx/%.o,$(NBT_LIB_C)) $(QNX_ZSTD_OBJ)
 QNX_LIB = $(BUILD_DIR)/libnbt-qnx.a
+# What QNX programs link: our library, then the SDK's text core.
+QNX_LIBS = $(QNX_LIB) $(SDK_LIB)/libnbt-ui-text-qnx-sdp.a
 
 $(OBJ_DIR)/qnx/%.o: %.cpp $(call stamp,qnx)
 	@mkdir -p $(dir $@)
@@ -510,14 +522,14 @@ $(OBJ_DIR)/qnx/apps/manager/main-versioned.o: apps/manager/main.cpp $(BUILD_DIR)
 	@mkdir -p $(dir $@)
 	$(QCC) $(QNX_CXXFLAGS) $(if $(MANAGER_VERSION),'-DNBT_MANAGER_VERSION="$(MANAGER_VERSION)"') $(QNX_DEPFLAGS) -c $< -o $@
 
-qnx: $(QNX_LIB) $(QNX_TARGET)/armle-v7/lib/libusbdi.a $(GUI_LVGL_QNX_LIBS) $(OBJ_DIR)/qnx/apps/managerd/main.o $(OBJ_DIR)/qnx/apps/manager/launcher.o $(OBJ_DIR)/qnx/apps/manager/main-versioned.o $(OBJ_DIR)/qnx/tools/verify_release.o $(OBJ_DIR)/qnx/apps/most-monitor/main.o | $(BUILD_DIR)
+qnx: $(QNX_LIBS) $(QNX_TARGET)/armle-v7/lib/libusbdi.a $(GUI_LVGL_QNX_LIBS) $(OBJ_DIR)/qnx/apps/managerd/main.o $(OBJ_DIR)/qnx/apps/manager/launcher.o $(OBJ_DIR)/qnx/apps/manager/main-versioned.o $(OBJ_DIR)/qnx/tools/verify_release.o $(OBJ_DIR)/qnx/apps/most-monitor/main.o | $(BUILD_DIR)
 	test -n "$(QNX_SCREEN_LIBDIR)"
 	mkdir -p $(QNX_UNSTRIPPED)
-	$(QCC) $(QNX_VARIANT) -lang-c++ $(OBJ_DIR)/qnx/apps/managerd/main.o $(QNX_LIB) $(QNX_TARGET)/armle-v7/lib/libusbdi.a -lcrypto -lz -lsocket -o $(QNX_UNSTRIPPED)/nbt-managerd-qnx
-	$(QCC) $(QNX_VARIANT) -lang-c++ $(OBJ_DIR)/qnx/apps/manager/launcher.o $(QNX_LIB) -lcrypto -lz -o $(QNX_UNSTRIPPED)/nbt-manager-launcher
-	$(QCC) $(QNX_VARIANT) -lang-c++ $(OBJ_DIR)/qnx/apps/manager/main-versioned.o $(QNX_LIB) $(QNX_TARGET)/armle-v7/lib/libusbdi.a $(GUI_LVGL_QNX_LIBS) -L$(QNX_SCREEN_LIBDIR) -lscreen -lcrypto -lsocket -lm -o $(QNX_UNSTRIPPED)/nbt-manager-gui
-	$(QCC) $(QNX_VARIANT) -lang-c++ $(OBJ_DIR)/qnx/tools/verify_release.o $(QNX_LIB) -lcrypto -o $(QNX_UNSTRIPPED)/nbt-verify-release-qnx
-	$(QCC) $(QNX_VARIANT) -lang-c++ $(OBJ_DIR)/qnx/apps/most-monitor/main.o $(QNX_LIB) -lsocket -lcrypto -o $(QNX_UNSTRIPPED)/most-monitor-qnx
+	$(QCC) $(QNX_VARIANT) -lang-c++ $(OBJ_DIR)/qnx/apps/managerd/main.o $(QNX_LIBS) $(QNX_TARGET)/armle-v7/lib/libusbdi.a -lcrypto -lz -lsocket -o $(QNX_UNSTRIPPED)/nbt-managerd-qnx
+	$(QCC) $(QNX_VARIANT) -lang-c++ $(OBJ_DIR)/qnx/apps/manager/launcher.o $(QNX_LIBS) -lcrypto -lz -o $(QNX_UNSTRIPPED)/nbt-manager-launcher
+	$(QCC) $(QNX_VARIANT) -lang-c++ $(OBJ_DIR)/qnx/apps/manager/main-versioned.o $(QNX_LIBS) $(QNX_TARGET)/armle-v7/lib/libusbdi.a $(GUI_LVGL_QNX_LIBS) -L$(QNX_SCREEN_LIBDIR) -lscreen -lcrypto -lsocket -lm -o $(QNX_UNSTRIPPED)/nbt-manager-gui
+	$(QCC) $(QNX_VARIANT) -lang-c++ $(OBJ_DIR)/qnx/tools/verify_release.o $(QNX_LIBS) -lcrypto -o $(QNX_UNSTRIPPED)/nbt-verify-release-qnx
+	$(QCC) $(QNX_VARIANT) -lang-c++ $(OBJ_DIR)/qnx/apps/most-monitor/main.o $(QNX_LIBS) -lsocket -lcrypto -o $(QNX_UNSTRIPPED)/most-monitor-qnx
 	for name in $(QNX_EXECUTABLES); do $(QNX_STRIP) -o $(BUILD_DIR)/$$name $(QNX_UNSTRIPPED)/$$name || exit 1; done
 	cp $(OBJ_DIR)/qnx/src/gui/worker_client.o $(BUILD_DIR)/client-qnx.o
 	cp $(OBJ_DIR)/qnx/src/launcher/slot_state.o $(BUILD_DIR)/manager-state-qnx.o
@@ -566,7 +578,7 @@ qnx-runner: | $(BUILD_DIR)
 # The renderer's partial redraws as the car runs them (NEON LVGL), in the QNX
 # 6.5 VM (the SDK's tools/qnx65-vm), which refuses misaligned accesses as the
 # head unit does.
-$(BUILD_DIR)/redraw-test-qnx: $(OBJ_DIR)/qnx/tests/test_redraw.o $(QNX_LIB) $(GUI_LVGL_QNX_LIBS)
+$(BUILD_DIR)/redraw-test-qnx: $(OBJ_DIR)/qnx/tests/test_redraw.o $(QNX_LIBS) $(GUI_LVGL_QNX_LIBS)
 	$(QCC) $(QNX_VARIANT) -lang-c++ $^ -lm -o $@
 
 # Each digest the desktop prints, the car's build must print too: the same pixels.
@@ -577,10 +589,10 @@ vm-test: $(BUILD_DIR)/redraw-test-qnx $(BUILD_DIR)/redraw-test
 		-c "redraw-test-qnx" "$$@" -x 'redraw-test: OK' $<
 
 # Exercise target ownership semantics: /dev/shmem differs from a host filesystem.
-$(BUILD_DIR)/usb-ownership-probe-qnx: $(OBJ_DIR)/qnx/tests/usb_ownership_probe.o $(QNX_LIB)
+$(BUILD_DIR)/usb-ownership-probe-qnx: $(OBJ_DIR)/qnx/tests/usb_ownership_probe.o $(QNX_LIBS)
 	$(QCC) $(QNX_VARIANT) -lang-c++ $^ -o $@
 
-$(BUILD_DIR)/phone-usb-lifecycle-probe-qnx: $(OBJ_DIR)/qnx/tests/phone_usb_lifecycle_probe.o $(QNX_LIB)
+$(BUILD_DIR)/phone-usb-lifecycle-probe-qnx: $(OBJ_DIR)/qnx/tests/phone_usb_lifecycle_probe.o $(QNX_LIBS)
 	$(QCC) $(QNX_VARIANT) -lang-c++ $^ $(QNX_TARGET)/armle-v7/lib/libusbdi.a -lsocket -o $@
 
 .PHONY: vm-usb-test
