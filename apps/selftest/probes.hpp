@@ -94,15 +94,17 @@ private:
 };
 
 /* `touch`: a screen tap within `limitMs`, then `swipe`: a drag to the right
- * over a quarter of the screen's width (module). */
+ * over a quarter of the screen's width (module). The touches come as they
+ * came (nbt::ui::InputObserver), not as the moves they make. */
 class TouchProbe {
 public:
     TouchProbe()
-        : pointer_(), down_(false), tapped_(false), active_(false), tapPassed_(false), x_(0), y_(0),
-          downX_(0), travel_(0), width_(1280) {
+        : down_(false), tapped_(false), active_(false), tapPassed_(false), x_(0), y_(0), downX_(0),
+          travel_(0), width_(1280) {
     }
     void reset();
-    void poll(int fd, int width, int height);
+    /* A touch of the screen, `width` pixels wide. */
+    void touched(const nbt::touch::Event &event, int width);
     bool finish(uint64_t elapsedMs, uint64_t limitMs, int fd, bool back, Report &report);
     /* The swipe; skipped at once when the tap did not pass. */
     bool finishSwipe(uint64_t elapsedMs, uint64_t limitMs, bool back, Report &report);
@@ -117,8 +119,6 @@ public:
     }
 
 private:
-    static void onTouch(void *context, const nbt::touch::Event &event);
-    nbt::touch::Pointer pointer_;
     bool down_, tapped_, active_, tapPassed_;
     int x_, y_, downX_, travel_, width_;
 };

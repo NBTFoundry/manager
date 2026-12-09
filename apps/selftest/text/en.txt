@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MPL-2.0
+# The self test applications' texts in NBT Manager's seven languages, on the
+# car's screen and the phone page: one `key = text` per line, the same keys in
+# every file. `make selftest-text` turns them into ../text.hpp and ../text.cpp
+# (the SDK's tools/ui_text.py) and the Chinese and Japanese characters into
+# ../fonts (tools/make_ui_fonts.py); the tests fail while either is stale.
+title = NBT Manager self test
+bars = Colour bars
+bars_tone = Colour bars and a rising tone
+turn = Turn the iDrive controller.
+push = Push the iDrive controller.
+tap = Tap the screen, or press BACK to skip.
+swipe = Swipe to the right, or press BACK to skip.
+tap_here = Tap here
+swipe_here = Swipe to the right
+checking = Checking...
+asking = Asking the car: {1} of {2}
+result = {1} passed, {2} failed
+progress = Self test
+answer = Answer from the phone
+answered = The phone answered.

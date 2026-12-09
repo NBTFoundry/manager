@@ -49,7 +49,7 @@ export BUILD_DIR DIST_DIR MANAGER_VERSION MANAGER_SEQUENCE MANAGER_COMPAT
 export MANAGER_SIGNING_KEY MANAGER_PUBLIC_KEY APPS_PUBLIC_KEY CARGO NBT_INSTALLER_DIR
 export INSTALLER_TARGET_DIR
 
-.PHONY: all host release installer-release test clean simulator run-simulator qnx qnx-plugin qnx-capture qnx-runner qnx-check vm-test test-apps selftest-apps selftest-host plugin-resources windows-kit kit check-cxx check-static-init stack-report pre-commit format fuzz FORCE tsan
+.PHONY: all host release installer-release test clean simulator run-simulator qnx qnx-plugin qnx-capture qnx-runner qnx-check vm-test test-apps selftest-apps selftest-host selftest-vm-test plugin-resources windows-kit kit check-cxx check-static-init stack-report pre-commit format fuzz FORCE tsan
 all: release
 
 # The whole kit procedure from a clean commit: QNX checks, kit, copy to the
@@ -542,6 +542,11 @@ selftest-apps: | $(BUILD_DIR)
 
 selftest-host: | $(BUILD_DIR)
 	+$(MAKE) -f apps/selftest/selftest.mk BUILD_DIR=$(BUILD_DIR) NBT_SDK_DIR=$(NBT_SDK_DIR) host
+
+# Their screens in the QNX 6.5 VM (QNX_ENV, QNX_SCREEN_LIBDIR for nbt-runner).
+selftest-vm-test: | $(BUILD_DIR)
+	+$(MAKE) -f apps/selftest/selftest.mk BUILD_DIR=$(BUILD_DIR) NBT_SDK_DIR=$(NBT_SDK_DIR) \
+		QNX_ENV="$(QNX_ENV)" QNX_SCREEN_LIBDIR="$(QNX_SCREEN_LIBDIR)" vm-test
 
 qnx-runner: | $(BUILD_DIR)
 	test -n "$(QNX_ENV)" -a -n "$(QNX_SCREEN_LIBDIR)"

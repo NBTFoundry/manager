@@ -4,8 +4,9 @@
 // guest and a module. Each checks what the manager gives it and writes its
 // report for the manager; the module (NBT_SELFTEST_INTERACTIVE) also plays a
 // rising tone and asks for a turn and a push of the controller, a tap and a
-// swipe. All of them show colour bars, which the driver is asked about, and
-// publish a phone page with a button the phone app presses when taking part.
+// swipe. All of them show colour bars, which the driver is asked about, on the
+// SDK's UI kit in the manager's look and language, and publish a phone page
+// with a button the phone app presses when taking part.
 #include "probes.hpp"
 #include "report.hpp"
 #include "view.hpp"
@@ -15,14 +16,17 @@
 #include "nbt/app/companion.hpp"
 #include "nbt/app/lifecycle.hpp"
 #include "nbt/app/log.hpp"
-#include "nbt/app/video.hpp"
-#include "nbt/controller/input.hpp"
+#include "nbt/ui/window.hpp"
 
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+
+/* fonts/ (make selftest-text): the Chinese and Japanese characters of text/,
+ * on the kit's Latin fonts. */
+extern "C" const nbt_ui_font_set selftest_fonts;
 
 #ifndef NBT_SELFTEST_FORM
 #define NBT_SELFTEST_FORM "native"
@@ -47,7 +51,6 @@
 
 namespace {
 
-using nbt::frontend::Overlay;
 using namespace selftest;
 
 // The colour bars: long enough to be seen, and in the module for the whole
@@ -58,13 +61,28 @@ struct Controls {
     bool turned, pushed, back;
 };
 
-void onController(void *context, const nbt_controller_wire_state &,
-                  const nbt::controller::Event &event) {
-    Controls &c = *static_cast<Controls *>(context);
-    c.turned = c.turned || event.rotation != 0;
-    c.pushed = c.pushed || (event.pressed & NBT_CONTROLLER_PUSH);
-    c.back = c.back || (event.pressed & NBT_CONTROLLER_BACK);
-}
+/* The controller and the touches as they came: the window turns them into
+ * moves too (a drag to the right is BACK there), which the test has no use
+ * for. */
+class Inputs : public nbt::ui::InputObserver {
+public:
+    Inputs(Controls &controls, selftest::TouchProbe &touch, const nbt::ui::Window &window)
+        : controls_(controls), touch_(touch), window_(window) {
+    }
+    void on_controller(const nbt_controller_wire_state &, const nbt::controller::Event &event) {
+        controls_.turned = controls_.turned || event.rotation != 0;
+        controls_.pushed = controls_.pushed || (event.pressed & NBT_CONTROLLER_PUSH);
+        controls_.back = controls_.back || (event.pressed & NBT_CONTROLLER_BACK);
+    }
+    void on_touch(const nbt::touch::Event &event) {
+        touch_.touched(event, window_.width());
+    }
+
+private:
+    Controls &controls_;
+    selftest::TouchProbe &touch_;
+    const nbt::ui::Window &window_;
+};
 
 void beginTouch(Phase &phase, uint64_t &phaseAt, uint64_t now, Controls &controls,
                 selftest::TouchProbe &touch) {
@@ -74,7 +92,14 @@ void beginTouch(Phase &phase, uint64_t &phaseAt, uint64_t now, Controls &control
     phaseAt = now;
 }
 
-int idle(nbt::app::Lifecycle &lifecycle) { // a health check: nothing to test
+/* A health check has nothing to test: the screens drawn once, off screen. */
+int idle(nbt::app::Lifecycle &lifecycle) {
+    nbt::ui::Window window;
+    const nbt::ui::WindowConfig look = {"NBT Manager self test", 0, 0, false, &selftest_fonts, 0};
+    if (window.open(lifecycle, look)) {
+        drawScreens(window);
+        window.close();
+    }
     if (!lifecycle.send_ready()) {
         return 1;
     }
@@ -102,10 +127,10 @@ int main(int argc, char **argv) {
     Report report(NBT_SELFTEST_FORM);
     selftest::checkBridge(lifecycle, NBT_SELFTEST_CAPS, report);
     selftest::checkDenied(lifecycle, NBT_SELFTEST_CAPS, report);
-    nbt::app::VideoEgl video;
-    Overlay overlay;
-    const nbt::app::VideoConfig window = {"NBT Manager self test", 1280, 480};
-    if (!video.init(lifecycle.surface_id(), &window) || !overlay.init()) {
+    nbt::ui::Window window;
+    const nbt::ui::WindowConfig look = {"NBT Manager self test", 0, 0, false, &selftest_fonts, 0};
+    const bool shown = window.open(lifecycle, look);
+    if (!shown) {
         report.set("screen", selftest::kFail, "no window");
     }
     if (!lifecycle.send_ready()) {
@@ -137,15 +162,19 @@ int main(int argc, char **argv) {
     if (!paged) {
         report.set("phone", selftest::kFail, "not granted");
     }
-    nbt::controller::Input input;
     Controls controls = {false, false, false};
     selftest::TouchProbe touch;
+    Inputs inputs(controls, touch, window);
+    window.observe(&inputs);
+    selftest::Screen screen;
+    nbt::ui::Page shownPage;
+    bool quit = false;
     const uint64_t start = now;
     uint64_t phaseAt = start, framesAt = 0;
     unsigned frames = 0;
     Phase phase = kBars;
     while (phase != kDone) {
-        if (lifecycle.stopping()) {
+        if (lifecycle.stopping() || quit) {
             if (NBT_SELFTEST_INTERACTIVE && !report.has("controller")) {
                 report.set("controller", selftest::kSkip, "stopped");
             }
@@ -159,12 +188,12 @@ int main(int argc, char **argv) {
         }
         now = nbt::app::monotonic_ms();
         lifecycle.tick(now, "Self test", NULL);
-        (void)lifecycle.consume_show_requested(); // every frame is drawn again anyway
-        if (lifecycle.controller_fd() >= 0) {
-            input.poll(lifecycle.controller_fd(), &onController, &controls);
+        (void)lifecycle.consume_show_requested(); // always on screen: nothing to bring forward
+        window.poll(now);
+        for (nbt::ui::NavEvent event; window.next(now, &event);) {
+            // BACK held long, or the desktop's window closed: the test ends there.
+            quit = quit || window.handle(shownPage, event).kind == nbt::ui::Action::kQuit;
         }
-        touch.poll(lifecycle.touch_fd(), video.ready() ? video.window_width() : 1280,
-                   video.ready() ? video.window_height() : 480);
         carData.poll(now, report);
         const bool diagDone = !NBT_SELFTEST_CHANNELS || diag.poll(report);
         if (paged) { // published at some frame: one failed write is no failure
@@ -224,14 +253,20 @@ int main(int argc, char **argv) {
                 nbt::app::log_info("cannot write the report in %s", lifecycle.data_dir());
             }
         }
-        if (video.ready()) {
-            draw(video, overlay, phase, touch, report,
-                 NBT_SELFTEST_CHANNELS && !diagDone && diag.step() < selftest::DiagProbe::steps()
-                     ? diag.step() + 1
-                     : 0);
-            frames += phase == kBars ? 1 : 0;
+        if (shown) {
+            const int crossing =
+                phase == kBars ? static_cast<int>((now - phaseAt) * 1000 / kBarsMs) : -1;
+            screen.fill(shownPage, phase, crossing, touch, report,
+                        NBT_SELFTEST_CHANNELS && !diagDone &&
+                                diag.step() < selftest::DiagProbe::steps()
+                            ? diag.step() + 1
+                            : 0);
+            if (window.show(shownPage, now) && phase == kBars) {
+                ++frames;
+            }
         }
-        usleep(16000);
+        // While the bars are shown, a frame each time the line moves on.
+        window.wait(phase == kBars ? 16 : 50);
     }
     if (phase != kDone && !report.write(lifecycle.data_dir())) {
         nbt::app::log_info("cannot write the report in %s", lifecycle.data_dir());
@@ -241,8 +276,8 @@ int main(int argc, char **argv) {
                        static_cast<unsigned>(report.count(selftest::kFail)),
                        static_cast<unsigned>(report.count(selftest::kSkip)));
     audio.close();
-    overlay.shutdown();
-    video.shutdown();
+    window.observe(NULL);
+    window.close();
     lifecycle.close_fds();
     if (NBT_SELFTEST_CRASH && phase == kDone) {
         nbt::app::log_info("ending with status 125 on purpose: the crash report check");

@@ -1,22 +1,55 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "view.hpp"
 
-#include <GLES2/gl2.h>
+#include "text.hpp"
+
+#include "nbt/app/log.hpp"
+#include "nbt/ui/draw.hpp"
+#include "nbt/ui/text.hpp"
+
 #include <stdio.h>
+#include <string.h>
 
 #ifndef NBT_SELFTEST_FORM
 #define NBT_SELFTEST_FORM "native"
+#endif
+#ifndef NBT_SELFTEST_INTERACTIVE
+#define NBT_SELFTEST_INTERACTIVE 0
 #endif
 
 namespace selftest {
 namespace {
 
-using nbt::frontend::Overlay;
+namespace draw = nbt::ui::draw;
+using draw::px;
 
-const uint32_t kWhite = 0xffffffffu, kGrey = 0xb0b8c0ffu;
+const uint32_t kRed = 0xd02020, kGreen = 0x20b040, kBlue = 0x2050e0, kWhite = 0xffffff;
+const uint32_t kTarget = 0x102818, kTouched = 0x308040;
 
-void centred(Overlay &o, int width, int top, int scale, const char *text, uint32_t rgba) {
-    o.text((width - Overlay::text_width(text, scale)) / 2, top, scale, text, rgba);
+/* What the drawing shows, digested (Custom::key): FNV-1a. */
+uint32_t digest(const int *values, size_t count) {
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < count; ++i) {
+        h = (h ^ static_cast<uint32_t>(values[i])) * 16777619u;
+    }
+    return h;
+}
+
+const char *prompt(Phase phase) {
+    switch (phase) {
+    case kBars:
+        return tr(NBT_SELFTEST_INTERACTIVE ? T_BARS_TONE : T_BARS);
+    case kTurn:
+        return tr(T_TURN);
+    case kPush:
+        return tr(T_PUSH);
+    case kTouch:
+        return tr(T_TAP);
+    case kSwipe:
+        return tr(T_SWIPE);
+    default:
+        return tr(T_CHECKING);
+    }
 }
 
 } // namespace
@@ -43,75 +76,117 @@ void sweep(void *context, int16_t *out, int frames) {
     }
 }
 
-void draw(nbt::app::VideoEgl &video, Overlay &overlay, Phase phase,
-          const selftest::TouchProbe &touch, const Report &report, unsigned diagStep) {
-    const int w = video.window_width(), h = video.window_height();
-    const int scale = Overlay::scale_for(h), glyph = Overlay::kGlyph;
-    glViewport(0, 0, w, h);
-    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    overlay.begin(w, h);
-    const int top = h / 5, bar = h * 3 / 5;
-    overlay.box(0, top, w / 3, bar, 0xd02020ffu);
-    overlay.box(w / 3, top, w - 2 * (w / 3), bar, 0x20b040ffu);
-    overlay.box(w - w / 3, top, w / 3, bar, 0x2050e0ffu);
-    if (phase == kTouch || phase == kSwipe) {
-        const int bw = phase == kSwipe ? w * 2 / 3 : w / 3, bh = bar / 2;
-        const int bx = (w - bw) / 2, by = top + (bar - bh) / 2;
-        const int border = 4 * scale;
-        overlay.box(bx, by, bw, bh, kWhite);
-        overlay.box(bx + border, by + border, bw - 2 * border, bh - 2 * border,
-                    touch.active() ? 0x308040ffu : 0x102818ffu);
-        centred(overlay, w, by + (bh - glyph * 2 * scale) / 2, 2 * scale,
-                phase == kSwipe ? "SWIPE TO THE RIGHT" : "TAP HERE", kWhite);
-        if (touch.active()) {
-            const int mark = 6 * scale;
-            overlay.box(touch.x() - mark, touch.y() - mark, 2 * mark, 2 * mark, kWhite);
+Screen::Screen() : phase_(kBars), crossing_(-1), x_(0), y_(0), finger_(false) {
+    memset(&custom_, 0, sizeof(custom_));
+    custom_.draw = &Screen::draw;
+    custom_.context = this;
+    line_[0] = 0;
+}
+
+void Screen::fill(nbt::ui::Page &page, Phase phase, int crossing, const TouchProbe &touch,
+                  const Report &report, unsigned diagStep) {
+    phase_ = phase;
+    crossing_ = crossing;
+    const bool target = phase == kTouch || phase == kSwipe;
+    finger_ = target && touch.active();
+    x_ = finger_ ? touch.x() : 0;
+    y_ = finger_ ? touch.y() : 0;
+    const int shown[] = {phase_, crossing_, finger_, x_, y_, nbt::ui::language()};
+    custom_.key = digest(shown, sizeof(shown) / sizeof(shown[0]));
+
+    char a[16], b[16];
+    if (phase == kFinish && diagStep) {
+        snprintf(a, sizeof(a), "%u", diagStep);
+        snprintf(b, sizeof(b), "%u", DiagProbe::steps());
+        nbt::ui::textf(line_, sizeof(line_), tr(T_ASKING), a, b);
+    } else if (phase == kDone) {
+        snprintf(a, sizeof(a), "%u", static_cast<unsigned>(report.count(kPass)));
+        snprintf(b, sizeof(b), "%u", static_cast<unsigned>(report.count(kFail)));
+        nbt::ui::textf(line_, sizeof(line_), tr(T_RESULT), a, b);
+    } else {
+        snprintf(line_, sizeof(line_), "%s", prompt(phase));
+    }
+    page = nbt::ui::Page();
+    page.title = tr(T_TITLE);
+    page.add_line(line_);
+    page.aside = NBT_SELFTEST_FORM; // muted: the line in the foreground
+    page.custom = &custom_;
+}
+
+int Screen::draw(void *context, const nbt::ui::DrawContext &where) {
+    const Screen &s = *static_cast<const Screen *>(context);
+    lv_obj_t *screen = where.screen;
+    const int32_t left = where.left, top = where.top;
+    const int32_t w = where.right - where.left, h = where.bottom - where.top;
+    const int32_t third = w / 3;
+    if (!draw::box(screen, left, top, third, h, kRed, LV_OPA_COVER, 0) ||
+        !draw::box(screen, left + third, top, w - 2 * third, h, kGreen, LV_OPA_COVER, 0) ||
+        !draw::box(screen, left + w - third, top, third, h, kBlue, LV_OPA_COVER, 0)) {
+        return -1;
+    }
+    if (s.crossing_ >= 0) {
+        const int32_t x = left + (w - px(3)) * s.crossing_ / 1000;
+        if (!draw::box(screen, x, top, px(3), h, kWhite, LV_OPA_COVER, 0)) {
+            return -1;
         }
     }
-    centred(overlay, w, glyph * scale / 2, 2 * scale, "NBT MANAGER SELF TEST", kWhite);
-    char line[64];
-    if (phase == kTurn) {
-        snprintf(line, sizeof(line), "TURN THE CONTROLLER");
-    } else if (phase == kPush) {
-        snprintf(line, sizeof(line), "PUSH THE CONTROLLER");
-    } else if (phase == kTouch) {
-        snprintf(line, sizeof(line), "TAP THE SCREEN (BACK TO SKIP)");
-    } else if (phase == kSwipe) {
-        snprintf(line, sizeof(line), "SWIPE RIGHT (BACK TO SKIP)");
-    } else if (phase == kFinish && diagStep) {
-        snprintf(line, sizeof(line), "%s: ASKING THE CAR %u/%u", NBT_SELFTEST_FORM, diagStep,
-                 selftest::DiagProbe::steps());
-    } else if (phase == kDone) {
-        snprintf(line, sizeof(line), "%s: %u OK, %u FAILED", NBT_SELFTEST_FORM,
-                 static_cast<unsigned>(report.count(selftest::kPass)),
-                 static_cast<unsigned>(report.count(selftest::kFail)));
-    } else {
-        snprintf(line, sizeof(line), "%s", NBT_SELFTEST_FORM);
+    if (s.phase_ != kTouch && s.phase_ != kSwipe) {
+        return 0;
     }
-    for (char *c = line; *c; ++c) {
-        *c = static_cast<char>(*c >= 'a' && *c <= 'z' ? *c - 32 : *c);
+    const int32_t bw = s.phase_ == kSwipe ? w * 2 / 3 : w / 3, bh = h / 2;
+    const int32_t bx = left + (w - bw) / 2, by = top + (h - bh) / 2, border = px(2);
+    lv_obj_t *edge = draw::box(screen, bx, by, bw, bh, kWhite, LV_OPA_COVER, px(8));
+    lv_obj_t *inside = edge ? draw::box(edge, border, border, bw - 2 * border, bh - 2 * border,
+                                        s.finger_ ? kTouched : kTarget, LV_OPA_COVER, px(6))
+                            : NULL;
+    const lv_font_t *font = where.fonts.title;
+    const int32_t text_y = (bh - 2 * border - lv_font_get_line_height(font)) / 2;
+    lv_obj_t *label = inside
+                          ? draw::label(inside, tr(s.phase_ == kSwipe ? T_SWIPE_HERE : T_TAP_HERE),
+                                        font, kWhite, 0, text_y, bw - 2 * border)
+                          : NULL;
+    if (!label) {
+        return -1;
     }
-    centred(overlay, w, top + bar + glyph * scale / 2, 2 * scale, line,
-            phase == kTurn || phase == kPush || phase == kTouch || phase == kSwipe ? kWhite
-                                                                                   : kGrey);
-    overlay.end();
-    video.swap();
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+    if (s.finger_) {
+        const int32_t mark = px(12);
+        if (!draw::box(screen, s.x_ - mark / 2, s.y_ - mark / 2, mark, mark, kWhite, LV_OPA_COVER,
+                       LV_RADIUS_CIRCLE)) {
+            return -1;
+        }
+    }
+    return 0;
+}
+
+void drawScreens(nbt::ui::Window &window) {
+    const char *const names[] = {"bars", "turn", "push", "touch", "swipe", "finish", "done"};
+    Screen screen;
+    TouchProbe touch;
+    const nbt::touch::Event finger = {nbt::touch::Down, window.width() / 2,
+                                      window.height() * 3 / 5};
+    touch.touched(finger, window.width());
+    Report report(NBT_SELFTEST_FORM);
+    for (int phase = kBars; phase <= kDone; ++phase) {
+        nbt::ui::Page page;
+        screen.fill(page, static_cast<Phase>(phase), phase == kBars ? 500 : -1, touch, report,
+                    phase == kFinish ? 3 : 0);
+        window.show(page, 0);
+        nbt::app::log_info("page %s %08x", names[phase], window.frame().digest());
+    }
 }
 
 void showPage(nbt::app::Companion &page, Phase phase, unsigned percent, bool answered) {
     page.begin();
-    page.title("NBT Manager self test");
-    page.text(phase == kTurn    ? "Turn the iDrive controller."
-              : phase == kPush  ? "Push the iDrive controller."
-              : phase == kTouch ? "Tap the screen, or press BACK to skip."
-              : phase == kSwipe ? "Swipe to the right, or press BACK to skip."
-                                : "Checking...");
-    page.progress("Self test", percent);
+    page.title(tr(T_TITLE));
+    page.text(phase == kTurn || phase == kPush || phase == kTouch || phase == kSwipe
+                  ? prompt(phase)
+                  : tr(T_CHECKING));
+    page.progress(tr(T_PROGRESS), percent);
     if (answered) {
-        page.text("The phone answered.");
+        page.text(tr(T_ANSWERED));
     } else {
-        page.button(kPhoneButton, "Answer from the phone");
+        page.button(kPhoneButton, tr(T_ANSWER));
     }
 }
 

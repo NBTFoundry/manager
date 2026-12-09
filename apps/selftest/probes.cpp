@@ -123,23 +123,23 @@ void CarDataProbe::poll(uint64_t nowMs, Report &report) {
     }
 }
 
-void TouchProbe::onTouch(void *context, const nbt::touch::Event &event) {
-    TouchProbe &t = *static_cast<TouchProbe *>(context);
-    t.x_ = event.x;
-    t.y_ = event.y;
+void TouchProbe::touched(const nbt::touch::Event &event, int width) {
+    width_ = width;
+    x_ = event.x;
+    y_ = event.y;
     if (event.phase == nbt::touch::Down) {
-        t.active_ = true;
-        t.down_ = true;
-        t.downX_ = event.x;
+        active_ = true;
+        down_ = true;
+        downX_ = event.x;
     } else if (event.phase == nbt::touch::Up) {
-        if (t.active_ && t.down_) {
-            t.tapped_ = true;
-            t.travel_ = event.x - t.downX_;
+        if (active_ && down_) {
+            tapped_ = true;
+            travel_ = event.x - downX_;
         }
-        t.active_ = false;
+        active_ = false;
     } else if (event.phase == nbt::touch::Cancel) {
-        t.active_ = false;
-        t.down_ = false;
+        active_ = false;
+        down_ = false;
     }
 }
 
@@ -147,11 +147,6 @@ void TouchProbe::reset() {
     down_ = false;
     tapped_ = false;
     travel_ = 0;
-}
-
-void TouchProbe::poll(int fd, int width, int height) {
-    width_ = width;
-    pointer_.poll(fd, width, height, &TouchProbe::onTouch, this);
 }
 
 bool TouchProbe::finish(uint64_t elapsedMs, uint64_t limitMs, int fd, bool back, Report &report) {

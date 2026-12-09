@@ -32,6 +32,12 @@ each an ordinary signed package (`apps/selftest/`), signed with the
   in their profiles (`nbt/signers.h`). A newer release's components replace
   them at the next self test; an unchanged one is kept.
 - A release without them reports "not in this release".
+- Their screens are the SDK's UI kit (`sdk/docs/ui.md`) in the manager's
+  theme and language: the colour bars, the prompt above them, the touch
+  target over them. Texts in `apps/selftest/text/`; `make -f
+  apps/selftest/selftest.mk text` writes `text.*` and `fonts/` (the tests
+  fail while they are stale). The controller and the touches reach the
+  probes as they came (`Window::observe()`), not as moves.
 
 ## The run (GUI, `src/gui/selftest_ui.cpp`)
 
@@ -75,7 +81,7 @@ SELFTEST1	<form>
 | --- | --- | --- |
 | `bridge` | every declared capability granted, including the touch descriptor in all three forms | |
 | `denied` | nothing granted that the package did not declare, and no diagnostics channel without `diag` | |
-| `screen` | frames drawn on the manager's surface (detail: fps) | |
+| `screen` | frames shown on the manager's surface while a line crosses the colour bars (detail: fps) | |
 | `sound` | the audio output (mixer or device) opened | |
 | `status` | the status line written | |
 | `files` | its files folder listed | no files folder (hard disk) |
@@ -92,7 +98,7 @@ SELFTEST1	<form>
 | `swipe` | a drag to the right over a quarter of the screen within 15 s (module) | no touch, no swipe in 15 s, BACK pushed |
 
 The native program asks the car eleven requests in a row, each waited for at
-most 2 s, while its colour bars stay up ("ASKING THE CAR n/11"); when the
+most 2 s, while its colour bars stay up ("Asking the car: n of m"); when the
 engine computer does not answer, `obd` and `codes` are skipped and the other
 units are still asked (car, 0.10.0: the body controller answered while the
 engine computer did not). `units` tells whether the MOST tunnel reaches more

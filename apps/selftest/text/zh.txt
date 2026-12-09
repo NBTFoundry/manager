@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MPL-2.0
+title = NBT Manager 自检
+bars = 彩色条
+bars_tone = 彩色条和渐升音调
+turn = 请旋转 iDrive 控制器。
+push = 请按下 iDrive 控制器。
+tap = 请点击屏幕，或按 BACK 跳过。
+swipe = 请向右滑动，或按 BACK 跳过。
+tap_here = 点击此处
+swipe_here = 向右滑动
+checking = 正在检查...
+asking = 正在询问车辆：{1} / {2}
+result = {1} 项通过，{2} 项失败
+progress = 自检
+answer = 从手机回答
+answered = 手机已回答。

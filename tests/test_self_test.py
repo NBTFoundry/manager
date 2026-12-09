@@ -2,9 +2,11 @@
 """Settings > Self test, the worker's side (src/worker/self_test*.cpp,
 docs/self-test.md): the bundled applications installed from the running
 slot's release, hidden, signed with the manager key; the report kept and
-summed up; their ids refused from a phone."""
+summed up; their ids refused from a phone. Then the applications' own side:
+their screens on the SDK's UI kit, their texts and fonts."""
 import os
 from pathlib import Path
+import re
 import select
 import shutil
 import socket
@@ -14,10 +16,12 @@ import tempfile
 import threading
 import time
 import unittest
+import sys
 from phone_client import SoftwarePhone
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = Path(os.environ.get('NBT_BUILD_DIR', ROOT / 'build'))
+SDK = Path(os.environ.get('NBT_SDK_DIR', ROOT.parent / 'sdk'))
 PACK = ROOT / 'tools/package_release.py'
 PACKAGE = ROOT / 'tools/package.py'
 BUNDLED = (('selftest_native', 'manager-selftest-native'),
@@ -401,6 +405,55 @@ class SelftestHostTests(unittest.TestCase):
             self.assertIn('bridge\tpass\t8 capabilities', report)
             self.assertIn('controller\tpass\tturned and pushed', report)
             self.assertIn('touch\tpass\ttapped 640,240', report)
+
+
+@unittest.skipUnless((SDK / 'tools/ui_text.py').exists(), 'no SDK checkout')
+class SelftestTextTests(unittest.TestCase):
+    def test_texts_and_fonts_are_up_to_date(self):
+        """apps/selftest/text.* and fonts/ as `make -f apps/selftest/selftest.mk
+        text` writes them from text/ (paths as the manager's Makefile gives them)."""
+        for args in ((SDK / 'tools/ui_text.py', '--catalog', 'apps/selftest/text',
+                      '--header', 'apps/selftest/text.hpp', '--source', 'apps/selftest/text.cpp',
+                      '--namespace', 'selftest', '--guard', 'NBT_SELFTEST_TEXT_HPP', '--check'),
+                     (SDK / 'tools/make_ui_fonts.py', '--catalog', 'apps/selftest/text',
+                      '--out', 'apps/selftest/fonts', '--check')):
+            result = subprocess.run([sys.executable] + [str(a) for a in args], cwd=ROOT,
+                                    capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+
+@unittest.skipUnless(os.access(BUILD / 'selftest/selftest-host', os.X_OK), 'selftest-host missing')
+class SelftestScreenTests(unittest.TestCase):
+    PAGES = ['bars', 'done', 'finish', 'push', 'swipe', 'touch', 'turn']
+
+    def digests(self, language):
+        """A health check draws every screen off screen: their digests."""
+        with tempfile.TemporaryDirectory() as data:
+            env = {k: v for k, v in os.environ.items() if not k.startswith('NBT_')}
+            env.update(NBT_LAUNCH='check', NBT_DATA_DIR=data, NBT_LANGUAGE=language)
+            proc = subprocess.Popen([str(BUILD / 'selftest/selftest-host')], env=env,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            self.addCleanup(lambda: proc.poll() is None and proc.kill())
+            seen, buf, deadline = {}, b'', time.monotonic() + 20
+            while 'done' not in seen and time.monotonic() < deadline:
+                ready, _, _ = select.select([proc.stderr], [], [], 1)
+                chunk = os.read(proc.stderr.fileno(), 4096) if ready else b''
+                if ready and not chunk:
+                    break
+                buf += chunk
+                seen = dict(re.findall(r'page (\w+) ([0-9a-f]{8})$', buf.decode(errors='replace'), re.M))
+            proc.terminate()
+            proc.communicate(timeout=10)
+            self.assertEqual(proc.returncode, 0)
+            return seen
+
+    def test_each_screen_drawn_in_the_language_shown(self):
+        english, japanese = self.digests('en'), self.digests('ja')
+        self.assertEqual(sorted(english), self.PAGES)
+        self.assertEqual(len(set(english.values())), len(self.PAGES))  # each its own picture
+        for page in english:
+            self.assertNotEqual(english[page], japanese[page], page)
+        self.assertEqual(self.digests('en'), english)  # the same pixels every time
 
 
 if __name__ == '__main__':

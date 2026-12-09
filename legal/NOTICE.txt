@@ -431,6 +431,48 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 
 ========================================================================
 
+LVGL's built-in fonts in the self test applications (apps/selftest, on the
+NBT App SDK's libnbt-lvgl): its Montserrat fonts (lv_font_montserrat_*), under
+the SIL Open Font License 1.1 as the Montserrat fonts below, and the Font
+Awesome 5 Free symbols in them.
+
+Font Awesome 5 Free symbols in LVGL's built-in fonts
+third_party/lvgl/scripts/generators/built_in_font/font_license/FontAwesome5/LICENSE.txt
+
+Fonticons, Inc. (https://fontawesome.com)
+
+--------------------------------------------------------------------------------
+
+Font Awesome Free License
+
+Font Awesome Free is free, open source, and GPL friendly. You can use it for
+commercial projects, open source projects, or really almost whatever you want.
+Full Font Awesome Free license: https://fontawesome.com/license/free.
+
+--------------------------------------------------------------------------------
+
+# Icons: CC BY 4.0 License (https://creativecommons.org/licenses/by/4.0/)
+
+The Font Awesome Free download is licensed under a Creative Commons
+Attribution 4.0 International License and applies to all icons packaged
+as SVG and JS file types.
+
+--------------------------------------------------------------------------------
+
+# Fonts: SIL OFL 1.1 License
+
+In the Font Awesome Free download, the SIL OFL license applies to all icons
+packaged as web and desktop font files.
+
+Copyright (c) 2022 Fonticons, Inc. (https://fontawesome.com)
+with Reserved Font Name: "Font Awesome".
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1:
+its text is with the Montserrat fonts below.
+
+
+========================================================================
+
 Zstandard (zstd) 1.6.0, decompression only
 
 zstd 916e8e70b33317d469a41ee837e47317807815c8

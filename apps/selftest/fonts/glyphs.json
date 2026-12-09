@@ -1,0 +1,28 @@
+{
+ "generator": "tools/make_ui_fonts.py --kit-latin",
+ "prefix": "selftest_fonts",
+ "catalogs": [
+  "sdk:ui/text",
+  "apps/selftest/text"
+ ],
+ "sizes": [
+  14,
+  18,
+  24,
+  28,
+  36,
+  48
+ ],
+ "latin": "sdk:ui/fonts (nbt_ui_fonts)",
+ "sc": "。下从候停关内出击列制加动升取右后向否启和器回图在处失定容屏已帧幕开彩或手择按控旋无是暂机条查标检止正此消渐滑点确秒稍答继续置自色表设试询误请调败跳车转载辆过返退选通重错长闭问音项，：",
+ "jp": "、。あいえおかがくこさしじすせただちてでとにはまみもらりるわをんアイエオカキコスセタッテトバフプャラルロワンー一上不両中了件何停再動右合問回定待応戻択押昇格止画確秒答終行覧設試話認読起車込選長閉開電面音：",
+ "sources": {
+  "NotoSansCJK-Regular.ttc": {
+   "sha256": "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a",
+   "revision": {
+    "sc": 2.004,
+    "jp": 2.004
+   }
+  }
+ }
+}

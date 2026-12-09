@@ -8,3 +8,7 @@ third_party/**
 include/nbt/gui/text_id.hpp
 src/gui/text_tables.cpp
 src/gui/fonts/**
+# Generated: the SDK's tools/ui_text.py and tools/make_ui_fonts.py (make -f apps/selftest/selftest.mk text)
+apps/selftest/text.hpp
+apps/selftest/text.cpp
+apps/selftest/fonts/**
