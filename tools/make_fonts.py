@@ -5,7 +5,8 @@ manifest, src/gui/fonts/glyphs.json, with the SDK's tools/make_ui_fonts.py
 (NBT_SDK_DIR, ../sdk by default; its docs/ui.md, "Fonts"): the font set
 nbt_font, for the characters of the SDK kit's texts and the manager's
 (src/gui/text), with the Chinese and Japanese names of those languages in the
-Latin fonts for the Language list.
+Latin fonts for the Language list. It is also the kit's own set
+(nbt_ui_fonts, --kit-set): the GUI links it instead of libnbt-ui-fonts.
 
     python3 tools/make_fonts.py --montserrat Montserrat-Medium.ttf \\
         --cjk /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
@@ -45,7 +46,7 @@ def main():
         if not args.montserrat or not args.cjk:
             parser.error("--montserrat and --cjk are needed")
         command += ["--montserrat", str(args.montserrat.resolve()), "--cjk", str(args.cjk.resolve()),
-                    "--latin-symbols", NAMES, "--prefix", "nbt_font"]
+                    "--latin-symbols", NAMES, "--prefix", "nbt_font", "--kit-set"]
     return subprocess.call(command, cwd=ROOT)
 
 

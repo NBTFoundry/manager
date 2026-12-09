@@ -4,21 +4,23 @@
 
 #include "nbt/core/status.hpp"
 #include "nbt/gui/frame.hpp"
-#include "nbt/gui/qr_code.hpp"
 #include "nbt/gui/ui_controller.hpp"
+#include "nbt/ui/qr.hpp"
 
 namespace nbt {
 namespace gui {
 
-/* Draws a view into a frame. The frame keeps what the last call drew there:
- * the next call redraws only what changed (the title, the lines, the
- * progress bar, the list's rows that differ; everything when the layout,
- * the theme or the language did, or the frame is another one). */
+/* Draws a view into a frame with the SDK's UI kit (nbt/ui/renderer.hpp). The
+ * frame keeps what the last call drew there: the next call redraws only what
+ * changed (the title, the lines, the progress bar, the list's rows that
+ * differ; everything when the layout, the theme or the language did, or the
+ * frame is another one). */
 class UiRenderer {
 public:
     static void prepare(UiView &view, uint64_t now);
     /* `changed`, when given: the part of the frame drawn (empty: none). */
-    core::Status render(const UiView &view, const QrCode *qr, Frame &frame, Area *changed = NULL);
+    core::Status render(const UiView &view, const ui::QrCode *qr, Frame &frame,
+                        Area *changed = NULL);
     /* The next render draws the whole frame: its pixels were changed
      * elsewhere (a window opened again). */
     static void invalidate();

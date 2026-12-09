@@ -9,35 +9,16 @@
 
 #include "nbt/fs.h"
 #include "nbt/model/theme.hpp"
+#include "nbt/ui/theme.hpp"
 
 #include <stdint.h>
 
 namespace nbt {
 namespace gui {
 
-/* How a theme draws its page: dark tiles under a header strip (BMW), solid
- * bars over a gradient with rings (MINI), a glow line along a rail (Supra). */
-enum Look { LookTiles, LookBars, LookGlow };
-
-/* A theme's colours (0xRRGGBB each) and shapes. */
-struct Palette {
-    uint32_t background, foreground, muted;
-    uint32_t highlight;       // the cursor: the focused row's fill, at its left
-    uint32_t highlightFade;   // ...and at its right end
-    uint32_t track;           // progress and scroll bars
-    uint32_t action;          // the text of an action that is not focused
-    uint32_t actionHighlight; // the cursor on an action
-    uint32_t dialog;
-    uint32_t accent;   // the cursor's bright edge and underline, the progress bar
-    uint32_t rule;     // the line under a title and between rows, the dialog's border
-    int32_t radius;    // rows, bars and panels; -1: a pill
-    int32_t edge;      // the bright edge at the cursor's left, in pixels; 0: none
-    int32_t underline; // the bright line under the cursor, in pixels; 0: none
-    int ruled;         // 1: a line under titles; 2: lines between rows too; 0: none
-    int look;          // a Look
-    uint32_t panel;    // the header strip, and a tile that is not selected
-    uint32_t deep;     // the page's colour at its bottom (background: at its top)
-};
+/* A theme's colours and shapes: the SDK kit's palettes (nbt/ui/theme.hpp),
+ * in model::Theme's order. */
+typedef ui::Palette Palette;
 
 /* The palette of a model::Theme; BMW's for a value out of range. */
 const Palette &palette(int theme);

@@ -3,9 +3,9 @@
  * configuration, the palettes and what the renderer draws with them. */
 #include "nbt/gui/frame.hpp"
 #include "nbt/gui/theme.hpp"
-#include "nbt/gui/ui_draw.hpp"
 #include "nbt/gui/ui_renderer.hpp"
 #include "nbt/model/theme.hpp"
+#include "nbt/ui/draw.hpp"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -146,7 +146,7 @@ static void test_rendering(void) {
         size_t accent = 0, cursor = 0;
         v.theme = theme;
         CHECK(renderer.render(v, NULL, frame).ok());
-        CHECK(pixel(frame, 630, 238) == c.deep || c.look == LookBars); // below the list
+        CHECK(pixel(frame, 630, 238) == c.deep || c.look == nbt::ui::kLookBars); // below the list
         for (size_t y = 0; y < frame.height; ++y) {
             for (size_t x = 0; x < frame.width; ++x) {
                 const uint32_t p = pixel(frame, x, y);
@@ -177,9 +177,9 @@ static void test_density(void) {
     static unsigned char small[720 * 270 * 4], large[1440 * 540 * 4];
     Frame half = {small, sizeof(small), 720, 270, 720 * 4};
     Frame full = {large, sizeof(large), 1440, 540, 1440 * 4};
-    CHECK(draw::densityFor(720, 270) == 1 && draw::densityFor(640, 240) == 1);
-    CHECK(draw::densityFor(1440, 540) == 2 && draw::densityFor(1280, 480) == 2);
-    CHECK(draw::densityFor(1440, 479) == 1);
+    CHECK(nbt::ui::draw::density_for(720, 270) == 1 && nbt::ui::draw::density_for(640, 240) == 1);
+    CHECK(nbt::ui::draw::density_for(1440, 540) == 2 && nbt::ui::draw::density_for(1280, 480) == 2);
+    CHECK(nbt::ui::draw::density_for(1440, 479) == 1);
     UiView v = UiView();
     v.screen = Apps;
     v.progress = -1;
@@ -189,10 +189,10 @@ static void test_density(void) {
     snprintf(v.items[1], sizeof(v.items[1]), "second");
     v.itemCount = 2;
     UiRenderer renderer;
-    CHECK(renderer.render(v, NULL, half).ok() && draw::density() == 1);
+    CHECK(renderer.render(v, NULL, half).ok() && nbt::ui::draw::density() == 1);
     const int row = UiRenderer::rowHeight();
     const size_t inkHalf = ink(half, 0, half.height);
-    CHECK(renderer.render(v, NULL, full).ok() && draw::density() == 2);
+    CHECK(renderer.render(v, NULL, full).ok() && nbt::ui::draw::density() == 2);
     const int rowFull = UiRenderer::rowHeight();
     const size_t inkFull = ink(full, 0, full.height);
     CHECK(row > 20 && rowFull >= 2 * row - 4 && rowFull <= 2 * row);
@@ -200,7 +200,7 @@ static void test_density(void) {
     // times the pixels in the text's own colour), not a blown-up copy.
     CHECK(inkFull > 4 * inkHalf && inkFull < 8 * inkHalf);
     CHECK(ink(full, 0, 10) == 0 && ink(full, 20, 80) > 200); // the title, 48 px, below 20
-    CHECK(renderer.render(v, NULL, half).ok() && draw::density() == 1); // back again
+    CHECK(renderer.render(v, NULL, half).ok() && nbt::ui::draw::density() == 1); // back again
 }
 
 int main(void) {

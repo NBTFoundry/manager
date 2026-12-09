@@ -51,8 +51,7 @@ existing contracts and callers before changing behavior.
   heap allocation. Do not add raw `new`/`delete` outside smart pointers.
 - Maintain source file cohesion and size bounds: keep production source files
   at or below 300 lines after formatting; `check-line-limits` warns above 300
-  and fails above 330 (only `src/gui/qr_code.cpp` is an approved exception for
-  its self-contained QR matrix algorithm). Keep classes
+  and fails above 330. Keep classes
   cohesive with private state rather than distributing a single class across
   multiple source files.
 - Preserve the documented package, IPC and application lifecycle contracts.

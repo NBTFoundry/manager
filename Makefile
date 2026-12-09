@@ -26,9 +26,10 @@ CXXFLAGS ?= -O2 -g
 NBT_CFLAGS = -std=c99 -Wall -Wextra -Werror -Wno-deprecated-declarations -fstack-protector-all
 NBT_CXXFLAGS = -std=c++11 -fno-exceptions -fno-rtti -fstack-protector-all -fstack-usage -Wall -Wextra -Werror -Wshadow -Wformat=2 -Wcast-align -Wconversion -Wsign-conversion -Wno-deprecated-declarations
 LDLIBS += -lcrypto -lz
-# The SDK's text core (nbt/ui/text.hpp) behind src/gui/text.cpp.
-SDK_TEXT_LIB = $(BUILD_DIR)/sdk/lib/libnbt-ui-text-host.a
-LDLIBS += $(SDK_TEXT_LIB)
+# The SDK's UI kit (its pages, QR code and frame areas) and text core
+# (nbt/ui/text.hpp, behind src/gui/text.cpp): a program takes what it uses.
+SDK_KIT_LIBS = $(BUILD_DIR)/sdk/lib/libnbt-ui-host.a $(BUILD_DIR)/sdk/lib/libnbt-ui-text-host.a
+LDLIBS += $(SDK_KIT_LIBS)
 BUILD_DIR ?= build
 # Always absolute: dependency files name their targets as built, and a
 # relative and an absolute spelling of one object never match (dev32's kit,
@@ -146,20 +147,20 @@ $(OBJ_DIR)/testing/%.o: %.c $(call stamp,host)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(NBT_CFLAGS) -DNBT_TESTING -MMD -MP -c $< -o $@
 
-# Each program links the SDK's text core after them (LDLIBS); a newer one
-# rebuilds them, so the programs relink.
-$(HOST_LIB): $(HOST_OBJ) $(SDK_TEXT_LIB) | $(BUILD_DIR)
+# Each program links the SDK's kit after them (LDLIBS); a newer one rebuilds
+# them, so the programs relink.
+$(HOST_LIB): $(HOST_OBJ) $(SDK_KIT_LIBS) | $(BUILD_DIR)
 	rm -f $@
 	$(AR) rcs $@ $(filter %.o,$^)
 
-$(TESTING_LIB): $(TESTING_OBJ) $(SDK_TEXT_LIB) | $(BUILD_DIR)
+$(TESTING_LIB): $(TESTING_OBJ) $(SDK_KIT_LIBS) | $(BUILD_DIR)
 	rm -f $@
 	$(AR) rcs $@ $(filter %.o,$^)
 
 LAUNCHER_TESTING_OBJ = $(filter-out $(OBJ_DIR)/testing/src/gui/ui_renderer.o $(OBJ_DIR)/testing/src/gui/gui_session.o,$(TESTING_OBJ))
 LAUNCHER_TESTING_LIB = $(BUILD_DIR)/libnbt-launcher-testing.a
 
-$(LAUNCHER_TESTING_LIB): $(LAUNCHER_TESTING_OBJ) $(SDK_TEXT_LIB) | $(BUILD_DIR)
+$(LAUNCHER_TESTING_LIB): $(LAUNCHER_TESTING_OBJ) $(SDK_KIT_LIBS) | $(BUILD_DIR)
 	rm -f $@
 	$(AR) rcs $@ $(filter %.o,$^)
 
@@ -178,6 +179,10 @@ $(SDK_LIB)/libnbt-lvgl-qnx-sdp.a: $(LVGL_DEPS) FORCE
 	+$(SDK_MAKE) $@
 $(SDK_LIB)/libnbt-ui-text-host.a $(SDK_LIB)/libnbt-ui-text-qnx-sdp.a: FORCE
 	+$(SDK_MAKE) $@
+# The kit's pages (nbt/ui/renderer.hpp) the GUI draws with; its fonts are the
+# GUI's own (nbt_font, also the kit's set: no libnbt-ui-fonts).
+$(SDK_LIB)/libnbt-ui-host.a $(SDK_LIB)/libnbt-ui-qnx-sdp.a: $(LVGL_DEPS) FORCE
+	+$(SDK_MAKE) $@
 
 # The GUI's fonts in its languages (tools/make_fonts.py), built as LVGL is;
 # nbt_font.c is their set for the SDK's kit (nbt/ui/font_set.h).
@@ -192,8 +197,9 @@ $(BUILD_DIR)/libgui-fonts.a: $(patsubst src/gui/fonts/%.c,$(BUILD_DIR)/gui-fonts
 	$(AR) rcs $@ $^
 
 # What the GUI draws with, in link order.
-GUI_LVGL_LIBS = $(BUILD_DIR)/libgui-fonts.a $(SDK_LIB)/libnbt-lvgl-host.a
-GUI_LVGL_QNX_LIBS = $(BUILD_DIR)/libgui-fonts-qnx.a $(SDK_LIB)/libnbt-lvgl-qnx-sdp.a
+GUI_LVGL_LIBS = $(SDK_LIB)/libnbt-ui-host.a $(BUILD_DIR)/libgui-fonts.a $(SDK_LIB)/libnbt-lvgl-host.a
+GUI_LVGL_QNX_LIBS = $(SDK_LIB)/libnbt-ui-qnx-sdp.a $(BUILD_DIR)/libgui-fonts-qnx.a \
+	$(SDK_LIB)/libnbt-lvgl-qnx-sdp.a $(SDK_LIB)/libnbt-ui-text-qnx-sdp.a
 
 HOST_BINS = phone-test most-monitor core-test bridge-test most-test target-test nbt-verify nbt-verify-release release-copy-probe manager-state-test manager-store-probe manager-stage-probe manager-setup-probe manager-plugin-probe manager-plugin-swap-probe manager-refresh-probe fs-probe transaction-probe frame-test ui-test hold-test app-return-test controller-config-test log-test test-app-host session-test http-test process-probe manager-probe managerd-test client-probe ui-probe qr-probe most-input-probe manager-gui-host launcher-host
 HOST_BINS += apple-mux-test touch-test app-log-test crash-report-test controller-feed-test gamepad-test usb-gamepad-test focus-test app-pause-test input-trace-test capture-test capture-shim-test capture-install-probe hmi-restart-test language-test theme-test redraw-test plugin-texts
@@ -479,8 +485,8 @@ QNX_DEPFLAGS = -Wp,-MMD,$(@:.o=.d) -Wp,-MP -Wp,-MT,$@
 QNX_ZSTD_OBJ = $(patsubst $(ZSTD_DIR)/%.c,$(OBJ_DIR)/qnx/zstd/%.o,$(ZSTD_SRC))
 QNX_OBJ = $(patsubst %.cpp,$(OBJ_DIR)/qnx/%.o,$(NBT_SRC)) $(patsubst %.c,$(OBJ_DIR)/qnx/%.o,$(NBT_LIB_C)) $(QNX_ZSTD_OBJ)
 QNX_LIB = $(BUILD_DIR)/libnbt-qnx.a
-# What QNX programs link: our library, then the SDK's text core.
-QNX_LIBS = $(QNX_LIB) $(SDK_LIB)/libnbt-ui-text-qnx-sdp.a
+# What QNX programs link: our library, then the SDK's kit and text core.
+QNX_LIBS = $(QNX_LIB) $(SDK_LIB)/libnbt-ui-qnx-sdp.a $(SDK_LIB)/libnbt-ui-text-qnx-sdp.a
 
 $(OBJ_DIR)/qnx/%.o: %.cpp $(call stamp,qnx)
 	@mkdir -p $(dir $@)

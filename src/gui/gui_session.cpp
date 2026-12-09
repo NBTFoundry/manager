@@ -5,12 +5,12 @@
 #include "nbt/core/secure.hpp"
 #include "nbt/core/system.hpp"
 #include "nbt/display/layer_manager.hpp"
-#include "nbt/gui/qr_code.hpp"
 #include "nbt/gui/selftest_ui.hpp"
 #include "nbt/gui/shortcut_ui.hpp"
 #include "nbt/gui/ui_renderer.hpp"
 #include "nbt/log.h"
 #include "nbt/most_input.h"
+#include "nbt/ui/qr.hpp"
 
 #include <errno.h>
 #include <stdio.h>
@@ -45,10 +45,10 @@ int GuiSession::init(const GuiSessionConfig &config) {
 
 int GuiSession::drawUi(const UiView &view) {
     char link[256] = {0};
-    QrCode qr;
-    const bool withQr =
-        view.screen == Pairing && ui_.pairingLink(core::Span<char>(link, sizeof(link))).ok() &&
-        qr.encode(reinterpret_cast<const unsigned char *>(link), strlen(link), -1).ok();
+    ui::QrCode qr;
+    const bool withQr = view.screen == Pairing &&
+                        ui_.pairingLink(core::Span<char>(link, sizeof(link))).ok() &&
+                        qr.encode(reinterpret_cast<const unsigned char *>(link), strlen(link), -1);
     UiRenderer renderer;
     Area changed = Area();
     const core::Status drawn =

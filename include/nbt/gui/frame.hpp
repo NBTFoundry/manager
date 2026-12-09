@@ -3,6 +3,7 @@
 #define NBT_GUI_FRAME_HPP
 
 #include "nbt/core/status.hpp"
+#include "nbt/ui/frame.hpp"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -10,19 +11,8 @@
 namespace nbt {
 namespace gui {
 
-/* A rectangle of a frame's pixels; empty when width or height is 0. */
-struct Area {
-    size_t x;
-    size_t y;
-    size_t width;
-    size_t height;
-
-    bool empty() const {
-        return !width || !height;
-    }
-    /* Grows to cover `other` too. */
-    void add(const Area &other);
-};
+/* A rectangle of a frame's pixels (the SDK kit's). */
+typedef ui::Area Area;
 
 struct Frame {
     unsigned char *pixels;
@@ -32,6 +22,11 @@ struct Frame {
     size_t stride;
 
     bool valid() const;
+    /* The same pixels as the SDK kit draws into (nbt/ui/frame.hpp). */
+    ui::Frame kit() const {
+        const ui::Frame f = {pixels, width, height, stride};
+        return f;
+    }
     core::Status fill(uint32_t color);
     core::Status text(const char *text, size_t x, size_t y, size_t scale, uint32_t color);
     core::Status message(const char *version);

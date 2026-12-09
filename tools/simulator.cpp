@@ -25,12 +25,12 @@
  * Usage: nbt-simulator [scale] */
 #include "nbt/core/system.hpp"
 #include "nbt/gui/frame.hpp"
-#include "nbt/gui/qr_code.hpp"
 #include "nbt/gui/theme.hpp"
 #include "nbt/gui/ui_controller.hpp"
 #include "nbt/gui/ui_renderer.hpp"
 #include "nbt/model/language.hpp"
 #include "nbt/settings.h"
+#include "nbt/ui/qr.hpp"
 #include "nbt/util.h"
 
 #include <X11/XKBlib.h>
@@ -45,7 +45,7 @@
 #include <sys/select.h>
 
 /* The frame: a 1440x540 panel's own size, as the car draws the menu (density
- * 2, ui_draw.hpp). NBT_SIM_FRAME=1280x480 gives that panel's; 720x270 the
+ * 2, nbt/ui/draw.hpp). NBT_SIM_FRAME=1280x480 gives that panel's; 720x270 the
  * menu at density 1, shown at scale 2. */
 static int W = 1440, H = 540;
 
@@ -482,12 +482,11 @@ static void phone(void) {
 
 static int render(const nbt::gui::UiController &ui, nbt::gui::Frame &frame,
                   const nbt::gui::UiView &view) {
-    nbt::gui::QrCode qr;
+    nbt::ui::QrCode qr;
     char link[160] = {0};
-    const bool withQr =
-        view.screen == nbt::gui::Pairing &&
-        ui.pairingLink(nbt::core::Span<char>(link, sizeof(link))).ok() &&
-        qr.encode(reinterpret_cast<const unsigned char *>(link), strlen(link), -1).ok();
+    const bool withQr = view.screen == nbt::gui::Pairing &&
+                        ui.pairingLink(nbt::core::Span<char>(link, sizeof(link))).ok() &&
+                        qr.encode(reinterpret_cast<const unsigned char *>(link), strlen(link), -1);
     nbt::gui::UiRenderer renderer;
     return renderer.render(view, withQr ? &qr : NULL, frame).ok() ? 0 : -1;
 }

@@ -14,13 +14,13 @@
 using nbt::gui::Frame;
 using nbt::gui::Key;
 using nbt::gui::Modal;
-using nbt::gui::QrCode;
 using nbt::gui::Request;
 using nbt::gui::Screen;
 using nbt::gui::UiController;
 using nbt::gui::UiRenderer;
 using nbt::gui::UiView;
 using nbt::gui::WorkerStatus;
+using nbt::ui::QrCode;
 
 static int initUi(UiController *ui, const char *interfaceName, unsigned port) {
     return ui && ui->init(interfaceName, port).ok() ? 0 : -1;
@@ -125,7 +125,7 @@ static void requestFailed(UiController *ui) {
     }
 }
 static int encodeQr(QrCode &qr, const unsigned char *data, size_t size, int mask) {
-    return qr.encode(data, size, mask).ok() ? 0 : -1;
+    return qr.encode(data, size, mask) ? 0 : -1;
 }
 
 #include <stdio.h>
@@ -2640,16 +2640,16 @@ static void test_pairing_qr(void) {
     CHECK(pairingLink(&ui, link, sizeof(link)) == 0);
     CHECK(encodeQr(qr, (const unsigned char *)link, strlen(link), -1) == 0 && qr.version_ >= 1);
     CHECK(viewGet(&ui, &v) == 0 && renderUi(&v, &qr, &frame) == 0);
-    side = qr.size() + 2 * nbt::gui::kQrQuiet;
+    side = qr.size() + 2 * nbt::ui::kQrQuiet;
     scale = H / side;
     qx = W - side * scale - 8;
     qy = (H - side * scale) / 2;
     CHECK(scale >= 4);
     CHECK(pixel(&frame, qx, qy) == 0xffffffffu); /* quiet zone */
-    CHECK(pixel(&frame, qx + nbt::gui::kQrQuiet * scale, qy + nbt::gui::kQrQuiet * scale) ==
+    CHECK(pixel(&frame, qx + nbt::ui::kQrQuiet * scale, qy + nbt::ui::kQrQuiet * scale) ==
           0xff000000u);
-    CHECK(pixel(&frame, qx + (nbt::gui::kQrQuiet + 1) * scale,
-                qy + (nbt::gui::kQrQuiet + 1) * scale) == 0xffffffffu);
+    CHECK(pixel(&frame, qx + (nbt::ui::kQrQuiet + 1) * scale,
+                qy + (nbt::ui::kQrQuiet + 1) * scale) == 0xffffffffu);
     CHECK(pixel(&frame, qx - 1, qy) != 0xffffffffu); /* text area */
     /* Too small for a scannable code: the view is drawn without it. */
     frame.width = 100;
@@ -2658,7 +2658,8 @@ static void test_pairing_qr(void) {
     CHECK(renderUi(&v, &qr, &frame) == 0 && pixel(&frame, 99, 30) != 0xffffffffu);
     empty.clear();
     CHECK(renderUi(&v, &empty, &frame) == -1);
-    CHECK(!qr.render(frame, 0, 0, 2).ok());
+    nbt::ui::Frame pixels = frame.kit();
+    CHECK(!qr.render(pixels, 0, 0, 2));
     qr.clear();
     CHECK(qr.empty());
 }

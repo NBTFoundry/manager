@@ -8,12 +8,12 @@
  * where a misaligned access ends the program. */
 #include "nbt/gui/app_icons.hpp"
 #include "nbt/gui/frame.hpp"
-#include "nbt/gui/qr_code.hpp"
 #include "nbt/gui/screen_window.hpp"
 #include "nbt/gui/text.hpp"
 #include "nbt/gui/theme.hpp"
 #include "nbt/gui/ui_renderer.hpp"
 #include "nbt/model/theme.hpp"
+#include "nbt/ui/qr.hpp"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,6 +22,7 @@
 #include <vector>
 
 using namespace nbt::gui;
+using nbt::ui::QrCode;
 
 #define CHECK(condition)                                                                           \
     do {                                                                                           \
@@ -281,7 +282,7 @@ void test_partial(size_t width, size_t height, int theme) {
     Frame frame = {pixels.data(), pixels.size(), width, height, width * 4};
     QrCode qr;
     const char link[] = "nbtmanager://pair?code=123456";
-    CHECK(qr.encode(reinterpret_cast<const unsigned char *>(link), sizeof(link) - 1, -1).ok());
+    CHECK(qr.encode(reinterpret_cast<const unsigned char *>(link), sizeof(link) - 1, -1));
     UiRenderer renderer;
     UiRenderer::invalidate();
     const std::vector<Step> all = steps(theme);
@@ -418,8 +419,7 @@ void print_digests() {
             Frame frame = {pixels.data(), pixels.size(), width, height, width * 4};
             QrCode qr;
             const char link[] = "nbtmanager://pair?code=123456";
-            CHECK(qr.encode(reinterpret_cast<const unsigned char *>(link), sizeof(link) - 1, -1)
-                      .ok());
+            CHECK(qr.encode(reinterpret_cast<const unsigned char *>(link), sizeof(link) - 1, -1));
             const std::vector<Step> all = steps(theme);
             UiRenderer renderer;
             for (size_t k = 0; k < all.size(); ++k) {

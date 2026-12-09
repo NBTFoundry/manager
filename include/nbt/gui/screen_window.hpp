@@ -27,7 +27,7 @@ public:
      * scale: 720x270 on 1440x540 for 640x240; what does not divide is black
      * around it). With `density` 2 the frame is twice that where the
      * scale allows, the panel's own size on a car (the manager's menu, drawn
-     * for it: ui_draw.hpp). LayerManager alone decides what such a window
+     * for it: nbt/ui/draw.hpp). LayerManager alone decides what such a window
      * shows, and only the manager GUI puts a surface on the panel
      * (display::Placement): setVisible() leaves its Screen visibility alone.
      * `buffers` 2: drawn into one while Screen shows the other (one when

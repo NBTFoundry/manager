@@ -1,284 +1,227 @@
 // SPDX-License-Identifier: MPL-2.0
-/* Renders the GUI view model with LVGL into a Frame. LVGL draws straight into
- * the frame's pixels (direct mode), which keep the last view: each render
- * builds the object tree again with invalidation off, then invalidates only
- * what changed (ui_redraw.hpp), so moving the focus redraws a few rows
- * instead of the panel (1440x540 on a car). */
+/* Renders the GUI view model with the SDK's UI kit (nbt/ui/renderer.hpp): the
+ * view becomes a ui::Page, drawn by one PageRenderer straight into the
+ * frame's pixels, which keep the last page; only what changed is drawn
+ * again, so moving the focus redraws a few rows instead of the panel
+ * (1440x540 on a car). The install card is the manager's own drawing on the
+ * page (install_draw.cpp). */
 #include "nbt/gui/ui_renderer.hpp"
 
-#include "lvgl.h"
-#include "nbt/gui/app_menu_draw.hpp"
+#include "nbt/gui/app_icons.hpp"
 #include "nbt/gui/install_view.hpp"
 #include "nbt/gui/text.hpp"
-#include "nbt/gui/ui_draw.hpp"
-#include "nbt/gui/ui_fonts.hpp"
-#include "nbt/gui/ui_list.hpp"
-#include "nbt/gui/ui_redraw.hpp"
+#include "nbt/ui/draw.hpp"
+#include "nbt/ui/fonts.hpp"
+#include "nbt/ui/renderer.hpp"
 
 #include <errno.h>
-#include <string.h>
+
+extern "C" const nbt_ui_font_set nbt_font; // src/gui/fonts (tools/make_fonts.py)
 
 namespace nbt {
 namespace gui {
 namespace {
 
-const Palette *colors; // the view's theme in pixels, set by render()
-Palette scaled;
-using draw::box;
-using draw::kBarHeight;
-using draw::kMargin;
-using draw::label;
-using draw::px;
-const size_t kMaxSide = 4096u;
+/* Made at the first use: no constructor runs at start-up. */
+ui::PageRenderer &pages() {
+    static ui::PageRenderer renderer;
+    return renderer;
+}
+/* The last page's gear and tabs: the view's Settings and view selector items. */
+struct HeaderItems {
+    bool shown;
+    size_t gearSlot, tabsSlot;
+    size_t gearItem, tabsItem;
+} header;
 
-using redraw::area;
-using redraw::Drawn;
-
-lv_display_t *display;
-bool forget = true; // draw the whole frame next time
-Drawn last, next;
-/* A wait's lines and spinner, centred below the header (top `y`): where the
- * page goes on, or -1. */
-int32_t renderSpinner(lv_obj_t *screen, const UiView *v, const lv_font_t *font, int32_t textRight,
-                      int32_t y, int32_t frameHeight) {
-    const int32_t margin = px(kMargin), lineHeight = lv_font_get_line_height(font) + px(4);
-    const int32_t size = px(56), gap = px(20);
-    const int32_t linesHeight = static_cast<int32_t>(v->lineCount) * lineHeight;
-    const int32_t room = frameHeight - y - linesHeight - gap - size;
-    int32_t top = y + (room > 0 ? room / 2 : 0);
-    next.lines.area = area(margin, top, textRight - margin, linesHeight);
-    for (size_t i = 0; i < v->lineCount; ++i, top += lineHeight) {
-        lv_obj_t *line =
-            label(screen, v->lines[i], font, colors->foreground, margin, top, textRight - margin);
-        if (!line) {
-            return -1;
+/* The view's items as the kit reads them: the applications with their
+ * pictures and states, or the screen's rows. */
+class ViewItems : public ui::Items {
+public:
+    explicit ViewItems(const UiView &view)
+        : v_(view), count_(view.installCard       ? 0
+                           : view.appViewSelector ? view.appTiles
+                                                  : view.itemCount) {
+    }
+    size_t count() const {
+        return count_;
+    }
+    void get(size_t i, ui::Item &item) const {
+        item = ui::Item();
+        item.text = v_.items[i];
+        item.style = v_.itemStyle[i] == ItemAction ? ui::kItemAction : ui::kItemEntry;
+        if (v_.appViewSelector && i < kAppsMax && v_.appActive[i]) {
+            item.flags |= ui::kItemActive;
         }
-        lv_obj_set_style_text_align(line, LV_TEXT_ALIGN_CENTER, 0);
+        if (i == v_.focus && v_.appPicked) {
+            item.flags |= ui::kItemPicked;
+        }
+        if (v_.appGrid && i < kAppsMax) {
+            item.icon = appIconImage(v_.appIcons[i], ui::draw::density() == 2);
+        }
     }
-    const int32_t cx = (margin + textRight) / 2, cy = top + gap + size / 2;
-    if (draw::spinner(*colors, screen, cx, cy, size, v->spinAngle)) {
-        return -1;
+
+private:
+    const UiView &v_;
+    size_t count_;
+};
+
+/* What the install card shows: when it changes, the card is drawn again. */
+uint32_t installKey(const UiView &v) {
+    uint32_t h = 2166136261u;
+    const auto mix = [&h](const void *data, size_t size) {
+        const unsigned char *p = static_cast<const unsigned char *>(data);
+        for (size_t i = 0; i < size; ++i) {
+            h = (h ^ p[i]) * 16777619u;
+        }
+    };
+    const int numbers[] = {static_cast<int>(v.screen),
+                           static_cast<int>(v.focus),
+                           v.progress,
+                           v.stepProgress,
+                           v.spinAngle,
+                           v.installIcon,
+                           static_cast<int>(v.installCount),
+                           static_cast<int>(v.installIndex),
+                           static_cast<int>(v.lineCount)};
+    mix(numbers, sizeof(numbers));
+    mix(v.installSteps, sizeof(v.installSteps));
+    mix(v.installName, sizeof(v.installName));
+    mix(v.installVersion, sizeof(v.installVersion));
+    mix(v.stepLabel, sizeof(v.stepLabel));
+    mix(v.lines, sizeof(v.lines[0]) * (v.lineCount < kLines ? v.lineCount : kLines));
+    mix(v.items, sizeof(v.items[0]) * 2);
+    return h;
+}
+
+int drawInstall(void *context, const ui::DrawContext &where) {
+    // The card starts right under the title rule, above where a list would.
+    return draw::installCard(where.screen, where.colors, *static_cast<const UiView *>(context),
+                             where.fonts, where.right, where.top - ui::draw::px(6), where.bottom);
+}
+
+int installHit(void *, int x, int y) {
+    return draw::installItemAt(x, y);
+}
+
+/* The view as a page; `items`, `dialog` and `custom` hold what it points to. */
+void toPage(const UiView &v, const ViewItems &items, ui::Dialog &dialog, ui::Custom &custom,
+            ui::Page &page) {
+    header.shown = false;
+    page.title = v.title;
+    page.busy = v.busy != 0;
+    page.line_count = v.installCard                  ? 0
+                      : v.lineCount < ui::kPageLines ? v.lineCount
+                                                     : ui::kPageLines;
+    for (size_t i = 0; i < page.line_count; ++i) {
+        page.lines[i] = v.lines[i];
     }
-    next.bar.area = area(cx - size / 2, cy - size / 2, size, size);
-    next.bar.key = redraw::barKey(*v);
-    return cy + size / 2 + px(6);
+    page.aside = v.appControls[0] ? v.appControls : NULL;
+    page.code = v.code[0] ? v.code : NULL;
+    page.progress = v.installCard ? -1 : v.progress;
+    page.step_label = v.stepLabel[0] ? v.stepLabel : NULL;
+    page.step_progress = v.stepProgress;
+    page.spinner = v.spinner != 0;
+    page.spin_angle = v.spinAngle;
+    page.items = &items;
+    page.list = v.appGrid ? ui::kListGrid : ui::kListRows;
+    page.name_tick = v.appNameTick;
+    page.theme = v.theme;
+    page.focus = v.focus;
+    if (v.appViewSelector) { // Settings and the view selector: the last two items
+        page.header.gear = true;
+        page.header.tabs[0] = text(T_APP_ICONS);
+        page.header.tabs[1] = text(T_APP_LIST);
+        page.header.tab_count = 2;
+        page.header.tab = v.appGrid ? 0 : 1;
+        header.shown = v.itemCount >= 2;
+        header.gearSlot = page.gear_slot();
+        header.tabsSlot = page.tabs_slot();
+        header.gearItem = v.itemCount - 2;
+        header.tabsItem = v.itemCount - 1;
+        if (v.itemCount >= 2 && v.focus == v.itemCount - 2) {
+            page.focus = page.gear_slot();
+        } else if (v.itemCount >= 2 && v.focus == v.itemCount - 1) {
+            page.focus = page.tabs_slot();
+        }
+    }
+    if (v.modal.shown) {
+        dialog.title = v.modal.title;
+        dialog.text = v.modal.text;
+        dialog.progress = v.modal.progress;
+        dialog.item_count = v.modal.itemCount < kModalItems ? v.modal.itemCount : kModalItems;
+        for (size_t i = 0; i < dialog.item_count; ++i) {
+            dialog.items[i] = v.modal.items[i];
+        }
+        dialog.focus = v.modal.focus;
+        page.dialog = &dialog;
+    }
+    if (v.installCard) {
+        custom.draw = drawInstall;
+        custom.hit = installHit;
+        custom.context = const_cast<UiView *>(&v);
+        custom.key = installKey(v);
+        page.custom = &custom;
+    }
 }
 
 } // namespace
 
 void UiRenderer::invalidate() {
-    forget = true;
+    pages().invalidate();
 }
 
 int UiRenderer::itemAt(int x, int y) {
-    const int install = draw::installItemAt(x, y);
-    if (install >= 0) {
-        return install;
+    const ui::Hit hit = pages().hit(x, y);
+    if (header.shown && hit.kind == ui::Hit::kTab) { // the view that is not shown
+        return static_cast<int>(header.tabsItem);
     }
-    const int appItem = draw::appItemAt(x, y);
-    return appItem >= 0 ? appItem : draw::listItemAt(x, y);
+    if (hit.kind != ui::Hit::kSlot) {
+        return -1;
+    }
+    if (header.shown && hit.index == header.gearSlot) {
+        return static_cast<int>(header.gearItem);
+    }
+    return header.shown && hit.index == header.tabsSlot ? static_cast<int>(header.tabsItem)
+                                                        : static_cast<int>(hit.index);
 }
 
 int UiRenderer::rowHeight() {
-    return draw::listRowHeight();
+    return pages().row_height();
 }
 
 void UiRenderer::prepare(UiView &view, uint64_t now) {
-    draw::appNameTime(view, now);
+    const ViewItems items(view);
+    ui::Dialog dialog;
+    ui::Custom custom = ui::Custom();
+    ui::Page page;
+    toPage(view, items, dialog, custom, page);
+    pages().animate(page, now);
+    view.appNameTick = page.name_tick;
 }
 
-core::Status UiRenderer::render(const UiView &viewRef, const QrCode *qr, Frame &frameRef,
+core::Status UiRenderer::render(const UiView &view, const ui::QrCode *qr, Frame &frame,
                                 Area *changed) {
-    const UiView *v = &viewRef;
-    draw::resetInstallHits();
-    draw::resetListHit();
-    draw::resetAppHits();
-    Frame *frame = &frameRef;
-    size_t qrScale = 0, qx = 0, qy = 0;
     if (changed) {
         *changed = Area();
     }
-    if (!v || !frame->valid() || frame->width > kMaxSide || frame->height > kMaxSide ||
-        !v->valid() || (qr && (!qr->size() || qr->size() > kQrMaxSize)) ||
-        !(display = redraw::bind(*frame, forget))) {
+    if (!frame.valid() || !view.valid() || (qr && (!qr->size() || qr->size() > ui::kQrMaxSize))) {
         return core::Status::error(EINVAL, "cannot render UI");
     }
-    // A car's panel at its full size: every size twice, fonts drawn for it.
-    draw::setDensity(draw::densityFor(frame->width, frame->height));
-    const UiFonts fonts = uiFonts(currentLanguage(), draw::density());
-    scaled = palette(v->theme);
-    scaled.radius = scaled.radius < 0 ? scaled.radius : px(scaled.radius);
-    scaled.edge = px(scaled.edge);
-    scaled.underline = px(scaled.underline);
-    colors = &scaled;
-    const lv_font_t *titleFont = fonts.title, *lineFont = fonts.line, *itemFont = fonts.item;
-    const int32_t margin = px(kMargin);
-    int32_t textRight = static_cast<int32_t>(frame->width) - margin;
-    if (qr) {
-        const size_t side = qr->size() + 2 * kQrQuiet;
-        const size_t maxScale = frame->width / 2 / side;
-        qrScale = frame->height / side < maxScale ? frame->height / side : maxScale;
-        if (qrScale >= 2) {
-            qx = frame->width - side * qrScale - static_cast<size_t>(margin / 2);
-            qy = (frame->height - side * qrScale) / 2;
-            textRight = static_cast<int32_t>(qx) - margin / 2;
-        } else {
-            qrScale = 0;
-        }
+    ui::use_fonts(&nbt_font);
+    const ViewItems items(view);
+    ui::Dialog dialog;
+    ui::Custom custom = ui::Custom();
+    ui::Page page;
+    toPage(view, items, dialog, custom, page);
+    page.qr = qr;
+    draw::resetInstallHits();
+    if (view.installCard) { // the card may reach past its box: drawn whole
+        pages().invalidate();
     }
-    next = Drawn();
-    next.valid = true;
-    next.layout = redraw::layoutKey(*v, *frame, fonts, qr, qx, qy, qrScale);
-    next.header.area = next.lines.area = next.bar.area = next.list = redraw::none();
-    lv_obj_t *screen = lv_display_get_screen_active(display);
-    // The tree is built anew; what it draws differently is invalidated after.
-    struct Invalidation { // off while building, back on for any return
-        bool off;
-        Invalidation() : off(true) {
-            lv_display_enable_invalidation(display, false);
-        }
-        ~Invalidation() {
-            on();
-        }
-        void on() {
-            if (off) {
-                lv_display_enable_invalidation(display, true);
-                off = false;
-            }
-        }
-    } invalidation;
-    lv_obj_clean(screen);
-    lv_obj_set_scrollable(screen, false);
-    const int32_t top = px(10);
-    int32_t y = top + lv_font_get_line_height(titleFont) + px(6);
-    const int32_t titleX = margin + draw::titleInset(*colors);
-    if (draw::backdrop(*colors, screen, static_cast<int32_t>(frame->width),
-                       static_cast<int32_t>(frame->height), y - px(4)) ||
-        draw::rule(*colors, screen, margin, y - px(4), textRight - margin, false)) {
-        forget = true;
+    ui::Frame pixels = frame.kit();
+    if (!pages().render(page, pixels, changed)) {
         return core::Status::error(EINVAL, "cannot render UI");
-    }
-    const int32_t controls =
-        v->appViewSelector ? draw::appMenuHeader(screen, *colors, *v, lineFont, textRight, top) : 0;
-    if (controls < 0) {
-        forget = true;
-        return core::Status::error(EINVAL, "cannot render app controls");
-    }
-    const int32_t titleRight = textRight - controls;
-    label(screen, v->title, titleFont, colors->foreground, titleX, top,
-          titleRight - titleX - (v->busy ? px(40) : 0));
-    if (v->busy) {
-        label(screen, "...", titleFont, colors->muted, titleRight - px(32), top, px(32));
-    }
-    next.header.area = area(titleX, top, textRight - titleX, lv_font_get_line_height(titleFont));
-    next.header.key = redraw::headerKey(*v);
-    if (v->spinner) { // the lines centred in the title's font, the spinner under them
-        y = renderSpinner(screen, v, titleFont, textRight, y, static_cast<int32_t>(frame->height));
-        if (y < 0) {
-            forget = true;
-            return core::Status::error(EINVAL, "cannot render UI");
-        }
-    }
-    if (v->installCard) {
-        if (draw::installCard(screen, *colors, *v, fonts, textRight, y,
-                              static_cast<int32_t>(frame->height) - margin)) {
-            forget = true;
-            return core::Status::error(EINVAL, "cannot render install card");
-        }
-    }
-    const int32_t lineHeight = lv_font_get_line_height(lineFont) + px(2);
-    if (!v->spinner && !v->installCard) {
-        next.lines.area =
-            area(margin, y, textRight - margin, static_cast<int32_t>(v->lineCount) * lineHeight);
-    }
-    next.lines.key = redraw::linesKey(*v);
-    int32_t statusRight = textRight;
-    if (v->appControls[0]) {
-        lv_point_t size;
-        lv_text_get_size(&size, v->appControls, lineFont, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        const int32_t limit = (textRight - margin) * 2 / 3;
-        const int32_t width = size.x + px(2) < limit ? size.x + px(2) : limit;
-        statusRight -= width + px(10);
-        label(screen, v->appControls, lineFont, colors->muted, textRight - width, y, width);
-    }
-    for (size_t i = 0; i < v->lineCount && !v->spinner && !v->installCard; ++i, y += lineHeight) {
-        label(screen, v->lines[i], lineFont, v->appControls[0] ? colors->foreground : colors->muted,
-              margin, y, statusRight - margin);
-    }
-    if (v->code[0]) { // the pairing code, large on a highlighted panel, as on the phone
-        const lv_font_t *codeFont = fonts.code;
-        const int32_t panelHeight = lv_font_get_line_height(codeFont) + px(16);
-        lv_obj_t *panel = draw::row(*colors, screen, margin, y + px(6), textRight - margin,
-                                    panelHeight, true, false);
-        lv_obj_t *digits = panel ? label(panel, v->code, codeFont, colors->foreground, 0, px(8),
-                                         textRight - 2 * margin)
-                                 : NULL;
-        if (!digits) {
-            forget = true;
-            return core::Status::error(EINVAL, "cannot render UI");
-        }
-        lv_obj_set_style_text_align(digits, LV_TEXT_ALIGN_CENTER, 0);
-        y += panelHeight + px(12);
-    }
-    if (!v->installCard && v->progress >= 0 && textRight > margin) {
-        const int32_t barTop = y + px(2);
-        int32_t barBottom = barTop + px(kBarHeight);
-        y += px(kBarHeight) + px(6);
-        const int32_t stepY = y + px(6); // the install's step under way, under the whole install
-        if (draw::bar(*colors, screen, margin, barTop, textRight - margin, v->progress) ||
-            (v->stepLabel[0] && (!label(screen, v->stepLabel, lineFont, colors->muted, margin,
-                                        stepY, textRight - margin) ||
-                                 draw::bar(*colors, screen, margin, stepY + lineHeight,
-                                           textRight - margin, v->stepProgress)))) {
-            forget = true;
-            return core::Status::error(EINVAL, "cannot render UI");
-        }
-        if (v->stepLabel[0]) {
-            barBottom = stepY + lineHeight + px(kBarHeight);
-            y = barBottom + px(6);
-        }
-        next.bar.area = area(margin, barTop, textRight - margin, barBottom - barTop);
-        next.bar.key = redraw::barKey(*v);
-    }
-    const int listError = v->installCard ? 0
-                          : v->appGrid
-                              ? draw::appGrid(screen, *colors, *v, fonts, textRight, y + px(6),
-                                              static_cast<int32_t>(frame->height) - margin, next)
-                              : draw::renderList(screen, v, itemFont, textRight, y + px(6),
-                                                 frame->height, *colors, next);
-    if (listError) {
-        forget = true;
-        return core::Status::error(EINVAL, "cannot render UI");
-    }
-    if (v->modal.shown &&
-        draw::dialog(*colors, screen, &v->modal, titleFont, lineFont, itemFont,
-                     static_cast<int32_t>(frame->width), static_cast<int32_t>(frame->height))) {
-        forget = true;
-        return core::Status::error(EINVAL, "cannot render UI");
-    }
-    lv_obj_update_layout(screen); // positions settle before invalidation is back on
-    invalidation.on();
-    redraw::invalidate(screen, last, next, forget || v->installCard);
-    Area drawn = Area();
-    redraw::refresh(display, drawn);
-    last = next;
-    const bool whole = forget;
-    forget = false;
-    if (qrScale) { // drawn over LVGL's pixels: again wherever LVGL drew
-        const size_t side = (qr->size() + 2 * kQrQuiet) * qrScale;
-        const Area code = {qx, qy, side, side};
-        if (whole || (!drawn.empty() && drawn.x < qx + side && qx < drawn.x + drawn.width &&
-                      drawn.y < qy + side && qy < drawn.y + drawn.height)) {
-            const core::Status status = qr->render(*frame, qx, qy, qrScale);
-            if (!status.ok()) {
-                forget = true;
-                return status;
-            }
-            drawn.add(code);
-        }
-    }
-    if (changed) {
-        *changed = drawn;
     }
     return core::Status();
 }

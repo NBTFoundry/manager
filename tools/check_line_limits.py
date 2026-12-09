@@ -6,7 +6,8 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 WARN_LINES = 300
 MAX_LINES = 330
-EXEMPT = {ROOT / "src/gui/qr_code.cpp"}
+# Generated: the text catalog (tools/gui_text.py), one row per text.
+EXEMPT = {ROOT / "src/gui/text_tables.cpp"}
 PROD_DIRS = (ROOT / "src", ROOT / "apps", ROOT / "plugin")
 
 

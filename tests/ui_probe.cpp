@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/core/secure.hpp"
 #include "nbt/core/system.hpp"
-#include "nbt/gui/qr_code.hpp"
 #include "nbt/gui/ui_controller.hpp"
 #include "nbt/gui/ui_renderer.hpp"
 #include "nbt/gui/worker_client.hpp"
+#include "nbt/ui/qr.hpp"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,7 +51,7 @@ static int wait_ms(unsigned long ms) {
 static int show(const nbt::gui::UiController &ui) {
     nbt::gui::UiView view;
     nbt::gui::Frame frame = {pixels, sizeof(pixels), W, H, W * 4};
-    nbt::gui::QrCode qr;
+    nbt::ui::QrCode qr;
     nbt::gui::UiRenderer renderer;
     char link[160] = {0};
     if (!ui.view(view).ok()) {
@@ -60,7 +60,7 @@ static int show(const nbt::gui::UiController &ui) {
     bool withQr = false;
     if (view.screen == nbt::gui::Pairing &&
         ui.pairingLink(nbt::core::Span<char>(link, sizeof(link))).ok()) {
-        withQr = qr.encode(reinterpret_cast<const unsigned char *>(link), strlen(link), -1).ok();
+        withQr = qr.encode(reinterpret_cast<const unsigned char *>(link), strlen(link), -1);
     }
     if (view.screen == nbt::gui::Pairing && !withQr) {
         return -1;

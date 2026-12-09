@@ -3,12 +3,21 @@
 #include "nbt/gui/install_view.hpp"
 #include "nbt/gui/text.hpp"
 #include "nbt/install_progress.h"
+#include "nbt/ui/draw.hpp"
 #include <stdio.h>
 #include <string.h>
 namespace nbt {
 namespace gui {
 namespace draw {
 namespace {
+using ui::draw::bar;
+using ui::draw::box;
+using ui::draw::kMargin;
+using ui::draw::label;
+using ui::draw::px;
+using ui::draw::row;
+using ui::draw::spinner;
+typedef ui::Palette Palette;
 lv_area_t hits[2];
 bool valid[2];
 void hit(unsigned item, int32_t x, int32_t y, int32_t w, int32_t h) {
@@ -70,7 +79,7 @@ bool button(lv_obj_t *screen, const Palette &c, const UiView &v, const lv_font_t
     hit(item, x, y, w, h);
     return true;
 }
-bool progress(lv_obj_t *screen, const Palette &c, const UiView &v, const UiFonts &fonts,
+bool progress(lv_obj_t *screen, const Palette &c, const UiView &v, const ui::Fonts &fonts,
               int32_t left, int32_t right, int32_t bottom) {
     const int32_t line = lv_font_get_line_height(fonts.line), width = right - left;
     const bool compact = v.lineCount > 2;
@@ -141,7 +150,7 @@ int installItemAt(int x, int y) {
     }
     return -1;
 }
-int installCard(lv_obj_t *screen, const Palette &c, const UiView &v, const UiFonts &fonts,
+int installCard(lv_obj_t *screen, const Palette &c, const UiView &v, const ui::Fonts &fonts,
                 int32_t right, int32_t top, int32_t bottom) {
     const int32_t left = px(kMargin), width = right - left;
     const int32_t art = px(v.lineCount > 2 ? 40 : 54), buttonWidth = px(86), gap = px(6),
