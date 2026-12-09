@@ -3,6 +3,7 @@
 
 #include "nbt/manager_settings.h"
 
+#include "nbt/core/socket.hpp"
 #include "nbt/log.h"
 #include "nbt/process/runner_path.hpp"
 #include "nbt/process/spawn.hpp"
@@ -37,7 +38,8 @@ int reach(const char *address) {
     where.sin_family = AF_INET;
     where.sin_port = htons(static_cast<uint16_t>(atoi(colon + 1)));
     const int fd = inet_aton(host, &where.sin_addr) ? socket(AF_INET, SOCK_STREAM, 0) : -1;
-    if (fd >= 0 && connect(fd, reinterpret_cast<struct sockaddr *>(&where), sizeof(where))) {
+    const sockaddr *to = reinterpret_cast<sockaddr *>(&where); // a signal is not "no mixer"
+    if (fd >= 0 && !core::connectThrough(fd, to, sizeof(where)).ok()) {
         close(fd);
         return -1;
     }
@@ -117,10 +119,11 @@ bool endMixer(const char *address) {
     if (send(fd, "NBTMIXE\n", 8, 0) == 8) {
         while (have < sizeof(reply)) {
             const ssize_t n = recv(fd, reply + have, sizeof(reply) - have, 0);
-            if (n <= 0) {
-                break;
+            if (n > 0) {
+                have += static_cast<size_t>(n);
+            } else if (n == 0 || errno != EINTR) {
+                break; // EINTR: a signal, the answer still comes
             }
-            have += static_cast<size_t>(n);
         }
     }
     close(fd);
@@ -149,13 +152,11 @@ int holdMixer(const char *address, bool *refused) {
     if (send(fd, "NBTMIXH\n", 8, 0) == 8) {
         while (have < sizeof(reply)) {
             const ssize_t n = recv(fd, reply + have, sizeof(reply) - have, 0);
-            if (n < 0 && errno == EINTR) {
-                continue;
+            if (n > 0) {
+                have += static_cast<size_t>(n);
+            } else if (n == 0 || errno != EINTR) {
+                break; // EINTR: a signal, the answer still comes
             }
-            if (n <= 0) {
-                break;
-            }
-            have += static_cast<size_t>(n);
         }
     }
     if (have == sizeof(reply) && !memcmp(reply, "NBTMIXH 1\n", sizeof(reply))) {

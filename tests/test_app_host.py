@@ -2760,12 +2760,13 @@ event("exit")
         marks = Path(self.tmp.name) / "mixer-starts"
         busy = Path(self.tmp.name) / "mixer-busy"
         runner = Path(self.tmp.name) / "runner"
+        # A mixer counts once it listens: until then the host cannot see it.
         runner.write_text("#!/usr/bin/python3\n"
                           "import os, socket, sys\n"
-                          f"open({str(marks)!r}, 'a').write(os.environ.get('NBT_AUDIO_CONN', 'default') + '\\n')\n"
                           "host, port = sys.argv[2].rsplit(':', 1)\n"
                           "s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n"
                           "s.bind((host, int(port))); s.listen(4)\n"
+                          f"open({str(marks)!r}, 'a').write(os.environ.get('NBT_AUDIO_CONN', 'default') + '\\n')\n"
                           "while True:\n"
                           "    c, _ = s.accept()\n"
                           "    c.settimeout(0.5)\n"
@@ -2787,6 +2788,7 @@ event("exit")
             self.assertEqual(command("STOP test"), "OK")
             self.wait_for(lambda: command("STATUS").split("\t")[7] == "Application stopped")
 
+        self.addCleanup(subprocess.run, ["pkill", "-f", f"{runner} --mixer"], check=False)
         with mock.patch.dict(os.environ, {"NBT_TEST_RUNNER": str(runner),
                                           "NBT_TEST_MIXER_ADDRESS": address,
                                           "NBT_TEST_MIXER_ROUTE": str(route)}):
@@ -2803,7 +2805,6 @@ event("exit")
             busy.unlink()
             cycle(command, ["default", "0x1d0", "default"])
             self.assertEqual(command("QUIT"), "OK")
-        subprocess.run(["pkill", "-f", f"{runner} --mixer"], check=False)
 
     def test_native_audio_media_names_the_connection(self):
         """The manager's native_audio setting: `media` gives a user launch
