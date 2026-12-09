@@ -28,6 +28,12 @@ const uint64_t kReturnHeldMs = 30u * 60u * 1000u;
 const uint64_t kReturnSettleMs = 2500;
 /* The car no longer needs the screen this long before the application returns. */
 const uint64_t kReturnCalmMs = 1000;
+/* After the manager is sent aside, the plugin waits this long for the GUI's
+ * note naming what it paused (kAppReturnPath). */
+const uint64_t kReturnNoteMs = 3000;
+/* True once that wait is over. The aside is stamped within a plugin poll,
+ * after the poll read its clock: a `nowMs` before `asideMs` is still in it. */
+bool returnNoteWaitOver(uint64_t asideMs, uint64_t nowMs);
 /* What the GUI paused when iDrive took the screen: "<ms> start <app>" (the
  * shortcut record's format, nbt/gui/shortcut_record.hpp). */
 static const char kAppReturnPath[] = "/dev/shmem/nbt-manager.app-return";

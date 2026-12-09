@@ -14,6 +14,9 @@ const char *appReturnPath() {
 #endif
     return kAppReturnPath;
 }
+bool returnNoteWaitOver(uint64_t asideMs, uint64_t now) {
+    return now > asideMs && now - asideMs > kReturnNoteMs;
+}
 bool carCallActive(const char *json) {
     const char *p = json ? strstr(json, "\"state\":") : NULL;
     if (!p) {

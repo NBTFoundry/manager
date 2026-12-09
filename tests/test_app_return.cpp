@@ -111,8 +111,25 @@ static void test_expiry_and_cancel(void) {
     CHECK(!r.pending());
 }
 
+// The plugin stamps the aside inside a poll, after that poll read its clock: the
+// same poll and the next ones wait for the GUI's note (car, 0.36.0: the stamp
+// came 9 ms after the poll's clock, the wait ended at once and the note was
+// never read; the application stayed paused).
+static void test_note_wait(void) {
+    using nbt::gui::kReturnNoteMs;
+    using nbt::gui::returnNoteWaitOver;
+    const uint64_t aside = 66909;
+    CHECK(!returnNoteWaitOver(aside, 66900)); // the poll that sent the aside
+    CHECK(!returnNoteWaitOver(aside, aside));
+    CHECK(!returnNoteWaitOver(aside, 67900)); // the next poll reads the note
+    CHECK(!returnNoteWaitOver(aside, aside + kReturnNoteMs));
+    CHECK(returnNoteWaitOver(aside, aside + kReturnNoteMs + 1));
+    CHECK(!returnNoteWaitOver(aside, 0)); // a clock read failed in the plugin: 0
+}
+
 int main(void) {
     test_call_status();
+    test_note_wait();
     test_reverse();
     test_call_after_the_screen();
     test_driver_choice();
