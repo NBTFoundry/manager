@@ -6,7 +6,7 @@
  * instead of the panel (1440x540 on a car). */
 #include "nbt/gui/ui_renderer.hpp"
 
-#include "lvgl/lvgl.h"
+#include "lvgl.h"
 #include "nbt/gui/app_menu_draw.hpp"
 #include "nbt/gui/install_view.hpp"
 #include "nbt/gui/text.hpp"

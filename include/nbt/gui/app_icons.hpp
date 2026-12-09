@@ -2,7 +2,7 @@
 #ifndef NBT_GUI_APP_ICONS_HPP
 #define NBT_GUI_APP_ICONS_HPP
 
-#include "lvgl/lvgl.h"
+#include "lvgl.h"
 
 namespace nbt {
 namespace gui {

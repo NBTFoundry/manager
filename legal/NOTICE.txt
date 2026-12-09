@@ -412,7 +412,8 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 
 ========================================================================
 
-LVGL 80ca777e37a2b176770726a02e07a6fb79ef0b39
+LVGL 80ca777e37a2b176770726a02e07a6fb79ef0b39 (the NBT App SDK's libnbt-lvgl,
+which the GUI draws with)
 
 LVGL 80ca777e37a2b176770726a02e07a6fb79ef0b39
 License: MIT
@@ -437,7 +438,7 @@ the SIL Open Font License 1.1 as the Montserrat fonts below, and the Font
 Awesome 5 Free symbols in them.
 
 Font Awesome 5 Free symbols in LVGL's built-in fonts
-third_party/lvgl/scripts/generators/built_in_font/font_license/FontAwesome5/LICENSE.txt
+NBTFoundry/sdk: third_party/lvgl/scripts/generators/built_in_font/font_license/FontAwesome5/LICENSE.txt
 
 Fonticons, Inc. (https://fontawesome.com)
 

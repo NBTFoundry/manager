@@ -6,7 +6,7 @@
 #ifndef NBT_GUI_UI_DRAW_HPP
 #define NBT_GUI_UI_DRAW_HPP
 
-#include "lvgl/lvgl.h"
+#include "lvgl.h"
 #include "nbt/gui/theme.hpp"
 #include "nbt/gui/ui_view.hpp"
 

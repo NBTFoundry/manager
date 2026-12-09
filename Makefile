@@ -11,8 +11,12 @@ CXX ?= g++
 export CC CXX
 
 CPPFLAGS += -Iinclude -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE
-LVGL_DIR = third_party/lvgl
-LVGL_CPPFLAGS = -DLV_CONF_INCLUDE_SIMPLE -Iconfig/lvgl -isystem $(LVGL_DIR)/include
+# The NBT App SDK checkout (sdk.ref; CI checks that commit out): nbt-runner,
+# the test applications, and the GUI's LVGL with its configuration (the SDK's
+# UI kit, its docs/ui.md), built into $(BUILD_DIR)/sdk.
+NBT_SDK_DIR ?= $(abspath ../sdk)
+LVGL_DIR = $(NBT_SDK_DIR)/third_party/lvgl
+LVGL_CPPFLAGS = -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE -I$(NBT_SDK_DIR)/ui/lvgl -isystem $(LVGL_DIR)
 CPPFLAGS += $(LVGL_CPPFLAGS)
 CFLAGS ?= -O2 -g
 CXXFLAGS ?= -O2 -g
@@ -151,16 +155,19 @@ $(LAUNCHER_TESTING_LIB): $(LAUNCHER_TESTING_OBJ) | $(BUILD_DIR)
 	rm -f $@
 	$(AR) rcs $@ $^
 
-LVGL_SRC = $(sort $(shell find $(LVGL_DIR)/src -name '*.c' 2>/dev/null))
 LVGL_CFLAGS = $(CFLAGS) -fstack-protector-all -w
-LVGL_DEPS = config/lvgl/lv_conf.h config/lvgl/nbt_lvgl_neon.h $(LVGL_DIR)/include/lvgl/lvgl.h
+LVGL_DEPS = $(NBT_SDK_DIR)/ui/lvgl/lv_conf.h $(NBT_SDK_DIR)/ui/lvgl/nbt_lvgl_neon.h $(LVGL_DIR)/lvgl.h
 
-$(LVGL_DIR)/include/lvgl/lvgl.h:
-	@echo "LVGL is missing: run 'git submodule update --init'" >&2; exit 1
+$(LVGL_DIR)/lvgl.h:
+	@echo "No LVGL in $(NBT_SDK_DIR): run 'git submodule update --init third_party/lvgl' there" >&2; exit 1
 
-$(BUILD_DIR)/lvgl/%.o: $(LVGL_DIR)/src/%.c $(LVGL_DEPS) $(call stamp,lvgl)
-	@mkdir -p $(dir $@)
-	$(CC) $(LVGL_CPPFLAGS) -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE $(LVGL_CFLAGS) -MMD -MP -c $< -o $@
+# LVGL itself, built by the SDK (libnbt-lvgl, its NEON blending on the car).
+SDK_LIB = $(BUILD_DIR)/sdk/lib
+SDK_MAKE = $(MAKE) --no-print-directory -C "$(NBT_SDK_DIR)" BUILD_DIR=$(BUILD_DIR)/sdk QNX_ENV="$(QNX_ENV)"
+$(SDK_LIB)/libnbt-lvgl-host.a: $(LVGL_DEPS) FORCE
+	+$(SDK_MAKE) $@
+$(SDK_LIB)/libnbt-lvgl-qnx-sdp.a: $(LVGL_DEPS) FORCE
+	+$(SDK_MAKE) $@
 
 # The GUI's fonts in its languages (tools/make_fonts.py), built as LVGL is.
 GUI_FONT_SRC = $(sort $(wildcard src/gui/fonts/*.c))
@@ -169,9 +176,13 @@ $(BUILD_DIR)/gui-fonts/%.o: src/gui/fonts/%.c $(LVGL_DEPS) $(call stamp,lvgl)
 	@mkdir -p $(dir $@)
 	$(CC) $(LVGL_CPPFLAGS) -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE $(LVGL_CFLAGS) -MMD -MP -c $< -o $@
 
-$(BUILD_DIR)/liblvgl.a: $(patsubst $(LVGL_DIR)/src/%.c,$(BUILD_DIR)/lvgl/%.o,$(LVGL_SRC)) $(patsubst src/gui/fonts/%.c,$(BUILD_DIR)/gui-fonts/%.o,$(GUI_FONT_SRC))
+$(BUILD_DIR)/libgui-fonts.a: $(patsubst src/gui/fonts/%.c,$(BUILD_DIR)/gui-fonts/%.o,$(GUI_FONT_SRC))
 	rm -f $@
 	$(AR) rcs $@ $^
+
+# What the GUI draws with, in link order.
+GUI_LVGL_LIBS = $(BUILD_DIR)/libgui-fonts.a $(SDK_LIB)/libnbt-lvgl-host.a
+GUI_LVGL_QNX_LIBS = $(BUILD_DIR)/libgui-fonts-qnx.a $(SDK_LIB)/libnbt-lvgl-qnx-sdp.a
 
 HOST_BINS = phone-test most-monitor core-test bridge-test most-test target-test nbt-verify nbt-verify-release release-copy-probe manager-state-test manager-store-probe manager-stage-probe manager-setup-probe manager-plugin-probe manager-plugin-swap-probe manager-refresh-probe fs-probe transaction-probe frame-test ui-test hold-test app-return-test controller-config-test log-test test-app-host session-test http-test process-probe manager-probe managerd-test client-probe ui-probe qr-probe most-input-probe manager-gui-host launcher-host
 HOST_BINS += apple-mux-test touch-test app-log-test crash-report-test controller-feed-test gamepad-test usb-gamepad-test focus-test app-pause-test input-trace-test capture-test capture-shim-test capture-install-probe hmi-restart-test language-test theme-test redraw-test plugin-texts
@@ -220,7 +231,7 @@ $(OBJ_DIR)/host/tests/test_usb_gamepad.o: tests/test_usb_gamepad.cpp $(call stam
 $(BUILD_DIR)/usb-gamepad-test: $(OBJ_DIR)/host/tests/test_usb_gamepad.o $(OBJ_DIR)/usb-shim/usb_device.o $(OBJ_DIR)/usb-shim/usb_transport.o $(OBJ_DIR)/usb-shim/usb_discovery.o $(OBJ_DIR)/usb-shim/usb_configuration.o $(OBJ_DIR)/usb-shim/usbdi.o $(HOST_LIB)
 	$(HOST_LINK) -pthread -ldl
 
-$(BUILD_DIR)/gamepad-test: $(OBJ_DIR)/testing/tests/test_gamepad.o $(TESTING_LIB) $(BUILD_DIR)/liblvgl.a
+$(BUILD_DIR)/gamepad-test: $(OBJ_DIR)/testing/tests/test_gamepad.o $(TESTING_LIB) $(GUI_LVGL_LIBS)
 	$(HOST_LINK) -pthread -ldl -lm
 $(BUILD_DIR)/most-test: $(OBJ_DIR)/host/tests/test_most.o $(HOST_LIB)
 	$(HOST_LINK)
@@ -266,26 +277,26 @@ $(BUILD_DIR)/most-monitor: $(OBJ_DIR)/host/apps/most-monitor/main.o $(HOST_LIB)
 
 $(BUILD_DIR)/most-input-probe: $(OBJ_DIR)/host/tests/most_input_probe.o $(HOST_LIB)
 	$(HOST_LINK) -pthread -ldl
-$(BUILD_DIR)/nbt-simulator: $(OBJ_DIR)/testing/tools/simulator.o $(TESTING_LIB) $(BUILD_DIR)/liblvgl.a
+$(BUILD_DIR)/nbt-simulator: $(OBJ_DIR)/testing/tools/simulator.o $(TESTING_LIB) $(GUI_LVGL_LIBS)
 	$(HOST_LINK) -lX11 -lm
 
-$(BUILD_DIR)/app-artwork-test: $(OBJ_DIR)/testing/tests/test_app_artwork.o $(TESTING_LIB) $(BUILD_DIR)/liblvgl.a
+$(BUILD_DIR)/app-artwork-test: $(OBJ_DIR)/testing/tests/test_app_artwork.o $(TESTING_LIB) $(GUI_LVGL_LIBS)
 	$(HOST_LINK) -lm
 
-$(BUILD_DIR)/presentation-probe: $(OBJ_DIR)/testing/tests/presentation_probe.o $(TESTING_LIB) $(BUILD_DIR)/liblvgl.a
+$(BUILD_DIR)/presentation-probe: $(OBJ_DIR)/testing/tests/presentation_probe.o $(TESTING_LIB) $(GUI_LVGL_LIBS)
 	$(HOST_LINK) -lm
 
-$(BUILD_DIR)/ui-test: $(OBJ_DIR)/host/tests/test_ui.o $(HOST_LIB) $(BUILD_DIR)/liblvgl.a
+$(BUILD_DIR)/ui-test: $(OBJ_DIR)/host/tests/test_ui.o $(HOST_LIB) $(GUI_LVGL_LIBS)
 	$(HOST_LINK) -lm
-$(BUILD_DIR)/app-menu-test: $(OBJ_DIR)/testing/tests/test_app_menu.o $(TESTING_LIB) $(BUILD_DIR)/liblvgl.a
+$(BUILD_DIR)/app-menu-test: $(OBJ_DIR)/testing/tests/test_app_menu.o $(TESTING_LIB) $(GUI_LVGL_LIBS)
 	$(HOST_LINK) -lm
-$(BUILD_DIR)/focus-order-test: $(OBJ_DIR)/testing/tests/test_focus_order.o $(TESTING_LIB) $(BUILD_DIR)/liblvgl.a
+$(BUILD_DIR)/focus-order-test: $(OBJ_DIR)/testing/tests/test_focus_order.o $(TESTING_LIB) $(GUI_LVGL_LIBS)
 	$(HOST_LINK) -lm
-$(BUILD_DIR)/language-test: $(OBJ_DIR)/host/tests/test_language.o $(HOST_LIB) $(BUILD_DIR)/liblvgl.a
+$(BUILD_DIR)/language-test: $(OBJ_DIR)/host/tests/test_language.o $(HOST_LIB) $(GUI_LVGL_LIBS)
 	$(HOST_LINK) -lm
-$(BUILD_DIR)/theme-test: $(OBJ_DIR)/testing/tests/test_theme.o $(TESTING_LIB) $(BUILD_DIR)/liblvgl.a
+$(BUILD_DIR)/theme-test: $(OBJ_DIR)/testing/tests/test_theme.o $(TESTING_LIB) $(GUI_LVGL_LIBS)
 	$(HOST_LINK) -lm
-$(BUILD_DIR)/redraw-test: $(OBJ_DIR)/testing/tests/test_redraw.o $(OBJ_DIR)/testing/tests/fake_screen.o $(TESTING_LIB) $(BUILD_DIR)/liblvgl.a
+$(BUILD_DIR)/redraw-test: $(OBJ_DIR)/testing/tests/test_redraw.o $(OBJ_DIR)/testing/tests/fake_screen.o $(TESTING_LIB) $(GUI_LVGL_LIBS)
 	$(HOST_LINK) -lm
 
 $(BUILD_DIR)/manager-store-probe: $(OBJ_DIR)/testing/tests/manager_store_probe.o $(TESTING_LIB)
@@ -318,9 +329,9 @@ $(BUILD_DIR)/managerd-test: $(OBJ_DIR)/testing/apps/managerd/main.o $(TESTING_LI
 	$(HOST_LINK) -pthread -ldl
 $(BUILD_DIR)/client-probe: $(OBJ_DIR)/testing/tests/client_probe.o $(TESTING_LIB)
 	$(HOST_LINK)
-$(BUILD_DIR)/ui-probe: $(OBJ_DIR)/testing/tests/ui_probe.o $(TESTING_LIB) $(BUILD_DIR)/liblvgl.a
+$(BUILD_DIR)/ui-probe: $(OBJ_DIR)/testing/tests/ui_probe.o $(TESTING_LIB) $(GUI_LVGL_LIBS)
 	$(HOST_LINK) -lm
-$(BUILD_DIR)/manager-gui-host: $(OBJ_DIR)/testing/apps/manager/main.o $(OBJ_DIR)/testing/tests/fake_screen.o $(TESTING_LIB) $(BUILD_DIR)/liblvgl.a
+$(BUILD_DIR)/manager-gui-host: $(OBJ_DIR)/testing/apps/manager/main.o $(OBJ_DIR)/testing/tests/fake_screen.o $(TESTING_LIB) $(GUI_LVGL_LIBS)
 	$(HOST_LINK) -pthread -ldl -lm
 $(BUILD_DIR)/launcher-host: $(OBJ_DIR)/testing/apps/manager/launcher.o $(LAUNCHER_TESTING_LIB)
 	$(HOST_LINK)
@@ -388,7 +399,7 @@ test: host check-cxx
 	$(BUILD_DIR)/capture-test
 	NBT_BUILD_DIR=$(abspath $(BUILD_DIR)) python3 -m unittest discover -s tests -v
 
-$(BUILD_DIR)/fuzz-test: $(OBJ_DIR)/testing/tests/fuzz.o $(TESTING_LIB) $(BUILD_DIR)/liblvgl.a
+$(BUILD_DIR)/fuzz-test: $(OBJ_DIR)/testing/tests/fuzz.o $(TESTING_LIB) $(GUI_LVGL_LIBS)
 	$(HOST_LINK) -lm
 
 # The threads under ThreadSanitizer: the GUI's worker channel
@@ -439,7 +450,7 @@ QNX_VARIANT = -Vgcc_ntoarmv7le_gpp
 # qcc passes gcc options it does not know only through -Wc. It pipes the
 # compiler's output, so -auxbase-strip puts each .su file beside its object
 # (stack-report) instead of in the current directory.
-QNX_LVGL_CPPFLAGS = -DLV_CONF_INCLUDE_SIMPLE -Iconfig/lvgl -Wc,-isystem,$(LVGL_DIR)/include
+QNX_LVGL_CPPFLAGS = -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE -I$(NBT_SDK_DIR)/ui/lvgl -Wc,-isystem,$(LVGL_DIR)
 QNX_CXXFLAGS = $(QNX_VARIANT) -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -fstack-protector-all -fstack-usage -Wc,-auxbase-strip,$@ -O2 -D_QNX_SOURCE -Wc,-Wall -Wc,-Wextra -Wc,-Werror -Iinclude $(QNX_LVGL_CPPFLAGS) -Wc,-isystem,$(ZSTD_DIR)
 QNX_AR ?= ntoarmv7-ar
 QNX_READELF ?= ntoarmv7-readelf
@@ -483,15 +494,11 @@ $(QNX_LIB): $(QNX_OBJ) | $(BUILD_DIR)
 	rm -f $@
 	$(QNX_AR) rcs $@ $^
 
-$(BUILD_DIR)/lvgl-qnx/%.o: $(LVGL_DIR)/src/%.c $(LVGL_DEPS) $(call stamp,lvgl-qnx)
-	@mkdir -p $(dir $@)
-	$(QNX_LVGL_COMPILE) -c $< -o $@
-
 $(BUILD_DIR)/gui-fonts-qnx/%.o: src/gui/fonts/%.c $(LVGL_DEPS) $(call stamp,lvgl-qnx)
 	@mkdir -p $(dir $@)
 	$(QNX_LVGL_COMPILE) -c $< -o $@
 
-$(BUILD_DIR)/liblvgl-qnx.a: $(patsubst $(LVGL_DIR)/src/%.c,$(BUILD_DIR)/lvgl-qnx/%.o,$(LVGL_SRC)) $(patsubst src/gui/fonts/%.c,$(BUILD_DIR)/gui-fonts-qnx/%.o,$(GUI_FONT_SRC))
+$(BUILD_DIR)/libgui-fonts-qnx.a: $(patsubst src/gui/fonts/%.c,$(BUILD_DIR)/gui-fonts-qnx/%.o,$(GUI_FONT_SRC))
 	rm -f $@
 	$(QNX_AR) rcs $@ $^
 
@@ -503,12 +510,12 @@ $(OBJ_DIR)/qnx/apps/manager/main-versioned.o: apps/manager/main.cpp $(BUILD_DIR)
 	@mkdir -p $(dir $@)
 	$(QCC) $(QNX_CXXFLAGS) $(if $(MANAGER_VERSION),'-DNBT_MANAGER_VERSION="$(MANAGER_VERSION)"') $(QNX_DEPFLAGS) -c $< -o $@
 
-qnx: $(QNX_LIB) $(QNX_TARGET)/armle-v7/lib/libusbdi.a $(BUILD_DIR)/liblvgl-qnx.a $(OBJ_DIR)/qnx/apps/managerd/main.o $(OBJ_DIR)/qnx/apps/manager/launcher.o $(OBJ_DIR)/qnx/apps/manager/main-versioned.o $(OBJ_DIR)/qnx/tools/verify_release.o $(OBJ_DIR)/qnx/apps/most-monitor/main.o | $(BUILD_DIR)
+qnx: $(QNX_LIB) $(QNX_TARGET)/armle-v7/lib/libusbdi.a $(GUI_LVGL_QNX_LIBS) $(OBJ_DIR)/qnx/apps/managerd/main.o $(OBJ_DIR)/qnx/apps/manager/launcher.o $(OBJ_DIR)/qnx/apps/manager/main-versioned.o $(OBJ_DIR)/qnx/tools/verify_release.o $(OBJ_DIR)/qnx/apps/most-monitor/main.o | $(BUILD_DIR)
 	test -n "$(QNX_SCREEN_LIBDIR)"
 	mkdir -p $(QNX_UNSTRIPPED)
 	$(QCC) $(QNX_VARIANT) -lang-c++ $(OBJ_DIR)/qnx/apps/managerd/main.o $(QNX_LIB) $(QNX_TARGET)/armle-v7/lib/libusbdi.a -lcrypto -lz -lsocket -o $(QNX_UNSTRIPPED)/nbt-managerd-qnx
 	$(QCC) $(QNX_VARIANT) -lang-c++ $(OBJ_DIR)/qnx/apps/manager/launcher.o $(QNX_LIB) -lcrypto -lz -o $(QNX_UNSTRIPPED)/nbt-manager-launcher
-	$(QCC) $(QNX_VARIANT) -lang-c++ $(OBJ_DIR)/qnx/apps/manager/main-versioned.o $(QNX_LIB) $(QNX_TARGET)/armle-v7/lib/libusbdi.a $(BUILD_DIR)/liblvgl-qnx.a -L$(QNX_SCREEN_LIBDIR) -lscreen -lcrypto -lsocket -lm -o $(QNX_UNSTRIPPED)/nbt-manager-gui
+	$(QCC) $(QNX_VARIANT) -lang-c++ $(OBJ_DIR)/qnx/apps/manager/main-versioned.o $(QNX_LIB) $(QNX_TARGET)/armle-v7/lib/libusbdi.a $(GUI_LVGL_QNX_LIBS) -L$(QNX_SCREEN_LIBDIR) -lscreen -lcrypto -lsocket -lm -o $(QNX_UNSTRIPPED)/nbt-manager-gui
 	$(QCC) $(QNX_VARIANT) -lang-c++ $(OBJ_DIR)/qnx/tools/verify_release.o $(QNX_LIB) -lcrypto -o $(QNX_UNSTRIPPED)/nbt-verify-release-qnx
 	$(QCC) $(QNX_VARIANT) -lang-c++ $(OBJ_DIR)/qnx/apps/most-monitor/main.o $(QNX_LIB) -lsocket -lcrypto -o $(QNX_UNSTRIPPED)/most-monitor-qnx
 	for name in $(QNX_EXECUTABLES); do $(QNX_STRIP) -o $(BUILD_DIR)/$$name $(QNX_UNSTRIPPED)/$$name || exit 1; done
@@ -527,7 +534,6 @@ qnx-capture: | $(BUILD_DIR)
 # nbt-runner, the release's runner component (NBTRLS3, docs/manager-release.md),
 # built by the SDK checkout at NBT_SDK_DIR: CI checks out the commit sdk.ref
 # names. Its own check: imports only what QNX 6.5.0 SP1 provides.
-NBT_SDK_DIR ?= $(abspath ../sdk)
 QNX_ENV ?=
 # The kits' test application, built on the SDK at NBT_SDK_DIR without the QNX
 # SDP: an ordinary QNX program and a module for nbt-runner (apps/test/test-app.mk).
@@ -560,7 +566,7 @@ qnx-runner: | $(BUILD_DIR)
 # The renderer's partial redraws as the car runs them (NEON LVGL), in the QNX
 # 6.5 VM (the SDK's tools/qnx65-vm), which refuses misaligned accesses as the
 # head unit does.
-$(BUILD_DIR)/redraw-test-qnx: $(OBJ_DIR)/qnx/tests/test_redraw.o $(QNX_LIB) $(BUILD_DIR)/liblvgl-qnx.a
+$(BUILD_DIR)/redraw-test-qnx: $(OBJ_DIR)/qnx/tests/test_redraw.o $(QNX_LIB) $(GUI_LVGL_QNX_LIBS)
 	$(QCC) $(QNX_VARIANT) -lang-c++ $^ -lm -o $@
 
 # Each digest the desktop prints, the car's build must print too: the same pixels.

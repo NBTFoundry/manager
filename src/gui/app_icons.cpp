@@ -3,7 +3,7 @@
 #include "nbt/storage/presentation.hpp"
 #include "nbt/util.h"
 #define LODEPNG_NO_COMPILE_CPP
-#include "../../third_party/lvgl/src/libs/lodepng/lodepng.h"
+#include "src/libs/lodepng/lodepng.h"
 #include <string.h>
 namespace nbt {
 namespace gui {

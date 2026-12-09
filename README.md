@@ -156,11 +156,14 @@ flowchart TB
 ## Build and test
 
 Host requirements: a C++11 compiler, a C99 compiler for LVGL and zstd, OpenSSL
-development libraries, Python 3, and the `openssl` and `zstd` commands. LVGL 9.6
-and zstd 1.6.0 (its decoder, for compressed packages) are submodules:
+development libraries, Python 3, and the `openssl` and `zstd` commands. zstd 1.6.0
+(its decoder, for compressed packages) is a submodule. The GUI draws with the NBT
+App SDK's UI kit and its LVGL 9: the SDK checkout at `NBT_SDK_DIR` (default
+`../sdk`, CI checks out the commit `sdk.ref` names) with its submodules:
 
 ```sh
 git submodule update --init
+git -C ../sdk submodule update --init third_party/lvgl
 nice make -j"$(nproc)" test        # host tools and all host tests
 ```
 

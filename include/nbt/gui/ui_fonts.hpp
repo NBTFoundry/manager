@@ -6,7 +6,7 @@
 #ifndef NBT_GUI_UI_FONTS_HPP
 #define NBT_GUI_UI_FONTS_HPP
 
-#include "lvgl/lvgl.h"
+#include "lvgl.h"
 #include "nbt/model/language.hpp"
 
 namespace nbt {

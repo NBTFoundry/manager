@@ -48,10 +48,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Fetch LVGL and zstd
+      - name: Fetch zstd
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 third_party/lvgl third_party/zstd
+          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 third_party/zstd
       - name: SDK commit for nbt-runner
         id: sdk
         run: |

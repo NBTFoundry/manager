@@ -8,7 +8,7 @@
 #ifndef NBT_GUI_UI_REDRAW_HPP
 #define NBT_GUI_UI_REDRAW_HPP
 
-#include "lvgl/lvgl.h"
+#include "lvgl.h"
 #include "nbt/gui/frame.hpp"
 #include "nbt/gui/qr_code.hpp"
 #include "nbt/gui/ui_fonts.hpp"
