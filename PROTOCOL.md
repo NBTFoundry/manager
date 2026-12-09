@@ -1219,7 +1219,10 @@ Each record is a 12-byte header followed by at most 4096 payload bytes:
 
 Only DATA and HELLO may carry payload. The phone sends empty HELLO; the car
 replies HELLO containing exactly `usb:<32 lowercase hex car-id>:worker` as ASCII,
-without newline. This unsigned discovery value is not proof of car authenticity.
+without newline (from 0.37.0 the door too, while App Manager is closed: it
+answers what it answers on Wi-Fi, `POST /v1/wake` included, which App Manager's
+worker refuses with 404; it serves only a session whose first OPEN asks for a
+window, and answers RESET to any other). This unsigned discovery value is not proof of car authenticity.
 A saved USB car requires an exact identity match. HELLO precedes any OPEN. A new native app session can send HELLO again on the
 same physical stream: this discards the previous logical request and invalidates
 an unapproved proposal and old USB nonces, discards buffered old HTTP bytes, resets IDs and returns the same target. Example phone HELLO (hex):

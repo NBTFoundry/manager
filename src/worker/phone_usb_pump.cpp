@@ -81,7 +81,7 @@ void PhoneUsb::State::run() {
         }
         if (enabled && !active && now >= nextConnect) {
             nextConnect = now + 2000;
-            if (ownership.acquire()) {
+            if (ownership.acquire(!yields)) {
                 active = port.start("manager", wakeWrite.get(), true);
                 if (active) {
                     handbackUntil = ownership.takeAccessoryApp() ? now + 4000 : 0;
@@ -307,9 +307,10 @@ void PhoneUsb::State::run() {
                 highest = stream.get();
             }
         }
-        struct timeval pause = {1, 0};
+        struct timeval pause = {!yields, yields * 250000}; // a yielding one looks often
         if (activity || (linked && apple && !writing && !mux.output().empty())) {
             pause.tv_sec = 0;
+            pause.tv_usec = 0;
         }
         (void)select(highest + 1, &readers, &writers, NULL, &pause);
         char wake[64];

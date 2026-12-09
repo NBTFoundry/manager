@@ -108,6 +108,13 @@ class UsbTests(unittest.TestCase):
             (self.root / part).mkdir(parents=True, mode=0o700, exist_ok=True)
         for path in [self.root, *self.root.rglob('*')]:
             path.chmod(0o700)
+        self.setUp_streams()
+        self.peer = Peer(self.raw)
+        self.phone = SoftwarePhone(self.tmp.name)
+        self.phone.domain = 'NBT-REQ-USB-1'
+        self.phone.http = self.peer.http
+
+    def setUp_streams(self):
         self.control, child = socket.socketpair()
         self.raw, stream = socket.socketpair()
         self.next_raw, next_stream = socket.socketpair()
@@ -118,10 +125,6 @@ class UsbTests(unittest.TestCase):
         child.close(); stream.close(); next_stream.close()
         self.file = self.control.makefile('rb')
         self.addCleanup(self.stop)
-        self.peer = Peer(self.raw)
-        self.phone = SoftwarePhone(self.tmp.name)
-        self.phone.domain = 'NBT-REQ-USB-1'
-        self.phone.http = self.peer.http
 
     def command(self, text):
         self.control.sendall(text.encode() + b'\n')
@@ -346,8 +349,29 @@ class UsbTests(unittest.TestCase):
     def test_ownership_is_nonblocking_and_released(self):
         self.assertEqual(self.command('OWNER'), 'OK')
         self.assertEqual(subprocess.run([BUILD / 'phone-usb-probe', '--owner']).returncode, 1)
+        # The one refused left word: an owner that yields (the door) lets go on it.
+        self.assertEqual(self.command('WANTED'), 'YES')
+        self.assertEqual(self.command('WANTED'), 'NO')
         self.assertEqual(self.command('RELEASE'), 'OK')
         self.assertEqual(subprocess.run([BUILD / 'phone-usb-probe', '--owner']).returncode, 0)
+        self.assertEqual(self.command('WANTED'), 'NO')
+
+    def test_the_door_on_a_cable_wakes_app_manager_for_an_app_that_knows_it(self):
+        self.pair()
+        self.stop()
+        # App Manager closed: the door has the cable.
+        with mock.patch.dict(os.environ, NBT_TEST_USB_DOOR='1'):
+            self.setUp_streams()
+        older = Peer(self.raw)  # asks for no window: an app that cannot ask the door
+        older.send(2, 1)
+        self.assertEqual(older.read()[:2], (5, 1))
+        self.command('RECONNECT')
+        self.peer = Peer(self.next_raw, window=16)
+        self.phone.http = self.peer.http
+        self.phone.nonces.clear()
+        self.assertEqual(self.phone.request(TARGET, 'POST', '/v1/wake'), (202, b'WAKE\topening\n'))
+        # What only App Manager does is refused, as on the door's Wi-Fi listener.
+        self.assertEqual(self.phone.request(TARGET, 'POST', '/v1/remove', b'test\n')[0], 403)
 
 class QnxSocketSetupTests(UsbTests):
     """The same wire contract with QNX's allowed positive setup result."""

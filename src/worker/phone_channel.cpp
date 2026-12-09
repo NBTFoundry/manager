@@ -136,6 +136,11 @@ bool PhoneChannel::frame(WebServer &web, const phonewire::Frame &f, uint64_t now
         if (f.id <= id_ || (id_ && !endSent_)) {
             return false;
         }
+        const bool offer = (f.id & phonewire::kWindowOfferMask) == phonewire::kWindowOffer;
+        if (offerOnly_ && !id_ && !offer) { // an older app: as if nothing listened
+            hello_ = false;
+            return (refusedId_ = f.id) != 0; // RESET; an id is never 0 here
+        }
         int sockets[2];
         if (socketpair(AF_UNIX, SOCK_STREAM, 0, sockets)) {
             return false;
@@ -146,7 +151,7 @@ bool PhoneChannel::frame(WebServer &web, const phonewire::Frame &f, uint64_t now
         if (!configure(peer.get()) || !web.acceptStream(std::move(client), target_, now)) {
             return false;
         }
-        if (!id_ && (f.id & phonewire::kWindowOfferMask) == phonewire::kWindowOffer) {
+        if (!id_ && offer) {
             const unsigned asked = (f.id >> 16) & 255;
             window_ = asked > phonewire::kWindow ? phonewire::kWindow : asked ? asked : 1;
             grant_ = window_ > 1 ? window_ : 0;

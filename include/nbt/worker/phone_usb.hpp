@@ -12,7 +12,9 @@ class PhoneUsb {
 public:
     PhoneUsb();
     ~PhoneUsb();
-    bool start(const char *carId);
+    /* `yields`: lets the port go for a while whenever another process asks
+     * for it (usb::Ownership), and never asks itself: the door's. */
+    bool start(const char *carId, bool yields = false);
     void stop();
     core::UniqueFd takeStream();
     bool takeLost();

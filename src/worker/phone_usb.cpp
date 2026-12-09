@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
+#include "nbt/log.h"
+#include "nbt/util.h"
 #include "phone_usb_state.hpp"
 #include <fcntl.h>
 #include <new>
@@ -10,7 +12,7 @@ namespace nbt {
 namespace worker {
 PhoneUsb::State::State(const char *id)
     : mutex(), wanted(true), quit(false), disconnected(false), appleAllowed(false),
-      appleLinked(false), carId() {
+      appleLinked(false), yields(false), yieldUntil(0), carId() {
     pthread_mutex_init(&mutex, NULL);
     memcpy(carId, id, 33);
 }
@@ -35,8 +37,21 @@ void PhoneUsb::State::signal() {
 bool PhoneUsb::State::desired(bool &ending) {
     pthread_mutex_lock(&mutex);
     ending = quit;
-    const bool value = wanted;
+    bool value = wanted;
     pthread_mutex_unlock(&mutex);
+    if (value && yields) {
+        // Another process asked for the port: it is let go, and tried again
+        // once that one had the time to take it (its tries are 2 s apart at most).
+        uint64_t now = 0;
+        (void)nbt_monotonic_ms(&now);
+        if (usb::Ownership::takeWanted()) {
+            if (now >= yieldUntil) {
+                nbt_logf("USB phone access: the port is asked for; letting it go");
+            }
+            yieldUntil = now + 5000;
+        }
+        value = now >= yieldUntil;
+    }
     return value;
 }
 void PhoneUsb::State::lost() {
@@ -58,7 +73,7 @@ PhoneUsb::~PhoneUsb() {
         state_.reset(); // the worker retains ownership until cleanup finishes
     }
 }
-bool PhoneUsb::start(const char *id) {
+bool PhoneUsb::start(const char *id, bool yields) {
     if (!id || strlen(id) != 32) {
         return false;
     }
@@ -76,6 +91,7 @@ bool PhoneUsb::start(const char *id) {
     if (!state || !state->initialize()) {
         return false;
     }
+    state->yields = yields;
     std::unique_ptr<std::shared_ptr<State>> task(new (std::nothrow) std::shared_ptr<State>(state));
     if (!task) {
         return false;

@@ -15,12 +15,17 @@ const uint64_t kAccessoryStartupMs = 5000; // the detached host acquires first
 bool WebServer::startUsb() {
     usbPaused_ = false;
     char id[33];
-    if (api_.door() || !storage::carIdentity(worker_.root().legacy(), id) || !usb_.start(id)) {
+    storage::PhoneStore phones(worker_.root());
+    // The door listens while App Manager is closed, for the apps that can ask
+    // it to open App Manager (/v1/wake): only while the driver left USB on,
+    // and it lets the port go as soon as anything else asks for it.
+    if (!storage::carIdentity(worker_.root().legacy(), id) ||
+        (api_.door() && !phones.usbEnabled()) || !usb_.start(id, api_.door())) {
         return false;
     }
+    channel_.offerOnly(api_.door());
     snprintf(usbTarget_, sizeof(usbTarget_), "usb:%s:worker", id);
-    storage::PhoneStore phones(worker_.root());
-    if (!phones.setUsbEnabled(true)) {
+    if (!api_.door() && !phones.setUsbEnabled(true)) {
         usb_.stop();
         return false;
     }
@@ -81,9 +86,17 @@ void WebServer::usbDetached(uint64_t now) {
     api_.usbDetached(now);
 }
 void WebServer::pollUsb(uint64_t now) {
-    if (!api_.door() && !usbEnabled_ && !usbPaused_ && now >= nextUsbMs_) {
+    if (!usbEnabled_ && !usbPaused_ && now >= nextUsbMs_) {
         (void)startUsb();
-        nextUsbMs_ = now + 30000;
+        nextUsbMs_ = now + (api_.door() ? 5000 : 30000);
+    } else if (api_.door() && usbEnabled_ && now >= nextUsbMs_) {
+        // Release USB on the car's screen: the door lets go too, until App Manager opens again.
+        storage::PhoneStore phones(worker_.root());
+        nextUsbMs_ = now + 2000;
+        if (!phones.usbEnabled()) {
+            stopUsb();
+            usbPaused_ = false;
+        }
     }
     usb_.allowApple(usbEnabled_ && (appleSaved_ || api_.usbPairingOpen(now)));
     if (usb_.takeLost()) {

@@ -20,10 +20,22 @@ bool held = false;
 #ifdef __QNX__
 const char kAccessoryApp[] = "/dev/shmem/nbt-manager.aoa-app";
 #endif
+void wantedPath(char *path, size_t size) {
+#ifdef __QNX__
+    snprintf(path, size, "/dev/shmem/nbt-manager.aoa-want");
+#else
+    snprintf(path, size, "/tmp/nbt-manager.aoa-want.%lu", static_cast<unsigned long>(geteuid()));
+#endif
+}
 } // namespace
+bool Ownership::takeWanted() {
+    char path[80];
+    wantedPath(path, sizeof(path));
+    return unlink(path) == 0;
+}
 Ownership::Ownership() : claim_(NULL) {
 }
-bool Ownership::acquire() {
+bool Ownership::acquire(bool ask) {
     pthread_mutex_lock(&mutex);
     bool ok = false;
     if (!held && !fd_.valid() && !claim_) {
@@ -55,6 +67,13 @@ bool Ownership::acquire() {
 #endif
     }
     pthread_mutex_unlock(&mutex);
+    char path[80];
+    wantedPath(path, sizeof(path));
+    if (ok) {
+        (void)unlink(path); // had: nobody is kept waiting by an old request
+    } else if (ask) {
+        core::UniqueFd mark(open(path, O_WRONLY | O_CREAT, 0600));
+    }
     return ok;
 }
 void Ownership::release() {

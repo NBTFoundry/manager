@@ -32,9 +32,11 @@ int main(int argc, char **argv) {
     worker::Worker work(root, children, hosts);
     worker::WebServer web(work);
     worker::PhoneChannel channel;
-    if (!web.initialize().ok()) {
+    const bool door = getenv("NBT_TEST_USB_DOOR") != NULL; // as the door serves a cable
+    if (!web.initialize(door).ok()) {
         return 4;
     }
+    channel.offerOnly(door);
     const int control = atoi(argv[2]), raw = atoi(argv[3]), replacement = atoi(argv[4]);
     const char target[] = "usb:0123456789abcdef0123456789abcdef:worker";
     channel.attach(core::UniqueFd(raw), target, 1);
@@ -99,6 +101,8 @@ int main(int argc, char **argv) {
                     }
                 } else if (!strcmp(input, "OWNER")) {
                     strcpy(reply, owner.acquire() ? "OK\n" : "BUSY\n");
+                } else if (!strcmp(input, "WANTED")) {
+                    strcpy(reply, usb::Ownership::takeWanted() ? "YES\n" : "NO\n");
                 } else if (!strcmp(input, "RELEASE")) {
                     owner.release();
                     strcpy(reply, "OK\n");

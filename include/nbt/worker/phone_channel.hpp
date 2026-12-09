@@ -18,6 +18,10 @@ public:
     PhoneChannel();
     void attach(core::UniqueFd stream, const char *target, uint64_t now);
     void close();
+    /* Only phones that ask for a window (apps that know the door on USB) are served. */
+    void offerOnly(bool only) {
+        offerOnly_ = only;
+    }
     bool ready() const {
         return stream_.valid() && hello_;
     }
@@ -48,6 +52,7 @@ private:
     uint64_t lastMs_, peerMs_, openedMs_, bytesIn_, bytesOut_;
     bool inputClosed_;
     bool hello_, helloReply_, requestEnd_, requestShut_, replyEnd_, endSent_;
+    bool offerOnly_ = false;
 };
 } // namespace worker
 } // namespace nbt

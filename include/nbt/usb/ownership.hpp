@@ -9,7 +9,11 @@ namespace usb {
 class Ownership {
 public:
     Ownership();
-    bool acquire();
+    /* `ask`: when another process holds it, leave word that it is wanted. An
+     * owner that yields (the phone's door, takeWanted()) then lets go. */
+    bool acquire(bool ask = true);
+    /* Somebody asked since the last call. */
+    static bool takeWanted();
     void release();
     void markAccessoryApp() const;
     bool takeAccessoryApp() const;

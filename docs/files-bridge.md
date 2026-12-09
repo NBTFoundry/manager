@@ -121,7 +121,7 @@ archive of its files: `put` admits it when the disk has room for it, `data`
 answers `OK\n` once it is received, and the car unpacks it on the worker's job
 as an archive from a USB stick (below: a game folder or files one by one,
 each admitted), then removes it. The phone follows `/v1/status`: `waiting`
-"Unpacking the archive" (from 0.36.1 ending with how far it is, `: 45%`), then `installed` "Files unpacked" or `failed` with a
+"Unpacking the archive" (from 0.37.0 ending with how far it is, `: 45%`), then `installed` "Files unpacked" or `failed` with a
 files reason. An archive holding nothing the application takes, or no zip
 at all, is refused at `data` with `archive` (400).
 

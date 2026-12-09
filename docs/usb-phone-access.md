@@ -25,8 +25,23 @@ those saved details. A failed or cancelled check keeps the previous preference.
 Each operation uses the selected method without automatic fallback. A Wi-Fi
 failure offers a short availability/USB hint.
 
-USB access runs only while App Manager is open and the phone app is in the
-foreground. USB does not install Manager on a bare head unit; use the existing
+USB access needs the phone app in the foreground. From NBT Manager 0.37.0 it
+works with App Manager closed too: the door (the worker's `--door` mode,
+running from start-up for the phones on Wi-Fi) listens on the cable as the
+worker does, answers what the door answers on Wi-Fi, and opens App Manager for
+a signed `/v1/wake`. It has the cable only while USB is on (`Release USB`
+turns it off until App Manager opens again), and yields it: a process that
+finds the port taken leaves word (`usb::Ownership::acquire`, a marker file),
+the door lets go within a quarter of a second and tries again 5 s later, and
+it never asks itself. App Manager's worker, wired Android Auto and every
+accessory application take it that way. The door serves only apps that ask for
+a window of frames (phone app 0.10.1, which also allows `/v1/wake` on the
+cable): an older app is answered RESET, as when nothing listened. The phone
+asks `/v1/wake` first: the worker refuses it (404, App Manager is open), the
+door answers it; while App Manager opens, the cable changes hands and the
+phone starts a session again on the same stream. With USB on, the door sends
+Manager's accessory identity to every Android phone plugged in, at any time.
+USB does not install Manager on a bare head unit; use the existing
 installer for that first step.
 
 The car shows unlock/open-app/reconnect guidance while waiting. A silent phone
