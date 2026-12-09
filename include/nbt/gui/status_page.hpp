@@ -20,13 +20,15 @@ class GamepadInput;
 class UiController;
 
 struct StatusFacts {
-    char keys[kTextMax + 1];       // whether the capture shim keeps the keys from iDrive
-    char controller[kTextMax + 1]; // the iDrive controller's MOST input
-    char pad[kTextMax + 1];        // the open pad, or why none is
-    char padDetail[kTextMax + 1];  // the step that failed, or ""
-    char lastError[kTextMax + 1];  // the last error screen since the manager opened
-    gamepad::Family padFamily;     // names the buttons on the test
-    nbt_gamepad_wire_state padState;
+    char keys[kTextMax + 1];         // whether the capture shim keeps the keys from iDrive
+    char controller[kTextMax + 1];   // the iDrive controller's MOST input
+    char pad[kTextMax + 1];          // the open pad, or why none is
+    char pad2[kTextMax + 1];         // the second pad, or ""
+    char padDetail[kTextMax + 1];    // the step that failed, or ""
+    char padTested[kTextMax + 1];    // the tested pad's line, or "" with none
+    char lastError[kTextMax + 1];    // the last error screen since the manager opened
+    gamepad::Family padFamily;       // names the buttons on the test
+    nbt_gamepad_wire_state padState; // the tested pad: the one last used
 };
 
 /* Every loop: the facts, and the capture note for the manager's list.

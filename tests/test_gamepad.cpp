@@ -11,6 +11,7 @@
 #include <fcntl.h>
 #include <new>
 #include <poll.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,10 +37,23 @@ static void wire() {
     assert(nbt_gamepad_wire_decode(bytes, 25, &decoded));
     for (unsigned i = 0; i < 3; ++i) {
         uint8_t saved = bytes[i];
-        bytes[i] = 2;
+        bytes[i] = i == 1 ? NBT_GAMEPAD_PADS + 1 : 2;
         assert(nbt_gamepad_wire_decode(bytes, 24, &decoded));
         bytes[i] = saved;
     }
+    // Byte 1 numbers the pad (bridge 1.23): 1 or 2, never 0.
+    assert(!nbt_gamepad_wire_decode(bytes, 24, &decoded) && decoded.pad == 0);
+    bytes[1] = 2;
+    assert(!nbt_gamepad_wire_decode(bytes, 24, &decoded) && decoded.pad == 1);
+    bytes[1] = 0;
+    assert(nbt_gamepad_wire_decode(bytes, 24, &decoded));
+    bytes[1] = 1;
+    state.pad = 1;
+    assert(nbt_gamepad_wire_encode(&state, bytes, 24) == 24 && bytes[1] == 2);
+    state.pad = NBT_GAMEPAD_PADS;
+    assert(nbt_gamepad_wire_encode(&state, bytes, 24) < 0);
+    state.pad = 0;
+    assert(nbt_gamepad_wire_encode(&state, bytes, 24) == 24 && bytes[1] == 1);
     // Byte 3 is the family (bridge 1.5): 0-3 while connected, else rejected.
     assert(!decoded.family);
     for (unsigned family = 1; family <= NBT_GAMEPAD_FAMILY_MAX; ++family) {
@@ -165,6 +179,56 @@ static void input() {
     assert(send(a, p, 24, 0) == 24);
     in.poll(b, 603);
     assert(!in.state().connected);
+    // Two pads on one descriptor (bridge 1.23): each state to its own reader.
+    const auto put = [&](uint8_t pad, uint32_t buttons, int16_t lx, uint32_t sequence) {
+        nbt_gamepad_wire_state t = {};
+        t.connected = 1;
+        t.pad = pad;
+        t.buttons = buttons;
+        t.lx = lx;
+        t.sequence = sequence;
+        t.family = pad ? NBT_GAMEPAD_FAMILY_XBOX : NBT_GAMEPAD_FAMILY_DUALSHOCK4;
+        uint8_t q[24];
+        assert(nbt_gamepad_wire_encode(&t, q, 24) == 24 && send(a, q, 24, 0) == 24);
+    };
+    Pads pads;
+    put(0, 0, 0, 10);
+    put(1, 0, 0, 10);
+    put(0, NBT_GAMEPAD_SOUTH, 0, 11);
+    put(1, NBT_GAMEPAD_EAST, -20000, 11); // the sequences are each pad's own
+    unsigned delivered[2] = {0, 0};
+    const auto count = [](void *c, const nbt_gamepad_wire_state &t) {
+        ++static_cast<unsigned *>(c)[t.pad];
+    };
+    pads.poll(b, 700, count, delivered);
+    assert(delivered[0] == 2 && delivered[1] == 2);
+    assert(pads.state(0).buttons == NBT_GAMEPAD_SOUTH && pads.state(0).pad == 0);
+    assert(pads.state(1).buttons == NBT_GAMEPAD_EAST && pads.state(1).pad == 1);
+    assert(pads.state(0).family == NBT_GAMEPAD_FAMILY_DUALSHOCK4 &&
+           pads.state(1).family == NBT_GAMEPAD_FAMILY_XBOX); // mixed pads
+    assert(!pads.state(NBT_GAMEPAD_PADS).connected);
+    // For menus, one pad of both: any button, the stick pushed furthest.
+    nbt_gamepad_wire_state m = pads.merged();
+    assert(m.connected && m.buttons == (NBT_GAMEPAD_SOUTH | NBT_GAMEPAD_EAST) && m.lx == -20000);
+    assert(m.family == NBT_GAMEPAD_FAMILY_DUALSHOCK4);
+    // The first pad's reader passes the second pad's states over.
+    Input first;
+    put(1, 0, 0, 12);
+    first.poll(b, 710);
+    assert(!first.state().connected);
+    // A malformed datagram resets both.
+    const uint8_t junk[24] = {1, 9};
+    assert(send(a, junk, 24, 0) == 24);
+    pads.poll(b, 720);
+    assert(!pads.state(0).connected && !pads.state(1).connected && !pads.merged().connected);
+    // Silence: each pad lets go after 500 ms on its own.
+    put(0, 0, 0, 20);
+    put(1, 0, 0, 20);
+    pads.poll(b, 800);
+    put(1, 0, 0, 21);
+    pads.poll(b, 1200);
+    pads.poll(b, 1301);
+    assert(!pads.state(0).connected && pads.state(1).connected);
     close(a);
     close(b);
 }
@@ -176,19 +240,21 @@ public:
     }
     void stop() override {
     }
-    int poll(uint8_t *, size_t &) override {
+    int poll(unsigned, uint8_t *, size_t &) override {
         return -1;
     }
-    bool write(const uint8_t *, size_t) override {
+    bool write(unsigned, const uint8_t *, size_t) override {
         return false;
     }
-    Family family() const override {
+    void close(unsigned) override {
+    }
+    Family family(unsigned) const override {
         return Unsupported;
     }
-    unsigned vendor() const override {
+    unsigned vendor(unsigned) const override {
         return 0;
     }
-    unsigned product() const override {
+    unsigned product(unsigned) const override {
         return 0;
     }
     UsbProblem problem() const override {
@@ -196,9 +262,12 @@ public:
         return refused;
     }
 };
+/* Two pads, each slot of its own family (mixed pads), unplugged one by one. */
 class SimulatedUsb : public UsbTransport {
 public:
-    SimulatedUsb() : running_(false) {
+    explicit SimulatedUsb(Family first = DualShock4, Family second = DualShock4) : running_(false) {
+        families_[0] = first;
+        families_[1] = second;
     }
     bool start() override {
         running_ = true;
@@ -207,41 +276,91 @@ public:
     void stop() override {
         running_ = false;
     }
-    int poll(uint8_t p[64], size_t &n) override {
+    int poll(unsigned slot, uint8_t p[64], size_t &n) override {
+        if (!running_ || slot >= 2) {
+            return -1;
+        }
+        if (isUnplugged(slot)) {
+            const bool was = families_[slot] != Unsupported;
+            families_[slot] = Unsupported;
+            return was ? -1 : 0;
+        }
+        if (families_[slot] == Unsupported) {
+            return 0;
+        }
         memset(p, 0, 64);
         p[0] = 1;
         p[1] = p[2] = p[3] = p[4] = 128;
-        p[5] = 8;
+        p[families_[slot] == DualSense ? 8 : 5] = 8; // the D-pad at rest
         n = 64;
-        return running_ ? 1 : -1;
+        return 1;
     }
-    bool write(const uint8_t *p, size_t n) override {
-        if (n <= sizeof(written)) {
-            memcpy(written, p, n);
-            writtenSize = n;
+    bool write(unsigned slot, const uint8_t *p, size_t n) override {
+        if (slot < 2 && n <= sizeof(written[0])) {
+            memcpy(written[slot], p, n);
+            writtenSize[slot] = n;
+            ++writes[slot];
         }
-        ++writes;
         return true;
     }
-    Family family() const override {
-        return DualShock4;
+    void close(unsigned) override {
     }
-    static uint8_t written[64];
-    static size_t writtenSize;
-    static unsigned writes;
-    unsigned vendor() const override {
-        return 0x054c;
+    Family family(unsigned slot) const override {
+        return slot < 2 ? families_[slot] : Unsupported;
     }
-    unsigned product() const override {
-        return 0x09cc;
+    unsigned vendor(unsigned slot) const override {
+        return family(slot) != Unsupported ? 0x054c : 0;
     }
+    unsigned product(unsigned slot) const override {
+        return family(slot) == DualSense ? 0x0ce6 : family(slot) == DualShock4 ? 0x09cc : 0;
+    }
+    static void reset() {
+        memset(written, 0, sizeof(written));
+        memset(writtenSize, 0, sizeof(writtenSize));
+        memset(writes, 0, sizeof(writes));
+        unplug(0, false);
+        unplug(1, false);
+    }
+    /* From the test's thread while the service polls on its own. */
+    static void unplug(unsigned slot, bool gone) {
+        assert(!pthread_mutex_lock(&lock));
+        unplugged[slot] = gone;
+        assert(!pthread_mutex_unlock(&lock));
+    }
+    static bool isUnplugged(unsigned slot) {
+        assert(!pthread_mutex_lock(&lock));
+        const bool gone = unplugged[slot];
+        assert(!pthread_mutex_unlock(&lock));
+        return gone;
+    }
+    static uint8_t written[2][64];
+    static size_t writtenSize[2];
+    static unsigned writes[2];
+    static pthread_mutex_t lock;
+    static bool unplugged[2];
 
 private:
     bool running_;
+    Family families_[2];
 };
-uint8_t SimulatedUsb::written[64];
-size_t SimulatedUsb::writtenSize;
-unsigned SimulatedUsb::writes;
+uint8_t SimulatedUsb::written[2][64];
+size_t SimulatedUsb::writtenSize[2];
+unsigned SimulatedUsb::writes[2];
+pthread_mutex_t SimulatedUsb::lock = PTHREAD_MUTEX_INITIALIZER;
+bool SimulatedUsb::unplugged[2];
+/* Polls `pads` until `done` holds, at most a second. */
+template <typename Done> static bool until(Pads &pads, int fd, Done done) {
+    for (unsigned i = 0; i < 200; ++i) {
+        uint64_t now = 0;
+        assert(!nbt_monotonic_ms(&now));
+        pads.poll(fd, now);
+        if (done()) {
+            return true;
+        }
+        usleep(5000);
+    }
+    return false;
+}
 static void service() {
     char root[] = "/tmp/nbt-gamepad-XXXXXX", path[256], error[128];
     assert(mkdtemp(root));
@@ -258,18 +377,16 @@ static void service() {
     Service svc;
     assert(svc.start(&fs, a, std::unique_ptr<UsbTransport>(new (std::nothrow) SimulatedUsb()),
                      shared));
-    bool connected = false;
-    Input in;
-    for (unsigned i = 0; i < 200 && !connected; ++i) {
-        in.poll(b, i * 5u);
-        connected = in.state().connected != 0;
-        usleep(5000);
-    }
-    assert(connected);
-    // The Status page's report: the open pad, held by this service.
+    Pads in;
+    assert(until(in, b, [&]() { return in.state(0).connected && in.state(1).connected; }));
+    assert(in.state(1).pad == 1 && in.state(1).family == NBT_GAMEPAD_FAMILY_DUALSHOCK4);
+    // The Status page's report: the open pads, held by this service.
     Service::Report report = svc.report();
     assert(report.running && report.owner && !report.lockRefused);
-    assert(report.family == DualShock4 && report.vendor == 0x054c && report.product == 0x09cc);
+    for (unsigned pad = 0; pad < 2; ++pad) {
+        assert(report.pads[pad].family == DualShock4 && report.pads[pad].vendor == 0x054c &&
+               report.pads[pad].product == 0x09cc);
+    }
     assert(!report.problem.connectError && !report.problem.step);
     // io-usb refusing the connection shows its error. (Record locks do not
     // conflict within one process: the lock held by another process is
@@ -285,24 +402,64 @@ static void service() {
         }
         report = other.report();
         assert(report.running && !report.owner && !report.lockRefused);
-        assert(report.family == Unsupported && report.problem.connectError == 19);
+        assert(report.pads[0].family == Unsupported && report.problem.connectError == 19);
         other.stop();
         assert(!other.report().running);
         close(d);
     }
-    // A DualShock 4 gets its light bar set once, blue (report 0x05, 32 bytes).
-    assert(SimulatedUsb::writes == 1 && SimulatedUsb::writtenSize == 32);
-    assert(SimulatedUsb::written[0] == 0x05 && SimulatedUsb::written[1] == 0x07);
-    assert(!SimulatedUsb::written[6] && !SimulatedUsb::written[7] && SimulatedUsb::written[8]);
-    // The same state is published for the application hosts, and goes stale
-    // once the GUI stops.
+    // A DualShock 4 gets its light bar set once (report 0x05, 32 bytes), as
+    // on a PS4: the first pad blue, the second red.
+    for (unsigned pad = 0; pad < 2; ++pad) {
+        const uint8_t *w = SimulatedUsb::written[pad];
+        assert(SimulatedUsb::writes[pad] == 1 && SimulatedUsb::writtenSize[pad] == 32);
+        assert(w[0] == 0x05 && w[1] == 0x07 && !w[7]);
+        assert(pad ? (w[6] && !w[8]) : (!w[6] && w[8]));
+    }
+    // The same states are published for the application hosts, one record
+    // each, and go stale once the GUI stops.
     StateReader shared_reader;
     uint64_t now = 0;
-    assert(!nbt_monotonic_ms(&now) && shared_reader.read(shared, now).connected);
+    assert(!nbt_monotonic_ms(&now) && shared_reader.read(shared, 0, now).connected);
+    nbt_gamepad_wire_state second = shared_reader.read(shared, 1, now);
+    assert(second.connected && second.pad == 1 && second.family == NBT_GAMEPAD_FAMILY_DUALSHOCK4);
+    // The first pad unplugged: the second stays open, with its number.
+    SimulatedUsb::unplug(0, true);
+    assert(until(in, b, [&]() { return !in.state(0).connected; }));
+    assert(in.state(1).connected);
+    for (unsigned i = 0; i < 200 && svc.report().pads[0].family != Unsupported; ++i) {
+        usleep(5000);
+    }
+    report = svc.report();
+    assert(report.pads[0].family == Unsupported && report.pads[1].family == DualShock4);
+    assert(!nbt_monotonic_ms(&now) && !shared_reader.read(shared, 0, now).connected &&
+           shared_reader.read(shared, 1, now).connected);
     svc.stop();
     close(b);
-    assert(!svc.report().running && svc.report().family == Unsupported);
-    assert(!shared_reader.read(shared, now + kStateStaleMs + 1).connected);
+    assert(!svc.report().running && svc.report().pads[1].family == Unsupported);
+    assert(!shared_reader.read(shared, 0, now + kStateStaleMs + 1).connected);
+    assert(!shared_reader.read(shared, 1, now + kStateStaleMs + 1).connected);
+    // Mixed pads: each slot decoded by its own family; a DualShock 4 second
+    // is red whatever the first is.
+    {
+        SimulatedUsb::reset();
+        int c = -1, d = -1;
+        assert(Service::socket(c, d));
+        Service mixed;
+        assert(mixed.start(
+            &fs, c,
+            std::unique_ptr<UsbTransport>(new (std::nothrow) SimulatedUsb(DualSense, DualShock4)),
+            NULL));
+        Pads pads;
+        assert(
+            until(pads, d, [&]() { return pads.state(0).connected && pads.state(1).connected; }));
+        assert(pads.state(0).family == NBT_GAMEPAD_FAMILY_DUALSENSE &&
+               pads.state(1).family == NBT_GAMEPAD_FAMILY_DUALSHOCK4);
+        assert(!pads.state(0).buttons && !pads.state(1).buttons); // both D-pads at rest
+        assert(!SimulatedUsb::writes[0] && SimulatedUsb::writes[1] == 1 &&
+               SimulatedUsb::written[1][6] && !SimulatedUsb::written[1][8]);
+        mixed.stop();
+        close(d);
+    }
     assert(!unlink(shared));
     snprintf(path, sizeof(path), "%s/state/manager/gamepad.lock", root);
     assert(!unlink(path));
@@ -322,7 +479,7 @@ public:
     }
     void stop() override {
     }
-    int poll(uint8_t[64], size_t &) override {
+    int poll(unsigned, uint8_t[64], size_t &) override {
         if (!entered_) {
             entered_ = true;
             const char byte = 'e';
@@ -334,16 +491,18 @@ public:
         (void)::poll(&pfd, 1, 5000);
         return -1;
     }
-    bool write(const uint8_t *, size_t) override {
+    bool write(unsigned, const uint8_t *, size_t) override {
         return true;
     }
-    Family family() const override {
+    void close(unsigned) override {
+    }
+    Family family(unsigned) const override {
         return DualShock4;
     }
-    unsigned vendor() const override {
+    unsigned vendor(unsigned) const override {
         return 0x054c;
     }
-    unsigned product() const override {
+    unsigned product(unsigned) const override {
         return 0x09cc;
     }
 
@@ -432,6 +591,33 @@ static void records() {
     s.connected = 0;
     encodeRecord(s, 10, 1000, r); // a family without a pad: published as nothing
     assert(!decodeRecord(r, sizeof(r), 1200).connected && !r[44]);
+    // The second pad's record carries its number in the wire state.
+    s.connected = 1;
+    s.pad = 1;
+    encodeRecord(s, 11, 1000, r);
+    d = decodeRecord(r, sizeof(r), 1200);
+    assert(r[16 + 1] == 2 && d.connected && d.pad == 1 && d.family == NBT_GAMEPAD_FAMILY_XBOX);
+    // Written one after the other: a host reads its pad's at 48 * pad, and a
+    // host of the previous release still reads only the first.
+    char path[] = "/tmp/nbt-gamepad-records-XXXXXX";
+    const int fd = mkstemp(path);
+    assert(fd >= 0);
+    s.pad = 0;
+    encodeRecord(s, 1, 1000, r);
+    assert(pwrite(fd, r, sizeof(r), 0) == static_cast<ssize_t>(sizeof(r)));
+    StateReader reader;
+    assert(!reader.read(path, 1, 1200).connected && reader.read(path, 1, 1200).pad == 1);
+    s.pad = 1;
+    s.buttons = NBT_GAMEPAD_NORTH;
+    encodeRecord(s, 1, 1000, r);
+    assert(pwrite(fd, r, sizeof(r), kStateRecordSize) == static_cast<ssize_t>(sizeof(r)));
+    assert(reader.read(path, 0, 1200).connected && !reader.read(path, 0, 1200).buttons);
+    assert(reader.read(path, 1, 1200).buttons == NBT_GAMEPAD_NORTH);
+    // A record in the other's place counts as none.
+    assert(pwrite(fd, r, sizeof(r), 0) == static_cast<ssize_t>(sizeof(r)));
+    assert(!reader.read(path, 0, 1200).connected);
+    close(fd);
+    assert(!unlink(path));
 }
 static void guiInput() {
     int host = -1, child = -1;
@@ -488,6 +674,32 @@ static void guiInput() {
     assert(input.poll(ui, 120, true)); // pressing counts as activity
     assert(ui.screen == nbt::gui::GamepadTest && !ui.queued && !ui.holding);
     assert(input.state().connected && !input.state().buttons);
+    // A second pad moves the menus too, and the test shows the pad last used.
+    nbt_gamepad_wire_state t = {};
+    t.connected = 1;
+    t.pad = 1;
+    const auto sendSecond = [&]() {
+        ++t.sequence;
+        assert(nbt_gamepad_wire_encode(&t, packet, sizeof(packet)) == 24);
+        assert(send(host, packet, sizeof(packet), 0) == 24);
+    };
+    sendSecond();
+    t.buttons = NBT_GAMEPAD_WEST;
+    sendSecond();
+    (void)input.poll(ui, 125, true);
+    assert(input.state().pad == 1 && input.state().buttons == NBT_GAMEPAD_WEST);
+    t.buttons = 0;
+    sendSecond();
+    s.buttons = 0;
+    sendState(); // the first pad stays connected
+    ui.go(nbt::gui::Apps);
+    ui.queued = 0;
+    t.buttons = NBT_GAMEPAD_SOUTH;
+    sendSecond();
+    t.buttons = 0;
+    sendSecond();
+    (void)input.poll(ui, 130, true);
+    assert(ui.queued == nbt::gui::R_START);
     close(host);
 }
 static int serve(const char *root, const char *descriptor, const char *shared) {
@@ -514,15 +726,17 @@ static int serve(const char *root, const char *descriptor, const char *shared) {
     return 0;
 }
 /* An application host's relay of the owner's published pads (test_gamepad.py),
- * for an application of bridge 1.5 (`family` 1) or older (0). */
-static int relay(const char *descriptor, const char *shared, const char *family) {
+ * for an application of bridge 1.5 (`family` 1) or older (0), with both pads
+ * (`pads` 2, bridge 1.23) or the first only. */
+static int relay(const char *descriptor, const char *shared, const char *family, const char *pads) {
     char *end = NULL;
     const long fd = strtol(descriptor, &end, 10);
     if (!end || *end || fd < 3 || fd > 1024) {
         return 2;
     }
     Relay relay;
-    if (!relay.start(static_cast<int>(fd), shared, family && !strcmp(family, "1"))) {
+    if (!relay.start(static_cast<int>(fd), shared, family && !strcmp(family, "1"),
+                     pads && !strcmp(pads, "2") ? 2 : 1)) {
         return 1;
     }
     relay.setActive(true);
@@ -537,8 +751,8 @@ int main(int argc, char **argv) {
     if (argc == 5 && !strcmp(argv[1], "--serve")) {
         return serve(argv[2], argv[3], argv[4]);
     }
-    if ((argc == 4 || argc == 5) && !strcmp(argv[1], "--relay")) {
-        return relay(argv[2], argv[3], argc == 5 ? argv[4] : NULL);
+    if (argc >= 4 && argc <= 6 && !strcmp(argv[1], "--relay")) {
+        return relay(argv[2], argv[3], argc >= 5 ? argv[4] : NULL, argc == 6 ? argv[5] : NULL);
     }
     wire();
     reports();

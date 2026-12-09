@@ -59,7 +59,7 @@ nbt_gamepad_wire_state decodeRecord(const uint8_t *p, size_t size, uint64_t now)
     }
     return s;
 }
-StateWriter::StateWriter() : fd_(), count_(0) {
+StateWriter::StateWriter() : fd_(), count_() {
 }
 bool StateWriter::open(const char *path) {
     fd_.reset(path ? nbt_capture_open_shmem_checked(path, 1) : -1);
@@ -69,40 +69,45 @@ void StateWriter::publish(const nbt_gamepad_wire_state &state, uint64_t now) {
     if (!fd_.valid()) {
         return;
     }
+    const unsigned pad = state.pad < NBT_GAMEPAD_PADS ? state.pad : 0;
     uint8_t record[kStateRecordSize];
-    encodeRecord(state, ++count_, now, record);
+    encodeRecord(state, ++count_[pad], now, record);
     ssize_t n;
     do {
-        n = pwrite(fd_.get(), record, sizeof(record), 0);
+        n = pwrite(fd_.get(), record, sizeof(record), static_cast<off_t>(pad * kStateRecordSize));
     } while (n < 0 && errno == EINTR);
 }
 StateReader::StateReader() : fd_(), retryAt_(0) {
 }
-nbt_gamepad_wire_state StateReader::read(const char *path, uint64_t now) {
+nbt_gamepad_wire_state StateReader::read(const char *path, unsigned pad, uint64_t now) {
     if (!fd_.valid() && path && now >= retryAt_) {
         retryAt_ = now + 1000;
         fd_.reset(nbt_capture_open_shmem_checked(path, 0));
     }
-    if (!fd_.valid()) {
-        return disconnected();
+    nbt_gamepad_wire_state none = disconnected();
+    none.pad = static_cast<uint8_t>(pad);
+    if (!fd_.valid() || pad >= NBT_GAMEPAD_PADS) {
+        return none;
     }
+    const off_t at = static_cast<off_t>(pad * kStateRecordSize);
     uint8_t record[kStateRecordSize];
     // The GUI rewrites the record up to every 5 ms: a read that met a write
     // (its two counts differ) is read again, not taken as an unplugged pad.
     for (unsigned attempt = 0;; ++attempt) {
         ssize_t n;
         do {
-            n = pread(fd_.get(), record, sizeof(record), 0);
+            n = pread(fd_.get(), record, sizeof(record), at);
         } while (n < 0 && errno == EINTR);
         if (n < 0) {
             fd_.reset(); // opened again within a second
-            return disconnected();
+            return none;
         }
         if (attempt < 2 && static_cast<size_t>(n) == sizeof(record) &&
             get(record + 4, 4) != get(record + 40, 4)) {
             continue;
         }
-        return decodeRecord(record, static_cast<size_t>(n), now);
+        const nbt_gamepad_wire_state s = decodeRecord(record, static_cast<size_t>(n), now);
+        return s.pad == pad ? s : none; // a record in the wrong place counts as none
     }
 }
 } // namespace gamepad

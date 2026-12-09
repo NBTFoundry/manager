@@ -53,11 +53,13 @@ void HostChannels::prepare(const char *root, const char *app, const nbt_bridge_r
         shared = getenv("NBT_TEST_GAMEPAD_STATE");
     }
 #endif
-    // The pad's family is part of bridge 1.5; older readers reject it.
+    // The pad's family is part of bridge 1.5, the second pad of 1.23; older
+    // readers reject them.
     const bool family = bridge.major > 1 || (bridge.major == 1 && bridge.minor >= 5);
+    const bool pads = bridge.major > 1 || (bridge.major == 1 && bridge.minor >= 23);
     if (nbt_bridge_cap_has(served, "gamepad") && gamepad::Service::socket(host, child)) {
         gamepad_.reset(child);
-        if (relay_.start(host, shared, family)) {
+        if (relay_.start(host, shared, family, pads ? NBT_GAMEPAD_PADS : 1)) {
             return;
         }
         gamepad_.reset();

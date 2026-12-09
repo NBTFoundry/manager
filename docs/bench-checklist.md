@@ -179,6 +179,7 @@ the debug log on:
 | Before anything: `ls -ld /mnt/share`, `df /mnt/share`, `mount` | `/mnt/share` is a writable, persistent volume (qnx6), not used by iDrive in a way the manager's folder could disturb; record its free space. If it is not, stop and choose another folder (`FilesRoot::location`) |
 | Start the application | `/mnt/share/nbt-manager` and `files/<app>` exist, mode 0700; the application's log shows its `NBT_FILES_DIR` |
 | Send a file from the phone, then list it | Stored, listed on the phone and in Settings > Files; nothing left in `staging/` |
+| Two gamepads (both USB ports, or a hub; e.g. a DualShock 4 and an Xbox pad) | Settings > Status lists `Gamepad 1: ...` and `Gamepad 2: ...`; a DualShock 4 lights blue as pad 1, red as pad 2; either pad moves the menus; in an emulator declaring bridge 1.23, pad 2 plays player 2; unplug pad 1: pad 2 keeps playing player 2 and `Gamepad 2 unplugged` never shows; plug it again: it is pad 1 again |
 | Plug a FAT32 USB stick with matching files, with a gamepad plugged in too | It mounts as `/mnt/umass…`; Import from a USB stick lists the files; the gamepad keeps working |
 | Import all, including a file of several hundred MB | The progress bar advances; the GUI stays responsive; no watchdog report (`wd_*` in `/mnt/quota/sys`); the files are complete (compare sizes) |
 | Pull the stick during an import | The import stops with "the stick could not be read" or "a file changed"; no partial file in `files/<app>`; the worker keeps running |

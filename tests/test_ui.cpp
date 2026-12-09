@@ -464,10 +464,11 @@ static void test_status_page(void) {
     /* The pad lines from the service's report, most telling cause first. */
     nbt::gamepad::Service::Report r;
     memset(&r, 0, sizeof(r));
-    char pad[nbt::gui::kTextMax + 1], detail[nbt::gui::kTextMax + 1];
-    const auto described = [&](const char *line, const char *reason) {
-        nbt::gui::GamepadInput::describe(r, pad, detail, sizeof(pad));
-        return !strcmp(pad, line) && !strcmp(detail, reason);
+    char pad[nbt::gui::kTextMax + 1], second[nbt::gui::kTextMax + 1],
+        detail[nbt::gui::kTextMax + 1];
+    const auto described = [&](const char *line, const char *reason, const char *next = "") {
+        nbt::gui::GamepadInput::describe(r, pad, second, detail, sizeof(pad));
+        return !strcmp(pad, line) && !strcmp(detail, reason) && !strcmp(second, next);
     };
     CHECK(described("Gamepad: not available", ""));
     r.running = true;
@@ -484,10 +485,26 @@ static void test_status_page(void) {
     r.problem.product = 0x02d1;
     r.problem.step = "configuration failed";
     CHECK(described("Gamepad: 045e:02d1 could not be opened", "  configuration failed; retrying"));
-    r.family = nbt::gamepad::Gip; // another pad opened meanwhile
-    r.vendor = 0x045e;
-    r.product = 0x0b12;
+    r.pads[0].family = nbt::gamepad::Gip; // another pad opened meanwhile
+    r.pads[0].vendor = 0x045e;
+    r.pads[0].product = 0x0b12;
+    // The pad that failed keeps its line under the open one.
+    CHECK(described("Gamepad: Xbox (045e:0b12)", "  configuration failed; retrying",
+                    "Gamepad: 045e:02d1 could not be opened"));
+    r.problem.step = NULL;
     CHECK(described("Gamepad: Xbox (045e:0b12)", ""));
+    // Two pads, mixed: numbered, as the light bars and the games count them.
+    r.pads[1].family = nbt::gamepad::DualShock4;
+    r.pads[1].vendor = 0x054c;
+    r.pads[1].product = 0x09cc;
+    CHECK(described("Gamepad 1: Xbox (045e:0b12)", "", "Gamepad 2: DualShock 4 (054c:09cc)"));
+    r.pads[0].family =
+        nbt::gamepad::Unsupported; // the first unplugged: the second keeps its number
+    CHECK(described("Gamepad 2: DualShock 4 (054c:09cc)", ""));
+    nbt::gui::GamepadInput::describePad(r, 1, pad, sizeof(pad));
+    CHECK(!strcmp(pad, "Gamepad 2: DualShock 4 (054c:09cc)"));
+    nbt::gui::GamepadInput::describePad(r, 0, pad, sizeof(pad));
+    CHECK(!pad[0]);
     /* Button names: what fits, in wire order. */
     char text[nbt::gui::kTextMax + 1];
     nbt::gui::buttonNames(nbt::gamepad::Gip, 0, text, sizeof(text));

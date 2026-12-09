@@ -123,7 +123,7 @@ void nbt_bridge_current(nbt_bridge_provider *out) {
     memset(out, 0, sizeof(*out));
     out->count = 1;
     out->versions[0].major = 1;
-    out->versions[0].minor = 22;
+    out->versions[0].minor = 23;
     out->versions[0].oldest = NBT_BRIDGE_OLDEST_MINOR;
     static const char kCaps[] =
         "show,status,live-settings,most,gamepad,controller,files,hold,"

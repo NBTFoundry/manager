@@ -14,14 +14,15 @@ namespace gamepad {
  * surface holds the panel. A second thread asks LayerManager which surface
  * holds the panel (a child process, up to 3 s): the sending thread never waits
  * for it, and an unanswered question keeps the last answer. The pad's family
- * reaches only applications built for bridge 1.5 or later (`family`); older
- * readers reject it. */
+ * reaches only applications built for bridge 1.5 or later (`family`), the
+ * second pad only those built for 1.23 or later (`pads` 2); older readers
+ * reject them. */
 class Relay {
 public:
     Relay();
     ~Relay();
     /* Takes `fd` (the host's end) also on failure; `path` NULL: the car's. */
-    bool start(int fd, const char *path, bool family);
+    bool start(int fd, const char *path, bool family, unsigned pads = 1);
     void setActive(bool active);
     void stop();
 
@@ -37,9 +38,10 @@ private:
     pthread_t thread_, watcher_;
     const char *path_;
     bool started_, stopping_, active_, focused_, family_;
-    uint64_t sentAt_;
-    uint32_t sequence_;
-    nbt_gamepad_wire_state sent_;
+    unsigned pads_;
+    uint64_t sentAt_[NBT_GAMEPAD_PADS];
+    uint32_t sequence_[NBT_GAMEPAD_PADS];
+    nbt_gamepad_wire_state sent_[NBT_GAMEPAD_PADS];
     StateReader reader_;
 };
 } // namespace gamepad

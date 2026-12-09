@@ -23,12 +23,15 @@ public:
     bool start(nbt_fs *fs, int fd, std::unique_ptr<UsbTransport> usb, const char *statePath);
     bool stop(unsigned waitMs = 0);
     /* For the manager's Status page; any thread. */
+    struct Pad {
+        Family family; // the slot's open pad; Unsupported: none
+        unsigned vendor, product;
+    };
     struct Report {
         bool running;     // the service thread runs
         bool owner;       // holds the pads: the ownership lock and io-usb
         bool lockRefused; // another process holds the ownership lock
-        Family family;    // the open pad; Unsupported: none
-        unsigned vendor, product;
+        Pad pads[NBT_GAMEPAD_PADS];
         UsbProblem problem;
     };
     Report report() const;
@@ -40,9 +43,12 @@ private:
     void run();
     bool acquire();
     void disconnect();
-    void deliver(uint64_t now);
+    void deliver(unsigned pad, uint64_t now);
     void warn(unsigned bit, bool ok, const char *step);
-    void refresh(Family family);
+    void refresh();
+    /* One slot's pad: its report decoded, its output sent; true when its
+     * state changed. */
+    bool serve(unsigned pad);
     static const unsigned kOwnershipWarned = 2u;
     mutable core::Mutex mutex_;
     core::UniqueFd socket_, lock_;
@@ -50,12 +56,13 @@ private:
     nbt_fs *fs_;
     pthread_t thread_;
     bool started_, stopping_, connected_, done_;
-    uint64_t retryAt_, sentAt_;
-    uint32_t sequence_;
+    uint64_t retryAt_, sentAt_[NBT_GAMEPAD_PADS];
+    uint32_t sequence_[NBT_GAMEPAD_PADS];
     StateWriter published_;
     unsigned warned_;
-    nbt_gamepad_wire_state state_;
-    GipSession gip_;
+    nbt_gamepad_wire_state state_[NBT_GAMEPAD_PADS];
+    Family family_[NBT_GAMEPAD_PADS];
+    GipSession gip_[NBT_GAMEPAD_PADS];
     Report report_; // under mutex_
 };
 } // namespace gamepad

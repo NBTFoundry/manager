@@ -18,7 +18,7 @@ int16_t axis(uint32_t v) {
     return static_cast<int16_t>(v < 32768 ? static_cast<int>(v) : static_cast<int>(v) - 65536);
 }
 bool valid(const nbt_gamepad_wire_state &s) {
-    return s.connected <= 1 && !(s.buttons & ~NBT_GAMEPAD_BUTTONS) &&
+    return s.connected <= 1 && s.pad < NBT_GAMEPAD_PADS && !(s.buttons & ~NBT_GAMEPAD_BUTTONS) &&
            s.family <= NBT_GAMEPAD_FAMILY_MAX &&
            (s.connected ||
             !(s.buttons || s.lx || s.ly || s.rx || s.ry || s.lt || s.rt || s.family));
@@ -29,7 +29,8 @@ int nbt_gamepad_wire_encode(const nbt_gamepad_wire_state *s, uint8_t *p, size_t 
         return -1;
     }
     memset(p, 0, NBT_GAMEPAD_WIRE_SIZE);
-    p[0] = p[1] = 1;
+    p[0] = 1;
+    p[1] = static_cast<uint8_t>(1 + s->pad);
     p[2] = s->connected;
     p[3] = s->family;
     put(p + 4, s->sequence, 4);
@@ -43,11 +44,13 @@ int nbt_gamepad_wire_encode(const nbt_gamepad_wire_state *s, uint8_t *p, size_t 
     return NBT_GAMEPAD_WIRE_SIZE;
 }
 int nbt_gamepad_wire_decode(const uint8_t *p, size_t n, nbt_gamepad_wire_state *out) {
-    if (!p || !out || n != NBT_GAMEPAD_WIRE_SIZE || p[0] != 1 || p[1] != 1) {
+    if (!p || !out || n != NBT_GAMEPAD_WIRE_SIZE || p[0] != 1 || p[1] < 1 ||
+        p[1] > NBT_GAMEPAD_PADS) {
         return -1;
     }
     nbt_gamepad_wire_state s;
     memset(&s, 0, sizeof(s));
+    s.pad = static_cast<uint8_t>(p[1] - 1);
     s.connected = p[2];
     s.family = p[3];
     s.sequence = get(p + 4, 4);

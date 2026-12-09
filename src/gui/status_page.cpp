@@ -38,7 +38,7 @@ void percents(UiView &v, TextId id, long a, long aFull, long b, long bFull) {
 void gamepadTest(const StatusFacts &f, UiView &v) {
     const nbt_gamepad_wire_state &s = f.padState;
     textf(v.title, sizeof(v.title), T_GAMEPAD_TEST);
-    line(v, f.pad);
+    line(v, s.connected && f.padTested[0] ? f.padTested : f.pad);
     if (!s.connected) {
         if (f.padDetail[0]) {
             line(v, f.padDetail);
@@ -96,9 +96,11 @@ void gatherStatus(UiController &ui, const CaptureWatch &capture, const GamepadIn
     textf(f.controller, sizeof(f.controller), T_CONTROLLER,
           text(controllerInput ? T_CONTROLLER_MOST : T_CONTROLLER_NONE));
     const gamepad::Service::Report report = gamepad.report();
-    GamepadInput::describe(report, f.pad, f.padDetail, sizeof(f.pad));
-    f.padFamily = report.family;
+    GamepadInput::describe(report, f.pad, f.pad2, f.padDetail, sizeof(f.pad));
     f.padState = gamepad.state();
+    const unsigned tested = f.padState.pad < NBT_GAMEPAD_PADS ? f.padState.pad : 0;
+    GamepadInput::describePad(report, tested, f.padTested, sizeof(f.padTested));
+    f.padFamily = report.pads[tested].family;
     if (ui.screen == Error && ui.message[0]) {
         ViewBuilder::formatText(f.lastError, sizeof(f.lastError), "%s", ui.message);
     }
@@ -142,6 +144,9 @@ void statusView(const UiController &ui, UiView &v) {
     line(v, f.keys);
     line(v, f.controller);
     line(v, f.pad);
+    if (f.pad2[0]) {
+        line(v, f.pad2);
+    }
     if (f.padDetail[0]) {
         line(v, f.padDetail);
     }

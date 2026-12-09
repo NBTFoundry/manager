@@ -19,18 +19,19 @@ const uint64_t kWatchMs = 500;
 const uint64_t kShownWatchMs = 3000;
 bool same(const nbt_gamepad_wire_state &a, const nbt_gamepad_wire_state &b) {
     return a.connected == b.connected && a.buttons == b.buttons && a.lx == b.lx && a.ly == b.ly &&
-           a.rx == b.rx && a.ry == b.ry && a.lt == b.lt && a.rt == b.rt && a.family == b.family;
+           a.rx == b.rx && a.ry == b.ry && a.lt == b.lt && a.rt == b.rt && a.family == b.family &&
+           a.pad == b.pad;
 }
 } // namespace
 Relay::Relay()
     : mutex_(), socket_(), thread_(), watcher_(), path_(NBT_GAMEPAD_STATE_PATH), started_(false),
-      stopping_(false), active_(false), focused_(false), family_(false), sentAt_(0), sequence_(0),
-      sent_(), reader_() {
+      stopping_(false), active_(false), focused_(false), family_(false), pads_(1), sentAt_(),
+      sequence_(), sent_(), reader_() {
 }
 Relay::~Relay() {
     stop();
 }
-bool Relay::start(int fd, const char *path, bool family) {
+bool Relay::start(int fd, const char *path, bool family, unsigned pads) {
     core::UniqueFd incoming(fd);
     if (started_ || fd < 0) {
         return false;
@@ -38,9 +39,13 @@ bool Relay::start(int fd, const char *path, bool family) {
     socket_ = std::move(incoming);
     path_ = path ? path : NBT_GAMEPAD_STATE_PATH;
     family_ = family;
+    pads_ = pads < 1 ? 1 : pads > NBT_GAMEPAD_PADS ? NBT_GAMEPAD_PADS : pads;
     stopping_ = active_ = focused_ = false;
-    sentAt_ = 0;
-    memset(&sent_, 0, sizeof(sent_));
+    memset(sentAt_, 0, sizeof(sentAt_));
+    memset(sent_, 0, sizeof(sent_));
+    for (unsigned pad = 0; pad < NBT_GAMEPAD_PADS; ++pad) {
+        sent_[pad].pad = static_cast<uint8_t>(pad);
+    }
     int error = pthread_create(&watcher_, NULL, &watchEntry, this);
     if (!error) {
         error = pthread_create(&thread_, NULL, &entry, this);
@@ -132,30 +137,37 @@ void Relay::run() {
         if (nbt_monotonic_ms(&now)) {
             break;
         }
-        nbt_gamepad_wire_state state;
-        memset(&state, 0, sizeof(state));
-        if (shown) {
-            state = reader_.read(path_, now);
-            if (!family_) {
-                state.family = 0;
-            }
-        }
-        if (!same(state, sent_) || now >= sentAt_ + 100) {
-            state.sequence = sequence_++;
-            uint8_t bytes[NBT_GAMEPAD_WIRE_SIZE];
-            if (nbt_gamepad_wire_encode(&state, bytes, sizeof(bytes)) > 0) {
-                const ssize_t n = send(socket_.get(), bytes, sizeof(bytes), MSG_DONTWAIT);
-                // A reader that falls behind (ENOBUFS on io-pkt) is not a closed socket.
-                if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR &&
-                    errno != ENOBUFS) {
-                    nbt_logf("gamepad: sending to the application failed (errno %d); relay "
-                             "stopped",
-                             errno);
-                    break;
+        bool failed = false;
+        for (unsigned pad = 0; pad < pads_ && !failed; ++pad) {
+            nbt_gamepad_wire_state state;
+            memset(&state, 0, sizeof(state));
+            state.pad = static_cast<uint8_t>(pad);
+            if (shown) {
+                state = reader_.read(path_, pad, now);
+                if (!family_) {
+                    state.family = 0;
                 }
             }
-            sent_ = state;
-            sentAt_ = now;
+            if (!same(state, sent_[pad]) || now >= sentAt_[pad] + 100) {
+                state.sequence = sequence_[pad]++;
+                uint8_t bytes[NBT_GAMEPAD_WIRE_SIZE];
+                if (nbt_gamepad_wire_encode(&state, bytes, sizeof(bytes)) > 0) {
+                    const ssize_t n = send(socket_.get(), bytes, sizeof(bytes), MSG_DONTWAIT);
+                    // A reader that falls behind (ENOBUFS on io-pkt) is not a closed socket.
+                    if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR &&
+                        errno != ENOBUFS) {
+                        nbt_logf("gamepad: sending to the application failed (errno %d); relay "
+                                 "stopped",
+                                 errno);
+                        failed = true;
+                    }
+                }
+                sent_[pad] = state;
+                sentAt_[pad] = now;
+            }
+        }
+        if (failed) {
+            break;
         }
         (void)poll(NULL, 0, 5);
     }

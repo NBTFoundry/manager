@@ -310,6 +310,8 @@ capability receive NBT_GAMEPAD_FD=7, a nonblocking Unix datagram input channel.
 Health checks never receive that descriptor or open USB. The channel remains
 available without a controller; its state is disconnected while it has no
 foreground entitlement. The manager GUI optionally uses the same service.
+Bridge **1.23** adds a second pad on the same descriptor (byte 1 numbers
+the pad), for applications declaring 1.23 or later.
 See [the gamepad contract](docs/gamepad-bridge.md) for framing, controller
 support, ownership, and required car validation.
 

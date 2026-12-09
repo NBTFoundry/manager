@@ -2,6 +2,7 @@
 #include "nbt/gamepad/transport.hpp"
 #include <new>
 #ifdef __QNX__
+#include "nbt/gamepad/usb_candidates.hpp"
 #include "nbt/gamepad/usb_device.hpp"
 #include "nbt/gamepad/usb_discovery.hpp"
 #include "nbt/log.h"
@@ -14,22 +15,11 @@ namespace gamepad {
 namespace {
 class QnxUsb;
 QnxUsb *callbackOwner = NULL; // initialized before connect, cleared after disconnect
-/* A pad that failed to open is retried after 2 s, then 4, 8 ... up to 60 s: on
- * the car a pad failed GET_CONFIGURATION right after a hand-over between the GUI
- * and an application and worked when opened again (2026-11-18). */
-const uint64_t kRetryFirstMs = 2000, kRetryMaxMs = 60000;
-struct Blocked {
-    usbd_device_instance_t instance;
-    uint64_t retryAt, delay;
-    bool seen;        // reported since the last connect; removals are missed while disconnected
-    const char *step; // where the last open stopped (UsbDevice::failure)
-};
 class QnxUsb : public UsbTransport {
 public:
     QnxUsb()
-        : mutex_(), connection_(NULL), device_(), candidates_(), active_(), count_(0),
-          attached_(false), removed_(false), blocked_(), blockedCount_(0), lastError_(0),
-          connectedAt_(0) {
+        : mutex_(), connection_(NULL), devices_(), candidates_(), active_(), count_(0), attached_(),
+          removed_(), blocked_(), blockedCount_(0), lastError_(0), connectedAt_(0) {
     }
     ~QnxUsb() {
         stop();
@@ -73,8 +63,10 @@ public:
         return true;
     }
     void stop() override {
-        device_.cancel();
-        device_.clear(); // libusbdi destroys its allocator on the last disconnect
+        for (unsigned slot = 0; slot < kSlots; ++slot) {
+            devices_[slot].cancel();
+            devices_[slot].clear(); // libusbdi destroys its allocator on the last disconnect
+        }
         if (connection_) {
             NBT_CHECK(usbdi().disconnect(connection_) == 0);
             connection_ = NULL;
@@ -84,52 +76,71 @@ public:
         }
         core::LockGuard lock(mutex_);
         count_ = 0;
-        attached_ = removed_ = false;
+        for (unsigned slot = 0; slot < kSlots; ++slot) {
+            attached_[slot] = removed_[slot] = false;
+        }
     }
-    int poll(uint8_t out[64], size_t &size) override {
-        if (!connection_) {
+    int poll(unsigned slot, uint8_t out[64], size_t &size) override {
+        if (!connection_ || slot >= kSlots) {
             return -1;
         }
         uint64_t now = 0;
         (void)nbt_monotonic_ms(&now);
+        UsbDevice &device = devices_[slot];
+        usbd_device_instance_t instance;
+        bool removed;
         {
             core::LockGuard lock(mutex_);
-            if (removed_) {
-                return -1;
-            }
-            if (!attached_ && count_) {
-                active_ = candidates_[--count_];
-                attached_ = true;
-            } else if (!attached_ && !retryDue(now)) {
-                return 0;
-            }
-        }
-        if (device_.family() == Unsupported) {
-            const bool opened = device_.open(connection_, active_);
-            core::LockGuard lock(mutex_);
-            Blocked *b = blockedEntry(active_);
-            if (opened) {
-                if (b) {
-                    *b = blocked_[--blockedCount_];
+            if (!attached_[slot]) {
+                if (count_) {
+                    active_[slot] = candidates_[--count_];
+                    attached_[slot] = true;
+                } else if (!retryDue(slot, now)) {
+                    return 0;
                 }
-            } else {
-                block(b, now);
+            }
+            removed = removed_[slot];
+            instance = active_[slot];
+        }
+        if (removed) { // closed alone: the other slots' pads stay open
+            release(slot, NULL, now);
+            return -1;
+        }
+        if (device.family() == Unsupported) {
+            if (!device.open(connection_, instance)) {
+                release(slot, device.failure() ? device.failure() : "open failed", now);
                 return -1;
             }
+            core::LockGuard lock(mutex_);
+            if (Blocked *b = blockedEntry(instance)) {
+                *b = blocked_[--blockedCount_];
+            }
         }
-        return device_.poll(out, size);
+        const int result = device.poll(out, size);
+        if (result < 0) {
+            release(slot, "read ended", now);
+        }
+        return result;
     }
-    bool write(const uint8_t *p, size_t n) override {
-        return device_.write(p, n);
+    bool write(unsigned slot, const uint8_t *p, size_t n) override {
+        return slot < kSlots && devices_[slot].write(p, n);
     }
-    Family family() const override {
-        return device_.family();
+    void close(unsigned slot) override {
+        if (slot >= kSlots) {
+            return;
+        }
+        uint64_t now = 0;
+        (void)nbt_monotonic_ms(&now);
+        release(slot, "write failed", now);
     }
-    unsigned vendor() const override {
-        return device_.vendor();
+    Family family(unsigned slot) const override {
+        return slot < kSlots ? devices_[slot].family() : Unsupported;
     }
-    unsigned product() const override {
-        return device_.product();
+    unsigned vendor(unsigned slot) const override {
+        return slot < kSlots ? devices_[slot].vendor() : 0;
+    }
+    unsigned product(unsigned slot) const override {
+        return slot < kSlots ? devices_[slot].product() : 0;
     }
     UsbProblem problem() const override {
         core::LockGuard lock(mutex_);
@@ -144,12 +155,27 @@ public:
     }
 
 private:
-    /* io-usb reuses a port's device number (and generation 0) for the next
-     * device plugged there: the vendor and product tell them apart. On the car
-     * an Xbox pad was taken for a PS4 pad that had failed there (2026-11-18). */
-    static bool same(const usbd_device_instance_t &a, const usbd_device_instance_t &b) {
-        return a.path == b.path && a.devno == b.devno && a.generation == b.generation &&
-               a.ident.vendor == b.ident.vendor && a.ident.device == b.ident.device;
+    /* The slot's pad closed: transfers drained, detached, buffers freed; the
+     * connection stays for the other slots. With `step`, a pad still plugged
+     * in is opened again later; decided under the lock the removal callback
+     * takes, so a pad removed meanwhile is never retried. */
+    void release(unsigned slot, const char *step, uint64_t now) {
+        devices_[slot].cancel();
+        devices_[slot].clear();
+        core::LockGuard lock(mutex_);
+        if (step && attached_[slot] && !removed_[slot]) {
+            block(blockedEntry(active_[slot]), active_[slot], step, now);
+        }
+        attached_[slot] = removed_[slot] = false;
+    }
+    /* Called with the lock held: a pad open, or being opened, in a slot. */
+    bool inUse(const usbd_device_instance_t &i) const {
+        for (unsigned slot = 0; slot < kSlots; ++slot) {
+            if (attached_[slot] && same(active_[slot], i)) {
+                return true;
+            }
+        }
+        return false;
     }
     Blocked *blockedEntry(const usbd_device_instance_t &i) {
         for (unsigned n = 0; n < blockedCount_; ++n) {
@@ -159,31 +185,33 @@ private:
         }
         return NULL;
     }
-    /* Called with the lock held after a failed open. */
-    void block(Blocked *b, uint64_t now) {
+    /* Called with the lock held after a failed open or read: tried again
+     * after 2 s, doubling up to 60 s. */
+    void block(Blocked *b, const usbd_device_instance_t &instance, const char *step, uint64_t now) {
         if (!b) {
             if (blockedCount_ == 8) {
                 memmove(blocked_, blocked_ + 1, 7 * sizeof(blocked_[0]));
                 --blockedCount_;
             }
             b = &blocked_[blockedCount_++];
-            b->instance = active_;
+            b->instance = instance;
             b->delay = kRetryFirstMs;
         } else {
             b->delay = b->delay * 2 > kRetryMaxMs ? kRetryMaxMs : b->delay * 2;
         }
         b->seen = true;
         b->retryAt = now + b->delay;
-        b->step = device_.failure() ? device_.failure() : "open failed";
-        nbt_logf("gamepad: USB open %04x:%04x (dev=%u gen=%u) failed; next try in %u s",
-                 static_cast<unsigned>(active_.ident.vendor),
-                 static_cast<unsigned>(active_.ident.device), static_cast<unsigned>(active_.devno),
-                 static_cast<unsigned>(active_.generation), static_cast<unsigned>(b->delay / 1000));
+        b->step = step;
+        nbt_logf("gamepad: USB %04x:%04x (dev=%u gen=%u): %s; next try in %u s",
+                 static_cast<unsigned>(instance.ident.vendor),
+                 static_cast<unsigned>(instance.ident.device),
+                 static_cast<unsigned>(instance.devno), static_cast<unsigned>(instance.generation),
+                 step, static_cast<unsigned>(b->delay / 1000));
     }
-    /* Called with the lock held while nothing is attached: forgets pads not
+    /* Called with the lock held while the slot is free: forgets pads not
      * reported since connecting (unplugged meanwhile) and picks one whose
-     * retry is due as the active device. */
-    bool retryDue(uint64_t now) {
+     * retry is due, and that no other slot holds, for the slot. */
+    bool retryDue(unsigned slot, uint64_t now) {
         for (unsigned n = 0; n < blockedCount_;) {
             if (!blocked_[n].seen && now >= connectedAt_ + 1000) {
                 blocked_[n] = blocked_[--blockedCount_];
@@ -192,20 +220,13 @@ private:
             }
         }
         for (unsigned n = 0; n < blockedCount_; ++n) {
-            if (blocked_[n].seen && now >= blocked_[n].retryAt) {
-                active_ = blocked_[n].instance;
-                attached_ = true;
+            if (blocked_[n].seen && now >= blocked_[n].retryAt && !inUse(blocked_[n].instance)) {
+                active_[slot] = blocked_[n].instance;
+                attached_[slot] = true;
                 return true;
             }
         }
         return false;
-    }
-    static bool compositeGipCandidate(const usbd_device_ident_t &ident) {
-        if (ident.dclass != 0 && ident.dclass != 0xef) {
-            return false;
-        }
-        return ident.vendor == 0x045e || ident.vendor == 0x0e6f || ident.vendor == 0x0f0d ||
-               ident.vendor == 0x24c6 || ident.vendor == 0x20d6 || ident.vendor == 0x2dc8;
     }
     static void insert(usbd_connection *, usbd_device_instance_t *i) {
         QnxUsb *s = callbackOwner;
@@ -216,16 +237,15 @@ private:
                      static_cast<unsigned>(i->ident.subclass),
                      static_cast<unsigned>(i->ident.protocol));
         }
-        if (!s || !i ||
-            (identify(i->ident.vendor, i->ident.device, i->ident.dclass, i->ident.subclass,
-                      i->ident.protocol) == Unsupported &&
-             identify(i->ident.vendor, i->ident.device, 3, 0, 0) == Unsupported &&
-             !compositeGipCandidate(i->ident))) {
+        if (!s || !i || !padCandidate(i->ident)) {
             return;
         }
         core::LockGuard lock(s->mutex_);
         if (Blocked *b = s->blockedEntry(*i)) {
             b->seen = true; // still there: retried on its own schedule
+            return;
+        }
+        if (s->inUse(*i)) { // reported again (an interface of a composite pad)
             return;
         }
         for (unsigned n = 0; n < s->count_; ++n) {
@@ -253,10 +273,13 @@ private:
                 ++n;
             }
         }
-        if (s->attached_ && same(s->active_, *i)) {
-            s->removed_ = true;
-            nbt_logf("gamepad: USB %04x:%04x removed", static_cast<unsigned>(i->ident.vendor),
-                     static_cast<unsigned>(i->ident.device));
+        for (unsigned slot = 0; slot < kSlots; ++slot) {
+            if (s->attached_[slot] && same(s->active_[slot], *i)) {
+                s->removed_[slot] = true;
+                nbt_logf("gamepad: USB %04x:%04x removed (pad %u)",
+                         static_cast<unsigned>(i->ident.vendor),
+                         static_cast<unsigned>(i->ident.device), slot + 1);
+            }
         }
         for (unsigned n = 0; n < s->count_;) {
             if (same(s->candidates_[n], *i)) {
@@ -268,10 +291,10 @@ private:
     }
     mutable core::Mutex mutex_;
     usbd_connection *connection_;
-    UsbDevice device_;
-    usbd_device_instance_t candidates_[8], active_;
+    UsbDevice devices_[kSlots];
+    usbd_device_instance_t candidates_[8], active_[kSlots];
     unsigned count_;
-    bool attached_, removed_;
+    bool attached_[kSlots], removed_[kSlots];
     usbd_funcs_t funcs_;
     usbd_device_ident_t ids_;
     Blocked blocked_[8];

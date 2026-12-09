@@ -55,7 +55,8 @@ class GamepadOwnershipTests(unittest.TestCase):
     def service(self):
         return self.spawn(lambda fd: ["--serve", str(self.root), str(fd), str(self.shared)])
 
-    def state(self, client, connected, timeout=2, family=None):
+    def state(self, client, connected, timeout=2, family=None, pad=1):
+        """True once pad `pad` (byte 1: 1 or 2) says `connected`."""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             ready, _, _ = select.select([client], [], [], deadline - time.monotonic())
@@ -63,7 +64,7 @@ class GamepadOwnershipTests(unittest.TestCase):
                 break
             packet = client.recv(25)
             self.assertEqual(len(packet), 24)
-            if packet[2] == connected and (family is None or packet[3] == family):
+            if packet[1] == pad and packet[2] == connected and (family is None or packet[3] == family):
                 return True
         return False
 
@@ -162,3 +163,19 @@ class GamepadOwnershipTests(unittest.TestCase):
         self.assertTrue(self.state(new, 1, family=2))
         self.assertTrue(self.state(old, 1, family=0))
         self.assertFalse(self.state(old, 1, timeout=0.5, family=2))
+
+    def test_the_second_pad_reaches_only_bridge_1_23_applications(self):
+        env = fake_layer_manager(self.tmp.name)
+        Path(env["NBT_FAKE_LM_STATE"]).write_text(
+            json.dumps({"order": [1291], "visible": {"1291": 1}, "bound_after": 0}))
+        _, new = self.spawn(lambda fd: ["--relay", str(fd), str(self.shared), "1", "2"], env)
+        _, old = self.spawn(lambda fd: ["--relay", str(fd), str(self.shared), "1", "1"], env)
+        _, owner = self.service()
+        # The simulated service has two DualShock 4 pads: the GUI and a bridge
+        # 1.23 application see both; an older one only the first, as its
+        # reader rejects any other number in byte 1.
+        self.assertTrue(self.state(owner, 1, family=2, pad=2))
+        self.assertTrue(self.state(new, 1, family=2, pad=2))
+        self.assertTrue(self.state(old, 1, family=2, pad=1))
+        self.assertFalse(self.state(old, 1, timeout=0.5, pad=2))
+        self.assertFalse(self.state(old, 0, timeout=0.3, pad=2))

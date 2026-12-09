@@ -8,14 +8,29 @@
 #include <string.h>
 #include <sys/usbdi.h>
 static usbd_connection connection, probeConnection;
-static usbd_device device, probeDevice;
-static usbd_pipe pipes[2], controlPipe;
+// Two pads at once (devno 1 and 2: a hub, or the car's two ports), of one kind.
+static usbd_device devices[2], probeDevice;
+static usbd_pipe pipes[2][2], controlPipes[2];
 static usbd_desc_node node, configNode;
-static usbd_device_instance_t instance;
+static usbd_device_instance_t instance, second;
 static usbd_funcs_t *callbacks;
-static bool live, probeLive;
+static bool live, probeLive, twoPads;
 static unsigned probeAttached;
 static unsigned opened, allocated, attached;
+static unsigned openedBy[2];
+static bool attachedNow[2];
+static unsigned index(const usbd_device *d) {
+    assert(d == &devices[0] || d == &devices[1]);
+    return d == &devices[1] ? 1u : 0u;
+}
+static unsigned owner(const usbd_pipe *p) {
+    for (unsigned d = 0; d < 2; ++d) {
+        if (p == &pipes[d][0] || p == &pipes[d][1] || p == &controlPipes[d]) {
+            return d;
+        }
+    }
+    abort();
+}
 static unsigned packetSize = 64;
 static bool defer, xbox;
 static uint16_t sonyProduct = 0x09cc;
@@ -42,6 +57,9 @@ int usbd_connect(usbd_connect_parm_t *p, usbd_connection **out) {
     *out = &connection;
     live = true;
     callbacks->insertion(&connection, &instance);
+    if (twoPads) {
+        callbacks->insertion(&connection, &second);
+    }
     return 0;
 }
 int usbd_disconnect(usbd_connection *conn) {
@@ -61,9 +79,11 @@ int usbd_attach(usbd_connection *conn, usbd_device_instance_t *i, size_t, usbd_d
         return 0;
     }
     assert(i->config == 1 && i->iface == (xbox ? 0u : 3u) && i->alternate == 0);
-    assert(i->generation == instance.generation);
+    const unsigned d = i->devno == 2 ? 1u : 0u;
+    assert(i->generation == (d ? second : instance).generation && !attachedNow[d]);
+    attachedNow[d] = true;
     ++attached;
-    *out = &device;
+    *out = &devices[d];
     return 0;
 }
 int usbd_detach(usbd_device *dev) {
@@ -72,13 +92,16 @@ int usbd_detach(usbd_device *dev) {
         --probeAttached;
         return 0;
     }
-    assert(attached == 1 && live);
+    const unsigned d = index(dev);
+    assert(attachedNow[d] && live);
     if (pending) {
         pending(pendingUrb, pendingPipe, pendingContext);
         pending = NULL;
         return EBUSY;
     }
-    opened = 0;
+    opened -= openedBy[d]; // detach closes the device's pipes
+    openedBy[d] = 0;
+    attachedNow[d] = false;
     --attached;
     return 0;
 }
@@ -168,24 +191,27 @@ usbd_endpoint_descriptor_t *usbd_endpoint_descriptor(usbd_device *dev, uint8_t c
     }
     return NULL;
 }
-int usbd_open_pipe(usbd_device *, usbd_descriptors_t *ep, usbd_pipe **out) {
+int usbd_open_pipe(usbd_device *dev, usbd_descriptors_t *ep, usbd_pipe **out) {
+    const unsigned d = index(dev);
+    ++opened;
+    ++openedBy[d];
     if (ep->device.bDescriptorType == 1) {
-        *out = &controlPipe;
-        ++opened;
+        *out = &controlPipes[d];
         return 0;
     }
     assert(ep->endpoint.bEndpointAddress == (xbox ? 0x81 : 0x84) ||
            ep->endpoint.bEndpointAddress == (xbox ? 0x01 : 0x03));
-    *out = &pipes[ep->endpoint.bEndpointAddress & 0x80 ? 0 : 1];
-    ++opened;
+    *out = &pipes[d][ep->endpoint.bEndpointAddress & 0x80 ? 0 : 1];
     return 0;
 }
 int usbd_abort_pipe(usbd_pipe *) {
     return 0;
 }
-int usbd_close_pipe(usbd_pipe *) {
-    assert(opened);
+int usbd_close_pipe(usbd_pipe *p) {
+    const unsigned d = owner(p);
+    assert(opened && openedBy[d]);
     --opened;
+    --openedBy[d];
     return 0;
 }
 usbd_urb *usbd_alloc_urb(usbd_urb *) {
@@ -237,9 +263,11 @@ int usbd_select_interface(usbd_device *, uint8_t iface, uint8_t value) {
 int usbd_io(usbd_urb *u, usbd_pipe *p, void (*cb)(usbd_urb *, usbd_pipe *, void *), void *ctx,
             uint32_t timeout) {
     // Control and output transfers time out; a pad's input read waits for a report.
-    assert(live && timeout == (p == &controlPipe || p == &pipes[1] ? 250 : USBD_TIME_INFINITY));
+    const unsigned d = owner(p);
+    assert(live &&
+           timeout == (p == &controlPipes[d] || p == &pipes[d][1] ? 250 : USBD_TIME_INFINITY));
     u->status = USBD_STATUS_CMP;
-    if (p == &controlPipe) {
+    if (p == &controlPipes[d]) {
         assert(!cb && allocated >= 2);
         uint8_t *value = static_cast<uint8_t *>(u->data);
         if (u->type == (USB_DIRECTION_HOST | USB_TYPE_STANDARD | USB_RECIPIENT_DEVICE) &&
@@ -259,7 +287,7 @@ int usbd_io(usbd_urb *u, usbd_pipe *p, void (*cb)(usbd_urb *, usbd_pipe *, void 
         }
         return 0;
     }
-    if (p == &pipes[1]) {
+    if (p == &pipes[d][1]) {
         if (!cb) {
             // Non-control usbd_io without callback does not complete synchronously on QNX.
             u->status = 0;
@@ -309,29 +337,30 @@ int main() {
     assert(usb && usb->start());
     uint8_t data[64];
     size_t size = 0;
-    assert(usb->poll(data, size) == 1 && size == 64 && usb->family() == nbt::gamepad::DualShock4);
+    assert(usb->poll(0, data, size) == 1 && size == 64 &&
+           usb->family(0) == nbt::gamepad::DualShock4);
     assert(selectedConfigs == 1 && !selectedAlternates && idleRequests == 1);
     callbacks->removal(&connection, &instance);
-    assert(usb->poll(data, size) == -1);
+    assert(usb->poll(0, data, size) == -1);
     usb->stop();
     assert(!live && !opened && !allocated && !attached);
     packetSize = 65;
     ++instance.generation;
-    assert(usb->start() && usb->poll(data, size) == -1);
+    assert(usb->start() && usb->poll(0, data, size) == -1);
     usb->stop();
     assert(!allocated && !opened && !attached);
     // A rejected attachment is ignored until a new device generation arrives.
-    assert(usb->start() && usb->poll(data, size) == 0);
+    assert(usb->start() && usb->poll(0, data, size) == 0);
     usb->stop();
     ++instance.generation;
     packetSize = 64;
-    assert(usb->start() && usb->poll(data, size) == 1);
+    assert(usb->start() && usb->poll(0, data, size) == 1);
     usb->stop();
     assert(!allocated && !opened && !attached);
     // Completion may arrive while detach is draining pending requests.
     defer = true;
     ++instance.generation;
-    assert(usb->start() && usb->poll(data, size) == 0);
+    assert(usb->start() && usb->poll(0, data, size) == 0);
     assert(pending && allocated);
     usb->stop();
     assert(!pending && !allocated && !opened && !attached);
@@ -346,17 +375,17 @@ int main() {
     instance.ident.protocol = 0xd0;
     instance.iface = UINT32_MAX;
     lookups = 0;
-    assert(usb->start() && usb->poll(data, size) == 1 && usb->family() == nbt::gamepad::Gip);
+    assert(usb->start() && usb->poll(0, data, size) == 1 && usb->family(0) == nbt::gamepad::Gip);
     const uint8_t power[] = {5, 0x20, 0, 1, 0};
-    assert(usb->write(power, sizeof(power)) && writes == 1);
+    assert(usb->write(0, power, sizeof(power)) && writes == 1);
     usb->stop();
     assert(!lookups); // the walk gave both endpoints
     // As on the car: the walk stops after the IN endpoint, the lookup by
     // address finds the OUT one, and the pad opens with both.
     shortWalk = true;
     ++instance.generation;
-    assert(usb->start() && usb->poll(data, size) == 1 && usb->family() == nbt::gamepad::Gip);
-    assert(usb->write(power, sizeof(power)) && writes == 2 && lookups);
+    assert(usb->start() && usb->poll(0, data, size) == 1 && usb->family(0) == nbt::gamepad::Gip);
+    assert(usb->write(0, power, sizeof(power)) && writes == 2 && lookups);
     usb->stop();
     shortWalk = false;
     stallGetInterface = false;
@@ -366,25 +395,54 @@ int main() {
     instance.ident.vendor = 0x054c;
     instance.ident.device = sonyProduct;
     instance.ident.dclass = instance.ident.subclass = instance.ident.protocol = 0;
-    assert(usb->start() && usb->poll(data, size) == 1 && usb->family() == nbt::gamepad::DualSense);
+    assert(usb->start() && usb->poll(0, data, size) == 1 &&
+           usb->family(0) == nbt::gamepad::DualSense);
     usb->stop();
     sonyProduct = 0x0df2;
     ++instance.generation;
     instance.ident.device = sonyProduct;
-    assert(usb->start() && usb->poll(data, size) == 1 && usb->family() == nbt::gamepad::DualSense);
+    assert(usb->start() && usb->poll(0, data, size) == 1 &&
+           usb->family(0) == nbt::gamepad::DualSense);
     usb->stop();
     assert(!allocated && !opened && !attached && !probeAttached);
     const unsigned selections = selectedConfigs;
     ++instance.generation;
     configuration = 2;
-    assert(usb->start() && usb->poll(data, size) == -1);
+    assert(usb->start() && usb->poll(0, data, size) == -1);
     usb->stop();
     assert(configuration == 2 && selectedConfigs == selections); // preserve another configuration
     ++instance.generation;
     configuration = 1;
     alternate = 1;
-    assert(usb->start() && usb->poll(data, size) == 1);
+    assert(usb->start() && usb->poll(0, data, size) == 1);
     usb->stop();
     assert(!alternate && selectedAlternates == 1 && selectedConfigs == selections);
+    // Two pads at once, each in its own slot; one unplugged, the other stays
+    // open, and the next pad plugged in takes the lowest free slot.
+    sonyProduct = 0x09cc;
+    instance.ident.device = sonyProduct;
+    ++instance.generation;
+    second = instance;
+    second.devno = 2;
+    twoPads = true;
+    assert(usb->start());
+    assert(usb->poll(0, data, size) == 1 && usb->poll(1, data, size) == 1 && attached == 2);
+    assert(usb->family(0) == nbt::gamepad::DualShock4 &&
+           usb->family(1) == nbt::gamepad::DualShock4);
+    callbacks->insertion(&connection, &instance); // reported again: not a third pad
+    assert(usb->poll(0, data, size) == 1 && usb->poll(1, data, size) == 1 && attached == 2);
+    callbacks->removal(&connection, &instance);
+    assert(usb->poll(0, data, size) == -1 && attached == 1 && live);
+    assert(usb->family(0) == nbt::gamepad::Unsupported && usb->poll(0, data, size) == 0);
+    assert(usb->poll(1, data, size) == 1 && usb->family(1) == nbt::gamepad::DualShock4);
+    ++instance.generation;
+    callbacks->insertion(&connection, &instance);
+    assert(usb->poll(0, data, size) == 1 && attached == 2);
+    // The second unplugged while the first plays.
+    callbacks->removal(&connection, &second);
+    assert(usb->poll(1, data, size) == -1 && usb->poll(0, data, size) == 1 && attached == 1);
+    usb->stop();
+    assert(!live && !opened && !allocated && !attached && !probeAttached);
+    twoPads = false;
     puts("QNX USB transport shim: OK");
 }

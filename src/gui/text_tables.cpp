@@ -7,7 +7,7 @@ namespace nbt {
 namespace gui {
 namespace {
 
-const char* const kRows[379 * 7] = {
+const char* const kRows[381 * 7] = {
     "running", "en cours", "l\303\244uft", "in esecuzione", "en ejecuci\303\263n", "\350\277\220\350\241\214\344\270\255", "\345\256\237\350\241\214\344\270\255",  // running
     "starting", "d\303\251marrage", "startet", "in avvio", "iniciando", "\346\255\243\345\234\250\345\220\257\345\212\250", "\350\265\267\345\213\225\344\270\255",  // row_starting
     "stopping", "arr\303\252t en cours", "wird beendet", "in arresto", "deteni\303\251ndose", "\346\255\243\345\234\250\345\201\234\346\255\242", "\345\201\234\346\255\242\344\270\255",  // row_stopping
@@ -322,6 +322,8 @@ const char* const kRows[379 * 7] = {
     "Test the gamepad", "Tester la manette", "Gamepad testen", "Prova il gamepad", "Probar el mando", "\346\265\213\350\257\225\346\211\213\346\237\204", "\343\202\262\343\203\274\343\203\240\343\203\221\343\203\203\343\203\211\343\202\222\343\203\206\343\202\271\343\203\210",  // test_gamepad
     "Gamepad: not available", "Manette : indisponible", "Gamepad: nicht verf\303\274gbar", "Gamepad: non disponibile", "Mando: no disponible", "\346\211\213\346\237\204\357\274\232\344\270\215\345\217\257\347\224\250", "\343\202\262\343\203\274\343\203\240\343\203\221\343\203\203\343\203\211\357\274\232\345\210\251\347\224\250\344\270\215\345\217\257",  // pad_unavailable
     "Gamepad: {1} ({2})", "Manette : {1} ({2})", "Gamepad: {1} ({2})", "Gamepad: {1} ({2})", "Mando: {1} ({2})", "\346\211\213\346\237\204\357\274\232{1}\357\274\210{2}\357\274\211", "\343\202\262\343\203\274\343\203\240\343\203\221\343\203\203\343\203\211\357\274\232{1}\357\274\210{2}\357\274\211",  // pad_found
+    "Gamepad {1}: {2}", "Manette {1} : {2}", "Gamepad {1}: {2}", "Gamepad {1}: {2}", "Mando {1}: {2}", "\346\211\213\346\237\204 {1}\357\274\232{2}", "\343\202\262\343\203\274\343\203\240\343\203\221\343\203\203\343\203\211 {1}\357\274\232{2}",  // pad_numbered
+    "{1} ({2})", "{1} ({2})", "{1} ({2})", "{1} ({2})", "{1} ({2})", "{1}\357\274\210{2}\357\274\211", "{1}\357\274\210{2}\357\274\211",  // pad_model
     "Gamepad: USB held by another process", "Manette : USB utilis\303\251 par un autre processus", "Gamepad: USB von anderem Prozess belegt", "Gamepad: USB occupata da un altro processo", "Mando: USB ocupado por otro proceso", "\346\211\213\346\237\204\357\274\232USB \350\242\253\345\205\266\344\273\226\350\277\233\347\250\213\345\215\240\347\224\250", "\343\202\262\343\203\274\343\203\240\343\203\221\343\203\203\343\203\211\357\274\232USB \343\201\257\345\210\245\343\201\256\343\203\227\343\203\255\343\202\273\343\202\271\343\201\214\344\275\277\347\224\250\344\270\255",  // pad_held
     "Gamepad: no USB stack (usbd_connect {1})", "Manette : pas de pile USB (usbd_connect {1})", "Gamepad: kein USB-Stack (usbd_connect {1})", "Gamepad: nessuno stack USB (usbd_connect {1})", "Mando: sin pila USB (usbd_connect {1})", "\346\211\213\346\237\204\357\274\232\346\227\240 USB \345\215\217\350\256\256\346\240\210\357\274\210usbd_connect {1}\357\274\211", "\343\202\262\343\203\274\343\203\240\343\203\221\343\203\203\343\203\211\357\274\232USB \343\202\271\343\202\277\343\203\203\343\202\257\343\201\252\343\201\227\357\274\210usbd_connect {1}\357\274\211",  // pad_no_usb
     "Gamepad: USB not connected yet", "Manette : USB pas encore connect\303\251", "Gamepad: USB noch nicht verbunden", "Gamepad: USB non ancora connessa", "Mando: USB a\303\272n no conectado", "\346\211\213\346\237\204\357\274\232USB \345\260\232\346\234\252\350\277\236\346\216\245", "\343\202\262\343\203\274\343\203\240\343\203\221\343\203\203\343\203\211\357\274\232USB \346\234\252\346\216\245\347\266\232",  // pad_not_connected
@@ -391,7 +393,7 @@ const char* const kRows[379 * 7] = {
 
 }  // namespace
 
-const ::nbt::ui::Catalog kTexts = {kRows, 379u};
+const ::nbt::ui::Catalog kTexts = {kRows, 381u};
 
 }  // namespace gui
 }  // namespace nbt

@@ -23,17 +23,20 @@ public:
     int fd() const {
         return input_.get();
     }
-    /* The latest pad state, read whether or not the manager is shown. */
-    const nbt_gamepad_wire_state &state() const {
-        return reader_.state();
-    }
+    /* The tested pad's latest state (the one last used, or the one still
+     * plugged in), read whether or not the manager is shown. */
+    const nbt_gamepad_wire_state &state() const;
     gamepad::Service::Report report() const {
         return service_.report();
     }
-    /* The Status page's lines (each `size` bytes): the open pad, or why none
-     * is; `detail` the step at which a plugged-in pad failed, or "". */
-    static void describe(const gamepad::Service::Report &report, char *pad, char *detail,
-                         size_t size);
+    /* The Status page's lines (each `size` bytes): the open pads, or why none
+     * is; `second` the second pad, or one that failed next to an open one,
+     * or ""; `detail` the step at which a plugged-in pad failed, or "". */
+    static void describe(const gamepad::Service::Report &report, char *pad, char *second,
+                         char *detail, size_t size);
+    /* One open pad's line: numbered unless it is the first pad, alone. */
+    static void describePad(const gamepad::Service::Report &report, unsigned pad, char *out,
+                            size_t size);
 
 private:
     struct Delivery {
@@ -47,8 +50,9 @@ private:
     nbt_fs fs_;
     core::UniqueFd input_;
     gamepad::Service service_;
-    gamepad::Input reader_;
+    gamepad::Pads reader_; // the menus move with any pad (Pads::merged)
     gamepad::Navigation navigation_;
+    unsigned tested_;
     bool active_, selecting_;
     bool optioning_ = false;
     bool pending_ = false;

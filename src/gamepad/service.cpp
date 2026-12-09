@@ -37,8 +37,12 @@ bool nonBlockingPrivate(int fd, const char *step) {
 } // namespace
 Service::Service()
     : mutex_(), socket_(), lock_(), usb_(), fs_(NULL), thread_(), started_(false), stopping_(false),
-      connected_(false), done_(false), retryAt_(0), sentAt_(0), sequence_(0), published_(),
-      warned_(0), state_(), gip_(), report_() {
+      connected_(false), done_(false), retryAt_(0), sentAt_(), sequence_(), published_(),
+      warned_(0), state_(), family_(), gip_(), report_() {
+    for (unsigned pad = 0; pad < NBT_GAMEPAD_PADS; ++pad) {
+        state_[pad].pad = static_cast<uint8_t>(pad);
+        family_[pad] = Unsupported;
+    }
 }
 Service::~Service() {
     stop();
@@ -77,7 +81,8 @@ bool Service::start(nbt_fs *fs, int fd, std::unique_ptr<UsbTransport> usb, const
     fs_ = fs;
     stopping_ = false;
     done_ = false;
-    retryAt_ = sentAt_ = 0;
+    retryAt_ = 0;
+    memset(sentAt_, 0, sizeof(sentAt_));
     if (statePath && !published_.open(statePath)) {
         (void)failed("opening the shared pad state (applications get no pad)");
     }
@@ -134,16 +139,18 @@ Service::Report Service::report() const {
     core::LockGuard guard(mutex_);
     return report_;
 }
-void Service::refresh(Family family) {
+void Service::refresh() {
     Report r;
     memset(&r, 0, sizeof(r));
     r.running = true;
     r.owner = connected_;
     r.lockRefused = (warned_ & kOwnershipWarned) != 0;
-    r.family = connected_ ? family : Unsupported;
-    if (r.family != Unsupported) {
-        r.vendor = usb_->vendor();
-        r.product = usb_->product();
+    for (unsigned pad = 0; pad < NBT_GAMEPAD_PADS; ++pad) {
+        r.pads[pad].family = connected_ ? family_[pad] : Unsupported;
+        if (r.pads[pad].family != Unsupported) {
+            r.pads[pad].vendor = usb_->vendor(pad);
+            r.pads[pad].product = usb_->product(pad);
+        }
     }
     r.problem = usb_->problem();
     core::LockGuard guard(mutex_);
@@ -174,7 +181,11 @@ void Service::disconnect() {
         NBT_CHECK(storage::ByteLock::set(lock_.get(), F_UNLCK, 0));
         nbt_logf("gamepad: USB service detached");
     }
-    memset(&state_, 0, sizeof(state_));
+    for (unsigned pad = 0; pad < NBT_GAMEPAD_PADS; ++pad) {
+        memset(&state_[pad], 0, sizeof(state_[pad]));
+        state_[pad].pad = static_cast<uint8_t>(pad);
+        family_[pad] = Unsupported;
+    }
 }
 void Service::warn(unsigned bit, bool ok, const char *step) {
     if (ok) {
@@ -184,11 +195,12 @@ void Service::warn(unsigned bit, bool ok, const char *step) {
         (void)failed(step);
     }
 }
-void Service::deliver(uint64_t now) {
+void Service::deliver(unsigned pad, uint64_t now) {
     uint8_t bytes[NBT_GAMEPAD_WIRE_SIZE];
-    state_.sequence = sequence_++;
-    published_.publish(state_, now);
-    if (nbt_gamepad_wire_encode(&state_, bytes, sizeof(bytes)) > 0) {
+    nbt_gamepad_wire_state &state = state_[pad];
+    state.sequence = sequence_[pad]++;
+    published_.publish(state, now);
+    if (nbt_gamepad_wire_encode(&state, bytes, sizeof(bytes)) > 0) {
         // Never waits for the GUI: its loop can block for seconds (LayerManager,
         // the worker), and a blocked send would stop the record the
         // applications' hosts read, which they then take as an unplugged pad.
@@ -202,10 +214,56 @@ void Service::deliver(uint64_t now) {
             stopping_ = true;
         }
     }
-    sentAt_ = now;
+    sentAt_[pad] = now;
+}
+namespace {
+/* The PS4's own player colours: blue, then red. */
+const uint8_t kLightBars[NBT_GAMEPAD_PADS][3] = {{0x00, 0x00, 0x40}, {0x40, 0x00, 0x00}};
+} // namespace
+bool Service::serve(unsigned pad) {
+    nbt_gamepad_wire_state &state = state_[pad];
+    Family &family = family_[pad];
+    uint8_t bytes[64];
+    size_t size = 0;
+    const int result = usb_->poll(pad, bytes, size);
+    if (result < 0) { // this pad only: the others stay open
+        const bool was = family != Unsupported || state.connected;
+        memset(&state, 0, sizeof(state));
+        state.pad = static_cast<uint8_t>(pad);
+        family = Unsupported;
+        return was;
+    }
+    bool changed = false;
+    if (family != usb_->family(pad)) {
+        family = usb_->family(pad);
+        gip_[pad].reset(usb_->vendor(pad), usb_->product(pad));
+        // Cosmetic, so a failure only logs.
+        uint8_t led[64];
+        const uint8_t *c = kLightBars[pad];
+        if (family == DualShock4 &&
+            !usb_->write(pad, led, dualShock4LightBar(led, c[0], c[1], c[2]))) {
+            nbt_logf("gamepad: DualShock 4 light bar not set (pad %u)", pad + 1);
+        }
+        if (family != Unsupported) {
+            nbt_logf("gamepad: pad %u is %04x:%04x", pad + 1, usb_->vendor(pad),
+                     usb_->product(pad));
+        }
+    }
+    if (result > 0) {
+        changed = (family == Gip ? gip_[pad].feed(bytes, size, state)
+                                 : decodeSony(family, bytes, size, state)) > 0;
+        state.pad = static_cast<uint8_t>(pad); // the decoders replace the state
+    }
+    if (family == Gip && (size = gip_[pad].output(bytes)) && !usb_->write(pad, bytes, size)) {
+        usb_->close(pad);
+        memset(&state, 0, sizeof(state));
+        state.pad = static_cast<uint8_t>(pad);
+        family = Unsupported;
+        changed = true;
+    }
+    return changed;
 }
 void Service::run() {
-    Family family = Unsupported;
     for (;;) {
         {
             core::LockGuard guard(mutex_);
@@ -221,49 +279,23 @@ void Service::run() {
             (void)acquire();
             retryAt_ = now + 500;
         }
-        bool changed = false;
-        if (connected_) {
-            uint8_t bytes[64];
-            size_t size = 0;
-            const int result = usb_->poll(bytes, size);
-            if (result < 0) {
-                disconnect();
-                family = Unsupported;
-                changed = true;
-            } else {
-                if (family != usb_->family()) {
-                    family = usb_->family();
-                    gip_.reset(usb_->vendor(), usb_->product());
-                    // The PS4's own first-player blue; cosmetic, so a failure only logs.
-                    uint8_t led[64];
-                    if (family == DualShock4 &&
-                        !usb_->write(led, dualShock4LightBar(led, 0x00, 0x00, 0x40))) {
-                        nbt_logf("gamepad: DualShock 4 light bar not set");
-                    }
-                }
-                if (result > 0) {
-                    changed = (family == Gip ? gip_.feed(bytes, size, state_)
-                                             : decodeSony(family, bytes, size, state_)) > 0;
-                }
-                if (family == Gip && (size = gip_.output(bytes)) && !usb_->write(bytes, size)) {
-                    disconnect();
-                    family = Unsupported;
-                    changed = true;
-                }
+        for (unsigned pad = 0; pad < NBT_GAMEPAD_PADS; ++pad) {
+            bool changed = connected_ && serve(pad);
+            nbt_gamepad_wire_state &state = state_[pad];
+            // The decoders replace the state: the family is set on each delivery.
+            const Family family = family_[pad];
+            const uint8_t wireFamily = family == Gip          ? NBT_GAMEPAD_FAMILY_XBOX
+                                       : family == DualShock4 ? NBT_GAMEPAD_FAMILY_DUALSHOCK4
+                                       : family == DualSense  ? NBT_GAMEPAD_FAMILY_DUALSENSE
+                                                              : NBT_GAMEPAD_FAMILY_UNKNOWN;
+            const uint8_t shown = state.connected ? wireFamily : 0;
+            changed = changed || shown != state.family;
+            state.family = shown;
+            if (changed || now >= sentAt_[pad] + 100) {
+                deliver(pad, now);
             }
         }
-        // The decoders replace the state: the family is set on each delivery.
-        const uint8_t wireFamily = family == Gip          ? NBT_GAMEPAD_FAMILY_XBOX
-                                   : family == DualShock4 ? NBT_GAMEPAD_FAMILY_DUALSHOCK4
-                                   : family == DualSense  ? NBT_GAMEPAD_FAMILY_DUALSENSE
-                                                          : NBT_GAMEPAD_FAMILY_UNKNOWN;
-        const uint8_t shown = state_.connected ? wireFamily : 0;
-        changed = changed || shown != state_.family;
-        state_.family = shown;
-        if (changed || now >= sentAt_ + 100) {
-            deliver(now);
-        }
-        refresh(family);
+        refresh();
         // Applications cannot send commands over this input-only capability.
         uint8_t discard[1];
         for (unsigned i = 0; i < 8; ++i) {

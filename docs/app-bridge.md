@@ -11,9 +11,9 @@ Managed applications ship no iDrive plugin of their own: the manager's menu
 starts them, the controller's OPTION key opens their settings, and holding
 the push on a running one stops it. Capabilities give an application more: coming to the front on request,
 a status label in the menu, live settings, MOST messages under a signed policy,
-a wired USB gamepad, the decoded iDrive controller and a folder of files.
+two wired USB gamepads, the decoded iDrive controller and a folder of files.
 
-The current provider is **bridge 1.22 with
+The current provider is **bridge 1.23 with
 `show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel,someip,dsi,accessory,wifi,spp,tap,capture`**. Applications on the SDK
 (`NBTFoundry/sdk`) get the application side of every capability.
 
@@ -23,7 +23,7 @@ The current provider is **bridge 1.22 with
 | `status` (menu label) | 1.0 | [2](#2-status-line-capability-status) |
 | `live-settings` | 1.0 | [3](#3-settings-for-larger-applications-live-settings) |
 | `most` (MOST messages under a signed policy) | 1.1, `sub` rules 1.2 | [most-bridge.md](most-bridge.md) |
-| `gamepad` (wired USB gamepad) | 1.3 | [gamepad-bridge.md](gamepad-bridge.md) |
+| `gamepad` (wired USB gamepad; a second one 1.23) | 1.3 | [gamepad-bridge.md](gamepad-bridge.md) |
 | `controller` (decoded iDrive controller) | 1.4; with `hold` 1.15 | [4](#4-controller-input-capability-controller-bridge-14) |
 | `files` (a folder of the user's files) | 1.5 | [files-bridge.md](files-bridge.md) |
 | `hold` (iDrive held behind the application) | 1.6 | [5](#5-focus-hold-capability-hold-bridge-16) |

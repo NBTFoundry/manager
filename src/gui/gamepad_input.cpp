@@ -7,7 +7,8 @@
 namespace nbt {
 namespace gui {
 GamepadInput::GamepadInput()
-    : fs_(), input_(), service_(), reader_(), navigation_(), active_(false), selecting_(false) {
+    : fs_(), input_(), service_(), reader_(), navigation_(), tested_(0), active_(false),
+      selecting_(false) {
 }
 void GamepadInput::start(const char *root) {
     char error[128];
@@ -47,19 +48,40 @@ bool GamepadInput::poll(UiController &ui, uint64_t now, bool active) {
         }
         selecting_ = optioning_ = false;
     }
-    const bool wasConnected = reader_.state().connected != 0;
+    const bool wasConnected = reader_.merged().connected != 0;
     Delivery delivery = {this, &ui, now, false};
     reader_.poll(input_.get(), now, active_ ? &receive : NULL, &delivery);
     if (!active_) {
         return false;
     }
-    return apply(ui, reader_.state(), now) || delivery.changed ||
-           wasConnected != (reader_.state().connected != 0);
+    return apply(ui, reader_.merged(), now) || delivery.changed ||
+           wasConnected != (reader_.merged().connected != 0);
 }
 void GamepadInput::receive(void *opaque, const nbt_gamepad_wire_state &state) {
     Delivery *delivery = static_cast<Delivery *>(opaque);
+    GamepadInput *self = delivery->self;
+    // The test shows the pad last used.
+    if (state.connected && state.pad < NBT_GAMEPAD_PADS &&
+        (state.buttons || nbt_gamepad_axis(state.lx, 6553) || nbt_gamepad_axis(state.ly, 6553) ||
+         nbt_gamepad_axis(state.rx, 6553) || nbt_gamepad_axis(state.ry, 6553) ||
+         state.lt >= 13107 || state.rt >= 13107)) {
+        if (self->tested_ != state.pad) {
+            self->tested_ = state.pad;
+            delivery->changed = true;
+        }
+    }
     delivery->changed =
-        delivery->self->apply(*delivery->ui, state, delivery->now) || delivery->changed;
+        self->apply(*delivery->ui, self->reader_.merged(), delivery->now) || delivery->changed;
+}
+const nbt_gamepad_wire_state &GamepadInput::state() const {
+    if (!reader_.state(tested_).connected) {
+        for (unsigned pad = 0; pad < NBT_GAMEPAD_PADS; ++pad) {
+            if (reader_.state(pad).connected) {
+                return reader_.state(pad);
+            }
+        }
+    }
+    return reader_.state(tested_);
 }
 bool GamepadInput::apply(UiController &ui, const nbt_gamepad_wire_state &state, uint64_t now) {
     const gamepad::NavigationEvent e = navigation_.update(state, now);
@@ -117,18 +139,56 @@ const char *familyName(gamepad::Family family) {
 }
 
 } // namespace
-void GamepadInput::describe(const gamepad::Service::Report &r, char *pad, char *detail,
-                            size_t size) {
+void GamepadInput::describePad(const gamepad::Service::Report &r, unsigned pad, char *out,
+                               size_t size) {
     if (!size) {
         return;
     }
-    detail[0] = 0;
+    out[0] = 0;
+    if (pad >= NBT_GAMEPAD_PADS || r.pads[pad].family == gamepad::Unsupported) {
+        return;
+    }
+    bool alone = true;
+    for (unsigned other = 0; other < NBT_GAMEPAD_PADS; ++other) {
+        alone = alone && (other == pad || r.pads[other].family == gamepad::Unsupported);
+    }
+    char number[16], model[kTextMax + 1];
+    ViewBuilder::formatText(number, sizeof(number), "%04x:%04x", r.pads[pad].vendor,
+                            r.pads[pad].product);
+    if (pad == 0 && alone) {
+        textf(out, size, T_PAD_FOUND, familyName(r.pads[pad].family), number);
+        return;
+    }
+    textf(model, sizeof(model), T_PAD_MODEL, familyName(r.pads[pad].family), number);
+    ViewBuilder::formatText(number, sizeof(number), "%u", pad + 1);
+    textf(out, size, T_PAD_NUMBERED, number, model);
+}
+void GamepadInput::describe(const gamepad::Service::Report &r, char *pad, char *second,
+                            char *detail, size_t size) {
+    if (!size) {
+        return;
+    }
+    pad[0] = second[0] = detail[0] = 0;
     char number[16];
+    unsigned open = 0;
+    for (unsigned p = 0; r.running && p < NBT_GAMEPAD_PADS; ++p) {
+        if (r.pads[p].family != gamepad::Unsupported) {
+            describePad(r, p, open ? second : pad, size);
+            ++open;
+        }
+    }
     if (!r.running) {
         textf(pad, size, T_PAD_UNAVAILABLE);
-    } else if (r.family != gamepad::Unsupported) {
-        ViewBuilder::formatText(number, sizeof(number), "%04x:%04x", r.vendor, r.product);
-        textf(pad, size, T_PAD_FOUND, familyName(r.family), number);
+    } else if (open && (open > 1 || !r.problem.step)) {
+        return;
+    } else if (open) { // a second pad that failed next to the open one
+        ViewBuilder::formatText(number, sizeof(number), "%04x:%04x", r.problem.vendor,
+                                r.problem.product);
+        textf(second, size, T_PAD_OPEN_FAILED, number);
+        if (size > 2) {
+            detail[0] = detail[1] = ' ';
+            textf(detail + 2, size - 2, T_PAD_RETRYING, r.problem.step);
+        }
     } else if (r.lockRefused) {
         textf(pad, size, T_PAD_HELD);
     } else if (!r.owner && r.problem.connectError) {
