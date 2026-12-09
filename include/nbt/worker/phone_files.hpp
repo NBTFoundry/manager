@@ -54,6 +54,9 @@ public:
     bool receiving() const {
         return receiving_;
     }
+    bool unpacking() const {
+        return unpacking_ && unpack_.running();
+    }
 
 private:
     struct Ticket {

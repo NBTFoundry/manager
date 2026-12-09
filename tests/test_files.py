@@ -2,6 +2,7 @@
 """Applications' files from a paired phone (capability `files`), against the
 real host worker and a temporary files root (docs/files-bridge.md)."""
 import hashlib
+import http.client
 import io
 import os
 from pathlib import Path
@@ -397,6 +398,36 @@ class PhoneFilesTests(unittest.TestCase):
             if not reply.startswith('STATUS\twaiting') or time.monotonic() > deadline:
                 return reply.split('\t')
             time.sleep(0.02)
+
+    def test_the_gui_is_told_while_a_phone_file_arrives(self):
+        # PHONE STATUS says busy meanwhile, so the GUI does not close for idling.
+        self.phone.pair(self.command, self.host)
+        data, seen = os.urandom(200000), []
+
+        def halfway(host, method, path, body=b'', headers=None):
+            if path != '/v1/files/data':
+                return SoftwarePhone.http(host, method, path, body, headers)
+            client = http.client.HTTPConnection(host, timeout=5)
+            try:
+                client.putrequest(method, path)
+                for name, value in {**headers, 'Content-Length': str(len(body))}.items():
+                    client.putheader(name, value)
+                client.endheaders()
+                client.send(body[:len(body) // 2])
+                deadline = time.monotonic() + 5
+                while not seen or (seen[-1] != 'PHONE\tbusy' and time.monotonic() < deadline):
+                    seen.append(self.command('PHONE STATUS'))
+                    time.sleep(0.02)
+                client.send(body[len(body) // 2:])
+                response = client.getresponse()
+                return response.status, response.read(), dict(response.getheaders())
+            finally:
+                client.close()
+
+        self.phone.http = halfway
+        self.assertEqual(self.send('snes', 'game.sfc', data), (200, b'OK\n'))
+        self.assertEqual(seen[-1], 'PHONE\tbusy')
+        self.assertEqual(self.command('PHONE STATUS'), 'PHONE\tnone')
 
     def test_a_phone_archive_is_unpacked_on_the_car(self):
         # A .zip the application does not take as such: unpacked as from a stick.

@@ -33,6 +33,8 @@ public:
      * says waiting with `message`, then what finished() says, unless another
      * action took over. */
     void working(const char *key, const char *message, uint64_t now);
+    /* The same work, further on: a new message while it is still waiting. */
+    void progress(const char *key, const char *message);
     void finished(const char *key, const char *result, const char *message);
 
 private:

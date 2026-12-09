@@ -156,6 +156,11 @@ void PhoneActions::working(const char *key, const char *message, uint64_t now) {
     snprintf(resultMessage_, sizeof(resultMessage_), "%s", message);
     resultDeadline_ = now + 600000;
 }
+void PhoneActions::progress(const char *key, const char *message) {
+    if (!strcmp(owner_, key) && !strcmp(result_, "waiting")) {
+        snprintf(resultMessage_, sizeof(resultMessage_), "%s", message);
+    }
+}
 void PhoneActions::finished(const char *key, const char *result, const char *message) {
     if (!strcmp(owner_, key) && !strcmp(result_, "waiting")) {
         snprintf(result_, sizeof(result_), "%s", result);

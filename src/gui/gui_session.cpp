@@ -242,7 +242,7 @@ int GuiSession::run(int inputFd, const volatile sig_atomic_t &stopping) {
         if (endForUpdate()) {
             break;
         }
-        if ((ui_.updating() || panel_.active(display::kAppSurface)) &&
+        if ((ui_.updating() || ui_.phoneBusy || panel_.active(display::kAppSurface)) &&
             deadlineMs_ < nowMs_ + kIdleMs) {
             deadlineMs_ = nowMs_ + kIdleMs;
         }

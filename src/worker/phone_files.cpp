@@ -220,6 +220,14 @@ void PhoneFiles::settle(PhoneActions &actions) {
     }
     (void)worker_.collectTask(0); // the loop's poll may not have collected it yet
     if (unpack_.running()) {
+        // How far it is, in the message /v1/status gives the phone.
+        const UsbProgress progress = unpack_.progress();
+        if (progress.totalBytes) {
+            char message[64];
+            snprintf(message, sizeof(message), "Unpacking the archive: %u%%",
+                     static_cast<unsigned>(progress.doneBytes * 100u / progress.totalBytes));
+            actions.progress(unpackKey_, message);
+        }
         return;
     }
     unpacking_ = false;

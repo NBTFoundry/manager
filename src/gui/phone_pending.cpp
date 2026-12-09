@@ -37,6 +37,8 @@ bool phoneParseList(UiController &ui, const char *reply) {
     return true;
 }
 bool phoneParsePending(UiController &ui, const char *reply) {
+    // "busy": nothing to confirm, a phone's transfer or archive under way.
+    ui.phoneBusy = !strcmp(reply, "PHONE\tbusy");
     if (!strcmp(reply, "PHONE\tusb-wait")) {
         if (ui.phoneUsb && ui.screen == PhoneConfirm && ui.phoneAction[0]) {
             ui.phoneAction[0] = 0;
@@ -49,7 +51,7 @@ bool phoneParsePending(UiController &ui, const char *reply) {
         }
         return true; // background availability never creates a main-menu dialog
     }
-    if (!strcmp(reply, "PHONE\tnone")) {
+    if (ui.phoneBusy || !strcmp(reply, "PHONE\tnone")) {
         if (ui.phoneAction[0] && (ui.screen == PhoneConfirm || ui.screen == Uninstall)) {
             ui.phoneAction[0] = 0;
             ui.phoneKey = 0;

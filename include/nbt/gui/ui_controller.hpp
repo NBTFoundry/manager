@@ -335,6 +335,7 @@ public:
     int loggedConnected;
     char wifiSsid[33];
     char phoneAction[33] = {};
+    bool phoneBusy = false; // a phone's transfer or archive under way: no closing for idling
     char phoneName[33] = {};
     char phoneCode[7] = {};
     char phoneApp[49] = {};

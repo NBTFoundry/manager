@@ -251,7 +251,15 @@ void PhoneApi::usbDetached(uint64_t now) {
     (void)actions_.local("PHONE DETACH", now, core::Span<char>(reply, sizeof(reply)));
 }
 bool PhoneApi::local(const char *command, uint64_t now, core::Span<char> out) {
-    return actions_.local(command, now, out);
+    const bool ok = actions_.local(command, now, out);
+    // Nothing to confirm, but a phone's file is arriving or its archive is
+    // being unpacked: the GUI stays (it would close for idling, and the
+    // launcher ends the worker with it; car, 0.36.0: 13 s into an archive).
+    if (ok && !strcmp(command, "PHONE STATUS") && !strcmp(out.data(), "PHONE\tnone\n") &&
+        (receiving_ || files_.receiving() || files_.unpacking())) {
+        snprintf(out.data(), out.size(), "PHONE\tbusy\n");
+    }
+    return ok;
 }
 } // namespace worker
 } // namespace nbt
