@@ -21,12 +21,20 @@ typedef struct {
     int exit_signal;
     /* Why nbt_process_poll returned -1 (NBT_PROCESS_FAULT_*), else 0. */
     int fault;
+    /* 1 once the ready pipe closed or the lease dropped while still running:
+     * the exit gets NBT_PROCESS_EXIT_GRACE_MS from closed_ms. */
+    int closed;
+    uint64_t closed_ms;
 } nbt_process;
 
 #define NBT_PROCESS_FAULT_NOT_READY 1 /* no ready byte within 5 s */
 #define NBT_PROCESS_FAULT_HEARTBEAT 2 /* no heartbeat for 3 s */
 #define NBT_PROCESS_FAULT_PROTOCOL 3  /* a byte other than 'R' on the ready pipe */
 #define NBT_PROCESS_FAULT_RELEASED 4  /* ready pipe closed or lease dropped, still running */
+
+/* A process that closed its ready pipe or dropped its lease is ending: its
+ * exit may take this long (QNX frees its screen and GL resources at exit). */
+#define NBT_PROCESS_EXIT_GRACE_MS 3000u
 
 #define NBT_PROCESS_STOP_GRACE_MS 5000u
 

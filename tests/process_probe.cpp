@@ -102,6 +102,44 @@ int main(int argc, char **argv) {
         close(gamepad[0]);
         close(gamepad[1]);
     }
+    if (!strcmp(mode, "slow-exit") || !strcmp(mode, "hung")) {
+        /* The child closes its ready pipe and lease, then takes 1 s to exit
+         * (slow-exit) or never exits (hung): still running, not lost, until
+         * NBT_PROCESS_EXIT_GRACE_MS after the close. */
+        const bool hung = !strcmp(mode, "hung");
+        const uint64_t base = child.last_heartbeat_ms; // its clock stands until the close
+        int result = 1;
+        for (i = 0; i < 30 && result == 1 && !child.closed; ++i) {
+            nanosleep(&delay, NULL);
+            result = nbt_process_poll(&child, base);
+        }
+        if (result != 1 || !child.closed || child.closed_ms != base) {
+            fprintf(stderr, "close: result %d closed %d at %llu (base %llu) fault %d\n", result,
+                    child.closed, (unsigned long long)child.closed_ms, (unsigned long long)base,
+                    child.fault);
+            nbt_process_stop(&child);
+            return 1;
+        }
+        if (hung) {
+            if (nbt_process_poll(&child, base + NBT_PROCESS_EXIT_GRACE_MS) != 1 ||
+                nbt_process_poll(&child, base + NBT_PROCESS_EXIT_GRACE_MS + 1) != -1 ||
+                child.fault != NBT_PROCESS_FAULT_RELEASED) {
+                nbt_process_stop(&child);
+                return 1;
+            }
+            return nbt_process_stop(&child) ? 1 : 0;
+        }
+        for (i = 1; i < 30 && result == 1; ++i) {
+            nanosleep(&delay, NULL);
+            result = nbt_process_poll(&child, base + (uint64_t)i * 250);
+        }
+        if (result != 0 || child.exit_status != 0 || child.exit_signal || child.fault) {
+            fprintf(stderr, "exit: result %d status %d signal %d fault %d\n", result,
+                    child.exit_status, child.exit_signal, child.fault);
+            return 1;
+        }
+        return 0;
+    }
     if (!strcmp(mode, "stop") || withGamepad) {
         if (nbt_process_stop(&child)) {
             return 1;

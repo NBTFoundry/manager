@@ -42,6 +42,9 @@ private:
     /* Reaps the child if it has exited, trying `tries` times 20 ms apart:
      * 0 reaped (exit recorded), 1 still running, -1 on error. */
     static int ended(nbt_process *child, unsigned tries);
+    /* The child closed its ready pipe or dropped its lease: as poll, giving
+     * its exit NBT_PROCESS_EXIT_GRACE_MS from the first close seen. */
+    static int closing(nbt_process *child, uint64_t nowMs);
 };
 
 } // namespace process

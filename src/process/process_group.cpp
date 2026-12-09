@@ -210,6 +210,21 @@ fail:
     return -1;
 }
 
+int ProcessGroup::closing(nbt_process *child, uint64_t nowMs) {
+    if (!child->closed) {
+        child->closed = 1;
+        child->closed_ms = nowMs;
+    }
+    if (ended(child, 5) == 0) {
+        return 0;
+    }
+    if (nowMs < child->closed_ms || nowMs - child->closed_ms > NBT_PROCESS_EXIT_GRACE_MS) {
+        child->fault = NBT_PROCESS_FAULT_RELEASED;
+        return -1;
+    }
+    return 1;
+}
+
 int ProcessGroup::poll(nbt_process *child, uint64_t nowMs) {
     char bytes[64];
     if (!child || child->pid <= 0 || nowMs < child->started_ms) {
@@ -219,7 +234,13 @@ int ProcessGroup::poll(nbt_process *child, uint64_t nowMs) {
     if (running <= 0) {
         return running;
     }
-    // A pipe or lease closed just before an exit is that exit (dev32: no restart).
+    // A pipe or lease closed before an exit is that exit (dev32: no restart),
+    // given time to end (car, 0.36.0: the manager GUI, closed, had not ended
+    // 500 ms later and was counted as lost). The child may hold copies of its
+    // ready pipe, so a dropped lease is what shows the close.
+    if (child->closed) {
+        return closing(child, nowMs);
+    }
     for (;;) {
         const ssize_t n = read(child->ready_fd, bytes, sizeof(bytes));
         if (n < 0 && errno == EINTR) {
@@ -235,17 +256,16 @@ int ProcessGroup::poll(nbt_process *child, uint64_t nowMs) {
             }
         }
         if (n <= 0 || !hasLease(child)) {
-            if (ended(child, 25) == 0) {
-                return 0;
-            }
-            child->fault = NBT_PROCESS_FAULT_RELEASED;
-            return -1;
+            return closing(child, nowMs);
         }
         if (!child->ready) {
             child->ready = 1;
             child->ready_ms = nowMs;
         }
         child->last_heartbeat_ms = nowMs;
+    }
+    if (child->ready && !hasLease(child)) {
+        return closing(child, nowMs);
     }
     if (!child->ready && nowMs - child->started_ms > 5000) {
         child->fault = NBT_PROCESS_FAULT_NOT_READY;

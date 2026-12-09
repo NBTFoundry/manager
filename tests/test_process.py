@@ -23,6 +23,20 @@ while True:
 """
 
 
+# Ready, then closes its ready pipe and lease and ends after a while (car,
+# 0.36.0: the manager GUI ended more than 500 ms after closing).
+CLOSING = """#!/usr/bin/python3
+import fcntl, os, time
+fcntl.lockf(4, fcntl.LOCK_SH)
+os.write(3, b"R")
+time.sleep(0.3)
+os.close(3)
+os.close(4)
+time.sleep(%s)
+os._exit(0)
+"""
+
+
 class ManagedProcessTests(unittest.TestCase):
     def run_probe(self, mode, program=None):
         with tempfile.TemporaryDirectory() as directory:
@@ -182,6 +196,12 @@ while True:
             else:
                 os.kill(pid, 9)
                 self.fail(f"grandchild helper {pid} survived process group stop")
+
+    def test_an_exit_after_closing_gets_its_grace(self):
+        self.run_probe("slow-exit", CLOSING % "1.0")
+
+    def test_a_process_that_closed_and_never_ends_is_lost_after_the_grace(self):
+        self.run_probe("hung", CLOSING % "60")
 
     def test_non_blocking_termination(self):
         self.run_probe("terminate")
