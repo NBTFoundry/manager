@@ -1646,12 +1646,11 @@ event("exit")
         self.assertIn("accessory: USB usb1.3.1 0781:5567 class 08 plugged in", debug.read_text())
 
     def test_usb_in_use_refuses_only_an_application_that_requires_it(self):
-        """USB held by another owner: an application that merely can use
-        `accessory` (Android Auto, wireless too) starts without it; one that
-        requires it is refused."""
-        owner = os.open(f"/tmp/nbt-manager.aoa-owner.{os.geteuid()}", os.O_RDWR | os.O_CREAT, 0o600)
-        self.addCleanup(os.close, owner)
-        fcntl.lockf(owner, fcntl.LOCK_EX | fcntl.LOCK_NB, 1, 0)
+        """An application that merely can use `accessory` (Android Auto,
+        wireless too) gets its channel but leaves USB to NBT Manager's phone
+        link until its first HELLO; one that requires it takes USB at its start,
+        and is refused while another owner holds it."""
+        lease = f"/tmp/nbt-manager.aoa-owner.{os.geteuid()}"
         self.enterContext(mock.patch.dict(os.environ, {
             "NBT_TEST_USBDI_LIBRARY": str(BUILD / "libfake_usbdi.so"),
             "NBT_FAKE_USBDI_LOG": str(self.root / "fake-usbdi.log")}))
@@ -1667,16 +1666,26 @@ event("exit")
             base + "bridge=1.19\nbridge-uses=\nbridge-optional=accessory\n")
         _, command = self.worker()
         self.assertEqual(command("START test"), "OK")
-        self.wait_for(lambda: "accessory=absent" in self.app_log(), seconds=15)
-        self.assertIn("no accessory channel", debug.read_text())
-        self.assertIn("started without", debug.read_text())
+        self.wait_for(lambda: "accessory=" in self.app_log(), seconds=15)
+        self.assertNotIn("accessory=absent", self.app_log())
+        # Running without a HELLO: the lease is free for the phone link.
+        free = os.open(lease, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.lockf(free, fcntl.LOCK_EX | fcntl.LOCK_NB, 1, 0)
+            fcntl.lockf(free, fcntl.LOCK_UN, 1, 0)
+        finally:
+            os.close(free)
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: "host test: ended" in debug.read_text())
+        owner = os.open(lease, os.O_RDWR | os.O_CREAT, 0o600)
+        self.addCleanup(os.close, owner)
+        fcntl.lockf(owner, fcntl.LOCK_EX | fcntl.LOCK_NB, 1, 0)
         (self.root / "state/test/installed").write_text(
             base + "bridge=1.19\nbridge-uses=accessory\nbridge-optional=\n")
         (self.root / "state/test/output.log").write_text("")
         self.wait_for(lambda: command("START test") == "OK")  # once the stop is over
         self.wait_for(lambda: "start refused" in debug.read_text(), seconds=15)
+        self.assertIn("USB in use", debug.read_text())
         self.assertNotIn("accessory=", self.app_log())
 
     def test_bridge_121_wifi_spp_and_tap(self):

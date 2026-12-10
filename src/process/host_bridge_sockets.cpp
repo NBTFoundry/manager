@@ -95,10 +95,11 @@ bool HostBridge::prepareAccessory(const nbt_bridge_requirement &need, const char
         (void)setsockopt(pair[i], SOL_SOCKET, SO_SNDBUF, &room, sizeof(room));
         (void)setsockopt(pair[i], SOL_SOCKET, SO_RCVBUF, &room, sizeof(room));
     }
-    if (!ok || !accessory_.start(app_, pair[0])) {
-        // Only an application that requires USB is refused: one that merely
-        // can use it (Android Auto, wireless too) starts without, as before.
-        const bool required = nbt_bridge_cap_has(need.uses, "accessory");
+    // Only an application that requires USB is refused: one that merely can
+    // use it (Android Auto, wireless too) starts without, and takes USB only
+    // when it asks for it (its first HELLO).
+    const bool required = nbt_bridge_cap_has(need.uses, "accessory");
+    if (!ok || !accessory_.start(app_, pair[0], required)) {
         nbt_logf("host %s: no accessory channel (errno %d); %s", app_, errno,
                  required ? "start refused" : "started without");
         closePair(pair);

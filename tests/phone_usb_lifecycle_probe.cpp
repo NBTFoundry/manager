@@ -25,7 +25,7 @@ int main(int argc, char **argv) {
         }
         nbt::core::UniqueFd peer(sockets[1]);
         nbt::process::AccessoryService service;
-        if (!service.start("test", sockets[0])) {
+        if (!service.start("test", sockets[0], true)) {
             close(sockets[0]);
             return 8;
         }

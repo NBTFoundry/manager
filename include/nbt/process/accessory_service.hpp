@@ -24,8 +24,12 @@ class AccessoryService {
 public:
     AccessoryService();
     ~AccessoryService();
-    /* Takes `fd`, the host's end of the application's stream. */
-    bool start(const char *app, int fd);
+    /* Takes `fd`, the host's end of the application's stream. USB itself
+     * (the lease shared with NBT Manager's phone link) is taken now when the
+     * application requires it, otherwise at its first HELLO: an application
+     * that only may use USB (Android Auto, wireless) leaves the cable to the
+     * phone app until it asks for it. */
+    bool start(const char *app, int fd, bool required);
     void stop();
 
 private:
@@ -39,6 +43,7 @@ private:
     void hello(const nbt_accessory_frame &f);
     void devices();
     void links();
+    bool acquire();
     bool tell(uint8_t kind, uint8_t link, uint8_t argument, uint32_t value = 0,
               const uint8_t *body = NULL, size_t size = 0);
     bool readAll(uint8_t *data, size_t size);
@@ -48,6 +53,7 @@ private:
     pthread_t reader_, pump_;
     bool readerRunning_, pumpRunning_;
     volatile bool stopping_, ready_;
+    bool leased_;               // ownership_ held by this application's host
     volatile unsigned session_; // HELLOs answered: the pump tells the accessories again
     pthread_mutex_t send_;      // one frame at a time on fd_
     pthread_mutex_t links_;     // CLOSE waits while the pump passes a read on

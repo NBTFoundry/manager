@@ -17,8 +17,8 @@ namespace nbt {
 namespace process {
 AccessoryService::AccessoryService()
     : app_(), fd_(-1), wake_(), reader_(), pump_(), readerRunning_(false), pumpRunning_(false),
-      stopping_(false), ready_(false), session_(0), send_(), links_(), port_(), identity_(),
-      fields_(), told_(), toldCount_(0), toldSession_(0), frame_(NULL), out_(NULL) {
+      stopping_(false), ready_(false), leased_(false), session_(0), send_(), links_(), port_(),
+      identity_(), fields_(), told_(), toldCount_(0), toldSession_(0), frame_(NULL), out_(NULL) {
     wake_[0] = wake_[1] = -1;
     pthread_mutex_init(&send_, NULL);
     pthread_mutex_init(&links_, NULL);
@@ -32,11 +32,11 @@ AccessoryService::~AccessoryService() {
     pthread_mutex_destroy(&send_);
 }
 
-bool AccessoryService::start(const char *app, int fd) {
-    stop();
-    bool acquired = false;
+bool AccessoryService::acquire() {
+    bool acquired = leased_;
     // Only the detached app host waits for a preceding owner's asynchronous
-    // teardown. Manager's worker/control loop never waits here.
+    // teardown (NBT Manager's door lets go within a quarter of a second).
+    // Manager's worker/control loop never waits here.
     for (unsigned attempt = 0; attempt < 60 && !acquired; ++attempt) {
         acquired = ownership_.acquire();
         if (!acquired) {
@@ -44,18 +44,30 @@ bool AccessoryService::start(const char *app, int fd) {
         }
     }
     if (!acquired) {
-        nbt_logf("host: USB in use; release USB phone access or stop the accessory app");
+        nbt_logf("host %s: USB in use; release USB phone access or stop the accessory app", app_);
+    }
+    leased_ = acquired;
+    return acquired;
+}
+
+bool AccessoryService::start(const char *app, int fd, bool required) {
+    stop();
+    if (!app || strlen(app) >= sizeof(app_)) {
+        return false;
+    }
+    memcpy(app_, app, strlen(app) + 1);
+    if (required && !acquire()) {
         return false;
     }
     if (!frame_) {
         frame_ = static_cast<uint8_t *>(malloc(NBT_ACCESSORY_FRAME_MAX));
         out_ = static_cast<uint8_t *>(malloc(NBT_ACCESSORY_FRAME_MAX));
     }
-    if (!app || strlen(app) >= sizeof(app_) || fd < 0 || !frame_ || !out_ || pipe(wake_)) {
+    if (fd < 0 || !frame_ || !out_ || pipe(wake_)) {
         ownership_.release();
+        leased_ = false;
         return false;
     }
-    memcpy(app_, app, strlen(app) + 1);
     fd_ = fd;
     stopping_ = ready_ = false;
     toldCount_ = 0;
@@ -100,6 +112,7 @@ void AccessoryService::stop() {
     }
     port_.stop();
     ownership_.release();
+    leased_ = false;
     int *const fds[] = {&fd_, &wake_[0], &wake_[1]};
     for (unsigned i = 0; i < 3; ++i) {
         if (*fds[i] >= 0) {
@@ -177,7 +190,7 @@ void AccessoryService::hello(const nbt_accessory_frame &f) {
         pthread_mutex_lock(&links_);
         port_.restart();
         pthread_mutex_unlock(&links_);
-    } else if (!port_.start(app_, wake_[1])) {
+    } else if (!acquire() || !port_.start(app_, wake_[1])) {
         tell(NBT_ACCESSORY_READY, NBT_ACCESSORY_NO_LINK, NBT_ACCESSORY_UNAVAILABLE, f.value, &flags,
              1);
         return;

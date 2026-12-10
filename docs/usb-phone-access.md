@@ -86,7 +86,10 @@ memory. `make vm-usb-test` exercises exclusion, handoff and crash recovery on th
 QNX 6.5 kernel, alongside the host ownership regression in `make test`.
 
 Wired Android Auto and Manager USB have one cooperating cross-process lease.
-When starting an accessory application through Manager, Manager yields USB to
+An application that requires `accessory` takes it when its host starts; one
+that only lists it as optional (Android Auto) takes it at its first HELLO, so
+wireless Android Auto, which never says HELLO, leaves the cable to the phone
+app. When starting an accessory application through Manager, Manager yields USB to
 its host and resumes listening once ownership is free. Stop the active accessory
 app or use Release USB when switching outside that flow. Every start of an
 application's host hands USB over, the restart after its update included. When
