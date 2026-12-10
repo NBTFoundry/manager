@@ -190,6 +190,7 @@ core::Status ViewBuilder::build(const UiController &ui, UiView &v) {
     memset(&v, 0, sizeof(v));
     v.screen = ui.screen;
     v.theme = currentTheme();
+    v.phoneLink = ui.phoneLink;
     v.progress = v.modal.progress = v.stepProgress = -1;
     if (shortcutLaunchView(ui, v)) { // an App shortcut's application starting
         return core::Status();

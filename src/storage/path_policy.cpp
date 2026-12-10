@@ -43,6 +43,7 @@ const KindPath kFixedPaths[] = {
 const KindPath kManagerPaths[] = {
     {NBT_FS_DOOR_LOCK, "state/manager/door.lock"},
     {NBT_FS_PHONE_WAKE, "state/manager/phone.wake"},
+    {NBT_FS_PHONE_HEARD, "state/manager/phone.heard"},
     {NBT_FS_PHONE_UPLOAD, "state/manager/phone.upload"},
     {NBT_FS_PHONES_DIR, "trust/phones"},
     {NBT_FS_PHONES_LOCK, "state/manager/phones.lock"},

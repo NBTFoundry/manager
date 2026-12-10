@@ -65,6 +65,12 @@ public:
     }
     bool local(const char *command, uint64_t now, core::Span<char> output);
     void usbDetached(uint64_t now);
+    /* A signed request was accepted: over Wi-Fi, the phone's link is Wi-Fi
+     * for a while (phone_link.hpp). */
+    void heard(uint64_t now);
+    uint64_t wifiHeardMs() const {
+        return heardMs_;
+    }
 
 private:
     Worker &worker_;
@@ -80,9 +86,11 @@ private:
     bool systemLog_;
     uint64_t wakeMs_;
     uint64_t wakeToldMs_; // a refusal of that wake first told to the phone
+    uint64_t heardMs_, heardKeptMs_;
     char bssid_[18];
     char host_[128];
     char wakePath_[1024];
+    char heardPath_[1024];
 };
 } // namespace worker
 } // namespace nbt

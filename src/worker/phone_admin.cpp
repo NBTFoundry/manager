@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/storage/phone_store.hpp"
 #include "nbt/worker/ipc_dispatcher.hpp"
+#include "nbt/worker/phone_link.hpp"
 #include <stdio.h>
 #include <string.h>
 namespace nbt {
@@ -54,6 +55,11 @@ core::Status IpcDispatcher::handlePhone(const char *command, uint64_t now) {
     if (ok && !strcmp(command, "PHONE STATUS") && !strcmp(output, "PHONE\tnone\n") &&
         web_.api().usbPairingOpen(now) && web_.usbEnabled() && !web_.usbReady()) {
         snprintf(output, sizeof(output), "PHONE\tusb-wait\n");
+    }
+    // The title row's phone link rides on the GUI's poll (phone_link.hpp).
+    if (ok && !strcmp(command, "PHONE STATUS")) {
+        ok = phoneLinkAppend(output, sizeof(output),
+                             phoneLink(web_.usbReady(), web_.api().wifiHeardMs(), now));
     }
     return control_.respond(ok ? output : "ERR phones\n");
 }

@@ -341,6 +341,7 @@ public:
     char phoneApp[49] = {};
     bool phonePair = false;
     bool phoneUsb = false;
+    int phoneLink = PhoneLinkUnknown; // from PHONE STATUS's last field
     // A developer key the phone asks to add ('k') or remove ('u'), shown on
     // PhoneConfirm with its name and fingerprint; 0 for pairing.
     char phoneKey = 0;

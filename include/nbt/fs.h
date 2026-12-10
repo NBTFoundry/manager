@@ -112,6 +112,7 @@ typedef enum {
     NBT_FS_PHONE_USB_ONLY_NEXT,
     NBT_FS_PHONE_UPLOAD,
     NBT_FS_PHONE_WAKE,
+    NBT_FS_PHONE_HEARD, // when a phone was last heard over Wi-Fi (worker/phone_link.hpp)
     NBT_FS_DOOR_LOCK,
     /* A manager release a paired phone sent and the driver approved: the
      * launcher stages state/manager/release.upload at the next opening. */

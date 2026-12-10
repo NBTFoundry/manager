@@ -36,7 +36,32 @@ bool phoneParseList(UiController &ui, const char *reply) {
     ui.phoneCount = count;
     return true;
 }
+namespace {
+bool parsePending(UiController &ui, const char *reply);
+}
 bool phoneParsePending(UiController &ui, const char *reply) {
+    // The worker ends each reply with the phone's link (an older one did not).
+    const char *field = strrchr(reply, '\t');
+    if (!field || strncmp(field, "\tlink=", 6)) {
+        return parsePending(ui, reply);
+    }
+    const char *link = field + 6;
+    const int value = !strcmp(link, "usb")    ? PhoneLinkUsb
+                      : !strcmp(link, "wifi") ? PhoneLinkWifi
+                      : !strcmp(link, "none") ? PhoneLinkNone
+                                              : PhoneLinkUnknown;
+    char bare[256];
+    const size_t length = static_cast<size_t>(field - reply);
+    if (value == PhoneLinkUnknown || length >= sizeof(bare)) {
+        return false;
+    }
+    ui.phoneLink = value;
+    memcpy(bare, reply, length);
+    bare[length] = 0;
+    return parsePending(ui, bare);
+}
+namespace {
+bool parsePending(UiController &ui, const char *reply) {
     // "busy": nothing to confirm, a phone's transfer or archive under way.
     ui.phoneBusy = !strcmp(reply, "PHONE\tbusy");
     if (!strcmp(reply, "PHONE\tusb-wait")) {
@@ -136,5 +161,6 @@ bool phoneParsePending(UiController &ui, const char *reply) {
     }
     return true;
 }
+} // namespace
 } // namespace gui
 } // namespace nbt

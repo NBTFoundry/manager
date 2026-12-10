@@ -54,14 +54,27 @@ class PhoneAccessTests(unittest.TestCase):
     def test_usb_wait_is_limited_to_explicit_usb_pairing(self):
         self.phone.pair(self.command, self.host)
         for _ in range(3):
-            self.assertEqual(self.command('PHONE STATUS'), 'PHONE\tnone')
+            self.assertEqual(self.command('PHONE STATUS'), 'PHONE\tnone\tlink=wifi')
         self.assertEqual(self.command('PHONE OPEN USB'), 'OK')
-        self.assertEqual(self.command('PHONE STATUS'), 'PHONE\tusb-wait')
+        self.assertEqual(self.command('PHONE STATUS'), 'PHONE\tusb-wait\tlink=wifi')
         self.assertEqual(self.command('PHONE CLOSE'), 'OK')
-        self.assertEqual(self.command('PHONE STATUS'), 'PHONE\tnone')
+        self.assertEqual(self.command('PHONE STATUS'), 'PHONE\tnone\tlink=wifi')
         self.assertEqual(self.command('PHONE OPEN'), 'OK')
-        self.assertEqual(self.command('PHONE STATUS'), 'PHONE\tnone')
+        self.assertEqual(self.command('PHONE STATUS'), 'PHONE\tnone\tlink=wifi')
         self.assertEqual(self.phone.request(self.host, 'GET', '/v1/apps')[0], 200)
+
+    def test_link_is_wifi_after_a_signed_request_only(self):
+        heard = os.path.join(self.root, 'state/manager/phone.heard')
+        self.assertEqual(self.command('PHONE STATUS'), 'PHONE\tnone\tlink=none')
+        # A nonce anyone may ask for, and a refused request: still none.
+        self.assertEqual(self.phone.request(self.host, 'GET', '/v1/apps')[0], 403)
+        self.assertEqual(self.command('PHONE STATUS'), 'PHONE\tnone\tlink=none')
+        self.assertFalse(os.path.exists(heard))
+        self.phone.pair(self.command, self.host)
+        self.assertEqual(self.command('PHONE STATUS'), 'PHONE\tnone\tlink=wifi')
+        # Kept for the next worker: when it was heard, on the monotonic clock.
+        with open(heard) as kept:
+            self.assertTrue(0 < int(kept.read()) <= time.clock_gettime_ns(time.CLOCK_MONOTONIC) // 1000000)
 
     def test_pairing_requires_car_window_and_confirmation(self):
         self.assertEqual(self.phone.pair_request(self.host)[0], 403)

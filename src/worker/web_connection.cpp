@@ -129,6 +129,9 @@ core::Status WebConnection::body(PhoneApi &api, const unsigned char *data, size_
         }
         return reply(api, now, 403, "ERR authentication\n");
     }
+    if (request_.route != http::Nonce) {
+        api.heard(now);
+    }
     char output[4160] = {}; // room to read a phone page whole (PROTOCOL.md replies stay 4096)
     int status;
     if (http::streamed(request_.route)) {

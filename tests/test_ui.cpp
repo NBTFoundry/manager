@@ -2067,6 +2067,43 @@ static void test_idle_usb_does_not_block_menu(void) {
     CHECK(ui.queued == nbt::gui::R_SETTINGS);
 }
 
+/* PHONE STATUS's last field: the phone's link in the title row, on every screen. */
+static void test_phone_link(void) {
+    UiController ui;
+    loaded(&ui, "APPS\t1\ttest", "RUNNING\t0");
+    CHECK(view(&ui).phoneLink == nbt::gui::PhoneLinkUnknown); // nothing said yet: no icon
+    const struct {
+        const char *reply;
+        int link;
+    } cases[] = {{"PHONE\tnone\tlink=wifi", nbt::gui::PhoneLinkWifi},
+                 {"PHONE\tbusy\tlink=usb", nbt::gui::PhoneLinkUsb},
+                 {"PHONE\tnone\tlink=none", nbt::gui::PhoneLinkNone},
+                 {"PHONE\tnone", nbt::gui::PhoneLinkNone}}; // an older worker: kept
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        ui.queued = nbt::gui::R_PHONE_STATUS;
+        Request request;
+        CHECK(ui.nextRequest(now, request) == 1 && !strcmp(request.command, "PHONE STATUS"));
+        CHECK(ui.reply(cases[i].reply, now) == 0);
+        CHECK(ui.phoneLink == cases[i].link && view(&ui).phoneLink == cases[i].link);
+        CHECK(ui.screen == nbt::gui::Apps && !view(&ui).modal.shown);
+    }
+    CHECK(ui.phoneBusy == false);
+    // The rest of the reply is read as before: a removal with the link after it.
+    ui.queued = nbt::gui::R_PHONE_STATUS;
+    Request pending;
+    CHECK(ui.nextRequest(now, pending) == 1);
+    CHECK(ui.reply("PHONE\tremove\t0123456789abcdef0123456789abcdef\tPixel\ttest\tlink=usb", now) ==
+          0);
+    CHECK(ui.screen == nbt::gui::Uninstall && !strcmp(ui.phoneApp, "test"));
+    CHECK(view(&ui).phoneLink == nbt::gui::PhoneLinkUsb);
+    // A link the GUI does not know: the reply is refused, the last link kept.
+    ui.queued = nbt::gui::R_PHONE_STATUS;
+    Request odd;
+    CHECK(ui.nextRequest(now, odd) == 1);
+    (void)ui.reply("PHONE\tnone\tlink=bluetooth", now);
+    CHECK(ui.phoneLink == nbt::gui::PhoneLinkUsb);
+}
+
 static void test_usb_pairing(void) {
     UiController ui;
     loaded(&ui, "APPS\t1\ttest", "RUNNING\t0");
@@ -2957,6 +2994,7 @@ int main(void) {
     test_pairing_exits();
     test_pairing_timeout();
     test_idle_usb_does_not_block_menu();
+    test_phone_link();
     test_usb_pairing();
     test_setup_and_idrive_restart();
     test_tools_menu();

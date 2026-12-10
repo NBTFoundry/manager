@@ -3,6 +3,7 @@
 #include "nbt/core/system.hpp"
 #include "nbt/usb/ownership.hpp"
 #include "nbt/worker/phone_channel.hpp"
+#include "nbt/worker/phone_link.hpp"
 #include "nbt/worker/web.hpp"
 #include <errno.h>
 #include <fcntl.h>
@@ -99,6 +100,10 @@ int main(int argc, char **argv) {
                             }
                         }
                     }
+                } else if (!strcmp(input, "LINK")) {
+                    snprintf(
+                        reply, sizeof(reply), "%s\n",
+                        worker::phoneLink(channel.ready(), web.api().wifiHeardMs(), now.value()));
                 } else if (!strcmp(input, "OWNER")) {
                     strcpy(reply, owner.acquire() ? "OK\n" : "BUSY\n");
                 } else if (!strcmp(input, "WANTED")) {

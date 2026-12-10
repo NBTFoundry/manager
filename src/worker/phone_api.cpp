@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/worker/phone_api.hpp"
+#include "nbt/core/system.hpp"
 #include "nbt/crypto/ec_public_key.hpp"
 #include "nbt/install_progress.h"
 #include "nbt/util.h"
 #include "nbt/worker/phone_companion.hpp"
 #include "nbt/worker/phone_crashes.hpp"
 #include "nbt/worker/phone_icon.hpp"
+#include "nbt/worker/phone_link.hpp"
 #include "nbt/worker/phone_network.hpp"
 #include "nbt/worker/phone_routes.hpp"
 #include "nbt/worker/worker.hpp"
@@ -18,8 +20,8 @@ namespace worker {
 PhoneApi::PhoneApi(Worker &worker)
     : worker_(worker), root_(worker.root()), phones_(root_), developers_(root_),
       actions_(worker, phones_, developers_), files_(worker), door_(false), usb_(false),
-      receiving_(false), systemLog_(false), wakeMs_(0), wakeToldMs_(0), bssid_(), host_(),
-      wakePath_() {
+      receiving_(false), systemLog_(false), wakeMs_(0), wakeToldMs_(0), heardMs_(0),
+      heardKeptMs_(0), bssid_(), host_(), wakePath_(), heardPath_() {
 }
 void PhoneApi::address(const char *host, const char *bssid, bool usb) {
     usb_ = usb;
@@ -36,15 +38,33 @@ bool PhoneApi::initialize(bool door) {
         return false;
     }
     snprintf(wakePath_, sizeof(wakePath_), "/dev/shmem/nbt-manager.wake");
+    snprintf(heardPath_, sizeof(heardPath_), "/dev/shmem/nbt-manager.phone-heard");
 #ifdef NBT_TESTING
     if (!root_
              .path(NBT_FS_PHONE_WAKE, "manager", NULL,
                    core::Span<char>(wakePath_, sizeof(wakePath_)))
+             .ok() ||
+        !root_
+             .path(NBT_FS_PHONE_HEARD, "manager", NULL,
+                   core::Span<char>(heardPath_, sizeof(heardPath_)))
              .ok()) {
         return false;
     }
 #endif
+    core::Result<uint64_t> now = core::monotonicMs();
+    heardMs_ = heardKeptMs_ = now.ok() ? phoneHeardRead(heardPath_, now.value()) : 0;
     return true;
+}
+void PhoneApi::heard(uint64_t now) {
+    if (usb_) {
+        return;
+    }
+    heardMs_ = now;
+    // Kept for the next worker every 10 s at most: the link lasts minutes.
+    if (!heardKeptMs_ || now < heardKeptMs_ || now - heardKeptMs_ >= 10000) {
+        heardKeptMs_ = now;
+        (void)phoneHeardWrite(heardPath_, now);
+    }
 }
 bool PhoneApi::begin(const http::Request &request, uint64_t now) {
     actions_.expire(now);

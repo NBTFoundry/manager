@@ -79,6 +79,10 @@ struct Modal {
     bool operator==(const Modal &other) const;
 };
 
+/* How a phone reaches the car, drawn at the title row's right end
+ * (PROTOCOL.md, PHONE STATUS); unknown until the worker says. */
+enum PhoneLink { PhoneLinkUnknown, PhoneLinkNone, PhoneLinkWifi, PhoneLinkUsb };
+
 struct UiView {
     Screen screen;
     char title[kTextMax + 1];
@@ -100,6 +104,7 @@ struct UiView {
     int spinner;
     int spinAngle;
     int theme;            // a model::Theme: the palette (theme.hpp)
+    int phoneLink;        // a PhoneLink
     bool appViewSelector; // last two logical items: Settings and the view selector
     bool appGrid;
     bool appPicked;

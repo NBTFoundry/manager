@@ -320,7 +320,7 @@ static void worker(const char *command, char *reply, size_t size, uint64_t now) 
         pairing = true;
         snprintf(reply, size, "OK");
     } else if (!strcmp(command, "PHONE STATUS")) {
-        snprintf(reply, size, "%s",
+        snprintf(reply, size, "%s\tlink=wifi",
                  phonePending ? "PHONE\tpair\t0123456789abcdef0123456789abcdef\tDemo phone\t123456"
                               : "PHONE\tnone");
     } else if (!strncmp(command, "PHONE YES ", 10) || !strncmp(command, "PHONE NO ", 9)) {

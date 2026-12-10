@@ -143,6 +143,7 @@ class UsbTests(unittest.TestCase):
         self.assertEqual((status, reply), (202, b'PAIR\tpending\tusb\n'))
         action = self.command('PHONE STATUS').split('\t')
         self.assertEqual(action[1::3], ['pair', 'usb'])
+        self.assertEqual(self.command('LINK'), 'usb')
         self.assertEqual(self.command('PHONE YES ' + action[2]), 'OK paired')
         self.assertEqual(self.phone.request(TARGET, 'GET', '/v1/status'),
             (200, f'STATUS\tpaired\tPhone paired\nUSB\t{TARGET}\n'.encode()))
@@ -345,6 +346,7 @@ class UsbTests(unittest.TestCase):
         self.raw.sendall(b'BAD!' + bytes(8))
         self.assertEqual(self.raw.recv(1), b'')
         self.assertEqual(self.command('PHONE STATUS'), 'PHONE\tnone')
+        self.assertEqual(self.command('LINK'), 'none')
 
     def test_ownership_is_nonblocking_and_released(self):
         self.assertEqual(self.command('OWNER'), 'OK')

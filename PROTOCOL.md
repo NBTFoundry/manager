@@ -39,7 +39,7 @@ Private phone commands (after `HELLO 1`):
 | --- | --- |
 | `PHONE OPEN` | `OK`; pairing permitted for 60 seconds. Only Pair a phone emits this. |
 | `PHONE CLOSE` | `OK`; close pairing and reject any pending pairing, removal or key change. `CANCEL` also does this. |
-| `PHONE STATUS` | `PHONE\tnone`, `PHONE\t<pair\|remove>\t<action-id>\t<phone-name>\t<digits\|app>`, or for a developer key `PHONE\t<key\|unkey>\t<action-id>\t<phone-name>\t<key-name>\t<fingerprint>` (add or remove; the fingerprint is the key id's first 16 digits as `abcd ef01 2345 6789`). |
+| `PHONE STATUS` | `PHONE\tnone`, `PHONE\t<pair\|remove>\t<action-id>\t<phone-name>\t<digits\|app>`, or for a developer key `PHONE\t<key\|unkey>\t<action-id>\t<phone-name>\t<key-name>\t<fingerprint>` (add or remove; the fingerprint is the key id's first 16 digits as `abcd ef01 2345 6789`). Every reply ends with `\tlink=<usb\|wifi\|none>`, drawn at the title row's right end: `usb` while a phone app's USB link is up (its heartbeat), else `wifi` for 5 minutes after a phone's last signed request over Wi-Fi (as long as the phone app keeps the car's network without one; the car cannot see a phone leave its Wi-Fi), else `none`. The door's last one is kept in `/dev/shmem/nbt-manager.phone-heard` for the manager's opening. |
 | `PHONE YES <action-id>` | Confirm the immutable pending action; `OK paired`, `OK removed`, `OK key-added`, `OK key-removed`, or error. |
 | `PHONE NO <action-id>` | Reject that action; `OK cancelled`, or error. |
 | `PHONE LIST` | `PHONES\t<count>`, then `\t<key-id>\|<name>` for each (0-4). |

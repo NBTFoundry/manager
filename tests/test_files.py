@@ -415,7 +415,7 @@ class PhoneFilesTests(unittest.TestCase):
                 client.endheaders()
                 client.send(body[:len(body) // 2])
                 deadline = time.monotonic() + 5
-                while not seen or (seen[-1] != 'PHONE\tbusy' and time.monotonic() < deadline):
+                while not seen or (seen[-1] != 'PHONE\tbusy\tlink=wifi' and time.monotonic() < deadline):
                     seen.append(self.command('PHONE STATUS'))
                     time.sleep(0.02)
                 client.send(body[len(body) // 2:])
@@ -426,8 +426,8 @@ class PhoneFilesTests(unittest.TestCase):
 
         self.phone.http = halfway
         self.assertEqual(self.send('snes', 'game.sfc', data), (200, b'OK\n'))
-        self.assertEqual(seen[-1], 'PHONE\tbusy')
-        self.assertEqual(self.command('PHONE STATUS'), 'PHONE\tnone')
+        self.assertEqual(seen[-1], 'PHONE\tbusy\tlink=wifi')
+        self.assertEqual(self.command('PHONE STATUS'), 'PHONE\tnone\tlink=wifi')
 
     def test_a_phone_archive_is_unpacked_on_the_car(self):
         # A .zip the application does not take as such: unpacked as from a stick.

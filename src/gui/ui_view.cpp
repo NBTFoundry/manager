@@ -72,7 +72,8 @@ bool UiView::valid() const {
            (!appGrid || appViewSelector) && (!appPicked || (appViewSelector && focus < appTiles)) &&
            installCount <= 4 && (!installCount || installIndex < installCount) &&
            appNameTick <= 40 && (!itemCount || focus < itemCount) && spinAngle >= 0 &&
-           spinAngle < 360 && modal.valid();
+           spinAngle < 360 && phoneLink >= PhoneLinkUnknown && phoneLink <= PhoneLinkUsb &&
+           modal.valid();
 }
 
 bool UiView::operator==(const UiView &other) const {
@@ -82,7 +83,7 @@ bool UiView::operator==(const UiView &other) const {
            installIndex == other.installIndex &&
            !memcmp(installSteps, other.installSteps, sizeof(installSteps)) &&
            screen == other.screen && focus == other.focus && busy == other.busy &&
-           theme == other.theme && progress == other.progress &&
+           theme == other.theme && phoneLink == other.phoneLink && progress == other.progress &&
            stepProgress == other.stepProgress &&
            !memcmp(stepLabel, other.stepLabel, sizeof(stepLabel)) && spinner == other.spinner &&
            spinAngle == other.spinAngle && lineCount == other.lineCount &&

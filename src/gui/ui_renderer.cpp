@@ -128,6 +128,10 @@ void toPage(const UiView &v, const ViewItems &items, ui::Dialog &dialog, ui::Cus
     page.name_tick = v.appNameTick;
     page.theme = v.theme;
     page.focus = v.focus;
+    page.header.link = v.phoneLink == PhoneLinkUsb    ? ui::kLinkUsb
+                       : v.phoneLink == PhoneLinkWifi ? ui::kLinkWifi
+                       : v.phoneLink == PhoneLinkNone ? ui::kLinkNone
+                                                      : ui::kLinkHidden;
     if (v.appViewSelector) { // Settings and the view selector: the last two items
         page.header.gear = true;
         page.header.tabs[0] = text(T_APP_ICONS);

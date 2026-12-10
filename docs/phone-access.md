@@ -24,6 +24,14 @@ flowchart LR
   WORKER -->|"confirm on iDrive"| GUI
 ```
 
+The title row's right end shows the phone's link on every screen: a phone with
+USB's trident while a phone app's cable link is up (exact: its heartbeat), with
+Wi-Fi's arcs for 5 minutes after a phone's last signed request over Wi-Fi (as
+long as the phone app keeps the car's network without a request; the car
+cannot see a phone leave its Wi-Fi), else slashed. `src/worker/phone_link.cpp`
+answers it on PHONE STATUS; the door's last Wi-Fi request carries over to the
+manager's opening.
+
 ## Implementation
 
 - `src/crypto/ec_public_key.cpp`: bounded P-256 SEC1 point import and canonical
