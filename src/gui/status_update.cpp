@@ -25,13 +25,20 @@ void startReceiving(UiController &ui) {
     ui.stepPercent = 0;
     textf(ui.message, sizeof(ui.message), T_RECEIVING_PACKAGE);
     ui.detail[0] = 0;
+    ui.recvSeen = ui.status.recvDone;
+    if (ui.status.recvTotal) { // an "Update all" batch: this screen until its review
+        batchReceiving(ui, ui.status);
+    }
     ui.go(Progress);
     ui.queued = R_PROGRESS;
 }
 
 /* The install screen while the package arrives and is checked, until its review. */
 void receivingUpdate(UiController &ui, const WorkerStatus &s) {
-    if (s.state == W_RECEIVING) {
+    if (s.state == W_RECEIVING || (s.recvTotal && (s.state == W_SESSION || s.state == W_OPENED))) {
+        if (s.recvTotal) { // a batch's packages arriving, checked, the next one
+            batchReceiving(ui, s);
+        }
         return;
     }
     if (s.state == W_SESSION || s.state == W_OPENED) { // "Checking the package"

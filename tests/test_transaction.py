@@ -994,7 +994,8 @@ class TransactionTests(unittest.TestCase):
             self.assertEqual(send("test", 2)[0], 202)
             self.assertEqual(phone_status()[1], "staged")
             fields = settled(command)
-            self.assertEqual(fields[1:3] + fields[7:], ["1", "-", "Package checked"])
+            self.assertEqual(fields[1:3] + fields[7:],
+                             ["1", "-", "Package checked", "-", "perm:0:0", "recv:1:3"])
             self.assertTrue((self.state / "upload").exists())
             # A new application and the same one twice are left out.
             self.assertEqual(send("other", 2)[0], 400)

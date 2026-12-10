@@ -10,7 +10,7 @@ Commands in protocol 1:
 | `LIST` | List provisioned application IDs: `APPS`, a count, then the names. A name followed by `\|update` is an application this manager does not run until it is updated ("Disabled until updated"). |
 | `SESSION <app> <interface> <port>` | Open a local install waiting session. Production uses `wfd0:8080`, coordinating MOST `0xA0.03` (`WLANState3` / `SelectWLANState3` / `WLANConfiguration`) and verifying `wfd0` link/IP readiness before replying (`ERR network-unavailable` on failure, leaving CarPlay `0xA0.01` / `uap0` untouched; the group stays on after `CANCEL`, expiry or exit, [docs/android-auto-wifi.md](docs/android-auto-wifi.md)); tests also permit `lo` and an ephemeral port. Reply: `SESSION\t<IPv4:port>`, then `\t<ssid>\t<passphrase>` when available. No HTTP credential is issued. Clear the response after use; show the passphrase only inside the Wi-Fi QR. |
 | `SESSION <interface> <port>` | Generic waiting session: the verified package names the application. A paired phone can also upload while the manager is on its main menu. |
-| `STATUS` | Return manager state, selected app, installed and proposed versions, proposed sequence, package digest and status text. A reviewed or installing package may add a ninth field (its developer key's name, `-` for the apps key), a tenth (`perm:<hex>:<hex>`, its permissions) and an eleventh (`run:<index>:<total>`, its place in a phone's update run, "Update runs", or in an update batch's installs; `batch:<count>` at a batch's review and `batch:<count>:<installed>` at its end, "Update batches"; the ninth and tenth are then always there). |
+| `STATUS` | Return manager state, selected app, installed and proposed versions, proposed sequence, package digest and status text. A reviewed or installing package may add a ninth field (its developer key's name, `-` for the apps key), a tenth (`perm:<hex>:<hex>`, its permissions) and an eleventh (`run:<index>:<total>`, its place in a phone's update run, "Update runs", or in an update batch's installs; `batch:<count>` at a batch's review and `batch:<count>:<installed>` at its end, `recv:<received>:<count>` while its packages arrive, "Update batches"; the ninth and tenth are then always there). |
 | `BATCH` | A phone's update batch ("Update batches"): `BATCH`, a count, then one `<app>\|<installed>\|<version>\|<added permissions>\|<developer key>\|<outcome>` field per package sent, in order; `-` for none, permissions in hex (`0` for none), the outcome `kept`, `installed`, `failed` or `left:<reason>` (left out after its check). |
 | `PROGRESS` | The install step under way and its percentage: `PROGRESS\t<step>\t<percent>` ("Install progress"). |
 | `AUTOSTART <app>` | Manager-owned boot preference and guard: `AUTOSTART\t<off|on>\t<ready|blocked>`. Missing records default to off/ready; malformed or unsafe records return `ERR settings`. |
@@ -510,6 +510,9 @@ and checked first, then one review lists them all.
   arrives (signature, version, permissions) and kept, never installed yet.
   The upload's reply, then `/v1/status`, says `staged` once it is kept,
   `failed` when it is left out (its reason); the next is sent after either.
+  Meanwhile `STATUS` (state `7` while one arrives, else `1`) ends with
+  `recv:<received>:<count>`, the package being checked counted: the car
+  shows one screen for the whole batch, its bar over every package.
   Only updates of installed applications join; NBT Manager must come last;
   an application sent twice is left out.
 - After the last, the car shows one review: every package with its versions,

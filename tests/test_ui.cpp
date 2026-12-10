@@ -1144,21 +1144,42 @@ static void test_update_run(void) {
 static void test_update_batch(void) {
     UiController ui;
     loaded(&ui, "APPS\t3\tgauges\tother\ttest", "RUNNING\t0");
-    menuStatus = "STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package";
+    /* One screen while the three arrive: which one, one bar for all. */
+    menuStatus = "STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package\t-\tperm:0:0\trecv:0:3";
+    progress = "PROGRESS\t1\t60";
     now += nbt::gui::kPollMs;
     exchange(&ui, "RUNNING status", "RUNNING\t0");
     menuStatus = "STATUS\t0\t-\t-\t-\t0\t-\tIdle";
     CHECK(ui.screen == nbt::gui::Progress && ui.receiving);
-    poll_status(&ui, "STATUS\t1\t-\t-\t-\t0\t-\tPackage checked");
-    CHECK(ui.screen == nbt::gui::Progress && ui.receiving);
-    poll_status(&ui, "STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package");
+    UiView v = view(&ui);
+    CHECK(!strcmp(v.title, "Update all: 3 updates") && view_contains(&ui, "Receiving a package") &&
+          view_contains(&ui, "Update 1 of 3") && !strcmp(v.stepLabel, "Receive (1/2)") &&
+          v.stepProgress == 20 && v.progress == 10);
+    progress = "PROGRESS\t1\t100";
+    poll_status(&ui, "STATUS\t1\t-\t-\t-\t0\t-\tChecking the package\t-\tperm:0:0\trecv:1:3");
+    v = view(&ui);
+    CHECK(ui.screen == nbt::gui::Progress && ui.receiving && view_contains(&ui, "Update 1 of 3") &&
+          v.stepProgress == 33 && !view_contains(&ui, "Checking the package"));
+    poll_status(&ui, "STATUS\t1\t-\t-\t-\t0\t-\tPackage checked\t-\tperm:0:0\trecv:1:3");
+    CHECK(ui.screen == nbt::gui::Progress && ui.receiving && view(&ui).stepProgress == 33);
+    /* The next one: its download from the start. */
+    progress = "PROGRESS\t1\t0";
+    poll_status(&ui, "STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package\t-\tperm:0:0\trecv:1:3");
+    CHECK(view_contains(&ui, "Update 2 of 3") && view(&ui).stepProgress == 33);
+    progress = "PROGRESS\t1\t50";
+    poll_status(&ui, "STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package\t-\tperm:0:0\trecv:1:3");
+    CHECK(view(&ui).stepProgress == 50 && view(&ui).progress == 25);
+    poll_status(&ui, "STATUS\t1\t-\t-\t-\t0\t-\tsignature invalid\t-\tperm:0:0\trecv:2:3");
+    CHECK(ui.screen == nbt::gui::Progress && ui.receiving && view_contains(&ui, "Update 2 of 3"));
+    poll_status(&ui, "STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package\t-\tperm:0:0\trecv:2:3");
+    progress = "PROGRESS\t0\t0";
     poll_status(&ui, "STATUS\t2\t-\t-\t-\t0\t" DIGEST_A
                      "\tPackage verified; approve in iDrive\t-\tperm:0:0\tbatch:2");
     CHECK(ui.screen == nbt::gui::Review && ui.inBatch() && ui.itemCount() == 1);
     exchange(&ui, "BATCH",
              "BATCH\t3\ttest|v1|v2|0|-|kept\tother|v1|v2|4|-|kept"
              "\tgauges|-|-|0|-|left:signature invalid");
-    UiView v = view(&ui);
+    v = view(&ui);
     CHECK(!strcmp(v.title, "Update all: 2 updates") && v.itemCount == 4 && v.focus == 2 &&
           !strcmp(v.items[0], "test: v1 to v2") && !strcmp(v.items[1], "other: v1 to v2") &&
           !strcmp(v.items[2], "Cancel") && !strcmp(v.items[3], "Install all 2") &&
@@ -1172,10 +1193,18 @@ static void test_update_batch(void) {
     press(&ui, nbt::gui::KeySelect, 1);
     CHECK(ui.screen == nbt::gui::Progress);
     exchange(&ui, "APPROVE " DIGEST_A " normal", "OK installing");
+    CHECK(!strcmp(view(&ui).title, "Update all: 2 updates") &&
+          !strcmp(view(&ui).stepLabel, "Install (2/2)") && view(&ui).progress == 50);
+    progress = "PROGRESS\t2\t50";
     poll_status(&ui, "STATUS\t3\ttest\tv1\tv2\t0\t" DIGEST_A
                      "\tInstalling update\t-\tperm:0:0\trun:1:2");
     CHECK(ui.screen == nbt::gui::Progress && view_contains(&ui, "Installing test v2") &&
           view_contains(&ui, "Update 1 of 2"));
+    poll_status(&ui, "STATUS\t3\ttest\tv1\tv2\t0\t" DIGEST_A
+                     "\tInstalling update\t-\tperm:0:0\trun:1:2");
+    v = view(&ui);
+    CHECK(!strcmp(v.title, "Update all: 2 updates") && v.stepProgress == 15 && v.progress == 57);
+    progress = "PROGRESS\t0\t0";
     poll_status(&ui,
                 "STATUS\t3\tother\tv1\tv2\t0\t" DIGEST_A "\tChecking health\t-\tperm:0:0\trun:2:2");
     CHECK(ui.screen == nbt::gui::Progress && view_contains(&ui, "Installing other v2") &&
@@ -1212,6 +1241,13 @@ static void test_update_batch(void) {
     CHECK(nbt::gui::ReplyParser::parseStatus("STATUS\t5\t-\t-\t-\t0\t-\tm\t-\tperm:0:0\tbatch:0:0",
                                              parsed) == 0 &&
           parsed.batchDone);
+    CHECK(nbt::gui::ReplyParser::parseStatus("STATUS\t1\t-\t-\t-\t0\t-\tm\t-\tperm:0:0\trecv:4:3",
+                                             parsed) == -1);
+    CHECK(nbt::gui::ReplyParser::parseStatus("STATUS\t1\t-\t-\t-\t0\t-\tm\t-\tperm:0:0\trecv:0:0",
+                                             parsed) == -1);
+    CHECK(nbt::gui::ReplyParser::parseStatus("STATUS\t7\t-\t-\t-\t0\t-\tm\t-\tperm:0:0\trecv:2:3",
+                                             parsed) == 0 &&
+          parsed.recvDone == 2 && parsed.recvTotal == 3);
     CHECK(nbt::gui::ReplyParser::parseBatch(ui, "BATCH\t1\ttest|v1|v2|0|-|bogus") == -1);
     CHECK(nbt::gui::ReplyParser::parseBatch(ui, "BATCH\t1\ttest|v1|v2|0|-") == -1);
     CHECK(nbt::gui::ReplyParser::parseBatch(ui, "BATCH\t0") == 0 && !ui.batch.count);

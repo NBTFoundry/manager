@@ -145,9 +145,10 @@ int ReplyParser::parseStatus(const char *reply, WorkerStatus &s) {
     // tenth, `perm:<hex>:<hex>`, with permissions (docs/permissions.md); the
     // eleventh, `run:<index>:<total>`, with update runs, or `batch:<count>`
     // (a batch's review) and `batch:<count>:<installed>` (its end) with update
-    // batches (PROTOCOL.md).
+    // batches (PROTOCOL.md), or `recv:<received>:<count>` while a batch arrives.
     const bool eleven = reply && !split(copy, reply, f, 11);
-    unsigned runIndex = 0, runTotal = 0, batchTotal = 0, batchInstalled = 0;
+    unsigned runIndex = 0, runTotal = 0, batchTotal = 0, batchInstalled = 0, recvDone = 0,
+             recvTotal = 0;
     bool batchDone = false;
     char runEnd = 0;
     if (eleven && !strncmp(f[10], "batch:", 6)) {
@@ -156,6 +157,12 @@ int ReplyParser::parseStatus(const char *reply, WorkerStatus &s) {
         if ((n != 1 && n != 2) || (!batchTotal && !batchDone) || batchTotal > 16 ||
             batchInstalled > batchTotal || !isdigit(static_cast<unsigned char>(f[10][6])) ||
             (batchDone && !isdigit(static_cast<unsigned char>(f[10][strlen(f[10]) - 1])))) {
+            return -1;
+        }
+    } else if (eleven && !strncmp(f[10], "recv:", 5)) {
+        if (sscanf(f[10], "recv:%2u:%2u%c", &recvDone, &recvTotal, &runEnd) != 2 || !recvTotal ||
+            recvDone > recvTotal || recvTotal > 16 ||
+            !isdigit(static_cast<unsigned char>(f[10][5]))) {
             return -1;
         }
     } else if (eleven && (sscanf(f[10], "run:%2u:%2u%c", &runIndex, &runTotal, &runEnd) != 2 ||
@@ -177,6 +184,8 @@ int ReplyParser::parseStatus(const char *reply, WorkerStatus &s) {
     s.batchTotal = batchTotal;
     s.batchInstalled = batchInstalled;
     s.batchDone = batchDone;
+    s.recvDone = recvDone;
+    s.recvTotal = recvTotal;
     if (nine && strcmp(f[8], "-")) {
         const size_t n = strlen(f[8]);
         if (!n || n >= sizeof(s.developer) || f[8][0] == ' ' || f[8][n - 1] == ' ' ||

@@ -13,19 +13,20 @@
 namespace nbt {
 namespace worker {
 
-/* STATUS while a batch is under way (update_batch.hpp): between its packages
- * a session ("Package checked"), its review (state 2 with the batch digest and
- * `batch:<count>`), each install as state 3 with `run:<index>:<count>` until
- * the last, then its outcome with `batch:<count>:<installed>`. False: the
- * worker's own state says it. */
+/* STATUS while a batch is under way (update_batch.hpp): while it arrives a
+ * session ("Checking the package", then "Package checked") with
+ * `recv:<received>:<count>`, the one being checked counted, its review (state 2 with the batch
+ * digest and `batch:<count>`), each install as state 3 with `run:<index>:<count>` until the last,
+ * then its outcome with `batch:<count>:<installed>`. False: the worker's own state says it. */
 core::Result<bool> IpcDispatcher::batchStatus(char *output, size_t size) {
     const WorkerState &state = worker_.state();
     const UpdateBatch &batch = state.batch;
     const unsigned kept = updateBatchKept(batch);
     int n = 0;
-    if (batch.phase == BatchPhase::Receiving && !batch.uploading) {
-        n = snprintf(output, size, "STATUS\t1\t-\t-\t-\t0\t-\t%s\n",
-                     state.message[0] ? state.message : "-");
+    if (batch.phase == BatchPhase::Receiving) {
+        n = snprintf(output, size, "STATUS\t1\t-\t-\t-\t0\t-\t%s\t-\tperm:0:0\trecv:%u:%u\n",
+                     state.message[0] ? state.message : "-",
+                     batch.received + (batch.uploading ? 1u : 0u), batch.total);
     } else if (batch.phase == BatchPhase::Review && state.state == State::Verified) {
         unsigned char digest[32];
         char hex[65];

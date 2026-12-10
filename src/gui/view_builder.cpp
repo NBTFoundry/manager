@@ -267,6 +267,12 @@ core::Status ViewBuilder::build(const UiController &ui, UiView &v) {
         if (v.installCard) {
             textf(v.title, sizeof(v.title), T_UPDATE_INSTALLED);
         }
+        if (ui.receiving ? ui.status.recvTotal != 0 : ui.inBatch()) { // "Update all"
+            char count[12];
+            snprintf(count, sizeof(count), "%u",
+                     ui.receiving ? ui.status.recvTotal : ui.review.batchTotal);
+            textf(v.title, sizeof(v.title), T_BATCH_TITLE, count);
+        }
         if (!v.installCard) {
             addLine(&v, ui.message);
         }

@@ -117,6 +117,9 @@ struct WorkerStatus {
     // `batch:<count>`, at its end `batch:<count>:<installed>` (batchDone).
     unsigned batchTotal, batchInstalled;
     bool batchDone;
+    // While its packages arrive, `recv:<received>:<count>`: those in, the one
+    // being checked counted, of all it announced (0 of 0 outside one).
+    unsigned recvDone, recvTotal;
 };
 
 /* A batch's packages as BATCH lists them, for its review. */
@@ -323,6 +326,7 @@ public:
     // The install screen (PROTOCOL.md "Install progress"): a package being
     // received, then the worker's step (NBT_STEP_*) and its percentage.
     bool receiving = false;
+    unsigned recvSeen = 0; // a batch's packages in, when last seen: the next one's bar from 0
     unsigned installStep = 0;
     unsigned stepPercent = 0;
     RestartState restart = RestartState(); // the manager or the head unit restarting

@@ -106,11 +106,18 @@ core::Status IpcDispatcher::handleStatus() {
     const WorkerState &state = worker_.state();
     // A package arriving from a paired phone, before its session: the GUI
     // shows its download (PROTOCOL.md "Install progress").
+    const UpdateBatch &batch = state.batch;
     if (web_.api().receiving() && state.state != State::Verified &&
         state.state != State::Installing) {
-        return control_.respond("STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package\n");
+        if (batch.phase != BatchPhase::Receiving) {
+            return control_.respond("STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package\n");
+        }
+        // A batch's package: its place among them (PROTOCOL.md "Update batches").
+        snprintf(output, sizeof(output),
+                 "STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package\t-\tperm:0:0\trecv:%u:%u\n",
+                 batch.received, batch.total);
+        return control_.respond(output);
     }
-    const UpdateBatch &batch = state.batch;
     if (batch.phase != BatchPhase::None) {
         const core::Result<bool> handled = batchStatus(output, sizeof(output));
         if (!handled.get()) {

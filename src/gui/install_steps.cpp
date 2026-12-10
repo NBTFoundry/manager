@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+#include "nbt/gui/batch_ui.hpp"
 #include "nbt/gui/text.hpp"
 #include "nbt/gui/view_builder.hpp"
 #include "nbt/install_progress.h"
@@ -16,6 +17,9 @@ namespace gui {
  * ended); an update's three while the package arrives, before it is known.
  * An application's Move takes no time to speak of: it ends its Decompress. */
 void installSteps(const UiController &ui, UiView *v) {
+    if (batchSteps(ui, v)) { // "Update all": one bar for every package
+        return;
+    }
     const bool manager = !ui.receiving && !strcmp(ui.review.app, "manager");
     const bool fresh = !ui.receiving && !ui.review.installed[0];
     unsigned steps[NBT_STEPS], count = 0;

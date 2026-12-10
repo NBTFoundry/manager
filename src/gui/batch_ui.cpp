@@ -51,6 +51,55 @@ void enterBatchReview(UiController &ui, const WorkerStatus &s) {
     ui.queued = R_BATCH;
 }
 
+void batchReceiving(UiController &ui, const WorkerStatus &s) {
+    if (s.recvDone != ui.recvSeen) { // the next package: its download from the start
+        ui.recvSeen = s.recvDone;
+        ui.stepPercent = 0;
+    }
+    unsigned index = s.state == W_RECEIVING ? s.recvDone + 1 : s.recvDone;
+    index = index < 1 ? 1 : index > s.recvTotal ? s.recvTotal : index;
+    char at[12], total[12];
+    snprintf(at, sizeof(at), "%u", index);
+    snprintf(total, sizeof(total), "%u", s.recvTotal);
+    textf(ui.message, sizeof(ui.message), T_RECEIVING_PACKAGE);
+    textf(ui.detail, sizeof(ui.detail), T_RUN_REVIEW_LAST, at, total);
+}
+
+bool batchSteps(const UiController &ui, UiView *v) {
+    const WorkerStatus &s = ui.status;
+    const bool arriving = ui.receiving && s.recvTotal;
+    if (!arriving && !(ui.screen == Progress && !ui.receiving && ui.inBatch())) {
+        return false;
+    }
+    unsigned percent = 0;
+    if (arriving) { // those in, and the one arriving
+        const unsigned part =
+            s.state == W_RECEIVING ? (ui.stepPercent > 100u ? 100u : ui.stepPercent) : 0u;
+        percent = (s.recvDone * 100u + part) / s.recvTotal;
+    } else if (s.state == W_INSTALLING && s.runIndex && s.runTotal) {
+        // Those installed, and the one under way: Unpack most of it, then its check.
+        const unsigned step = ui.stepPercent > 100u ? 100u : ui.stepPercent;
+        const unsigned part = ui.installStep == NBT_STEP_DECOMPRESS ? step * 6u / 10u
+                              : ui.installStep == NBT_STEP_TEST     ? 60u + step * 4u / 10u
+                              : ui.installStep == NBT_STEP_MOVE     ? 60u
+                                                                    : 0u;
+        percent = ((s.runIndex - 1u) * 100u + part) / s.runTotal;
+    }
+    percent = percent > 100u ? 100u : percent;
+    const unsigned index = arriving ? 0u : 1u;
+    v->installCount = 2;
+    v->installIndex = index;
+    v->installSteps[0] = NBT_STEP_DOWNLOAD;
+    v->installSteps[1] = NBT_STEP_MOVE; // "Install"
+    char position[16];
+    snprintf(position, sizeof(position), "%u/2", index + 1);
+    v->progress = static_cast<int>((index * 100u + percent) / 2u);
+    v->stepProgress = static_cast<int>(percent);
+    textf(v->stepLabel, sizeof(v->stepLabel), T_STEP_LABEL,
+          text(arriving ? T_STEP_DOWNLOAD : T_STEP_MOVE), position);
+    return true;
+}
+
 void batchProgress(UiController &ui, const WorkerStatus &s) {
     if (s.state == W_INSTALLING && s.app[0] && s.runTotal) {
         char index[4], total[4];
@@ -112,9 +161,7 @@ int batchReviewPress(UiController &ui, Key key) {
     ui.installStep = NBT_STEP_DECOMPRESS;
     ui.stepPercent = 0;
     ui.queued = R_APPROVE;
-    char count[4];
-    snprintf(count, sizeof(count), "%u", ui.review.batchTotal);
-    textf(ui.message, sizeof(ui.message), T_BATCH_TITLE, count);
+    textf(ui.message, sizeof(ui.message), T_INSTALLING_TITLE);
     ui.detail[0] = 0;
     return 1;
 }
