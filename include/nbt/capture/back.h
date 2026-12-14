@@ -51,9 +51,31 @@ enum {
     NBT_CAPTURE_BACK_RELEASED = 3 /* the kept press's release */
 };
 
+/* BACK and OPTION kept from iDrive (since 0.40.2): OPTION would open iDrive's
+ * options panel under the application's picture, and the knob would then drive
+ * that hidden panel. The same call as NBT_CAPTURE_BACK_SYMBOL with the OPTION
+ * slots added; an older shim exports only that one (BACK alone), which this
+ * shim keeps for an older plugin. */
+#define NBT_CAPTURE_KEYS_SYMBOL "nbt_capture_keep_keys"
+
+/* The controller's layout with OPTION's slots: the first slot that is neither
+ * MENU nor BACK (nbt/ccs.h), NBT_CCS_SLOTS or more for none. */
+typedef struct {
+    uint8_t knob_instance, ccs_instance, knob_back_slot, ccs_back_slot;
+    uint8_t knob_option_slot, ccs_option_slot;
+} nbt_capture_keys_layout;
+
+typedef int (*nbt_capture_keep_keys_fn)(int keep, const nbt_capture_keys_layout *layout,
+                                        uint64_t *up_ms);
+
 /* The packet's BACK as the controller layout gives it: `layout` NULL, the
  * defaults (knob 03, older controller 01, slot 1 on both). */
 void nbt_capture_back_control(const nbt_capture_back_layout *layout, nbt_capture_control *out);
+/* The same for OPTION: the control names OPTION's slots as the BACK slots, so
+ * the classifier's hard_back fields and nbt_capture_back_step() describe
+ * OPTION. `layout` NULL: knob 03, older controller 01, slot 2 on both. Returns
+ * 0, or -1 when the layout has no OPTION slot on either controller. */
+int nbt_capture_option_control(const nbt_capture_keys_layout *layout, nbt_capture_control *out);
 /* One message for iDrive, classified (nbt/capture/classifier.h) while the
  * manager does not capture: one of the values above, and *hold 1 when iDrive
  * must not get it. The knob's release goes through: it is the whole key

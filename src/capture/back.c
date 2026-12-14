@@ -18,6 +18,29 @@ void nbt_capture_back_control(const nbt_capture_back_layout *layout, nbt_capture
     }
 }
 
+int nbt_capture_option_control(const nbt_capture_keys_layout *layout, nbt_capture_control *out) {
+    nbt_capture_back_layout back = {0x03u, 0x01u, 2u, 2u};
+    if (layout) {
+        if (layout->knob_option_slot >= NBT_CCS_SLOTS && layout->ccs_option_slot >= NBT_CCS_SLOTS) {
+            memset(out, 0, sizeof(*out));
+            return -1;
+        }
+        back.knob_instance = layout->knob_instance;
+        back.ccs_instance = layout->ccs_instance;
+        back.knob_back_slot = layout->knob_option_slot;
+        back.ccs_back_slot = layout->ccs_option_slot;
+    }
+    nbt_capture_back_control(&back, out);
+    /* A controller without an OPTION slot: an instance no message has. */
+    if (layout && layout->knob_option_slot >= NBT_CCS_SLOTS) {
+        out->knob_instance = 0u;
+    }
+    if (layout && layout->ccs_option_slot >= NBT_CCS_SLOTS) {
+        out->ccs_instance = 0u;
+    }
+    return 0;
+}
+
 static int keeping(const nbt_capture_back_state *s, uint64_t now) {
     return s->keep_until_ms != 0 && now < s->keep_until_ms;
 }

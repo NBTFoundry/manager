@@ -106,53 +106,91 @@ void shownOver(int screen) {
     }
 }
 
-void backLayout(const char *text, unsigned long size, nbt_capture_back_layout *layout) {
+/* A slot from 0 to 6 at `key`, else `fallback`. */
+uint8_t slotValue(const char *text, unsigned long size, const char *key, uint8_t fallback) {
+    const long value = lineValue(text, size, key, 10, 1);
+    return value >= 0 && value < NBT_CCS_SLOTS ? static_cast<uint8_t>(value) : fallback;
+}
+
+/* The first slot that is neither MENU nor BACK (nbt/ccs.h, src/most/ccs.cpp). */
+uint8_t optionSlot(uint8_t menu, uint8_t back) {
+    uint8_t option = 0;
+    while (option == menu || option == back) {
+        ++option;
+    }
+    return option;
+}
+
+void keysLayout(const char *text, unsigned long size, nbt_capture_keys_layout *layout) {
     layout->knob_instance = 0x03;
     layout->ccs_instance = 0x01;
     layout->knob_back_slot = layout->ccs_back_slot = 1;
+    layout->knob_option_slot = layout->ccs_option_slot = 2;
     if (!tagged(text, size)) {
         return;
     }
     const long knob = lineValue(text, size, "knob_instance=", 16, 2);
     const long ccs = lineValue(text, size, "ccs_instance=", 16, 2);
-    const long knobBack = lineValue(text, size, "knob_back_slot=", 10, 1);
-    const long ccsBack = lineValue(text, size, "ccs_back_slot=", 10, 1);
     layout->knob_instance = knob > 0 ? static_cast<uint8_t>(knob) : layout->knob_instance;
     layout->ccs_instance = ccs > 0 ? static_cast<uint8_t>(ccs) : layout->ccs_instance;
-    layout->knob_back_slot =
-        knobBack >= 0 && knobBack <= 6 ? static_cast<uint8_t>(knobBack) : layout->knob_back_slot;
-    layout->ccs_back_slot =
-        ccsBack >= 0 && ccsBack <= 6 ? static_cast<uint8_t>(ccsBack) : layout->ccs_back_slot;
+    layout->knob_back_slot = slotValue(text, size, "knob_back_slot=", 1);
+    layout->ccs_back_slot = slotValue(text, size, "ccs_back_slot=", 1);
+    layout->knob_option_slot =
+        optionSlot(slotValue(text, size, "knob_menu_slot=", 0), layout->knob_back_slot);
+    layout->ccs_option_slot =
+        optionSlot(slotValue(text, size, "ccs_menu_slot=", 0), layout->ccs_back_slot);
 }
 
-int keepBack(bool keep, uint64_t *upMs) {
+int keepKeys(bool keep, uint64_t *upMs) {
     static bool kept = false;
     const bool begins = keep && !kept;
     kept = keep;
     *upMs = 0;
-    // The shim's own symbol, as for the key above.
-    const nbt_capture_keep_back_fn keepFn =
-        reinterpret_cast<nbt_capture_keep_back_fn>(dlsym(RTLD_DEFAULT, NBT_CAPTURE_BACK_SYMBOL));
-    if (!keepFn) {
+    // The shim's own symbols, as for the key above: BACK and OPTION, or from a
+    // shim older than 0.40.2 BACK alone.
+    const nbt_capture_keep_keys_fn keysFn =
+        reinterpret_cast<nbt_capture_keep_keys_fn>(dlsym(RTLD_DEFAULT, NBT_CAPTURE_KEYS_SYMBOL));
+    const nbt_capture_keep_back_fn backFn = keysFn
+                                                ? NULL
+                                                : reinterpret_cast<nbt_capture_keep_back_fn>(
+                                                      dlsym(RTLD_DEFAULT, NBT_CAPTURE_BACK_SYMBOL));
+    if (!keysFn && !backFn) {
         if (begins) {
-            nbt_logf("application hold: BACK goes on to iDrive: its capture shim cannot keep it "
-                     "(an older one, or none: restart the head unit)");
+            nbt_logf("application hold: BACK and OPTION go on to iDrive: its capture shim cannot "
+                     "keep them (an older one, or none: restart the head unit)");
         }
         return -1;
     }
-    nbt_capture_back_layout layout;
+    nbt_capture_keys_layout layout = {0x03, 0x01, 1, 1, 2, 2};
     if (begins) {
         char text[1024];
         const long n = readControllerConf(text, sizeof(text));
-        backLayout(n > 0 ? text : NULL, n > 0 ? static_cast<unsigned long>(n) : 0, &layout);
+        keysLayout(n > 0 ? text : NULL, n > 0 ? static_cast<unsigned long>(n) : 0, &layout);
     }
-    const int back = keepFn(keep ? 1 : 0, begins ? &layout : NULL, upMs);
+    int back;
+    if (keysFn) {
+        back = keysFn(keep ? 1 : 0, begins ? &layout : NULL, upMs);
+    } else {
+        const nbt_capture_back_layout backLayout = {layout.knob_instance, layout.ccs_instance,
+                                                    layout.knob_back_slot, layout.ccs_back_slot};
+        back = backFn(keep ? 1 : 0, begins ? &backLayout : NULL, upMs);
+    }
     if (begins) {
-        nbt_logf(back < 0 ? "application hold: BACK goes on to iDrive (an observing capture shim)"
-                          : "application hold: BACK kept from iDrive (knob %02x slot %u, "
-                            "controller %02x slot %u)",
-                 layout.knob_instance, layout.knob_back_slot, layout.ccs_instance,
-                 layout.ccs_back_slot);
+        if (back < 0) {
+            nbt_logf("application hold: BACK and OPTION go on to iDrive (an observing capture "
+                     "shim)");
+        } else if (keysFn) {
+            nbt_logf("application hold: BACK and OPTION kept from iDrive (knob %02x slots %u/%u, "
+                     "controller %02x slots %u/%u)",
+                     layout.knob_instance, layout.knob_back_slot, layout.knob_option_slot,
+                     layout.ccs_instance, layout.ccs_back_slot, layout.ccs_option_slot);
+        } else {
+            nbt_logf("application hold: BACK kept from iDrive (knob %02x slot %u, controller %02x "
+                     "slot %u); OPTION goes on to iDrive: its capture shim is older (restart the "
+                     "head unit)",
+                     layout.knob_instance, layout.knob_back_slot, layout.ccs_instance,
+                     layout.ccs_back_slot);
+        }
     }
     return back;
 }

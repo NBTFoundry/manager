@@ -312,16 +312,24 @@ static int hide_route(nbt_dsi_c_stream *stream, const nbt_capture_packet *pre) {
     return !NBT_CAPTURE_OBSERVER && found == NBT_CAPTURE_TABLE_ROW;
 }
 
-/* The manager does not capture: BACK kept from iDrive while an application
- * holds its screen (shim_back.c). 1: hold the message. */
+/* The manager does not capture: BACK and OPTION kept from iDrive while an
+ * application holds its screen (shim_back.c). 1: hold the message. */
 static int back_kept(const nbt_dsi_c_stream *stream, uint64_t now_ms) {
-    nbt_capture_packet pkt;
-    int step = NBT_CAPTURE_BACK_PASS;
-    const int hold = nbt_shim_back_hold(stream, now_ms, &pkt, &step);
-    if (step == NBT_CAPTURE_BACK_KEPT || step == NBT_CAPTURE_BACK_RELEASED) {
+    nbt_capture_packet pkt, option_pkt;
+    int step = NBT_CAPTURE_BACK_PASS, option_step = NBT_CAPTURE_BACK_PASS;
+    const int hold = nbt_shim_back_hold(stream, now_ms, &pkt, &step, &option_pkt, &option_step);
+    if (step == NBT_CAPTURE_BACK_KEPT || step == NBT_CAPTURE_BACK_RELEASED ||
+        option_step == NBT_CAPTURE_BACK_KEPT || option_step == NBT_CAPTURE_BACK_RELEASED) {
         pthread_mutex_lock(&g_state_lock);
-        nbt_shim_diag_record(NBT_CAPTURE_DIAG_BACK, pkt.fblock, pkt.fkt, pkt.inst, pkt.op, now_ms,
-                             0, (uint8_t)hold, (uint8_t)step);
+        if (step == NBT_CAPTURE_BACK_KEPT || step == NBT_CAPTURE_BACK_RELEASED) {
+            nbt_shim_diag_record(NBT_CAPTURE_DIAG_BACK, pkt.fblock, pkt.fkt, pkt.inst, pkt.op,
+                                 now_ms, 0, (uint8_t)hold, (uint8_t)step);
+        }
+        if (option_step == NBT_CAPTURE_BACK_KEPT || option_step == NBT_CAPTURE_BACK_RELEASED) {
+            nbt_shim_diag_record(NBT_CAPTURE_DIAG_OPTION, option_pkt.fblock, option_pkt.fkt,
+                                 option_pkt.inst, option_pkt.op, now_ms, 0, (uint8_t)hold,
+                                 (uint8_t)option_step);
+        }
         pthread_mutex_unlock(&g_state_lock);
     }
     return hold;

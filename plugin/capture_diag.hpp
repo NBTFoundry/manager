@@ -39,6 +39,8 @@ inline const char *captureDiagKind(unsigned kind) {
         return "key for iDrive";
     case NBT_CAPTURE_DIAG_BACK:
         return "BACK kept from iDrive";
+    case NBT_CAPTURE_DIAG_OPTION:
+        return "OPTION kept from iDrive";
     default:
         return "?";
     }
@@ -65,7 +67,7 @@ inline void captureDiagSink(const nbt_capture_diag_slot *slot, void *user) {
                                             "not sent: no envelope in time"};
         snprintf(held, sizeof(held), " slot %u %s", static_cast<unsigned>(slot->flags),
                  kWhat[slot->detail < 5u ? slot->detail : 0u]);
-    } else if (slot->kind == NBT_CAPTURE_DIAG_BACK) {
+    } else if (slot->kind == NBT_CAPTURE_DIAG_BACK || slot->kind == NBT_CAPTURE_DIAG_OPTION) {
         snprintf(held, sizeof(held), " %s",
                  slot->detail == NBT_CAPTURE_BACK_KEPT ? "press held"
                  : slot->flags                         ? "release held"

@@ -23,14 +23,16 @@ void shownOver(int screen);
  * and 0 (nbt/controller_config.h). For the host tests. */
 void menuKey(const char *text, unsigned long size, unsigned *instance, unsigned *slot);
 
-/* BACK kept from iDrive while an application holds it (nbt/capture/back.h):
- * `keep` renews or ends the shim's keep, with the layout from
- * manager/controller.conf when it begins. The shim's answer (1 BACK down, 0
- * up, -1 none: an older or observing shim) and *upMs its last release. */
-int keepBack(bool keep, uint64_t *upMs);
-/* The knob's and the older controller's instances and BACK slots from
- * manager/controller.conf (NBTCTL1), else 03, 01 and 1. For the host tests. */
-void backLayout(const char *text, unsigned long size, nbt_capture_back_layout *layout);
+/* BACK and OPTION kept from iDrive while an application holds it
+ * (nbt/capture/back.h): `keep` renews or ends the shim's keep, with the layout
+ * from manager/controller.conf when it begins; a shim older than 0.40.2 keeps
+ * BACK alone. The shim's answer (1 BACK down, 0 up, -1 none: an older or
+ * observing shim) and *upMs BACK's last release. */
+int keepKeys(bool keep, uint64_t *upMs);
+/* The knob's and the older controller's instances, BACK and OPTION slots from
+ * manager/controller.conf (NBTCTL1), else 03, 01, 1 and 2. OPTION is the first
+ * slot that is neither MENU nor BACK (nbt/ccs.h). For the host tests. */
+void keysLayout(const char *text, unsigned long size, nbt_capture_keys_layout *layout);
 
 } // namespace plugin
 } // namespace nbt

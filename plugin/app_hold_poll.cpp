@@ -38,7 +38,7 @@ unsigned pollAppHold(gui::AppHold &hold, bool manager, uint64_t now, bool &open)
         answerApp(name, answer);
     }
     uint64_t upMs = 0;
-    const int back = keepBack(hold.active(), &upMs);
+    const int back = keepKeys(hold.active(), &upMs);
     const bool released = was && !hold.active() && answer == gui::AnswerNone;
     const gui::HeldBack::Step step = heldBack.poll(now, released, back, upMs);
     open = step == gui::HeldBack::Open;

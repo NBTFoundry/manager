@@ -618,23 +618,81 @@ static int test_back_keep(void) {
               NBT_CAPTURE_BACK_PASS &&
           !hold && !st.press_ms);
 
-    /* The layout from manager/controller.conf. */
-    nbt_capture_back_layout read;
-    nbt::plugin::backLayout(NULL, 0, &read);
+    /* The layout from manager/controller.conf, OPTION the first slot that is
+     * neither MENU nor BACK. */
+    nbt_capture_keys_layout read;
+    nbt::plugin::keysLayout(NULL, 0, &read);
     CHECK(read.knob_instance == 0x03 && read.ccs_instance == 0x01 && read.knob_back_slot == 1 &&
-          read.ccs_back_slot == 1);
+          read.ccs_back_slot == 1 && read.knob_option_slot == 2 && read.ccs_option_slot == 2);
     static const char conf[] =
         "NBTCTL1\nknob_instance=0a\nccs_instance=02\nknob_back_slot=3\nccs_back_slot=9\n";
-    nbt::plugin::backLayout(conf, sizeof(conf) - 1, &read);
+    nbt::plugin::keysLayout(conf, sizeof(conf) - 1, &read);
     CHECK(read.knob_instance == 0x0a && read.ccs_instance == 0x02 && read.knob_back_slot == 3 &&
-          read.ccs_back_slot == 1);
+          read.ccs_back_slot == 1 && read.knob_option_slot == 1 && read.ccs_option_slot == 2);
+    static const char swapped[] =
+        "NBTCTL1\nknob_menu_slot=1\nknob_back_slot=0\nccs_menu_slot=2\nccs_back_slot=0\n";
+    nbt::plugin::keysLayout(swapped, sizeof(swapped) - 1, &read);
+    CHECK(read.knob_back_slot == 0 && read.knob_option_slot == 2 && read.ccs_back_slot == 0 &&
+          read.ccs_option_slot == 1);
+    return 0;
+}
+
+/* OPTION kept from iDrive while an application holds it (nbt/capture/back.h):
+ * the classifier and the step as for BACK, on OPTION's slot. */
+static int test_option_keep(void) {
+    nbt_capture_control ctrl;
+    CHECK(nbt_capture_option_control(NULL, &ctrl) == 0 && ctrl.knob_instance == 0x03 &&
+          ctrl.ccs_instance == 0x01 && ctrl.knob_back_slot == 2 && ctrl.ccs_back_slot == 2);
+    const nbt_capture_keys_layout none = {0x03, 0x01, 1, 1, NBT_CCS_SLOTS, NBT_CCS_SLOTS};
+    CHECK(nbt_capture_option_control(&none, &ctrl) == -1);
+    const nbt_capture_keys_layout layout = {0x03, 0x01, 1, 1, 2, 2};
+    CHECK(nbt_capture_option_control(&layout, &ctrl) == 0);
+
+    unsigned char msg[64];
+    const unsigned char down[7] = {0, 0, 1, 0, 0, 0, 0}, up[7] = {0, 0, 0, 0, 0, 0, 0};
+    const unsigned char back_down[7] = {0, 1, 0, 0, 0, 0, 0};
+    const unsigned char ccs_down[7] = {0, 0, 0, 1, 0, 0, 4}, ccs_up[7] = {0, 0, 0, 0, 0, 0, 4};
+    nbt_capture_packet pressed, released, back, ccs_pressed, ccs_released;
+    size_t n = build_dsi_most(msg, 0x80000001u, 0, 2, 1, 0xE5, 0x03, 0x0C47, 0x0C, down, 7);
+    CHECK(nbt_capture_classify_bytes(msg, n, &ctrl, &pressed) == 0 && pressed.hard_back_held);
+    n = build_dsi_most(msg, 0x80000001u, 0, 2, 1, 0xE5, 0x03, 0x0C47, 0x0C, up, 7);
+    CHECK(nbt_capture_classify_bytes(msg, n, &ctrl, &released) == 0 && released.has_hard_back &&
+          !released.hard_back_held);
+    n = build_dsi_most(msg, 0x80000001u, 0, 2, 1, 0xE5, 0x03, 0x0C47, 0x0C, back_down, 7);
+    CHECK(nbt_capture_classify_bytes(msg, n, &ctrl, &back) == 0 && back.has_hard_back &&
+          !back.hard_back_held); /* BACK is not OPTION */
+    n = build_dsi_most(msg, 0x80000001u, 0, 2, 1, 0xE5, 0x01, 0x0C20, 0x0C, ccs_down, 7);
+    CHECK(nbt_capture_classify_bytes(msg, n, &ctrl, &ccs_pressed) == 0 &&
+          ccs_pressed.hard_back_held);
+    n = build_dsi_most(msg, 0x80000001u, 0, 2, 1, 0xE5, 0x01, 0x0C20, 0x0C, ccs_up, 7);
+    CHECK(nbt_capture_classify_bytes(msg, n, &ctrl, &ccs_released) == 0 &&
+          ccs_released.has_hard_back && !ccs_released.hard_back_held);
+
+    nbt_capture_back_state st;
+    memset(&st, 0, sizeof(st));
+    int hold = 9;
+    st.keep_until_ms = 1000 + NBT_CAPTURE_BACK_KEEP_MS;
+    CHECK(nbt_capture_back_step(&st, &back, 1000, &hold) == NBT_CAPTURE_BACK_PASS && !hold);
+    CHECK(nbt_capture_back_step(&st, &pressed, 1100, &hold) == NBT_CAPTURE_BACK_KEPT && hold);
+    CHECK(nbt_capture_back_step(&st, &pressed, 1200, &hold) == NBT_CAPTURE_BACK_HELD && hold);
+    CHECK(nbt_capture_back_step(&st, &released, 1300, &hold) == NBT_CAPTURE_BACK_RELEASED && !hold);
+    CHECK(nbt_capture_back_step(&st, &ccs_pressed, 1400, &hold) == NBT_CAPTURE_BACK_KEPT && hold);
+    CHECK(nbt_capture_back_step(&st, &ccs_released, 1500, &hold) == NBT_CAPTURE_BACK_RELEASED &&
+          hold);
+
+    /* No OPTION slot on the knob: its messages are not OPTION's. */
+    const nbt_capture_keys_layout ccs_only = {0x03, 0x01, 1, 1, NBT_CCS_SLOTS, 2};
+    CHECK(nbt_capture_option_control(&ccs_only, &ctrl) == 0);
+    n = build_dsi_most(msg, 0x80000001u, 0, 2, 1, 0xE5, 0x03, 0x0C47, 0x0C, back_down, 7);
+    CHECK(nbt_capture_classify_bytes(msg, n, &ctrl, &back) == 0 && !back.has_hard_back);
     return 0;
 }
 
 int main(void) {
     if (test_control_format_parse_and_shmem() || test_classifier_and_escape() ||
         test_diag_ring_overrun() || test_capture_watch() || test_route_note_and_table() ||
-        test_table_published() || test_table_shown() || test_key_for_idrive() || test_back_keep()) {
+        test_table_published() || test_table_shown() || test_key_for_idrive() || test_back_keep() ||
+        test_option_keep()) {
         return 1;
     }
     puts("capture-test: OK");

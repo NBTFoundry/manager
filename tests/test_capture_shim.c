@@ -40,7 +40,9 @@ static size_t make_rotary_stream(unsigned char *buf, nbt_dsi_c_stream *s) {
     return 53;
 }
 
-static size_t make_hard_back_stream(unsigned char *buf, nbt_dsi_c_stream *s, uint8_t held) {
+/* The knob's hard key state (0xC47) with `slot` held or not: 1 BACK, 2 OPTION. */
+static size_t make_hard_key_stream(unsigned char *buf, nbt_dsi_c_stream *s, unsigned slot,
+                                   uint8_t held) {
     memset(buf, 0, 64);
     buf[8] = 0x01;
     buf[11] = 0x80;
@@ -53,13 +55,17 @@ static size_t make_hard_back_stream(unsigned char *buf, nbt_dsi_c_stream *s, uin
     m[19] = 0x0C;
     m[20] = 0x0C;
     m[28] = 7;
-    m[32 + 1] = held;
+    m[32 + slot] = held;
     memset(s, 0, sizeof(*s));
     s->capacity = 64;
     s->populated = 55;
     s->read_pos = 0;
     s->buffer = buf;
     return 55;
+}
+
+static size_t make_hard_back_stream(unsigned char *buf, nbt_dsi_c_stream *s, uint8_t held) {
+    return make_hard_key_stream(buf, s, 1u, held);
 }
 
 static void write_clock(const char *path, uint64_t ms) {
@@ -292,6 +298,51 @@ int main(int argc, char **argv) {
             (expect_active && (keep(0, NULL, &up) != 0 || up != 10100u))) {
             return 24; /* the knob's release goes through */
         }
+        keep(0, NULL, &up);
+    }
+
+    /* BACK and OPTION kept (NBT_CAPTURE_KEYS_SYMBOL), as a plugin of 0.40.2 or
+     * later asks for them; the BACK-only call above keeps OPTION for iDrive. */
+    {
+        nbt_capture_keep_keys_fn keep;
+        nbt_dsi_c_stream ks;
+        unsigned char kbuf[64];
+        uint64_t up = 7;
+        *(void **)&keep = dlsym(RTLD_DEFAULT, NBT_CAPTURE_KEYS_SYMBOL);
+        if (!keep) {
+            return 25;
+        }
+        write_clock(clock_path, 11000);
+        const uint32_t base = nbt_fake_dsi_base_count();
+        make_hard_key_stream(kbuf, &ks, 2u, 1);
+        DSIClientDataResponse(client_most, &ks);
+        make_hard_key_stream(kbuf, &ks, 2u, 0);
+        DSIClientDataResponse(client_most, &ks);
+        if (nbt_fake_dsi_base_count() != base + 2u) {
+            return 26; /* no keep: OPTION to iDrive */
+        }
+        if (keep(1, NULL, &up) != (expect_active ? 0 : -1)) {
+            return 27;
+        }
+        make_hard_key_stream(kbuf, &ks, 2u, 1);
+        DSIClientDataResponse(client_most, &ks);
+        DSIClientDataResponse(client_most, &ks);
+        if (nbt_fake_dsi_base_count() != base + (expect_active ? 2u : 4u)) {
+            return 28; /* the press and its repeat held */
+        }
+        make_hard_key_stream(kbuf, &ks, 2u, 0);
+        DSIClientDataResponse(client_most, &ks);
+        if (nbt_fake_dsi_base_count() != base + (expect_active ? 3u : 5u)) {
+            return 29; /* the knob's release goes through */
+        }
+        make_hard_back_stream(kbuf, &ks, 1);
+        DSIClientDataResponse(client_most, &ks);
+        if (nbt_fake_dsi_base_count() != base + (expect_active ? 3u : 6u) ||
+            (expect_active && keep(0, NULL, &up) != 1)) {
+            return 30; /* BACK kept too */
+        }
+        make_hard_back_stream(kbuf, &ks, 0);
+        DSIClientDataResponse(client_most, &ks);
     }
 
     nbt_capture_diag_shm snap;
