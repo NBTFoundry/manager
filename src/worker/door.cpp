@@ -112,17 +112,18 @@ int doorMain(const char *rootPath, int argc, char **argv) {
         if (!now.ok()) {
             return 1;
         }
-        group.poll(now.value(), iface, !closed);
+        group.poll(now.value(), iface, !closed && web.wifiAllowed(now.value()));
         if (!closed && (group.up() || group.gaveUp())) {
             wfdJob.shutdown(); // closes the MOST client; the group stays on
             closed = true;
         }
-        if (!web.listening() && now.value() >= nextListen) {
+        if (web.wifiAllowed(now.value()) && !web.listening() && now.value() >= nextListen) {
             (void)web.listen(iface, port);
             nextListen = now.value() + 1000;
         }
         // The CarPlay hotspot too, once up: a phone wireless projection keeps on it.
-        if (strcmp(iface, "lo") && !web.listeningOn("uap0") && now.value() >= nextAlso) {
+        if (web.wifiAllowed(now.value()) && strcmp(iface, "lo") && !web.listeningOn("uap0") &&
+            now.value() >= nextAlso) {
             (void)web.listenAlso("uap0", port);
             nextAlso = now.value() + 1000;
         }

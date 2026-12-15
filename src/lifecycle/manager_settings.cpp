@@ -25,6 +25,7 @@ const char *const kDeclarations[] = {
     "native_audio|Native audio|interrupt|interrupt,media",
     "theme|Theme|auto|auto,bmw,mini,supra",
     "phone_open|Open from phone|on|off,on",
+    "connection|Connection|auto|auto,wifi,usb,off",
 };
 
 int barrier(nbt_fs *fs) {
@@ -200,7 +201,6 @@ int shortcut(nbt_fs *fs, const char *key, const char *value) {
     }
     return replace(fs, NBT_FS_MANAGER_SHORTCUTS_NEXT, NBT_FS_MANAGER_SHORTCUTS, text, n);
 }
-
 int loadLegacy(nbt_fs *fs, nbt_settings *settings) {
     nbt_ccs_config config;
     if (!fs || !settings) {
@@ -219,7 +219,10 @@ int loadLegacy(nbt_fs *fs, nbt_settings *settings) {
     setValue(settings, "invert", config.invert);
     setValue(settings, "release", config.release);
     storage::ManagedRoot root(*fs);
-    setValue(settings, "phone_open", storage::PhoneStore(root).openEnabled());
+    storage::PhoneStore phones(root);
+    setValue(settings, "phone_open", phones.openEnabled());
+    strcpy(settings->items[nbt_settings_find(settings, "connection")].value,
+           storage::connectionModeCode(phones.connectionMode()));
     const int audio = nbt_settings_find(settings, "native_audio");
     if (audio >= 0 && nbt_manager_native_audio(fs)) {
         strcpy(settings->items[audio].value, "media");
@@ -238,10 +241,8 @@ int setLegacy(nbt_fs *fs, const char *key, const char *value) {
         errno = EINVAL;
         return -1;
     }
-    if (!strcmp(key, "phone_open") && (!strcmp(value, "on") || !strcmp(value, "off"))) {
-        storage::ManagedRoot root(*fs);
-        storage::PhoneStore phones(root);
-        return phones.initialize() && phones.setOpenEnabled(!strcmp(value, "on")) ? 0 : -1;
+    if (!strcmp(key, "phone_open") || !strcmp(key, "connection")) {
+        return managerPhoneSettingSet(fs, key, value);
     }
     if (!strcmp(key, "language")) {
         return language(fs, value);

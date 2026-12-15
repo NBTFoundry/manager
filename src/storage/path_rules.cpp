@@ -8,7 +8,8 @@ namespace nbt {
 namespace storage {
 
 bool PathPolicy::canCreate(PathKind kind) {
-    return kind == NBT_FS_PHONE_USB_ONLY_NEXT || kind == NBT_FS_PHONE_USB_NEXT ||
+    return kind == NBT_FS_PHONE_CONNECTION_NEXT || kind == NBT_FS_PHONE_USB_ONLY_NEXT ||
+           kind == NBT_FS_PHONE_USB_NEXT ||
            kind == NBT_FS_PHONE_USB_APPLE_NEXT || kind == NBT_FS_PHONE_UPLOAD ||
            kind == NBT_FS_PHONE_NEXT || kind == NBT_FS_DEVELOPER_NEXT ||
            kind == NBT_FS_PHONE_OPEN_NEXT || kind == NBT_FS_UPLOAD || kind == NBT_FS_CANDIDATE ||
@@ -55,7 +56,8 @@ bool PathPolicy::canUnlink(PathKind kind) {
 }
 
 bool PathPolicy::canReplace(PathKind from, PathKind to) {
-    return (from == NBT_FS_PHONE_USB_ONLY_NEXT && to == NBT_FS_PHONE_USB_ONLY) ||
+    return (from == NBT_FS_PHONE_CONNECTION_NEXT && to == NBT_FS_PHONE_CONNECTION) ||
+           (from == NBT_FS_PHONE_USB_ONLY_NEXT && to == NBT_FS_PHONE_USB_ONLY) ||
            (from == NBT_FS_PHONE_USB_NEXT && to == NBT_FS_PHONE_USB) ||
            (from == NBT_FS_PHONE_USB_APPLE_NEXT && to == NBT_FS_PHONE_USB_APPLE) ||
            (from == NBT_FS_REVIEW_PRESENTATION_NEXT && to == NBT_FS_REVIEW_PRESENTATION) ||

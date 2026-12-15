@@ -16,7 +16,8 @@ int keySection(const char *key) {
         int section;
     } kKeys[] = {{"theme", SectionDisplay},      {"invert", SectionController},
                  {"release", SectionController}, {"native_audio", SectionSound},
-                 {"phone_open", SectionPhone},   {"debug_log", SectionMaintenance}};
+                 {"phone_open", SectionPhone},   {"connection", SectionPhone},
+                 {"debug_log", SectionMaintenance}};
     for (size_t i = 0; i < sizeof(kKeys) / sizeof(kKeys[0]); ++i) {
         if (!strcmp(key, kKeys[i].key)) {
             return kKeys[i].section;

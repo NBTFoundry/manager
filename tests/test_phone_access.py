@@ -276,6 +276,28 @@ class PhoneAccessTests(unittest.TestCase):
             marker.write_bytes(again[:-2] + b'1\n')
             self.assertEqual(self.phone.request(host, 'POST', '/v1/wake'), (200, b'WAKE\topen\n'))
             self.assertEqual(self.phone.request(host, 'POST', '/v1/wake'), (200, b'WAKE\topen\n'))
+            # Connection mode applies to the running door within seconds:
+            # USB only and Off close its Wi-Fi listener, Auto reopens it.
+            for value in ('usb', 'off'):
+                self.assertEqual(self.command(f'SET manager connection {value}'), 'OK')
+                deadline = time.monotonic() + 5
+                while True:
+                    try:
+                        self.phone.request(host, 'GET', '/v1/apps')
+                    except OSError:
+                        break
+                    self.assertLess(time.monotonic(), deadline)
+                    time.sleep(0.05)
+                self.assertEqual(self.command('SET manager connection auto'), 'OK')
+                deadline = time.monotonic() + 5
+                while True:
+                    try:
+                        status, data = self.phone.request(host, 'GET', '/v1/apps')
+                        break
+                    except OSError:
+                        self.assertLess(time.monotonic(), deadline)
+                        time.sleep(0.05)
+                self.assertEqual((status, data), (200, b'APPS\t0\n'))
             # The door does not take the manager operation lock.
             import fcntl
             with (self.root / 'state/manager/operation.lock').open('a') as lock:

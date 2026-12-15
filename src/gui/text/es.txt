@@ -51,11 +51,14 @@ setting_release = Devolver el controlador
 setting_native_audio = Audio nativo
 setting_theme = Tema
 setting_phone_open = Abrir desde el teléfono
+setting_connection = Conexión
 value_audio_interrupt = Interrupción (mínimo 25)
 value_audio_media = Fuente multimedia
 value_on = activado
 value_off = desactivado
 value_automatic = Automático
+value_wifi_only = Solo Wi-Fi
+value_usb_only = Solo USB
 
 # Files (files_ui.cpp)
 files = Archivos

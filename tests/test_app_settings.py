@@ -172,7 +172,7 @@ class AppSettingsTests(unittest.TestCase):
         self.assertIn("key0000000000011=fghijklmnopq\n", values)
         self.assertEqual(values, (self.state / "settings").read_text())
         self.assertTrue(command("SETTINGS plain live").startswith("SETTINGS\t0\trestart"))
-        self.assertTrue(command("SETTINGS manager live").startswith("SETTINGS\t6\trestart"))
+        self.assertTrue(command("SETTINGS manager live").startswith("SETTINGS\t7\trestart"))
         for line in ("SETTINGS test unknown", "SETTINGS test live x"):
             self.assertEqual(command(line), "ERR invalid-command")
         # Exercise the largest environment: 12 values plus both paths,
@@ -290,17 +290,29 @@ class AppSettingsTests(unittest.TestCase):
         manager = self.root / "manager"
         log, old, conf = manager / "debug.log", manager / "debug.log.1", manager / "controller.conf"
         self.assertEqual(command("SETTINGS manager"),
-                         "SETTINGS\t6\tdebug_log|Debug log|off|off,on\tinvert|Invert knob|off|off,on"
+                         "SETTINGS\t7\tdebug_log|Debug log|off|off,on\tinvert|Invert knob|off|off,on"
                          "\trelease|Hand back controller|off|off,on"
                          "\tnative_audio|Native audio|interrupt|interrupt,media"
                          "\ttheme|Theme|auto|auto,bmw,mini,supra"
-                         "\tphone_open|Open from phone|on|off,on")
+                         "\tphone_open|Open from phone|on|off,on"
+                         "\tconnection|Connection|auto|auto,wifi,usb,off")
         # Open from phone: on unless switched off (state/manager/phone-open).
         self.assertEqual(command("SET manager phone_open off"), "OK")
         self.assertEqual((self.root / "state/manager/phone-open").read_text(), "off\n")
         self.assertIn("\tphone_open|Open from phone|off|off,on", command("SETTINGS manager"))
         self.assertEqual(command("SET manager phone_open on"), "OK")
         self.assertIn("\tphone_open|Open from phone|on|off,on", command("SETTINGS manager"))
+        # Connection mode: persisted, defaults to auto (state/manager/phone-connection).
+        for value in ("wifi", "usb", "off", "auto"):
+            self.assertEqual(command(f"SET manager connection {value}"), "OK")
+            self.assertEqual((self.root / "state/manager/phone-connection").read_text(),
+                             value + "\n")
+            self.assertIn(f"\tconnection|Connection|{value}|auto,wifi,usb,off",
+                          command("SETTINGS manager"))
+        self.assertEqual(command("SET manager connection direct"), "ERR settings")
+        (self.root / "state/manager/phone-connection").write_text("bogus\n")
+        self.assertIn("\tconnection|Connection|auto|", command("SETTINGS manager"))
+        self.assertEqual(command("SET manager connection auto"), "OK")
         # The theme: one line in manager/theme; anything else there is Automatic.
         self.assertEqual(command("SET manager theme supra"), "OK")
         self.assertEqual((manager / "theme").read_text(), "supra\n")

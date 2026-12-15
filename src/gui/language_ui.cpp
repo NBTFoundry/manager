@@ -122,6 +122,9 @@ const char *settingLabel(const UiController &ui, const nbt_setting &setting) {
         if (!strcmp(setting.key, "phone_open")) {
             return text(T_SETTING_PHONE_OPEN);
         }
+        if (!strcmp(setting.key, "connection")) {
+            return text(T_SETTING_CONNECTION);
+        }
     }
     return setting.label;
 }
@@ -134,7 +137,9 @@ const char *settingChoice(const UiController &ui, const char *choice) {
                     {"off", T_VALUE_OFF},
                     {"interrupt", T_VALUE_AUDIO_INTERRUPT},
                     {"media", T_VALUE_AUDIO_MEDIA},
-                    {"auto", T_VALUE_AUTOMATIC}};
+                    {"auto", T_VALUE_AUTOMATIC},
+                    {"wifi", T_VALUE_WIFI_ONLY},
+                    {"usb", T_VALUE_USB_ONLY}};
     for (size_t i = 0; ui.managerSettings() && i < sizeof(kChoices) / sizeof(kChoices[0]); ++i) {
         if (!strcmp(choice, kChoices[i].choice)) {
             return text(kChoices[i].text);

@@ -13,7 +13,13 @@ const uint64_t kAccessoryStartupMs = 5000; // the detached host acquires first
 }
 
 bool WebServer::startUsb() {
+    if (!storage::connectionAllowsUsb(storage::PhoneStore(worker_.root()).connectionMode())) {
+        usbPaused_ = true; // Connection: Wi-Fi only or Off; never claim the cable
+        usbModeBlocked_ = true;
+        return false;
+    }
     usbPaused_ = false;
+    usbModeBlocked_ = false;
     char id[33];
     storage::PhoneStore phones(worker_.root());
     // The door listens while App Manager is closed, for the apps that can ask
@@ -86,6 +92,7 @@ void WebServer::usbDetached(uint64_t now) {
     api_.usbDetached(now);
 }
 void WebServer::pollUsb(uint64_t now) {
+    (void)connectionMode(now); // apply a Settings change within a second
     if (!usbEnabled_ && !usbPaused_ && now >= nextUsbMs_) {
         (void)startUsb();
         nextUsbMs_ = now + (api_.door() ? 5000 : 30000);

@@ -183,8 +183,10 @@ class ManagerUiTests(unittest.TestCase):
         self.assertEqual((view.screen, view.items), (SECTIONS, SECTION_NAMES), view.text())
         view = self.send("down", "down", "down", "select")
         self.assertEqual((view.screen, view.title, view.items),
-                         (SETTINGS, "Pairing", ["Open from phone: on", "Add Phone", "Paired phones"]))
-        view = self.send("down", "select")
+                         (SETTINGS, "Pairing",
+                          ["Open from phone: on", "Connection: Automatic", "Add Phone",
+                           "Paired phones"]))
+        view = self.send("down", "down", "select")
         self.assertEqual(view.items, ["USB", "Wi-Fi", "Release USB", "Back"])
         view = self.send("down", "select", "address", "link")
         self.assertEqual(view.screen, PAIRING, view.text())
