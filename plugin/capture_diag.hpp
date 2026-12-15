@@ -17,6 +17,7 @@ struct CaptureDiagLogState {
     bool initialized;
     unsigned logFile; /* nbt_log_file() when the context was last logged */
     uint64_t mediaMs, keyMs;
+    bool live; /* the last poll read the shim's ring: its keys are known */
 };
 
 inline const char *captureDiagKind(unsigned kind) {
@@ -98,8 +99,10 @@ inline void pollCaptureDiag(CaptureDiagLogState &state) {
     if (nbt_capture_diag_read(NBT_CAPTURE_DIAG_PATH, &snap) != 0) {
         state.mediaMs = 0;
         state.keyMs = 0;
+        state.live = false;
         return;
     }
+    state.live = true;
     const unsigned file = nbt_log_file();
     if (!state.initialized || state.logFile != file) {
         nbt_logf("capture shim active pid=%d observer=%u", static_cast<int>(snap.pid),

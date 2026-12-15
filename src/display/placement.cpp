@@ -15,7 +15,7 @@ const uint64_t kBindMs = 10000u, kRetryMs = 250u, kCheckMs = 1000u;
 } // namespace
 
 Placement::Placement()
-    : surface_(0), overlay_(0), state_(Off), nextMs_(0), giveUpMs_(0), unbound_(0) {
+    : surface_(0), overlay_(0), state_(Off), nextMs_(0), giveUpMs_(0), placedMs_(0), unbound_(0) {
 }
 
 Placement::~Placement() {
@@ -32,6 +32,7 @@ void Placement::place(int surface, uint64_t nowMs) {
     state_ = Waiting;
     nextMs_ = nowMs; // LayerManager makes the surface about a second after the first post
     giveUpMs_ = nowMs + kBindMs;
+    placedMs_ = nowMs;
 }
 
 Placement::State Placement::service(uint64_t nowMs) {

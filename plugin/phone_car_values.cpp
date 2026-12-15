@@ -40,9 +40,8 @@ bool PhoneRuntime::onContext(void *self, const bmw::BasicString<unsigned short> 
     char text[2049];
     const bool read = gui::phoneCarText(value.data(), text, sizeof(text));
     runtime.contextSafe = read && gui::phoneContextSafe(text);
-    if (!read || !gui::phoneContextRead(text, runtime.context)) {
-        runtime.context = -1;
-    }
+    (void)gui::screenInfoRead(read ? text : NULL, runtime.screen); // nbt/gui/focus_loss.hpp
+    runtime.context = runtime.screen.context;
     runtime.contextMs = nowMs();
     return true;
 }
@@ -91,7 +90,13 @@ void PhoneRuntime::carValue(const bmw::BasicString<unsigned short> &value, const
     }
 }
 bool PhoneRuntime::carNeedsScreen() const {
-    return gui::phoneParking(gear, pdc) || (context >= 0 && !contextSafe) || call[0] || call[1];
+    return screenNeed() != NULL;
+}
+const char *PhoneRuntime::screenNeed() const {
+    return gui::phoneParking(gear, pdc)   ? "reverse or park assist"
+           : context >= 0 && !contextSafe ? "a camera or pairing screen"
+           : call[0] || call[1]           ? "a call"
+                                          : NULL;
 }
 } // namespace plugin
 } // namespace nbt

@@ -27,11 +27,21 @@ int GuiSession::pollHoldSignal(bool &shouldExit) {
     }
     const bool show = signal == SignalShow;
     const bool closing = signal == SignalAside && !ui_.installing();
-    nbt_logf("iDrive signal %s%s",
+    // What iDrive took the screen from, and since when (with the plugin's
+    // "focus lost" line, nbt/gui/focus_loss.hpp).
+    char front[sizeof(ui_.target) + 48] = "";
+    const bool app = panel_.active(display::kAppSurface) && ui_.target[0];
+    if (!show && (app || panel_.active(display::kManagerSurface))) {
+        const uint64_t ms = nowMs_ > panel_.placedMs() ? nowMs_ - panel_.placedMs() : 0;
+        snprintf(front, sizeof(front), "; %s on the panel for %llu.%u s",
+                 app ? ui_.target : "the manager", static_cast<unsigned long long>(ms / 1000u),
+                 static_cast<unsigned>(ms % 1000u / 100u));
+    }
+    nbt_logf("iDrive signal %s%s%s",
              show                    ? "show"
              : signal == SignalPause ? "pause"
                                      : "aside",
-             closing ? "; closing" : "");
+             front, closing ? "; closing" : "");
     if (!show) {
         endTouch();
         capture_.setOff();

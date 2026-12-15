@@ -90,7 +90,9 @@ Reset between runs with `rm debug.log debug.log.1; touch debug.log; chmod 600 de
 | --- | --- | --- |
 | Turn and push the knob in the manager | Nothing happens in iDrive underneath | `plugin ... blank state focus 1` |
 | BACK on the manager's top screen | The manager handles it; iDrive stays on the blank state | `plugin ... parent state focus 1`, then `hold` |
-| NAV, MEDIA, a Check Control warning, reverse camera | The manager closes (or hides during an installation) and iDrive shows its screen | `plugin ... aside`, `gui ... iDrive signal aside; closing` |
+| NAV, MEDIA, a Check Control warning, reverse camera | The manager closes (or hides during an installation) and iDrive shows its screen | `plugin ... aside`, `gui ... iDrive signal aside; the manager on the panel for <s> s; closing` |
+| The same, then read the log | One line says what iDrive went to and why: `driver key` for NAV or MEDIA, `car: ...` for reverse, `unasked` for a warning; the screen numbers and names of this firmware | `plugin ... focus lost (<cause>): manager held <s> s; screen <ours> -> <iDrive's> ...` |
+| Drive off with the manager or an application on screen (a market with iDrive's moving-car lock for apps) | If iDrive takes the screen: `unasked`, the speed, and the screen it went to (the entry's list, 20, would fit the lock) | `plugin ... focus lost (unasked): ... speed <n>` |
 | Same during an installation, then select the entry | The window hides, then comes back | `gui ... iDrive signal aside`, `plugin ... show`, `gui ... iDrive signal show` |
 | Leave the manager by any means | iDrive returns to the list holding the entry | `plugin ... release` |
 | Open a popup, then select the entry | At most four retries, then iDrive is left alone | repeated `hold` |

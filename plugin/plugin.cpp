@@ -21,6 +21,7 @@
 #include "car_data.hpp"
 #include "car_language.hpp"
 #include "focus_events.hpp"
+#include "focus_loss_poll.hpp"
 #include "framework.hpp"
 #include "launcher_spawn.hpp"
 #include "media_focus.hpp"
@@ -80,6 +81,7 @@ void signalGui(nbt::gui::HoldSignal signal) {
 
 // The focus events and the next poll, for the manager's hold and an application's.
 void sendFocus(bmw::PluginApp *app, unsigned actions) {
+    nbt::plugin::focusActionsSent(actions, nowMs());
     nbt::plugin::holdFocusEvents(app, actions);
     if ((actions & nbt::gui::HoldPoll) && !polling) {
         polling = true;
@@ -169,6 +171,7 @@ void runnablePoll(void *) {
             apply(instance, ours ? static_cast<unsigned>(nbt::gui::HoldRelease) : 0u);
         }
         nbt::plugin::pollCaptureDiag(captureDiagState);
+        nbt::plugin::pollFocusLoss(now, phoneRuntime, captureDiagState);
         const bool safe = phoneRuntime.contextSafe &&
                           !nbt::gui::phoneParking(phoneRuntime.gear, phoneRuntime.pdc);
         apply(instance, mediaFocus.holdActions(*hold, now, running, captureDiagState.mediaMs,
@@ -217,11 +220,8 @@ bool openManager(void *object, const bmw::Parcel &) {
 bool onBlankFocus(void *, const bmw::Parcel &parcel) {
     bool focused = false;
     parcel.readBool(focused);
-    nbt_logf("blank state focus %d", focused ? 1 : 0);
     const uint64_t now = nowMs();
-    if (!focused && hold->blank && hold->shown) {
-        mediaFocus.lost(now, phoneRuntime.contextSafe ? phoneRuntime.context : -1);
-    }
+    nbt::plugin::blankFocus(focused, now, *hold, *appHold, phoneRuntime, mediaFocus);
     hold->focus(nbt::gui::HoldBlank, focused, now);
     appHold->focus(nbt::gui::HoldBlank, focused, now);
     return true;
@@ -230,7 +230,7 @@ bool onBlankFocus(void *, const bmw::Parcel &parcel) {
 bool onParentFocus(void *object, const bmw::Parcel &parcel) {
     bool focused = false;
     parcel.readBool(focused);
-    nbt_logf("parent state focus %d", focused ? 1 : 0);
+    nbt::plugin::parentFocus(focused, nowMs());
     hold->focus(nbt::gui::HoldParent, focused, nowMs());
     appHold->focus(nbt::gui::HoldParent, focused, nowMs());
     if (focused) {

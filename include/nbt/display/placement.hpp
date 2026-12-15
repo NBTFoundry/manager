@@ -35,6 +35,9 @@ public:
     int surface() const {
         return surface_;
     }
+    uint64_t placedMs() const { // the last place()
+        return placedMs_;
+    }
     bool active(int surface) const { // placed, on the panel or on its way
         return surface_ == surface && (state_ == Waiting || state_ == OnPanel);
     }
@@ -51,6 +54,7 @@ private:
     State state_;
     uint64_t nextMs_;
     uint64_t giveUpMs_;
+    uint64_t placedMs_;
     unsigned unbound_; // checks in a row that found the surface without a window
 };
 

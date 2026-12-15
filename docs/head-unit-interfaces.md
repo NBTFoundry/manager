@@ -423,6 +423,44 @@ iDrive's screen ([controller-input.md](controller-input.md)). Event 54, popup
 53 and its state stay declared, unused, so the plugin's states keep their
 numbers.
 
+### iDrive taking the screen by itself
+
+Static findings in `HmiMain3D` (NBTevo_Y21432J, strings and the dynamic
+symbols; not confirmed at run time), from a report on NBTevo_O18184I (manager
+0.40.x, a G01): the manager and Gauges closed while driving, iDrive back on a
+screen of its own, no popup; the plugin saw only its blank state lose focus.
+
+- **Screen numbers.** `hmi.graphicalContext`'s `visibleContext` is iDrive's
+  HMI state id: the welcome screen 1171 is state `0x493`
+  (`CHmiWelcomeActivity`), the list holding the entry is 20 (the XML's
+  `insertStateID`), the plugin's own states showed as 50002 in the car's log
+  (Y21432J). The ids are numbers built into `HmiMain3D`: no table names them
+  (state names such as `ST_CarPlay` appear only as log strings next to code
+  constants), and they differ between firmwares. O18184I, the report's, is
+  not among the firmwares at hand, so its context 523 has no name yet. The
+  same value carries `widgetType`, `menuTitle` and `appType`
+  ([car-data-properties.tsv](car-data-properties.tsv)): what names a screen
+  in the log.
+- **The moving-car lock for apps.** `CRhmiSpeedlockServer` (`IRhmiSpeedlockService`,
+  provisioned per market, issue #7) applies speedlock modes to RHMI
+  applications. In mode "LeaveApp", `CRhmiActivityBase::onSpeedlockChanged`
+  moves an application's focused state to its hook state ("switching to hook
+  state %u (from state %u)"; the state its menu entry hangs from, as
+  `CAppStubMenuEntry` logs it: "in menu %d (hook state %d, ...)"), and
+  `CFocusEvent::performInternal` refuses the application's focus events while
+  it lasts ("Speedlock 'LeaveApp' active - Not opening RHMI state %d!"); a
+  "BlankScreen" mode draws `LT_State_A4A:Speedlock` over the state instead,
+  and entry buttons get the enabling condition `NOT_SPEEDLOCKED`. No car data
+  property gives the lock's state (none in the catalogue); reading it means
+  calling into the server's object, which the plugin does not do. These are
+  `HmiMain3D`'s own trace strings; whether they reach `sloginfo` was not seen
+  (none in the car's logs, a market without the lock).
+- **What the plugin sees.** Only its state's focus callback (a bool) and the
+  car data it subscribes to: the screen after the loss, the speed, gear, park
+  assist, calls, and the capture shim's native keys. The `focus lost` line
+  (`nbt/gui/focus_loss.hpp`) logs them; iDrive on the entry's list (20) right
+  after, with the car moving and no key, would fit the lock.
+
 ### iDrive's call screen
 
 Static findings (NBTevo_Y21432J, strings and disassembly; nothing here is

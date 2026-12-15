@@ -3,6 +3,7 @@
 #define NBT_PLUGIN_PHONE_RUNTIME_HPP
 #include "framework.hpp"
 #include "nbt/bridge_hold.h"
+#include "nbt/gui/focus_loss.hpp"
 #include "nbt/gui/hmi_hold.hpp"
 #include "nbt/gui/phone_show.hpp"
 #include "nbt/gui/phone_wake.hpp"
@@ -27,6 +28,7 @@ struct PhoneRuntime {
     bool speedKnown, contextSafe, opening;
     gui::PhoneShow bare; // the manager's window over iDrive's screen, without a hold
     gui::PhoneWake request;
+    gui::ScreenInfo screen; // `context`'s layout, title and application type (the log)
     PhoneDisplayProbe display;
     void start(bmw::PluginApp *instance, uint64_t now);
     void stop();
@@ -50,6 +52,9 @@ struct PhoneRuntime {
     /* The car needs iDrive's screen: reverse gear, park assist, a camera view
      * or a call (gui::AppReturn waits for it to pass). */
     bool carNeedsScreen() const;
+    /* Why, for the log ("reverse or park assist", "a camera or pairing screen",
+     * "a call"), else NULL. */
+    const char *screenNeed() const;
     void answer(gui::PhoneWake &wake, gui::PhoneWakeState state, const char *why);
     static bool onSpeed(void *, const bmw::BasicString<unsigned short> &);
     static bool onContext(void *, const bmw::BasicString<unsigned short> &);

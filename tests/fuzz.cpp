@@ -21,6 +21,7 @@
 #include "nbt/gamepad/input.hpp"
 #include "nbt/gamepad/reports.hpp"
 #include "nbt/gui/car_language.hpp"
+#include "nbt/gui/focus_loss.hpp"
 #include "nbt/gui/phone_wake.hpp"
 #include "nbt/gui/shortcut_record.hpp"
 #include "nbt/gui/text.hpp"
@@ -404,6 +405,10 @@ std::vector<std::vector<uint8_t>> seeds(Target target) {
         break;
     case PhoneContext:
         addSeed(&out, "{\"speedActual\":0}");
+        addSeed(&out,
+                "{\"graphicalContext\":{\"visibleContext\":523,\"focusIndex\":0,\"listIndex\":-1,"
+                "\"widgetType\":\"LT_Table_ID6L_Pad_Title\",\"menuTitle\":\"Menu\",\"appType\":"
+                "\"0\"}}");
         break;
     case Control:
         addSeed(&out, "HELLO 1\nSTATUS\nLIST\nQUIT\n");
@@ -857,6 +862,12 @@ void runOne(Target target, const std::vector<uint8_t> &input, FILE *scratch,
         (void)nbt::gui::phoneWakeParse(text, input.size(), wake);
         (void)nbt::gui::phoneContextSafe(text);
         (void)nbt::gui::phoneSpeed(text, speed);
+        nbt::gui::ScreenInfo screen;
+        if (nbt::gui::screenInfoRead(text, screen) &&
+            (strlen(screen.widget) >= sizeof(screen.widget) ||
+             strlen(screen.title) >= sizeof(screen.title))) {
+            abort();
+        }
         break;
     }
     case Control: {

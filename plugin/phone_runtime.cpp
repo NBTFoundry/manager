@@ -61,6 +61,7 @@ void PhoneRuntime::start(bmw::PluginApp *instance, uint64_t now) {
     display.blocking = 0;
     display.why = NULL;
     context = gear = pdc = -1;
+    (void)gui::screenInfoRead(NULL, screen);
     for (unsigned i = 0; i < kWatched; ++i) {
         bmw::BasicString<char> name(kWatch[i].name);
         bmw::CdsDelegate handler = {this, kWatch[i].handler};

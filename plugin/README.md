@@ -63,6 +63,18 @@ writes every HMI thread to the debug log (`hmi_threads.cpp`), again at 10 s,
 and the plugin drops the hold, so iDrive can never be left frozen behind a
 focus event.
 
+When iDrive takes the blank state from the manager's window or from an
+application holding iDrive, and neither the plugin (its release) nor BACK did
+it, the debug log gets one line about 1.5 s later, once iDrive's new screen is
+known (`focus_loss_poll.cpp`, `nbt/gui/focus_loss.hpp`): the cause (`car:`
+reverse, a camera or a call; `driver key`, a native key the capture shim saw
+up to 1.5 s before; else `unasked`, iDrive by itself), who held it and for how
+long, iDrive's screen before and after (`hmi.graphicalContext`: state id,
+layout, application type, title), the speed and the last key. One line per
+10 s at most. The GUI's `iDrive signal pause|aside` line names what was on
+its panel and for how long. The plugin reads nothing else of iDrive for it:
+its moving-car lock for apps has no car data and is not read.
+
 The launcher verifies a provisioned manager slot, supervises the GUI and worker,
 and recovers an interrupted candidate trial. A managed lock prevents repeated
 selections from opening another window while one is active. If the GUI dies, the
