@@ -557,6 +557,11 @@ static void tunnel(void) {
     const uint8_t longest[kTunnelRequestMax + 1] = {0x22};
     assert(tunnelFrame(0x12, longest, kTunnelRequestMax, frame, sizeof(frame)) == kTunnelFrameMax);
     assert(!tunnelFrame(0x12, longest, kTunnelRequestMax + 1, frame, sizeof(frame)));
+    // A 28-byte routine start (headlight control) frames whole.
+    uint8_t routine[28] = {0x31, 0x01, 0x30, 0x00};
+    assert(tunnelFrame(0x43, routine, sizeof(routine), frame, sizeof(frame)) == 9 + 28 &&
+           frame[6] == 0x43 && frame[7] == 0 && frame[8] == 28 &&
+           !memcmp(frame + 9, routine, sizeof(routine)));
     assert(!tunnelFrame(0x12, read, 0, frame, sizeof(frame)));
     assert(!tunnelFrame(0x12, read, 3, frame, 11));
 
