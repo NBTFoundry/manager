@@ -91,11 +91,12 @@ the head unit is uncoded.
 The installer reads the three values itself on every Connect, with iDrive's
 coding shell (`sysetshellevo`, `dumpc`; head-unit-interfaces.md, "Coding for
 apps"), and falls back to `--plugin-status` (on `not-coded`, the coding step)
-when it cannot. When a value is `nicht_aktiv` it offers **Code for apps**:
-after the user confirms, it saves the values found to
-`/var/opt/nbt-manager-coding/backup`, sets them to `aktiv`, reads them back and
-offers the head unit restart that applies them. **Restore coding** puts the
-saved values back. Installer `core/src/coding.rs`.
+when it cannot. Uncoded: it tells the owner to code the three values with
+BimmerCode (expert mode) or E-Sys. **Code for apps** and **Restore coding**
+(writes through the coding shell) are off since a Supra's coding turned faulty
+after them; a head unit with the installer's backup
+(`/var/opt/nbt-manager-coding/backup`) gets a note to check its coding.
+Installer `core/src/coding.rs`.
 
 ## Launcher
 

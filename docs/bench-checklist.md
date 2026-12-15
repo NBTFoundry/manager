@@ -428,6 +428,14 @@ Settings > Maintenance > Tools, after Status. Record `mount`, `pidin arg` and `l
 
 ## 12b. Coding for apps (installer)
 
+**Code for apps and Restore coding are off** (installer `coding::WRITES`): on a
+Supra the values were off after the restart and the coding faulty
+(head-unit-interfaces.md, "Coding for apps"). Only the Connect rows run now;
+the write rows are the proof needed before turning writes on again, on a bench
+unit or a car whose owner has BimmerCode's backup and recovery at hand. A
+write passes only if, after the restart, the values are still `aktiv` and
+BimmerCode or E-Sys reads the coding as sound.
+
 The installer's coding tools (installer README, "Coding for apps"); debug log
 on in the installer. Before writing on a coded BMW, set `A4A_REMOTE_APPS` to
 `nicht_aktiv` with BimmerCode or E-Sys and restart, so App Manager is gone.
@@ -435,6 +443,8 @@ on in the installer. Before writing on a coded BMW, set `A4A_REMOTE_APPS` to
 | Action | Expected |
 | --- | --- |
 | Connect, coded car | The details show `Coding read:` with three `setc …=AKTIV` lines and `Coded for apps`; the window says "coded for apps"; no Code for apps button. Anything else: record the raw `Coding read` line |
+| Connect, uncoded car (writes off) | "Not coded for apps" with the BimmerCode (expert mode) or E-Sys steps; no Code for apps or Restore coding button |
+| Connect, a car Code for apps ran on | The note to check HU_NBT's coding with BimmerCode or E-Sys |
 | Connect, one value `nicht_aktiv` | The log says which value is off; **Code for apps…** shown |
 | Code for apps…, confirm | Four steps; the details hold the script and `#SET RESULT: SUCCESS`, `#LAST STORED CHANGE_ID=`; "Coded for apps"; the restart question |
 | Restart, Connect | Coded; App Manager in iDrive; **Restore coding…** shown |
@@ -452,7 +462,7 @@ then these rows. NBT-AAD's notes are the reference for what differs.
 | --- | --- |
 | Installer, Connect and Enable SSH | The gateway answers discovery; SSH opens, or activation enables it |
 | Panel size | The debug log's panel size (NBT-AAD's Toyota default is 1280x480, the SDK's desktop size): the menu fills it, drawn at the panel's own size (`the menu drawn at 1440x540` or `1280x480`, density 2), apps report the same size |
-| Coding | Connect reads `NICHT_AKTIV` three times and offers Code for apps; after it and a restart, App Manager appears (section 12b) |
+| Coding | Connect reads `NICHT_AKTIV` three times and gives the BimmerCode or E-Sys steps (Code for apps is off: section 12b); after coding with BimmerCode and a restart, App Manager appears |
 | iDrive entry | App Manager in the Toyota menu. NBT-AAD reports one firmware (NBTevo_T22181I, Middle East) whose HmiMain3D never loads a plugin: record the firmware |
 | Controller and buttons | Which hard keys reach the manager; MENU closes it, BACK goes back |
 | Phone opens the manager | App Manager closed, car stopped, an install from the phone with iDrive on home, navigation, media and the welcome screen in turn: the manager shows each time with no key press (`the manager shown over iDrive's screen <n>`), BACK returns to that screen (from the welcome screen: iDrive's menu, after `MENU ... handed to it` and `key for iDrive` pressed and released; Bluetooth connects while the manager is open); over Android Auto (ours): closing returns to it (`asked to come back`); an application started from the list on screen: the manager comes in front (`iDrive signal front`), closing returns to the application; reverse with the manager open: aside at once; a second try right after a refused one is tried anew; Top View: `phone wake busy`, iDrive untouched |

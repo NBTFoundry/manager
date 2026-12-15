@@ -524,9 +524,44 @@ library code):
 - HmiMain3D reads coding at start: a head unit restart (`OnOffDSICommander
   appreset`) applies a change, as BimmerCode's head unit reset does.
 
-The installer reads these values on Connect and offers Code for apps
-(installer `core/src/coding.rs`). Not yet confirmed on a car: the exact
-`dumpc` output, piped input, and `on -f hu-omap` from `hu-jacinto`.
+The installer reads these values on Connect (installer `core/src/coding.rs`).
+Not yet confirmed on a car: the exact `dumpc` output, piped input, and `on -f
+hu-omap` from `hu-jacinto`.
+
+**Writing coding through the shell is unsafe; the installer's Code for apps
+and Restore coding are off.** Car report (2025 GR Supra, NBTevo_T23235J,
+December 2026): after `setc …=AKTIV`, `store`, the values read back `aktiv`
+at once, every attempt; after the head unit restart they were off again,
+and BimmerCode then reported the head unit's coding as faulty. BimmerCode's
+recovery repaired it, the three values coded `aktiv` there held, and App
+Manager appeared. What the firmware shows (NBTevo_Y21432J, library code):
+
+- `sysetshellevo` is the settings service's developer shell: `store` sends
+  the session's changes to the settings server (`SysetSrv`, DSI
+  `DSYSSysetClientStore`, "Store will be executed only in 'FullyOperable'
+  state") with a change id. It carries no checksum, hash or signature code.
+  The settings server itself is not in `/opt` (not on the HMI processor's
+  file system), so its start-up checks were not read.
+- The settings client falls back to compiled defaults when stored coding
+  does not validate (`Defaults returned`, `Version mismatch`, `Invalid id`,
+  `Invalid size`; server errors `ERRSRV_WRONGVERSION_CB`,
+  `ERRSRV_WRONGSIZE_CB`, `ERRSRV_WRONGID_CB`). Whether the three values'
+  defaults are `NICHT_AKTIV` was not read; the car read as not coded after
+  the restart.
+- The diagnostic application checks a coding signature sent by the tester
+  (`NbtEvoOmapDiagHUHighApp`: `checkSignatureCoding`, a decrypted signature
+  compared with a hash of the data). BMW coding jobs write a checksum or
+  signature with each coding block (general BMW practice, not traced in this
+  firmware).
+
+Most likely cause (medium confidence): `setc` + `store` change a coding
+block's value without the checksum or signature a diagnostic coding job writes
+with it, so at the next start the head unit finds the stored coding
+inconsistent, marks it faulty and runs on defaults (`NICHT_AKTIV`). Less
+likely: the change reached only a copy that the head unit's master copy
+overwrote at start, flagged as a mismatch. Either way only a diagnostic coding
+job (BimmerCode, E-Sys) codes these values safely. `setk` (custom keys such as
+`SYS_DEBUG`, not coding) is not affected.
 
 ### Car data calls
 
