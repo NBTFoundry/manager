@@ -152,6 +152,7 @@ size_t UiController::itemCount() const {
     case RestartIdrive:
     case Uninstall:
     case SshConfirm:
+    case SpeedlockConfirm:
         return 2;
     case Review: // a batch's rows, Cancel, then Install all once listed
         return inBatch() ? batchRows() + (batch.count ? 2u : 1u) : 2u;

@@ -40,7 +40,8 @@ const char *screenName(Screen screen) {
                                         "settings-sections",
                                         "shortcuts",
                                         "shortcut-pick",
-                                        "pair-method"};
+                                        "pair-method",
+                                        "speedlock-confirm"};
     return static_cast<unsigned>(screen) < sizeof(names) / sizeof(names[0]) ? names[screen]
                                                                             : "unknown";
 }

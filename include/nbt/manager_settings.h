@@ -87,6 +87,9 @@ size_t nbt_manager_shortcut_texts(nbt_fs *fs, unsigned char *out, size_t size);
 /* 1 when native_audio is media, else 0 (also when unreadable). */
 int nbt_manager_native_audio(nbt_fs *fs);
 
+/* 1 when speedlock_bypass is on, else 0 (off by default or unreadable). */
+int nbt_manager_speedlock_bypass(nbt_fs *fs);
+
 /* Returns -1 when the debug log's state cannot be read. */
 int nbt_manager_settings_load(nbt_fs *fs, nbt_settings *settings);
 /* Sets one of the settings above to one of its choices. */

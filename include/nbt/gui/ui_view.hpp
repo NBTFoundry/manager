@@ -60,6 +60,7 @@ enum Screen {
     Shortcuts,        // Settings > App shortcuts (shortcut_ui.hpp)
     ShortcutPick,     // one entry: its application, Move up, Move down
     PairMethod,
+    SpeedlockConfirm, // Bypass app speedlock?
 };
 enum Key { KeyUp, KeyDown, KeySelect, KeyBack, KeyOption };
 enum ItemStyle { ItemEntry, ItemAction };

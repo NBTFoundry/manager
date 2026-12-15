@@ -25,6 +25,7 @@ const char *const kDeclarations[] = {
     "native_audio|Native audio|interrupt|interrupt,media",
     "theme|Theme|auto|auto,bmw,mini,supra",
     "phone_open|Open from phone|on|off,on",
+    "speedlock_bypass|App speedlock bypass|off|off,on",
 };
 
 int barrier(nbt_fs *fs) {
@@ -220,6 +221,7 @@ int loadLegacy(nbt_fs *fs, nbt_settings *settings) {
     setValue(settings, "release", config.release);
     storage::ManagedRoot root(*fs);
     setValue(settings, "phone_open", storage::PhoneStore(root).openEnabled());
+    setValue(settings, "speedlock_bypass", nbt_manager_speedlock_bypass(fs));
     const int audio = nbt_settings_find(settings, "native_audio");
     if (audio >= 0 && nbt_manager_native_audio(fs)) {
         strcpy(settings->items[audio].value, "media");
@@ -257,22 +259,20 @@ int setLegacy(nbt_fs *fs, const char *key, const char *value) {
         errno = EINVAL;
         return -1;
     }
-    if (!strcmp(key, "native_audio")) {
+    if (!strcmp(key, "native_audio") || !strcmp(key, "theme")) {
         const size_t n = strlen(value);
         char text[16];
-        memcpy(text, value, n); // a declared choice: at most "interrupt"
+        memcpy(text, value, n);
         text[n] = '\n';
-        return replace(fs, NBT_FS_MANAGER_NATIVE_AUDIO_NEXT, NBT_FS_MANAGER_NATIVE_AUDIO, text,
-                       n + 1);
-    }
-    if (!strcmp(key, "theme")) {
-        const size_t n = strlen(value);
-        char text[model::kThemeFileMax + 1];
-        memcpy(text, value, n); // a declared choice: at most "supra"
-        text[n] = '\n';
-        return replace(fs, NBT_FS_MANAGER_THEME_NEXT, NBT_FS_MANAGER_THEME, text, n + 1);
+        const bool audio = !strcmp(key, "native_audio");
+        return replace(fs, audio ? NBT_FS_MANAGER_NATIVE_AUDIO_NEXT : NBT_FS_MANAGER_THEME_NEXT,
+                       audio ? NBT_FS_MANAGER_NATIVE_AUDIO : NBT_FS_MANAGER_THEME, text, n + 1);
     }
     const int on = !strcmp(value, "on");
+    if (!strcmp(key, "speedlock_bypass")) {
+        return replace(fs, NBT_FS_MANAGER_SPEEDLOCK_BYPASS_NEXT, NBT_FS_MANAGER_SPEEDLOCK_BYPASS,
+                       on ? "on\n" : "off\n", on ? 3u : 4u);
+    }
     if (!strcmp(key, "debug_log")) {
         return debugLog(fs, on);
     }

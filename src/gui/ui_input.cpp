@@ -149,7 +149,22 @@ int UiController::press(Key key) {
             focus = settingIndex;
             return 1;
         }
+        if (managerSettings() && !strcmp(settings.items[settingIndex].key, "speedlock_bypass") &&
+            !strcmp(settings.items[settingIndex].choices[focus], "on") &&
+            strcmp(settings.items[settingIndex].value, "on")) {
+            go(SpeedlockConfirm); // focus 0 is "No"
+            return 1;
+        }
         strcpy(settingValue, settings.items[settingIndex].choices[focus]);
+        queued = R_SET;
+        return 1;
+    case SpeedlockConfirm:
+        if (key == KeyBack || focus == 0 || settingIndex >= settings.count) {
+            go(Settings);
+            focus = settingIndex;
+            return 1;
+        }
+        strcpy(settingValue, "on");
         queued = R_SET;
         return 1;
     case Pairing:

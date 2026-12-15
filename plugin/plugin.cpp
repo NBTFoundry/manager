@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// PluginApp ABI bridge (reconstructed from the target libraries). The entry starts the launcher
-// and holds iDrive on an inert state while the manager is shown (nbt/gui/hmi_hold.hpp). Callbacks
-// and runnables run on the app's thread; focus events on the sender thread (focus_events.hpp).
+// PluginApp ABI bridge (reconstructed from the target libraries).
 #include "nbt/gui/hmi_hold.hpp"
 #include "nbt/log.h"
 
@@ -27,6 +25,7 @@
 #include "media_focus.hpp"
 #include "phone_runtime.hpp"
 #include "shortcut.hpp"
+#include "speedlock_bypass.hpp"
 
 using nbt::plugin::guiRunning;
 using nbt::plugin::logError;
@@ -64,7 +63,7 @@ nbt::plugin::CarData carData;
 nbt::plugin::CaptureDiagLogState captureDiagState;
 nbt::plugin::MediaFocus mediaFocus;
 bool requestOpen(bmw::PluginApp *app, bool phone = false);
-bool openToReturn() { // an application the manager shows comes back (app_return_poll.hpp)
+bool openToReturn() {
     return requestOpen(instance, false);
 }
 
@@ -186,6 +185,7 @@ void runnablePoll(void *) {
                                        phoneRuntime.opening,
                                    hold->blank && hold->phase == nbt::gui::HoldIdle, &openToReturn);
         nbt::plugin::pollShortcutEntries(instance, now);
+        nbt::plugin::pollSpeedlockBypass(now);
         carLanguage.poll(now);
         carData.poll(now);
         if (!polling) {
@@ -325,6 +325,6 @@ struct PluginAppInfo {
                               const bmw::Bundle &);
     void (*destroy)(void *);
 };
-__attribute__((visibility("default"))) PluginAppInfo pluginAppInfo = {
-    1, 0, "App Manager", "NBT Manager", 1, &create, &destroy};
+__attribute__((visibility("default")))
+PluginAppInfo pluginAppInfo = {1, 0, "App Manager", "NBT Manager", 1, &create, &destroy};
 }
