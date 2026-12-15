@@ -302,11 +302,9 @@ static int parseAppSet(UiController &ui, const char *reply, const char *head, un
     }
     return 0;
 }
-
 int ReplyParser::parseRunning(UiController &ui, const char *reply) {
     return parseAppSet(ui, reply, "RUNNING", ui.running, ui.appStatus);
 }
-
 int ReplyParser::parseServices(UiController &ui, const char *reply) {
     return parseAppSet(ui, reply, "SERVICES", ui.service, NULL);
 }
