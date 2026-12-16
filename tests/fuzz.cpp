@@ -15,6 +15,7 @@
 #include "nbt/core/span.hpp"
 #include "nbt/core/unique_fd.hpp"
 #include "nbt/crypto/ec_public_key.hpp"
+#include "nbt/diag/standstill.hpp"
 #include "nbt/diag_policy.h"
 #include "nbt/diag_wire.h"
 #include "nbt/files_policy.h"
@@ -696,6 +697,7 @@ std::vector<std::vector<uint8_t>> seeds(Target target) {
         addSeed(&out, "1700000000000 12 android-auto peek\n");
         addSeed(&out, "12 aside\n");
         addSeed(&out, "7 {\"gear\":2}\n");
+        addSeed(&out, "7 {\"speedActual\":0}\n");
         break;
     case BridgeStatus:
         addSeed(&out, "00000000000000000001 ready\n");
@@ -1092,6 +1094,16 @@ void runOne(Target target, const std::vector<uint8_t> &input, FILE *scratch,
         }
         if (!nbt_cds_value_parse(line, input.size(), &sequence, value) &&
             nbt_cds_value_format(sequence, value, out, sizeof(out)) < 0) {
+            abort();
+        }
+        // The diagnostics' speed line read twice: the same sequence is never a new 0.
+        nbt::diag::Standstill standstill;
+        const int size = static_cast<int>(std::min<size_t>(input.size(), 4096));
+        standstill.sample(line, size, 1);
+        standstill.sample(line, size, 2);
+        char why[200];
+        standstill.describe(2, why, sizeof(why));
+        if (standstill.still(2) || strlen(why) >= sizeof(why) - 1) {
             abort();
         }
         nbt::gui::ShortcutRecord shortcut; // the App shortcut record: parsed formats back

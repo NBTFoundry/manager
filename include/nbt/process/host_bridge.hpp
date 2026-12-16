@@ -13,7 +13,8 @@
  *    Direct group on);
  *  - `diag` (1.8): the application's socket (the child's fd 10) and the
  *    service answering it (process/diag_service.hpp); a policy that may clear
- *    fault codes adds driving.speedActual to the car data it asks for;
+ *    fault codes or control adds driving.speedActual to the car data it asks
+ *    for;
  *  - `companion` (1.9): the page file it creates (the child's fd 11), and
  *    the phone's events, both removed at the start and the end;
  *  - `someip` (1.18): the application's socket (the child's fd 14) and the

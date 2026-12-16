@@ -2,8 +2,6 @@
 #include "nbt/process/diag_service.hpp"
 
 #include "nbt/diag_wire.h"
-#include "nbt/gui/car_data_relay.hpp"
-#include "nbt/gui/phone_wake.hpp"
 #include "nbt/log.h"
 #include "nbt/storage/path_open.hpp"
 #include "nbt/util.h"
@@ -30,13 +28,16 @@ const char kGateway[] = "169.254.21.3:6801";
 const uint16_t kLoopbackLock = 42861;
 const uint64_t kIdleMs = 150, kHoldMs = 1000;
 const int kLeaseWaitMs = 2000;
+// Why a change waiting for the car to stand still was refused, at most this often.
+const uint64_t kRefusedLogMs = 10000;
 
 } // namespace
 
 DiagService::DiagService()
-    : fs_(NULL), app_(), dir_(), policy_(), fd_(-1), wake_(), lockFd_(-1), loopFd_(-1), thread_(),
-      running_(false), leasedMs_(0), lastMs_(0), failLogMs_(0), viaMost_(false), gatewayTriedMs_(0),
-      mostLogged_(), unsentLogged_(false), ip_(0), port_(0), hsfz_() {
+    : fs_(NULL), app_(), policy_(), fd_(-1), wake_(), lockFd_(-1), loopFd_(-1), thread_(),
+      running_(false), leasedMs_(0), lastMs_(0), failLogMs_(0), standstill_(), watchSpeed_(false),
+      refusedLogMs_(0), viaMost_(false), gatewayTriedMs_(0), mostLogged_(), unsentLogged_(false),
+      ip_(0), port_(0), hsfz_() {
     wake_[0] = wake_[1] = -1;
 }
 
@@ -70,15 +71,18 @@ bool DiagService::start(nbt_fs *fs, const char *app, const nbt_diag_policy &poli
         nbt_logf("host %s: diagnostics through gateway %s, %s (found earlier)", app, shared,
                  tester);
     }
-    if (!fs || !app || strlen(app) >= sizeof(app_) || fd < 0 || !carDataDir ||
-        strlen(carDataDir) >= sizeof(dir_) ||
+    if (!fs || !app || strlen(app) >= sizeof(app_) || fd < 0 || !standstill_.watch(carDataDir) ||
         !diag::parseGateway(gateway && *gateway ? gateway : kGateway, &ip_, &port_) ||
         pipe(wake_)) {
         return false;
     }
     memcpy(app_, app, strlen(app) + 1);
-    memcpy(dir_, carDataDir, strlen(carDataDir) + 1);
     policy_ = policy;
+    watchSpeed_ = false;
+    for (unsigned i = 0; i < policy.count; ++i) {
+        watchSpeed_ =
+            watchSpeed_ || (policy.rules[i].classes & (NBT_DIAG_CLEAR | NBT_DIAG_CONTROL));
+    }
     fd_ = fd;
     (void)fcntl(fd_, F_SETFD, FD_CLOEXEC);
     (void)fcntl(wake_[0], F_SETFD, FD_CLOEXEC);
@@ -142,6 +146,9 @@ void DiagService::loop() {
         if (lockFd_ >= 0 && now > lastMs_ && now - lastMs_ > kIdleMs) {
             unlease();
         }
+        if (watchSpeed_) {
+            standstill_.poll(now);
+        }
     }
     unlease();
 }
@@ -155,25 +162,16 @@ void DiagService::reply(uint8_t ecu, uint16_t id, uint8_t status, uint8_t transp
     }
 }
 
-bool DiagService::parked() const {
-    char path[1024], text[128];
-    if (gui::carDataValuePath(dir_, "driving.speedActual", path, sizeof(path))) {
-        return false;
+bool DiagService::parked(uint64_t now) {
+    standstill_.read(now);
+    const bool still = standstill_.still(now);
+    if (!still && (!refusedLogMs_ || now - refusedLogMs_ >= kRefusedLogMs)) {
+        char why[160];
+        standstill_.describe(now, why, sizeof(why));
+        nbt_logf("host %s: diag: the car is not known to stand still: %s", app_, why);
+        refusedLogMs_ = now;
     }
-    const int fd = open(path, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) {
-        return false;
-    }
-    const ssize_t n = read(fd, text, sizeof(text) - 1);
-    close(fd);
-    if (n <= 0) {
-        return false;
-    }
-    text[n] = 0;
-    // `<sequence> <iDrive's JSON>`, as the plugin writes it.
-    const char *json = strchr(text, ' ');
-    unsigned speed = 1;
-    return json && gui::phoneSpeed(json + 1, speed) && speed == 0;
+    return still;
 }
 
 bool DiagService::waiterSeen() {
@@ -258,7 +256,7 @@ void DiagService::answer(const uint8_t *data, size_t size, uint64_t now) {
     }
     // What changes the car waits for it to stand still, unless allowed while moving.
     const bool changes = (kind & (NBT_DIAG_CLEAR | NBT_DIAG_CONTROL | NBT_DIAG_SESSION)) != 0;
-    if (changes && !(kind & NBT_DIAG_DRIVE) && !parked()) {
+    if (changes && !(kind & NBT_DIAG_DRIVE) && !parked(now)) {
         reply(request.ecu, request.id, NBT_DIAG_NOT_PARKED, NBT_DIAG_VIA_NONE, NULL, 0);
         return;
     }

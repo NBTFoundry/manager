@@ -219,6 +219,47 @@ class FakeHsfzGateway:
         self.server.close()
 
 
+class FakeSpeed:
+    """The plugin's car data driving.speedActual: four times a second the
+    value set, as `<next sequence> <value>\n` written over the old line then
+    cut (src/gui/hmi_hold.cpp writeLine); UNKNOWN alternates an empty file
+    and a value with no speed, as a torn read or iDrive's unknown would."""
+
+    ZERO, UNKNOWN = '{"speedActual":0}', object()
+
+    def __init__(self, path, sequence):
+        self.path, self.sequence, self.value, self.turn = path, sequence, None, 0
+        self.lock, self.stopped = threading.Lock(), threading.Event()
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def set(self, value):
+        with self.lock:
+            self.value = value
+
+    def run(self):
+        while not self.stopped.wait(0.25):
+            with self.lock:
+                value = self.value
+            if value is None:
+                continue
+            self.turn += 1
+            if value is self.UNKNOWN:
+                value = "" if self.turn % 2 else '{"speedActual":-1}'
+            self.sequence += 1
+            line = f"{self.sequence} {value}\n".encode() if value else b""
+            fd = os.open(self.path, os.O_WRONLY | os.O_CREAT, 0o600)
+            try:
+                os.write(fd, line)
+                os.ftruncate(fd, len(line))
+            finally:
+                os.close(fd)
+
+    def close(self):
+        self.stopped.set()
+        self.thread.join()
+
+
 class FakeDoipGateway:
     """A gateway speaking DoIP (ISO 13400-2) on TCP: routing activation for
     the tester addresses it accepts, then diagnostic messages answered as
@@ -1352,8 +1393,9 @@ event("exit")
 
     def test_bridge_18_diag_through_a_fake_gateway(self):
         """Bridge 1.8 `diag`: the application's requests reach the gateway over
-        HSFZ only when its policy allows them; a clear waits for the car to
-        stand still; the speed is asked for as car data."""
+        HSFZ only when its policy allows them; the speed is asked for as car
+        data, and a clear waits for the car to stand still: a 0 the plugin
+        wrote (a new sequence) within 3 s, no other speed since."""
         gateway = FakeHsfzGateway()
         self.addCleanup(gateway.close)
         previous = os.environ.get("NBT_DIAG_GATEWAY")
@@ -1361,6 +1403,7 @@ event("exit")
         self.addCleanup(lambda: os.environ.__setitem__("NBT_DIAG_GATEWAY", previous)
                         if previous is not None else os.environ.pop("NBT_DIAG_GATEWAY", None))
         speed = self.root / "nbt-bridge1-cds-driving.speedActual"
+        go = self.root / "go"
         self.script_app(
             "import socket, struct\n"
             "print('diag=' + os.environ.get('NBT_DIAG_FD', 'absent'), flush=True)\n"
@@ -1375,8 +1418,11 @@ event("exit")
             "ask(0x12, bytes.fromhex('2ef19001'), 3)\n"
             "ask(0x12, bytes.fromhex('1902ff'), 4)\n"
             "ask(0x12, bytes.fromhex('14ffffff'), 5)\n"
-            f"while not os.path.exists({str(speed)!r}):\n    time.sleep(0.05)\n"
-            "ask(0x12, bytes.fromhex('14ffffff'), 6)\n"
+            "for ident in range(6, 13):\n"
+            f"    while not os.path.exists({str(go)!r} + '-%d' % ident):\n"
+            "        time.sleep(0.05)\n"
+            "        os.write(3, b'R')\n"
+            "    ask(0x12, bytes.fromhex('1003' if ident == 6 else '14ffffff'), ident)\n"
             "link.send(b'\\x01')\n"
             "print('malformed %d' % link.recv(64)[4], flush=True)\n"
             "while True:\n    time.sleep(0.5)\n    os.write(3, b'R')\n")
@@ -1384,6 +1430,21 @@ event("exit")
         record += ("bridge=1.8\nbridge-uses=\nbridge-optional=diag\n"
                    "bridge-diag=12:read+codes+clear\n")
         (self.root / "state/test/installed").write_text(record)
+        debug = self.root / "manager/debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        refusals = lambda: [l for l in debug.read_text().splitlines() if "not known to stand still" in l]
+        # A 0 left by an earlier run, the plugin's line as it writes it.
+        speed.write_text('7 {"speedActual":0}\n')
+        plugin = FakeSpeed(speed, sequence=7)
+        self.addCleanup(plugin.close)
+
+        def ask(ident):
+            (self.root / f"go-{ident}").touch()
+            self.wait_for(lambda: f"reply {ident} status" in self.app_log())
+            line = next(l for l in self.app_log().splitlines() if l.startswith(f"reply {ident} status"))
+            return int(line.split()[3])
+
         _, command = self.worker()
         self.assertEqual(command("START test"), "OK")
         self.wait_for(lambda: "reply 5 status" in self.app_log())
@@ -1393,17 +1454,43 @@ event("exit")
         self.assertIn("reply 2 status 2 via 0 ", log)  # ECU not in its policy
         self.assertIn("reply 3 status 2 via 0 ", log)  # a write: never allowed
         self.assertIn("reply 4 status 0 via 1 5902ff", log)
-        self.assertIn("reply 5 status 4 via 0 ", log)  # not known to stand still
+        self.assertIn("reply 5 status 4 via 0 ", log)  # a stale 0: never written while we read
+        self.wait_for(lambda: refusals())
+        self.assertIn('speed "7 {"speedActual":0}\\n", no new 0', refusals()[0])
         want = self.root / "nbt-bridge1-test.want"
         self.wait_for(lambda: want.exists() and "driving.speedActual" in want.read_text())
-        speed.write_text('7 {"speedActual":0}')
+        plugin.set(FakeSpeed.ZERO)  # a fresh 0 four times a second
+        time.sleep(0.8)
+        self.assertEqual(ask(6), 0)  # the session before a clear
+        self.assertEqual(ask(7), 0)
+        unknown_since = time.monotonic()
+        plugin.set(FakeSpeed.UNKNOWN)  # "-": an empty file, a value with no speed
+        time.sleep(0.6)
+        self.assertEqual(ask(8), 0)  # the last 0 holds for 3 s
+        time.sleep(max(0, unknown_since + 3.8 - time.monotonic()))
+        self.assertEqual(ask(9), 4)  # no 0 within 3 s
+        self.assertEqual(len(refusals()), 1)  # logged at most every 10 s
+        plugin.set(FakeSpeed.ZERO)
+        time.sleep(0.8)
+        plugin.set('{"speedActual":12}')
+        time.sleep(0.6)
+        plugin.set(FakeSpeed.UNKNOWN)
+        time.sleep(0.3)
+        self.assertEqual(ask(10), 4)  # a speed after the last 0
+        plugin.set('{"speedActual":12}')
+        time.sleep(0.6)
+        self.assertEqual(ask(11), 4)  # moving
+        plugin.set(FakeSpeed.ZERO)
+        time.sleep(0.8)
+        self.assertEqual(ask(12), 0)  # standing still again
         self.wait_for(lambda: "malformed" in self.app_log())
         log = self.app_log()
-        self.assertIn("reply 6 status 0 via 1 54", log)
+        self.assertIn("reply 6 status 0 via 1 7f1011", log)
+        self.assertIn("reply 7 status 0 via 1 54", log)
         self.assertIn("malformed 6", log)
         # Only what the policy allows reached the gateway, from the tester 0xF4.
         self.assertEqual([uds.hex() for _, _, uds in gateway.requests],
-                         ["22f40c", "1902ff", "14ffffff"])
+                         ["22f40c", "1902ff", "1003", "14ffffff", "14ffffff", "14ffffff"])
         self.assertTrue(all(src == 0xF4 and dst == 0x12 for src, dst, _ in gateway.requests))
         self.assertIn(b"\x00\xf4", gateway.alive_replies)
         self.assertEqual(command("STOP test"), "OK")

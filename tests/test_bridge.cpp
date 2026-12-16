@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/accessory_wire.h"
 #include "nbt/bridge.h"
+#include "nbt/bridge_hold.h"
 #include "nbt/capture_wire.h"
 #include "nbt/cds_policy.h"
 #include "nbt/companion_wire.h"
 #include "nbt/diag/hsfz_tester.hpp"
+#include "nbt/diag/standstill.hpp"
 #include "nbt/diag_policy.h"
 #include "nbt/diag_wire.h"
 #include "nbt/dsi_policy.h"
@@ -1523,6 +1525,121 @@ static void car_link_declarations_and_wire(void) {
     }
 }
 
+/* Standing still for a clear or a control (diag/standstill.hpp): only a 0 the
+ * plugin wrote, a new sequence, at most 3 s ago, with no other speed since. */
+static void zero_line(nbt::diag::Standstill &car, unsigned sequence, uint64_t now,
+                      unsigned speed = 0) {
+    char line[64];
+    const int n = snprintf(line, sizeof(line), "%u {\"speedActual\":%u}\n", sequence, speed);
+    car.sample(line, n, now);
+}
+
+static void diag_standstill(void) {
+    using nbt::diag::Standstill;
+    Standstill car;
+    char why[200];
+    assert(!car.still(0));
+    zero_line(car, 7, 1000); // a 0 left from earlier: its sequence is not new to us
+    assert(!car.still(1000));
+    zero_line(car, 7, 1250);
+    zero_line(car, 7, 1500);
+    assert(!car.still(1500));
+    car.describe(1500, why, sizeof(why));
+    assert(strstr(why, "\"7 {\"speedActual\":0}\\n\"") && strstr(why, "no new 0"));
+    zero_line(car, 8, 2000); // the plugin wrote it: fresh
+    assert(car.still(2000) && car.still(5000) && !car.still(5001) && !car.still(1999));
+    car.describe(2500, why, sizeof(why));
+    assert(strstr(why, "its last new 0 500 ms ago"));
+    zero_line(car, 8, 4000); // read again: not newer
+    assert(!car.still(5001));
+    zero_line(car, 9, 5100);
+    assert(car.still(5100));
+    // What is no speed changes nothing: the last 0 holds until 3 s old.
+    const char *unknown[] = {"",
+                             "10 {\"speedActual\":0}",
+                             "10 {\"speedActual\":0}\n\n",
+                             "10 {\"speedActual\":0}\n}\n",
+                             "10 {\"speedActual\":-1}\n",
+                             "10 {\"speedActual\":00}\n",
+                             "10 {\"speedActual\": 0}\n",
+                             "10 {\"speedActual\":0,\"x\":1}\n",
+                             "10 {\"speedActual\":65536}\n",
+                             "10 {}\n",
+                             "10 \n",
+                             "010 {\"speedActual\":0}\n",
+                             "x {\"speedActual\":0}\n",
+                             "10 {\"speedActual\":0}\r\n"};
+    for (size_t i = 0; i < sizeof(unknown) / sizeof(unknown[0]); ++i) {
+        car.sample(unknown[i], static_cast<int>(strlen(unknown[i])), 5200 + i);
+        assert(car.still(5300));
+    }
+    car.sample(NULL, -1, 5400); // no file
+    assert(car.still(5400) && car.still(8100) && !car.still(8101));
+    car.describe(8101, why, sizeof(why));
+    assert(strstr(why, "\"no file\""));
+    // The lines with no speed above had sequence 10: a 0 with it is not new, one after it is.
+    zero_line(car, 10, 8200);
+    assert(!car.still(8200));
+    zero_line(car, 11, 8300);
+    assert(car.still(8300));
+    zero_line(car, 12, 8400, 12); // moving: no longer still
+    assert(!car.still(8400));
+    const char *unknownAfter = "13 {\"speedActual\":-1}\n";
+    car.sample(unknownAfter, static_cast<int>(strlen(unknownAfter)), 8500);
+    assert(!car.still(8500)); // no speed after a speed: still moving
+    zero_line(car, 13, 8600); // that line's sequence: not new
+    assert(!car.still(8600));
+    zero_line(car, 14, 8700);
+    assert(car.still(8700));
+    zero_line(car, 14, 8800, 3); // a speed even with an old sequence (a torn read)
+    assert(!car.still(8800));
+    zero_line(car, 1, 9000); // the plugin's slot again from 1: new
+    assert(car.still(9000));
+    // An escaped log line, bounded.
+    char raw[300];
+    memset(raw, 0x01, sizeof(raw));
+    car.sample(raw, sizeof(raw), 9100);
+    car.describe(9100, why, sizeof(why));
+    assert(strstr(why, "\\x01\\x01") && strlen(why) < sizeof(why) - 1 && car.still(9100));
+    // From the file: twice the same bytes, at most every 250 ms when polled.
+    const char *base = getenv("TMPDIR");
+    char dir[256], path[320];
+    snprintf(dir, sizeof(dir), "%s/nbt-standstill-XXXXXX", base && *base ? base : "/tmp");
+    assert(mkdtemp(dir));
+    snprintf(path, sizeof(path), "%s/nbt-bridge1-cds-driving.speedActual", dir);
+    Standstill file;
+    char tooLong[1100];
+    memset(tooLong, 'a', sizeof(tooLong));
+    tooLong[0] = '/';
+    tooLong[sizeof(tooLong) - 1] = 0;
+    assert(!file.watch(NULL) && !file.watch(tooLong) && file.watch(dir));
+    file.poll(100);
+    file.describe(100, why, sizeof(why));
+    assert(strstr(why, "\"no file\""));
+    FILE *f = fopen(path, "w");
+    assert(f && fputs("3 {\"speedActual\":0}\n", f) >= 0 && !fclose(f));
+    file.poll(200);
+    file.describe(200, why, sizeof(why));
+    assert(strstr(why, "\"no file\"")); // not yet
+    file.poll(350);
+    assert(!file.still(350)); // the first line read: not new
+    f = fopen(path, "w");
+    assert(f && fputs("4 {\"speedActual\":0}\n", f) >= 0 && !fclose(f));
+    file.read(400);
+    assert(file.still(400));
+    f = fopen(path, "w"); // longer than a line: none
+    for (int i = 0; i < NBT_CDS_LINE_MAX + 1; ++i) {
+        assert(fputc('5', f) != EOF);
+    }
+    assert(!fclose(f));
+    file.read(500);
+    assert(file.still(500));
+    assert(file.watch(dir) && !file.still(600)); // watching again starts from nothing
+    file.read(600);
+    assert(!file.still(600));
+    assert(!unlink(path) && !rmdir(dir));
+}
+
 int main(void) {
     status_lines();
     companion_declarations_and_files();
@@ -1532,6 +1649,7 @@ int main(void) {
     accessory_declarations_and_wire();
     panel_declarations();
     diag_policy_and_wire();
+    diag_standstill();
     service_declarations();
     gateway_file();
     car_link_declarations_and_wire();

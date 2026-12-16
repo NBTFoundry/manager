@@ -588,8 +588,9 @@ underneath ([bridge-design.md](bridge-design.md)).
   or without one the head unit's MOST diagnosis tunnel (replies say `via` 2),
   shared with other testers on the head unit through their loopback lock.
 - **Safety.** Anything outside the classes is refused before it leaves the
-  head unit; a clear needs the car standing still (car data
-  `driving.speedActual` 0, which the host asks for).
+  head unit; a clear or a control needs the car standing still (car data
+  `driving.speedActual`, which the host asks for: a new 0 within 3 s,
+  [diag-bridge.md](diag-bridge.md)).
 
 ### 10. Background service (capability `service`, bridge 1.9)
 

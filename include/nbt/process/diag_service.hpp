@@ -8,11 +8,13 @@
  * the central gateway (HSFZ). The gateway is held per lease: the manager's
  * lock and the loopback lock other testers on the head unit use, released
  * when the application pauses or after a second when another waits. A clear
- * waits for the car to stand still (car data driving.speedActual 0). With no
- * gateway, requests go through the head unit's MOST diagnosis tunnel while
- * the gateway is tried again once a minute. */
+ * or a control waits for the car to stand still (car data driving.speedActual
+ * 0, read four times a second: diag/standstill.hpp). With no gateway,
+ * requests go through the head unit's MOST diagnosis tunnel while the gateway
+ * is tried again once a minute. */
 
 #include "nbt/diag/hsfz_tester.hpp"
+#include "nbt/diag/standstill.hpp"
 #include "nbt/diag_policy.h"
 #include "nbt/diag_wire.h"
 #include "nbt/fs.h"
@@ -41,7 +43,9 @@ private:
     void answer(const uint8_t *data, size_t size, uint64_t now);
     void reply(uint8_t ecu, uint16_t id, uint8_t status, uint8_t transport, const uint8_t *uds,
                size_t size);
-    bool parked() const;
+    /* Reads the speed again; logs why when the car is not known to stand
+     * still (at most every 10 s). */
+    bool parked(uint64_t now);
     bool stopping() const;
     bool lease(uint64_t now);
     void unlease();
@@ -67,12 +71,14 @@ private:
 
     nbt_fs *fs_;
     char app_[49];
-    char dir_[1024];
     nbt_diag_policy policy_;
     int fd_, wake_[2], lockFd_, loopFd_;
     pthread_t thread_;
     bool running_;
     uint64_t leasedMs_, lastMs_, failLogMs_;
+    diag::Standstill standstill_;
+    bool watchSpeed_; // a rule clears or controls: the speed is read all along
+    uint64_t refusedLogMs_;
     bool viaMost_; // no gateway: the MOST tunnel since gatewayTriedMs_
     uint64_t gatewayTriedMs_;
     uint8_t mostLogged_[32]; // control units whose tunnel refusal is logged

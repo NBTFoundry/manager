@@ -41,7 +41,7 @@ the SDK): one request, one reply, in order.
 | 1 | No answer in time |
 | 2 | Not allowed by the policy |
 | 3 | No route: no gateway answered; via `2`, the MOST tunnel does not take that unit or request |
-| 4 | A clear while the car is not known to stand still |
+| 4 | A clear, control or session while the car is not known to stand still |
 | 5 | Busy: another tester held the gateway for 2 s |
 | 6 | Malformed request |
 
@@ -60,8 +60,13 @@ the SDK): one request, one reply, in order.
 - A lease: `state/manager/diag.lock` and the loopback lock `127.0.0.1:42861`
   other testers on the head unit hold, held while requests come, released
   150 ms after the last one, or after 1 s when another tester waits.
-- A policy with `clear` adds `driving.speedActual` to the car data the host
-  asks for; a clear is sent only when it reads 0. Each clear is logged.
+- A policy with `clear` or `control` adds `driving.speedActual` to the car
+  data the host asks for and reads it four times a second
+  (`include/nbt/diag/standstill.hpp`). Standing still: a 0 the plugin wrote
+  (a new sequence) at most 3 s ago, and no other speed read since; a line
+  that is no speed in between changes nothing, a 0 left from earlier never
+  counts. Otherwise status 4, and the speed line read is logged (at most
+  every 10 s). Each clear is logged.
 - No gateway (the search found none): the head unit's MOST diagnosis tunnel
   ([engine-diagnostics.md](engine-diagnostics.md)), when the car has one.
   Replies say `via` 2. Requests of at most 16 bytes; a longer one, or a unit

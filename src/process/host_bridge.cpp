@@ -138,12 +138,12 @@ void HostBridge::prepareDiag(const nbt_bridge_requirement &need, const char *gra
     }
     diagChild_ = pair[1];
     (void)fcntl(diagChild_, F_SETFD, FD_CLOEXEC);
-    // A clear waits for the car to stand still: its speed, as car data.
-    bool clears = false;
+    // A clear or a control waits for the car to stand still: its speed, as car data.
+    bool changes = false;
     for (unsigned i = 0; i < policy.count; ++i) {
-        clears = clears || (policy.rules[i].classes & NBT_DIAG_CLEAR);
+        changes = changes || (policy.rules[i].classes & (NBT_DIAG_CLEAR | NBT_DIAG_CONTROL));
     }
-    if (!clears) {
+    if (!changes) {
         return;
     }
     nbt_cds_policy declared;
