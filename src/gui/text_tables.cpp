@@ -7,7 +7,7 @@ namespace nbt {
 namespace gui {
 namespace {
 
-const char* const kRows[381 * 7] = {
+const char* const kRows[385 * 7] = {
     "running", "en cours", "l\303\244uft", "in esecuzione", "en ejecuci\303\263n", "\350\277\220\350\241\214\344\270\255", "\345\256\237\350\241\214\344\270\255",  // running
     "starting", "d\303\251marrage", "startet", "in avvio", "iniciando", "\346\255\243\345\234\250\345\220\257\345\212\250", "\350\265\267\345\213\225\344\270\255",  // row_starting
     "stopping", "arr\303\252t en cours", "wird beendet", "in arresto", "deteni\303\251ndose", "\346\255\243\345\234\250\345\201\234\346\255\242", "\345\201\234\346\255\242\344\270\255",  // row_stopping
@@ -56,11 +56,14 @@ const char* const kRows[381 * 7] = {
     "Native audio", "Audio natif", "Natives Audio", "Audio nativo", "Audio nativo", "\345\216\237\347\224\237\351\237\263\351\242\221", "\343\203\215\343\202\244\343\203\206\343\202\243\343\203\226\343\202\252\343\203\274\343\203\207\343\202\243\343\202\252",  // setting_native_audio
     "Theme", "Th\303\250me", "Design", "Tema", "Tema", "\344\270\273\351\242\230", "\343\203\206\343\203\274\343\203\236",  // setting_theme
     "Open from phone", "Ouvrir depuis le t\303\251l\303\251phone", "Vom Telefon \303\266ffnen", "Apri dal telefono", "Abrir desde el tel\303\251fono", "\344\273\216\346\211\213\346\234\272\346\211\223\345\274\200", "\343\202\271\343\203\236\343\203\274\343\203\210\343\203\225\343\202\251\343\203\263\343\201\213\343\202\211\351\226\213\343\201\217",  // setting_phone_open
+    "Connection", "Connexion", "Verbindung", "Connessione", "Conexi\303\263n", "\350\277\236\346\216\245", "\346\216\245\347\266\232",  // setting_connection
     "Interrupting (at least 25)", "Interruption (au moins 25)", "Unterbrechend (mind. 25)", "Interruzione (almeno 25)", "Interrupci\303\263n (m\303\255nimo 25)", "\346\217\222\346\222\255\357\274\210\350\207\263\345\260\221 25\357\274\211", "\345\211\262\343\202\212\350\276\274\343\201\277\357\274\210\346\234\200\344\275\216 25\357\274\211",  // value_audio_interrupt
     "Media source", "Source multim\303\251dia", "Medienquelle", "Sorgente multimediale", "Fuente multimedia", "\345\252\222\344\275\223\351\237\263\346\272\220", "\343\203\241\343\203\207\343\202\243\343\202\242\343\202\275\343\203\274\343\202\271",  // value_audio_media
     "on", "activ\303\251", "an", "attivo", "activado", "\345\274\200", "\343\202\252\343\203\263",  // value_on
     "off", "d\303\251sactiv\303\251", "aus", "disattivo", "desactivado", "\345\205\263", "\343\202\252\343\203\225",  // value_off
     "Automatic", "Automatique", "Automatisch", "Automatico", "Autom\303\241tico", "\350\207\252\345\212\250", "\350\207\252\345\213\225",  // value_automatic
+    "Wi-Fi only", "Wi-Fi uniquement", "Nur Wi-Fi", "Solo Wi-Fi", "Solo Wi-Fi", "\344\273\205 Wi-Fi", "Wi-Fi \343\201\256\343\201\277",  // value_wifi_only
+    "USB only", "USB uniquement", "Nur USB", "Solo USB", "Solo USB", "\344\273\205 USB", "USB \343\201\256\343\201\277",  // value_usb_only
     "Files", "Fichiers", "Dateien", "File", "Archivos", "\346\226\207\344\273\266", "\343\203\225\343\202\241\343\202\244\343\203\253",  // files
     "{1}: files", "{1} : fichiers", "{1}: Dateien", "{1}: file", "{1}: archivos", "{1}\357\274\232\346\226\207\344\273\266", "{1}\357\274\232\343\203\225\343\202\241\343\202\244\343\203\253",  // files_title
     "{1} files, {2}", "{1} fichiers, {2}", "{1} Dateien, {2}", "{1} file, {2}", "{1} archivos, {2}", "{1} \344\270\252\346\226\207\344\273\266\357\274\214{2}", "\343\203\225\343\202\241\343\202\244\343\203\253 {1} \345\200\213\343\200\201{2}",  // files_usage
@@ -389,11 +392,12 @@ const char* const kRows[381 * 7] = {
     "If it does not connect, unplug and reconnect", "Si n\303\251cessaire, d\303\251branchez puis rebranchez", "Falls n\303\266tig, Kabel trennen und neu verbinden", "Se necessario, scollega e ricollega", "Si no conecta, desconecta y vuelve a conectar", "\350\213\245\346\227\240\346\263\225\350\277\236\346\216\245\357\274\214\350\257\267\346\213\224\344\270\213\345\220\216\351\207\215\346\226\260\350\277\236\346\216\245", "\346\216\245\347\266\232\343\201\247\343\201\215\343\201\252\343\201\204\345\240\264\345\220\210\343\201\257\343\202\261\343\203\274\343\203\226\343\203\253\343\202\222\345\206\215\346\216\245\347\266\232",  // usb_phone_reconnect
     "USB in use or unavailable", "USB occup\303\251 ou indisponible", "USB belegt oder nicht verf\303\274gbar", "USB occupato o non disponibile", "USB ocupado o no disponible", "USB \346\255\243\345\234\250\344\275\277\347\224\250\346\210\226\344\270\215\345\217\257\347\224\250", "USB \343\201\257\344\275\277\347\224\250\344\270\255\343\201\276\343\201\237\343\201\257\345\210\251\347\224\250\344\270\215\345\217\257",  // usb_phone_busy
     "Stop the accessory app, then reconnect USB", "Arr\303\252tez l\342\200\231app USB, puis rebranchez le c\303\242ble", "Zubeh\303\266r-App beenden, dann USB neu verbinden", "Chiudi l\342\200\231app accessorio, poi ricollega USB", "Cierra la app del accesorio y reconecta USB", "\345\201\234\346\255\242\351\205\215\344\273\266\345\272\224\347\224\250\357\274\214\347\204\266\345\220\216\351\207\215\346\226\260\350\277\236\346\216\245 USB", "\343\202\242\343\202\257\343\202\273\343\202\265\343\203\252\343\202\242\343\203\227\343\203\252\343\202\222\347\265\202\344\272\206\343\201\227\343\201\246 USB \343\202\222\345\206\215\346\216\245\347\266\232",  // usb_phone_release
+    "Connection is set to {1}", "La connexion est r\303\251gl\303\251e sur {1}", "Verbindung ist eingestellt auf {1}", "Connessione impostata su {1}", "Conexi\303\263n configurada en {1}", "\350\277\236\346\216\245\350\256\276\347\275\256\344\270\272 {1}", "\346\216\245\347\266\232\343\201\257 {1} \343\201\253\350\250\255\345\256\232\343\201\225\343\202\214\343\201\246\343\201\204\343\201\276\343\201\231",  // connection_mode_set
 };
 
 }  // namespace
 
-const ::nbt::ui::Catalog kTexts = {kRows, 381u};
+const ::nbt::ui::Catalog kTexts = {kRows, 385u};
 
 }  // namespace gui
 }  // namespace nbt

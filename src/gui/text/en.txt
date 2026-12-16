@@ -54,11 +54,14 @@ setting_release = Hand back controller
 setting_native_audio = Native audio
 setting_theme = Theme
 setting_phone_open = Open from phone
+setting_connection = Connection
 value_audio_interrupt = Interrupting (at least 25)
 value_audio_media = Media source
 value_on = on
 value_off = off
 value_automatic = Automatic
+value_wifi_only = Wi-Fi only
+value_usb_only = USB only
 
 # Files (files_ui.cpp)
 files = Files
@@ -416,3 +419,4 @@ usb_phone_open = Open NBT Manager on your phone
 usb_phone_reconnect = If it does not connect, unplug and reconnect
 usb_phone_busy = USB in use or unavailable
 usb_phone_release = Stop the accessory app, then reconnect USB
+connection_mode_set = Connection is set to {1}

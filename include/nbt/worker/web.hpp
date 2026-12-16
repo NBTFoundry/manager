@@ -4,6 +4,7 @@
 
 #include "nbt/core/status.hpp"
 #include "nbt/core/unique_fd.hpp"
+#include "nbt/storage/phone_store.hpp"
 #include "nbt/worker/http.hpp"
 #include "nbt/worker/phone_api.hpp"
 #include "nbt/worker/phone_channel.hpp"
@@ -81,6 +82,9 @@ public:
     explicit WebServer(Worker &worker);
     bool startUsb();
     void stopUsb();
+    /* Release USB on the car: this opening only, and a later switch back to
+     * Automatic does not undo it (unlike a pause the mode itself imposed). */
+    void releaseUsb();
     void yieldUsbForApp(const char *app, uint64_t nowMs);
     void yieldUsbForAutostart(uint64_t nowMs);
     /* Worker's host-start hook: frees USB for an accessory application without
@@ -94,6 +98,16 @@ public:
     }
     bool usbEnabled() const {
         return usbEnabled_;
+    }
+    /* Settings > Pairing > Connection (storage::ConnectionMode), re-read at
+     * most once a second so a change on the car applies to the worker and
+     * the door without a restart. */
+    storage::ConnectionMode connectionMode(uint64_t nowMs);
+    bool wifiAllowed(uint64_t nowMs) {
+        return storage::connectionAllowsWifi(connectionMode(nowMs));
+    }
+    bool usbAllowed(uint64_t nowMs) {
+        return storage::connectionAllowsUsb(connectionMode(nowMs));
     }
     void pollUsb(uint64_t nowMs);
     void usbDetached(uint64_t nowMs);
@@ -139,6 +153,7 @@ private:
     };
     core::Status open(unsigned index, const char *interfaceName, unsigned port);
     void openFirewall(Listener &listener);
+    void closeWifi(); // listeners and Wi-Fi clients; USB clients stay
     void accept(unsigned index, uint64_t nowMs);
 
     bool usesAccessory(const char *app);
@@ -151,6 +166,9 @@ private:
     bool appleSaved_;
     bool usbEnabled_;
     bool usbPaused_;
+    storage::ConnectionMode mode_;
+    uint64_t nextModeMs_;
+    bool usbModeBlocked_; // paused by the connection mode, not Release USB
     uint64_t nextUsbMs_;
     char usbTarget_[64];
     PhoneApi api_;

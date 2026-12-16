@@ -4,10 +4,12 @@
  * and the GUI's later commands wait (ControlHandler::replyPending). */
 #include "nbt/core/secure.hpp"
 #include "nbt/log.h"
+#include "nbt/storage/phone_store.hpp"
 #include "nbt/worker/ipc_dispatcher.hpp"
 #include "nbt/worker/wifi_direct.hpp"
 
 #include <errno.h>
+#include <stdio.h>
 
 namespace nbt {
 namespace worker {
@@ -44,6 +46,14 @@ core::Status IpcDispatcher::finishSession(bool prepared, ReadyWifiCredentials &w
         wifi.clear();
         wfd_.endSession();
         worker_.cancel(nowMs);
+        // Switched to USB only / Off while preparing: name the mode.
+        const storage::ConnectionMode mode = storage::PhoneStore(root_).connectionMode();
+        if (!storage::connectionAllowsWifi(mode)) {
+            char refused[32];
+            snprintf(refused, sizeof(refused), "ERR connection-%s\n",
+                     storage::connectionModeCode(mode));
+            return control_.respond(refused);
+        }
         return control_.respond("ERR network-unavailable\n");
     }
     nbt_logf("session for %s listening on %s", sessionApp_[0] ? sessionApp_ : "any application",

@@ -52,11 +52,14 @@ setting_release = 交还控制器
 setting_native_audio = 原生音频
 setting_theme = 主题
 setting_phone_open = 从手机打开
+setting_connection = 连接
 value_audio_interrupt = 插播（至少 25）
 value_audio_media = 媒体音源
 value_on = 开
 value_off = 关
 value_automatic = 自动
+value_wifi_only = 仅 Wi-Fi
+value_usb_only = 仅 USB
 
 # Files (files_ui.cpp)
 files = 文件
@@ -413,3 +416,4 @@ usb_phone_open = 在手机上打开 NBT Manager
 usb_phone_reconnect = 若无法连接，请拔下后重新连接
 usb_phone_busy = USB 正在使用或不可用
 usb_phone_release = 停止配件应用，然后重新连接 USB
+connection_mode_set = 连接设置为 {1}

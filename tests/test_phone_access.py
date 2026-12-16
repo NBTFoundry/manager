@@ -276,6 +276,28 @@ class PhoneAccessTests(unittest.TestCase):
             marker.write_bytes(again[:-2] + b'1\n')
             self.assertEqual(self.phone.request(host, 'POST', '/v1/wake'), (200, b'WAKE\topen\n'))
             self.assertEqual(self.phone.request(host, 'POST', '/v1/wake'), (200, b'WAKE\topen\n'))
+            # Connection mode applies to the running door within seconds:
+            # USB only and Off close its Wi-Fi listener, Auto reopens it.
+            for value in ('usb', 'off'):
+                self.assertEqual(self.command(f'SET manager connection {value}'), 'OK')
+                deadline = time.monotonic() + 5
+                while True:
+                    try:
+                        self.phone.request(host, 'GET', '/v1/apps')
+                    except OSError:
+                        break
+                    self.assertLess(time.monotonic(), deadline)
+                    time.sleep(0.05)
+                self.assertEqual(self.command('SET manager connection auto'), 'OK')
+                deadline = time.monotonic() + 5
+                while True:
+                    try:
+                        status, data = self.phone.request(host, 'GET', '/v1/apps')
+                        break
+                    except OSError:
+                        self.assertLess(time.monotonic(), deadline)
+                        time.sleep(0.05)
+                self.assertEqual((status, data), (200, b'APPS\t0\n'))
             # The door does not take the manager operation lock.
             import fcntl
             with (self.root / 'state/manager/operation.lock').open('a') as lock:
@@ -284,6 +306,82 @@ class PhoneAccessTests(unittest.TestCase):
             process.terminate()
             _, err = process.communicate(timeout=5)
             self.assertEqual(process.returncode, 0, err)
+
+    def connection_worker(self, apple=False):
+        """A worker started under Connection Wi-Fi only, on the fake USB bus:
+        its log records every accessory (STRING/START) and usbmux
+        (CONFIG/APPLE CONTROL) claim."""
+        root = Path(self.tmp.name) / ('apple' if apple else 'wifi-only')
+        for part in ('state/manager', 'trust/apps', 'apps', 'data'):
+            (root / part).mkdir(parents=True, exist_ok=True, mode=0o700)
+        for path in [root, *root.rglob('*')]:
+            path.chmod(0o700)
+        (root / 'state/manager/phone-connection').write_text('wifi\n')
+        (root / 'state/manager/phone-connection').chmod(0o600)
+        log = root / 'usb.log'
+        env = dict(os.environ, NBT_TEST_USBDI_LIBRARY=str(BUILD / 'libfake_usbdi.so'),
+                   NBT_FAKE_USBDI_LOG=str(log))
+        if apple:
+            env['NBT_FAKE_APPLE_MODE'] = 'mux'
+        parent, child = socket.socketpair()
+        parent.settimeout(5)
+        process = subprocess.Popen([BUILD / 'managerd-test', '--control-fd', str(child.fileno()),
+                                    '--root', root], pass_fds=[child.fileno()],
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+        child.close()
+        stream = parent.makefile('rb')
+        def command(text):
+            parent.sendall(text.encode() + b'\n')
+            return stream.readline().decode().rstrip('\n')
+        def close():
+            if process.poll() is None:
+                command('QUIT')
+            stream.close()
+            parent.close()
+            _, err = process.communicate(timeout=5)
+            self.assertEqual(process.returncode, 0, err)
+        self.addCleanup(close)
+        self.assertEqual(command('HELLO 1'), 'HELLO\t1')
+        return command, log
+
+    def test_wifi_only_never_claims_usb_and_release_survives_automatic(self):
+        claims = ('STRING', 'START', 'RESET', 'CONFIG', 'APPLE CONTROL', 'INTERFACE')
+        for apple in (False, True):
+            with self.subTest(apple=apple):
+                command, log = self.connection_worker(apple)
+                time.sleep(1.5)  # several poll cycles: USB is never claimed
+                lines = log.read_text().splitlines() if log.exists() else []
+                self.assertFalse([line for line in lines if line.startswith(claims)], lines)
+                # Add Phone USB names the mode, not "USB busy", and claims nothing.
+                self.assertEqual(command('PHONE OPEN USB'), 'ERR connection-wifi')
+                lines = log.read_text().splitlines() if log.exists() else []
+                self.assertFalse([line for line in lines if line.startswith(claims)], lines)
+                if apple:
+                    continue
+                # Release USB while Wi-Fi only, then Automatic: the release is
+                # this opening's, so USB does not restart by itself.
+                self.assertEqual(command('PHONE USB OFF'), 'OK')
+                self.assertEqual(command('SET manager connection auto'), 'OK')
+                time.sleep(2.5)
+                lines = log.read_text().splitlines() if log.exists() else []
+                self.assertFalse([line for line in lines if line.startswith(claims)], lines)
+                # Add Phone USB explicitly re-enables it (and the bus was claimable).
+                self.assertEqual(command('PHONE OPEN USB'), 'OK')
+                deadline = time.monotonic() + 5
+                while True:
+                    lines = log.read_text().splitlines() if log.exists() else []
+                    if any(line.startswith('STRING') for line in lines):
+                        break
+                    self.assertLess(time.monotonic(), deadline, lines)
+                    time.sleep(0.05)
+                # USB only / Off refuse the Wi-Fi side by name, with no session.
+                self.assertEqual(command('SET manager connection usb'), 'OK')
+                self.assertEqual(command('PHONE OPEN'), 'ERR connection-usb')
+                self.assertEqual(command('SESSION lo 0'), 'ERR connection-usb')
+                self.assertEqual(command('SET manager connection off'), 'OK')
+                self.assertEqual(command('PHONE OPEN USB'), 'ERR connection-off')
+                self.assertEqual(command('PHONE OPEN'), 'ERR connection-off')
+                self.assertEqual(command('SESSION lo 0'), 'ERR connection-off')
 
 if __name__ == '__main__':
     unittest.main()

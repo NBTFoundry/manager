@@ -7,8 +7,21 @@ USB prompt; answer Yes on the car to pair that phone. USB pairing
 uses no QR or comparison digits. Installation and removal keep their car-side
 approvals. Wi-Fi remains a separate choice in Add Phone.
 
+Settings → Pairing → Connection chooses which transports the manager may
+use, persisted across openings and reboots (`state/manager/phone-connection`):
+Automatic (both, the default), Wi-Fi only, USB only, or Off. Wi-Fi only
+never claims, switches or resets USB, so a standalone wired Android Auto
+keeps the cable; USB only never listens on Wi-Fi or brings the Wi-Fi Direct
+group up for phones; Off runs no phone listener at all (installed
+applications keep running). A change applies to the open manager and to
+the door agent within about a second; a transport the mode forbids is not
+silently fallen back to — Add Phone does not offer it, and a request over
+it is refused naming the mode ("Connection is set to …") until the mode
+allows it. Release USB remains the temporary, this-opening release under
+Automatic/USB only; switching Connection away and back does not undo it.
+
 App Manager listens for paired phones over both Wi-Fi and USB whenever the
-interfaces and accessory ownership are available. Choosing a pairing method
+connection mode, the interfaces and accessory ownership allow. Choosing a pairing method
 opens that method's approval window; it does not turn off the other listener.
 USB starts whenever App Manager opens, and retries a temporarily busy owner.
 Release USB frees the accessory owner for this opening; Add Phone → USB or

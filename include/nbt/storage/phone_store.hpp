@@ -10,6 +10,20 @@ struct Phone {
     unsigned char key[65];
     uint64_t paired;
 };
+/* Which phone transports the manager (worker and door) may use. Auto is
+ * both, as before; Wifi never claims USB (a standalone wired Android Auto
+ * keeps the cable), Usb never listens on Wi-Fi, Off runs no phone listener
+ * at all. Persisted in state/manager/phone-connection; absent or
+ * unreadable is Auto, so existing cars keep today's behaviour. */
+enum class ConnectionMode { Auto, Wifi, Usb, Off };
+inline bool connectionAllowsWifi(ConnectionMode mode) {
+    return mode == ConnectionMode::Auto || mode == ConnectionMode::Wifi;
+}
+inline bool connectionAllowsUsb(ConnectionMode mode) {
+    return mode == ConnectionMode::Auto || mode == ConnectionMode::Usb;
+}
+const char *connectionModeCode(ConnectionMode mode); // "auto", "wifi", "usb", "off"
+bool connectionModeParse(const char *code, ConnectionMode &mode);
 class PhoneStore {
 public:
     explicit PhoneStore(ManagedRoot &root) : root_(root) {
@@ -21,6 +35,9 @@ public:
     int wifiCount(); // legacy pairings count as Wi-Fi; -1 when metadata cannot be read
     bool rememberWifi(const char *id);
     bool remove(const char *id);
+    ConnectionMode connectionMode();
+    bool setConnectionMode(ConnectionMode mode);
+    bool setConnectionModeCode(const char *code); // initialize() first
     bool usbEnabled();
     bool setUsbEnabled(bool enabled);
     /* An iPhone running the phone app connected over USB once: only then (or
