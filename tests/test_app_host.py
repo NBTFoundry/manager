@@ -2024,7 +2024,9 @@ event("exit")
     def test_diag_through_the_most_tunnel_without_a_gateway(self):
         """No gateway answers: the host registers for the head unit's MOST
         diagnosis tunnel and sends the requests through it (docs/diag-bridge.md);
-        a unit the tunnel refuses and a request too long for it get no route."""
+        requests longer than the 16 bytes known to be carried are attempted up
+        to 64 bytes, a unit the tunnel refuses gets no route, and a request
+        longer than 64 bytes is refused locally with no route."""
         self.enterContext(mock.patch.dict(os.environ, {
             "NBT_DIAG_GATEWAY": "127.0.0.9:1",  # nobody there
             "NBT_TEST_DIAG_LINK": "127.0.0.5"}))  # the head unit alone
@@ -2042,16 +2044,20 @@ event("exit")
 
         read, codes, obd = bytes.fromhex("22f40c"), bytes.fromhex("1902ff"), bytes.fromhex("010c")
         speed = bytes.fromhex("22f40d")
+        long_read = bytes.fromhex("22" + "f40c" * 8)  # 17 bytes: attempted, not refused locally
+        longest = bytes.fromhex("1902" + "ff" * 62)  # 64 bytes: the longest attempted
         self.most_environment([
             "ID c0000001 " + struct.pack("<IHH", 1, 0x0102, 0x06F0).hex(),
             f"ON {frame(0x12, read)} {answer(0x12, bytes.fromhex('62f40c1af8'))}",
             f"ON1 {frame(0x12, codes)} {report(bytes.fromhex('f0637f3178'))}",  # still working
             f"ON1 {frame(0x12, codes)} {answer(0x12, bytes.fromhex('5902ff'))}",
             f"ON {frame(0x19, read)} {report(bytes.fromhex('f0637f3131'))}",  # no route there
+            f"ON {frame(0x12, long_read)} {answer(0x12, bytes.fromhex('62f40c1af8'))}",
             f"ON {frame(0x12, obd)} {answer(0x12, bytes.fromhex('410c1af8'))}",
             # Busy (31 21), still waiting for an earlier unit: asked again.
             f"ON1 {frame(0x12, speed)} {report(bytes.fromhex('f0637f3121'))}",
             f"ON {frame(0x12, speed)} {answer(0x12, bytes.fromhex('62f40d32'))}",
+            f"ON {frame(0x12, longest)} {answer(0x12, bytes.fromhex('5902ff'))}",
         ])
         self.script_app(
             "import socket, struct\n"
@@ -2070,6 +2076,8 @@ event("exit")
             "ask(0x18, bytes.fromhex('22f40c'), 5)\n"  # nobody answers
             "ask(0x12, bytes.fromhex('010c'), 6)\n"
             "ask(0x12, bytes.fromhex('22f40d'), 7)\n"
+            "ask(0x12, bytes.fromhex('1902' + 'ff' * 62), 8)\n"  # 64 bytes
+            "ask(0x12, bytes.fromhex('1902' + 'ff' * 63), 9)\n"  # 65 bytes: refused locally
             "while True:\n    time.sleep(0.5)\n    os.write(3, b'R')\n")
         record = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE6\n")
         (self.root / "state/test/installed").write_text(
@@ -2080,27 +2088,32 @@ event("exit")
         debug.chmod(0o600)
         _, command = self.worker()
         self.assertEqual(command("START test"), "OK")
-        self.wait_for(lambda: "reply 7 status" in self.app_log())
+        self.wait_for(lambda: "reply 9 status" in self.app_log())
         log = self.app_log()
         self.assertIn("reply 1 status 0 via 2 62f40c1af8", log)
         self.assertIn("reply 2 status 0 via 2 5902ff", log)
         self.assertIn("reply 3 status 3 via 2 \n", log)
-        self.assertIn("reply 4 status 3 via 2 \n", log)
+        self.assertIn("reply 4 status 0 via 2 62f40c1af8", log)
         self.assertIn("reply 5 status 1 via 2 \n", log)
         self.assertIn("reply 6 status 0 via 2 410c1af8", log)
         self.assertIn("reply 7 status 0 via 2 62f40d32", log)
+        self.assertIn("reply 8 status 0 via 2 5902ff", log)
+        self.assertIn("reply 9 status 3 via 2 \n", log)
         dsi = self.dsi_log()
         # Registered for the tunnel (key 06F0), then each request to its node 0102.
         self.assertIn("REQUEST 1 0700000001000000f0060000", dsi)  # padded to 4 bytes
         sent = [line.split()[2] for line in dsi if line.startswith("REQUEST 2 ")]
+        # The 65-byte request is absent: refused locally, never sent.
         self.assertEqual([s[72:] for s in sent],
-                         [frame(0x12, read), frame(0x12, codes), frame(0x19, read), frame(0x18, read),
-                          frame(0x12, obd), frame(0x12, speed), frame(0x12, speed)])
+                         [frame(0x12, read), frame(0x12, codes), frame(0x19, read),
+                          frame(0x12, long_read), frame(0x18, read), frame(0x12, obd),
+                          frame(0x12, speed), frame(0x12, speed), frame(0x12, longest)])
         self.assertTrue(all(s[32:48] == "0201" "3412" "06f0" "5000" for s in sent))
         text = debug.read_text()
         self.assertIn("diag: no gateway; through the head unit's MOST tunnel", text)
         self.assertIn("diag: the MOST tunnel refuses 22 to 19 (31 31)", text)
-        self.assertIn("diag: 22 to 12 not sent through the MOST tunnel (17 bytes", text)
+        self.assertIn("diag: 19 to 12 not sent through the MOST tunnel (65 bytes, at most 64;",
+                      text)
         self.assertIn("diag: the MOST tunnel was busy; 22 to 12 asked 2 times, then answered", text)
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: command("STATUS").split("\t")[7] == "Application stopped")
