@@ -100,22 +100,33 @@ int doorMain(const char *rootPath, int argc, char **argv) {
     }
     (void)nbt_log_open(root.legacy(), "door");
     // From boot, for phones and phone-started applications: its own MOST
-    // client, open only until the group is up (the worker has "wfd").
+    // client, open only until the group is up (the worker has "wfd"). Under
+    // Connection USB only / Off it is never registered; switching back to
+    // Automatic / Wi-Fi only registers it then.
     WifiDirectController wfd;
     WifiDirectJob wfdJob(wfd);
     PhoneGroup group(wfdJob);
-    wfdJob.initialize("wfdboot");
-    bool closed = false;
+    bool closed = false; // group up or given up: MOST client done for this session
+    bool registered = false;
     uint64_t nextListen = 0, nextAlso = 0, nextLive = 0;
     while (!doorStopping) {
         core::Result<uint64_t> now = core::monotonicMs();
         if (!now.ok()) {
             return 1;
         }
-        group.poll(now.value(), iface, !closed && web.wifiAllowed(now.value()));
+        const bool wifi = web.wifiAllowed(now.value());
+        if (!closed && wifi && !registered) {
+            wfdJob.initialize("wfdboot");
+            registered = true;
+        }
+        group.poll(now.value(), iface, !closed && wifi);
         if (!closed && (group.up() || group.gaveUp())) {
             wfdJob.shutdown(); // closes the MOST client; the group stays on
             closed = true;
+            registered = false;
+        } else if (!closed && !wifi && registered && !wfdJob.running()) {
+            wfdJob.shutdown(); // mode now forbids Wi-Fi: drop the MOST client
+            registered = false;
         }
         if (web.wifiAllowed(now.value()) && !web.listening() && now.value() >= nextListen) {
             (void)web.listen(iface, port);

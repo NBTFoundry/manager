@@ -79,30 +79,10 @@ int UiController::reply(const char *replyText, uint64_t nowMs) {
         }
         return 0;
     case R_SESSION:
-        if (ReplyParser::isError(replyText)) {
-            pairRequested = 0;
-            textf(message, sizeof(message),
-                  strcmp(replyText, "ERR network-unavailable") ? T_CANNOT_OPEN_SESSION
-                                                               : T_WIFI_UNAVAILABLE);
+        if (!sessionReply(*this, replyText, nowMs)) {
             return 0;
         }
-        if (ReplyParser::parseSession(*this, replyText)) {
-            break;
-        }
-        nextPollMs = nowMs;
-        pairingDeadlineMs = nowMs <= UINT64_MAX - kPairingMs ? nowMs + kPairingMs : nowMs;
-        pairingLeftS = kPairingMs / 1000u;
-        connected = 0;
-        if (pairRequested) { // from Settings: straight to the Wi-Fi code
-            pairRequested = 0;
-            if (hasWifi()) {
-                queued = R_PHONE_OPEN;
-            } else {
-                showResult(text(T_CANNOT_PAIR), text(T_CAR_WIFI_UNAVAILABLE));
-                queued = R_CANCEL;
-            }
-        }
-        return 0;
+        break;
     case R_STATUS:
         if (ReplyParser::parseStatus(replyText, workerStatus)) {
             break;

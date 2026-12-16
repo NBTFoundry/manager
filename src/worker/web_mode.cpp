@@ -14,15 +14,13 @@ namespace worker {
 storage::ConnectionMode WebServer::connectionMode(uint64_t nowMs) {
     if (nowMs >= nextModeMs_) {
         nextModeMs_ = nowMs + 1000;
-        const storage::ConnectionMode mode =
-            storage::PhoneStore(worker_.root()).connectionMode();
+        const storage::ConnectionMode mode = storage::PhoneStore(worker_.root()).connectionMode();
         if (mode != mode_) {
             mode_ = mode;
-            nbt_logf("phone connection mode: %s",
-                     mode == storage::ConnectionMode::Wifi  ? "wifi"
-                     : mode == storage::ConnectionMode::Usb ? "usb"
-                     : mode == storage::ConnectionMode::Off ? "off"
-                                                            : "auto");
+            nbt_logf("phone connection mode: %s", mode == storage::ConnectionMode::Wifi  ? "wifi"
+                                                  : mode == storage::ConnectionMode::Usb ? "usb"
+                                                  : mode == storage::ConnectionMode::Off ? "off"
+                                                                                         : "auto");
             if (!storage::connectionAllowsWifi(mode)) {
                 closeWifi();
             }

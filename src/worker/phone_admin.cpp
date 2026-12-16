@@ -41,11 +41,20 @@ core::Status IpcDispatcher::handlePhone(const char *command, uint64_t now) {
             snprintf(output, sizeof(output), "OK\n");
         }
     } else if (!strcmp(command, "PHONE USB OFF")) {
-        web_.stopUsb();
+        web_.releaseUsb();
         ok = phones.setUsbEnabled(false);
         snprintf(output, sizeof(output), "OK\n");
-    } else if (!strcmp(command, "PHONE OPEN USB")) {
-        if (!web_.startUsb()) {
+    } else if (!strcmp(command, "PHONE OPEN USB") || !strcmp(command, "PHONE OPEN")) {
+        // The mode forbids this transport: say which mode, not "USB busy" or a
+        // Wi-Fi window no phone can reach (the car shows Connection is set to …).
+        const storage::ConnectionMode mode = phones.connectionMode();
+        const bool usb = !strcmp(command, "PHONE OPEN USB");
+        if (usb ? !storage::connectionAllowsUsb(mode) : !storage::connectionAllowsWifi(mode)) {
+            snprintf(output, sizeof(output), "ERR connection-%s\n",
+                     storage::connectionModeCode(mode));
+            return control_.respond(output);
+        }
+        if (usb && !web_.startUsb()) {
             return control_.respond("ERR usb-busy\n");
         }
         ok = web_.api().local(command, now, core::Span<char>(output, sizeof(output)));

@@ -415,3 +415,4 @@ usb_phone_open = Ouvrez NBT Manager sur le téléphone
 usb_phone_reconnect = Si nécessaire, débranchez puis rebranchez
 usb_phone_busy = USB occupé ou indisponible
 usb_phone_release = Arrêtez l’app USB, puis rebranchez le câble
+connection_mode_set = La connexion est réglée sur {1}

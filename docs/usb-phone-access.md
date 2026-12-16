@@ -15,9 +15,10 @@ keeps the cable; USB only never listens on Wi-Fi or brings the Wi-Fi Direct
 group up for phones; Off runs no phone listener at all (installed
 applications keep running). A change applies to the open manager and to
 the door agent within about a second; a transport the mode forbids is not
-silently fallen back to — Add Phone over that transport fails until the
-mode allows it. Release USB remains the temporary, this-opening release
-under Automatic/USB only.
+silently fallen back to — Add Phone does not offer it, and a request over
+it is refused naming the mode ("Connection is set to …") until the mode
+allows it. Release USB remains the temporary, this-opening release under
+Automatic/USB only; switching Connection away and back does not undo it.
 
 App Manager listens for paired phones over both Wi-Fi and USB whenever the
 connection mode, the interfaces and accessory ownership allow. Choosing a pairing method

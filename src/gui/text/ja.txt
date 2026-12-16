@@ -416,3 +416,4 @@ usb_phone_open = 電話で NBT Manager を開く
 usb_phone_reconnect = 接続できない場合はケーブルを再接続
 usb_phone_busy = USB は使用中または利用不可
 usb_phone_release = アクセサリアプリを終了して USB を再接続
+connection_mode_set = 接続は {1} に設定されています

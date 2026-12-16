@@ -46,6 +46,10 @@ void WebServer::stopUsb() {
     usb_.stop();
     usbEnabled_ = false;
 }
+void WebServer::releaseUsb() {
+    stopUsb();
+    usbModeBlocked_ = false; // the driver's release, not the mode's: Automatic keeps it
+}
 void WebServer::yieldUsbForApp(const char *app, uint64_t now) {
     if (!usbEnabled_ || !usesAccessory(app)) {
         return;

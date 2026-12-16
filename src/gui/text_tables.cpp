@@ -7,7 +7,7 @@ namespace nbt {
 namespace gui {
 namespace {
 
-const char* const kRows[381 * 7] = {
+const char* const kRows[385 * 7] = {
     "running", "en cours", "l\303\244uft", "in esecuzione", "en ejecuci\303\263n", "\350\277\220\350\241\214\344\270\255", "\345\256\237\350\241\214\344\270\255",  // running
     "starting", "d\303\251marrage", "startet", "in avvio", "iniciando", "\346\255\243\345\234\250\345\220\257\345\212\250", "\350\265\267\345\213\225\344\270\255",  // row_starting
     "stopping", "arr\303\252t en cours", "wird beendet", "in arresto", "deteni\303\251ndose", "\346\255\243\345\234\250\345\201\234\346\255\242", "\345\201\234\346\255\242\344\270\255",  // row_stopping
@@ -392,11 +392,12 @@ const char* const kRows[381 * 7] = {
     "If it does not connect, unplug and reconnect", "Si n\303\251cessaire, d\303\251branchez puis rebranchez", "Falls n\303\266tig, Kabel trennen und neu verbinden", "Se necessario, scollega e ricollega", "Si no conecta, desconecta y vuelve a conectar", "\350\213\245\346\227\240\346\263\225\350\277\236\346\216\245\357\274\214\350\257\267\346\213\224\344\270\213\345\220\216\351\207\215\346\226\260\350\277\236\346\216\245", "\346\216\245\347\266\232\343\201\247\343\201\215\343\201\252\343\201\204\345\240\264\345\220\210\343\201\257\343\202\261\343\203\274\343\203\226\343\203\253\343\202\222\345\206\215\346\216\245\347\266\232",  // usb_phone_reconnect
     "USB in use or unavailable", "USB occup\303\251 ou indisponible", "USB belegt oder nicht verf\303\274gbar", "USB occupato o non disponibile", "USB ocupado o no disponible", "USB \346\255\243\345\234\250\344\275\277\347\224\250\346\210\226\344\270\215\345\217\257\347\224\250", "USB \343\201\257\344\275\277\347\224\250\344\270\255\343\201\276\343\201\237\343\201\257\345\210\251\347\224\250\344\270\215\345\217\257",  // usb_phone_busy
     "Stop the accessory app, then reconnect USB", "Arr\303\252tez l\342\200\231app USB, puis rebranchez le c\303\242ble", "Zubeh\303\266r-App beenden, dann USB neu verbinden", "Chiudi l\342\200\231app accessorio, poi ricollega USB", "Cierra la app del accesorio y reconecta USB", "\345\201\234\346\255\242\351\205\215\344\273\266\345\272\224\347\224\250\357\274\214\347\204\266\345\220\216\351\207\215\346\226\260\350\277\236\346\216\245 USB", "\343\202\242\343\202\257\343\202\273\343\202\265\343\203\252\343\202\242\343\203\227\343\203\252\343\202\222\347\265\202\344\272\206\343\201\227\343\201\246 USB \343\202\222\345\206\215\346\216\245\347\266\232",  // usb_phone_release
+    "Connection is set to {1}", "La connexion est r\303\251gl\303\251e sur {1}", "Verbindung ist eingestellt auf {1}", "Connessione impostata su {1}", "Conexi\303\263n configurada en {1}", "\350\277\236\346\216\245\350\256\276\347\275\256\344\270\272 {1}", "\346\216\245\347\266\232\343\201\257 {1} \343\201\253\350\250\255\345\256\232\343\201\225\343\202\214\343\201\246\343\201\204\343\201\276\343\201\231",  // connection_mode_set
 };
 
 }  // namespace
 
-const ::nbt::ui::Catalog kTexts = {kRows, 381u};
+const ::nbt::ui::Catalog kTexts = {kRows, 385u};
 
 }  // namespace gui
 }  // namespace nbt

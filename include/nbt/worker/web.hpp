@@ -82,6 +82,9 @@ public:
     explicit WebServer(Worker &worker);
     bool startUsb();
     void stopUsb();
+    /* Release USB on the car: this opening only, and a later switch back to
+     * Automatic does not undo it (unlike a pause the mode itself imposed). */
+    void releaseUsb();
     void yieldUsbForApp(const char *app, uint64_t nowMs);
     void yieldUsbForAutostart(uint64_t nowMs);
     /* Worker's host-start hook: frees USB for an accessory application without
