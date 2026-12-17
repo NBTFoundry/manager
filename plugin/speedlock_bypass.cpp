@@ -3,6 +3,7 @@
 
 #include "nbt/gui/speedlock_bypass.hpp"
 #include "nbt/log.h"
+#include "speedlock_guard.hpp"
 
 #include <dlfcn.h>
 #include <errno.h>
@@ -22,12 +23,22 @@ namespace {
 
 const char kSettingPath[] = "/var/opt/nbt-manager/manager/speedlock-bypass";
 const char kHmiPluginLibPath[] = "/opt/hmi/ID5/lib/libhmiplugin.so";
+const char kHmiServerBinPath[] = "/opt/hmi/ID5/bin/HmiMain3D";
 const char kGetCacheSym[] = "_ZN9hmiplugin28getInstanceCacheByIdentifierEPKc";
+const char kCacheVtableSym[] = "_ZTVN9hmiplugin20CPluginInstanceCacheE";
+const char kTlsVtableSym[] = "_ZTVN9hmiplugin23CPluginInstanceCacheTLSE";
+const char kMutexVtableSym[] = "_ZTV8COSMutex";
+const char kMutexTakeSym[] = "_ZN8COSMutex4takeEv";
+const char kMutexGiveSym[] = "_ZN8COSMutex4giveEv";
 const char kServiceId[] = "IRhmiSpeedlockService";
+const char kRttiServer[] = "20CRhmiSpeedlockServer";
+const char kRttiProxy[] =
+    "N9hmiplugin15THmiPluginProxyI20CRhmiSpeedlockServer21IRhmiSpeedlockServiceEE";
 const unsigned kMaxAttempts = 30;
 const uint64_t kRetryIntervalMs = 2000;
 
 typedef void *(*GetCacheByIdFn)(const char *identifier);
+typedef void (*MutexFn)(void *mutex);
 typedef void (*SetSpeedlockDisabledFn)(void *service, bool disabled);
 
 int lastDesired = -1;  // -1: unseen, 0: off, 1: on
@@ -37,6 +48,21 @@ unsigned attempts = 0;
 uint64_t lastAttemptMs = 0;
 int buildChecked = 0; // 0: unchecked, 1: allowed, -1: rejected
 char buildReason[nbt::gui::kSpeedlockDetailMax] = "";
+
+bool inLoadedModule(const void *addr) {
+    Dl_info info;
+    memset(&info, 0, sizeof(info));
+    return addr != NULL && dladdr(const_cast<void *>(addr), &info) != 0 && info.dli_fname != NULL &&
+           info.dli_fname[0] != 0;
+}
+
+const void *vtableAddressFromSym(const char *sym) {
+    const void *p = dlsym(RTLD_DEFAULT, sym);
+    if (!p) {
+        return NULL;
+    }
+    return static_cast<const unsigned char *>(p) + 2 * sizeof(void *);
+}
 
 /* 1 when manager/speedlock-bypass contains exact "on\n" and passes ownership
  * and mode checks; 0 otherwise (off by default). */
@@ -69,14 +95,23 @@ bool checkAllowedBuild() {
     if (buildChecked != 0) {
         return buildChecked > 0;
     }
-    char digest[65];
-    if (!nbt::gui::speedlockFileSha256(kHmiPluginLibPath, digest)) {
+    char pluginDigest[65];
+    if (!nbt::gui::speedlockFileSha256(kHmiPluginLibPath, pluginDigest)) {
         snprintf(buildReason, sizeof(buildReason), "cannot hash libhmiplugin.so");
         buildChecked = -1;
         return false;
     }
-    if (!nbt::gui::speedlockHmiPluginAllowed(digest)) {
-        snprintf(buildReason, sizeof(buildReason), "unverified libhmiplugin.so %.16s", digest);
+    char serverDigest[65];
+    uint64_t serverSize = 0;
+    if (!nbt::gui::speedlockFileSha256(kHmiServerBinPath, serverDigest,
+                                       nbt::gui::kSpeedlockServerHeadBytes, &serverSize)) {
+        snprintf(buildReason, sizeof(buildReason), "cannot hash HmiMain3D");
+        buildChecked = -1;
+        return false;
+    }
+    if (!nbt::gui::speedlockBuildAllowed(pluginDigest, serverSize, serverDigest)) {
+        snprintf(buildReason, sizeof(buildReason), "unverified build %.12s/%.12s", pluginDigest,
+                 serverDigest);
         buildChecked = -1;
         return false;
     }
@@ -92,7 +127,25 @@ void reportOnce(nbt::gui::SpeedlockRuntimeState state, const char *detail, bool 
     }
 }
 
+bool verifyCacheHeader(const void *cache, const void *cacheVptr, const void *mutexVptr) {
+    const uintptr_t addr = reinterpret_cast<uintptr_t>(cache);
+    const nbt::gui::SpeedlockCacheLayout &layout = nbt::gui::kEvo32SpeedlockLayout;
+    if (addr < layout.minValidAddr || (addr % layout.pointerAlign) != 0) {
+        return false;
+    }
+    const void *v0 = NULL;
+    const void *vm = NULL;
+    memcpy(&v0, cache, sizeof(v0));
+    memcpy(&vm, static_cast<const unsigned char *>(cache) + layout.mutexOffset, sizeof(vm));
+    return v0 == cacheVptr && vm == mutexVptr;
+}
+
 void tryApply(bool disable, uint64_t nowMs) {
+    if (!speedlockGuardAllows()) {
+        terminalDone = true;
+        reportOnce(nbt::gui::SpeedlockStateSkipped, "skipped (disabled after crash)", false);
+        return;
+    }
     if (!checkAllowedBuild()) {
         terminalDone = true;
         char msg[80];
@@ -100,13 +153,18 @@ void tryApply(bool disable, uint64_t nowMs) {
         reportOnce(nbt::gui::SpeedlockStateSkipped, msg, true);
         return;
     }
-    void *sym = dlsym(RTLD_DEFAULT, kGetCacheSym);
-    if (!sym) {
+    void *getCacheSym = dlsym(RTLD_DEFAULT, kGetCacheSym);
+    void *takeSym = dlsym(RTLD_DEFAULT, kMutexTakeSym);
+    void *giveSym = dlsym(RTLD_DEFAULT, kMutexGiveSym);
+    const void *cacheVptr = vtableAddressFromSym(kCacheVtableSym);
+    const void *tlsVptr = vtableAddressFromSym(kTlsVtableSym);
+    const void *mutexVptr = vtableAddressFromSym(kMutexVtableSym);
+    if (!getCacheSym || !takeSym || !giveSym || !cacheVptr || !tlsVptr || !mutexVptr) {
         terminalDone = true;
-        reportOnce(nbt::gui::SpeedlockStateSkipped, "skipped (missing cache symbol)", true);
+        reportOnce(nbt::gui::SpeedlockStateSkipped, "skipped (missing hmiplugin symbols)", true);
         return;
     }
-    GetCacheByIdFn getCache = reinterpret_cast<GetCacheByIdFn>(sym);
+    GetCacheByIdFn getCache = reinterpret_cast<GetCacheByIdFn>(getCacheSym);
     void *cache = getCache(kServiceId);
     if (!cache) {
         if (++attempts >= kMaxAttempts) {
@@ -117,9 +175,23 @@ void tryApply(bool disable, uint64_t nowMs) {
         lastAttemptMs = nowMs;
         return;
     }
+    if (!verifyCacheHeader(cache, cacheVptr, mutexVptr)) {
+        terminalDone = true;
+        reportOnce(nbt::gui::SpeedlockStateSkipped, "skipped (unexpected cache header)", true);
+        return;
+    }
+    const nbt::gui::SpeedlockVerify verify = {
+        cacheVptr, mutexVptr, tlsVptr, &inLoadedModule, kRttiServer, kRttiProxy,
+    };
+    MutexFn mutexTake = reinterpret_cast<MutexFn>(takeSym);
+    MutexFn mutexGive = reinterpret_cast<MutexFn>(giveSym);
+    void *mutexPtr =
+        static_cast<unsigned char *>(cache) + nbt::gui::kEvo32SpeedlockLayout.mutexOffset;
     nbt::gui::SpeedlockService svc;
+    mutexTake(mutexPtr);
     const nbt::gui::SpeedlockLookupResult res =
-        nbt::gui::findSpeedlockService(cache, nbt::gui::kEvo32SpeedlockLayout, svc);
+        nbt::gui::findSpeedlockService(cache, nbt::gui::kEvo32SpeedlockLayout, &verify, svc);
+    mutexGive(mutexPtr);
     if (res == nbt::gui::SpeedlockNotReady) {
         if (++attempts >= kMaxAttempts) {
             terminalDone = true;
@@ -135,6 +207,7 @@ void tryApply(bool disable, uint64_t nowMs) {
         reportOnce(nbt::gui::SpeedlockStateSkipped, msg, true);
         return;
     }
+    speedlockGuardOpen(nowMs);
     SetSpeedlockDisabledFn setDisabled =
         reinterpret_cast<SetSpeedlockDisabledFn>(svc.setDisabledFn);
     setDisabled(svc.instance, disable);
@@ -147,6 +220,7 @@ void tryApply(bool disable, uint64_t nowMs) {
 } // namespace
 
 void pollSpeedlockBypass(uint64_t nowMs) {
+    speedlockGuardPoll(nowMs);
     const int desired = settingEnabled();
     if (desired != lastDesired) {
         lastDesired = desired;

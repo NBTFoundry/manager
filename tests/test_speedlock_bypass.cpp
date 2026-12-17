@@ -29,175 +29,244 @@ struct FakeNode {
 };
 
 struct FakeTls {
-    void *pad0;
+    void *vptr;
     void *pad1;
     void *instance;
 };
 
+struct FakeTypeInfo {
+    void *vptr;
+    const char *name;
+};
+
+struct FakeServiceVtableBlock {
+    void *offsetToTop;
+    const FakeTypeInfo *typeinfo;
+    void *slots[6];
+};
+
 struct FakeService {
-    void **vptr;
-    bool disabled;
+    void **vtable;
     int calls;
+    bool lastDisabled;
 };
 
 struct FakeCache {
     void *vptr;
-    void *pad1;
-    void *pad2;
-    FakeNode **buckets;
+    void *mutexVptr;
+    void *pad[4];
+    void **buckets;
     uint32_t bucketCount;
 };
 
-void fakeSetDisabled(void *self, bool disabled) {
+void fakeSetSpeedlockDisabled(void *self, bool disabled) {
     FakeService *svc = static_cast<FakeService *>(self);
-    svc->disabled = disabled;
-    ++svc->calls;
+    svc->calls++;
+    svc->lastDisabled = disabled;
 }
 
-nbt::gui::SpeedlockCacheLayout hostLayout() {
-    nbt::gui::SpeedlockCacheLayout l;
-    l.bucketsOffset = offsetof(FakeCache, buckets);
-    l.bucketCountOffset = offsetof(FakeCache, bucketCount);
-    l.nodeTlsOffset = offsetof(FakeNode, tls);
-    l.nodeNextOffset = offsetof(FakeNode, next);
-    l.tlsInstanceOffset = offsetof(FakeTls, instance);
-    l.vtableSlot = 4;
-    l.maxBuckets = 1024;
-    l.maxChainHops = 8;
-    l.minValidAddr = 0x1000u;
-    l.pointerAlign = sizeof(void *);
-    return l;
+const nbt::gui::SpeedlockCacheLayout kHostLayout = {
+    offsetof(FakeCache, mutexVptr),
+    offsetof(FakeCache, buckets),
+    offsetof(FakeCache, bucketCount),
+    offsetof(FakeNode, tls),
+    offsetof(FakeNode, next),
+    offsetof(FakeTls, instance),
+    4,
+    256,
+    64,
+    0x1000u,
+    sizeof(void *),
+};
+
+const void *gRejectAddr = NULL;
+
+bool fakeInLoadedModule(const void *addr) {
+    return addr != NULL && addr != gRejectAddr;
 }
 
 void testValidAndToggle() {
-    const nbt::gui::SpeedlockCacheLayout layout = hostLayout();
-    void *dummyVtable[6] = {};
-    void *svcVtable[6] = {};
-    svcVtable[4] = reinterpret_cast<void *>(&fakeSetDisabled);
+    static void *cacheVtableTag = NULL;
+    static void *mutexVtableTag = NULL;
+    static void *tlsVtableTag = NULL;
+    static void *typeinfoVtableTag = NULL;
+    FakeTypeInfo ti = {&typeinfoVtableTag, "20CRhmiSpeedlockServer"};
+    FakeServiceVtableBlock vtBlock;
+    memset(&vtBlock, 0, sizeof(vtBlock));
+    vtBlock.typeinfo = &ti;
+    vtBlock.slots[4] = reinterpret_cast<void *>(&fakeSetSpeedlockDisabled);
 
-    FakeService svc = {svcVtable, false, 0};
-    FakeTls emptyTls = {NULL, NULL, NULL};
-    FakeTls liveTls = {NULL, NULL, &svc};
-    FakeNode n2 = {&svc, &liveTls, NULL};
-    FakeNode n1 = {&svc, &emptyTls, &n2};
-    FakeNode *buckets[4] = {NULL, NULL, &n1, NULL};
-    FakeCache cache = {dummyVtable, NULL, NULL, buckets, 4};
+    FakeService svc = {vtBlock.slots, 0, false};
+    FakeTls tls = {&tlsVtableTag, NULL, &svc};
+    FakeNode node = {reinterpret_cast<void *>(0x2000), &tls, NULL};
+    void *buckets[4] = {NULL, NULL, &node, NULL};
+    FakeCache cache;
+    memset(&cache, 0, sizeof(cache));
+    cache.vptr = &cacheVtableTag;
+    cache.mutexVptr = &mutexVtableTag;
+    cache.buckets = buckets;
+    cache.bucketCount = 4;
+
+    gRejectAddr = NULL;
+    const nbt::gui::SpeedlockVerify verify = {
+        &cacheVtableTag,
+        &mutexVtableTag,
+        &tlsVtableTag,
+        &fakeInLoadedModule,
+        "20CRhmiSpeedlockServer",
+        "N9hmiplugin15THmiPluginProxyI20CRhmiSpeedlockServer21IRhmiSpeedlockServiceEE",
+    };
 
     nbt::gui::SpeedlockService out;
-    check(nbt::gui::findSpeedlockService(&cache, layout, out) == nbt::gui::SpeedlockOk,
-          "valid multi-bucket chained cache succeeds");
-    check(out.instance == &svc, "returns live service pointer");
-    check(out.setDisabledFn == svcVtable[4], "returns vtable[4] method pointer");
+    check(nbt::gui::findSpeedlockService(&cache, kHostLayout, &verify, out) ==
+              nbt::gui::SpeedlockOk,
+          "valid cache walk succeeds");
+    check(out.instance == &svc, "found expected service instance");
+    check(out.setDisabledFn == reinterpret_cast<void *>(&fakeSetSpeedlockDisabled),
+          "found expected vtable[4] method");
 
-    typedef void (*SetFn)(void *, bool);
-    SetFn fn = reinterpret_cast<SetFn>(out.setDisabledFn);
-    fn(out.instance, true);
-    check(svc.disabled && svc.calls == 1, "setSpeedlockDisabled(true) invoked");
-    fn(out.instance, false);
-    check(!svc.disabled && svc.calls == 2, "setSpeedlockDisabled(false) restores state");
+    if (out.instance && out.setDisabledFn) {
+        typedef void (*Fn)(void *, bool);
+        Fn fn = reinterpret_cast<Fn>(out.setDisabledFn);
+        fn(out.instance, true);
+        check(svc.calls == 1 && svc.lastDisabled, "toggle on invokes setSpeedlockDisabled(true)");
+        fn(out.instance, false);
+        check(svc.calls == 2 && !svc.lastDisabled,
+              "toggle off invokes setSpeedlockDisabled(false)");
+    }
+
+    // Proxy RTTI name must also be accepted
+    ti.name = "N9hmiplugin15THmiPluginProxyI20CRhmiSpeedlockServer21IRhmiSpeedlockServiceEE";
+    check(nbt::gui::findSpeedlockService(&cache, kHostLayout, &verify, out) ==
+              nbt::gui::SpeedlockOk,
+          "proxy RTTI name accepted");
 }
 
 void testBadLayoutsRefused() {
-    const nbt::gui::SpeedlockCacheLayout layout = hostLayout();
-    void *dummyVtable[6] = {};
-    void *svcVtable[6] = {};
-    svcVtable[4] = reinterpret_cast<void *>(&fakeSetDisabled);
-    FakeService svc = {svcVtable, false, 0};
-    FakeTls liveTls = {NULL, NULL, &svc};
-    FakeNode node = {&svc, &liveTls, NULL};
-    FakeNode *buckets[2] = {&node, NULL};
-    FakeCache cache = {dummyVtable, NULL, NULL, buckets, 2};
+    static void *cacheVtableTag = NULL;
+    static void *mutexVtableTag = NULL;
+    static void *tlsVtableTag = NULL;
+    static void *wrongVtableTag = NULL;
+    static void *typeinfoVtableTag = NULL;
     nbt::gui::SpeedlockService out;
 
-    check(nbt::gui::findSpeedlockService(NULL, layout, out) == nbt::gui::SpeedlockBadCache,
-          "null cache refused");
-    check(nbt::gui::findSpeedlockService(reinterpret_cast<const char *>(&cache) + 1, layout, out) ==
+    const nbt::gui::SpeedlockVerify verify = {
+        &cacheVtableTag,     &mutexVtableTag,          &tlsVtableTag,
+        &fakeInLoadedModule, "20CRhmiSpeedlockServer", NULL,
+    };
+
+    check(nbt::gui::findSpeedlockService(NULL, kHostLayout, &verify, out) ==
               nbt::gui::SpeedlockBadCache,
+          "null cache refused");
+    check(nbt::gui::findSpeedlockService(reinterpret_cast<void *>(0x1001), kHostLayout, &verify,
+                                         out) == nbt::gui::SpeedlockBadCache,
           "misaligned cache refused");
 
-    cache.vptr = NULL;
-    check(nbt::gui::findSpeedlockService(&cache, layout, out) == nbt::gui::SpeedlockBadVptr,
-          "null cache vptr refused");
-    cache.vptr = dummyVtable;
+    FakeCache cache;
+    memset(&cache, 0, sizeof(cache));
+    cache.vptr = &wrongVtableTag;
+    cache.mutexVptr = &mutexVtableTag;
+    check(nbt::gui::findSpeedlockService(&cache, kHostLayout, &verify, out) ==
+              nbt::gui::SpeedlockBadVptr,
+          "unexpected cache vtable refused");
 
-    cache.buckets = NULL;
-    check(nbt::gui::findSpeedlockService(&cache, layout, out) == nbt::gui::SpeedlockBadBuckets,
-          "null buckets refused");
-    cache.buckets = reinterpret_cast<FakeNode **>(reinterpret_cast<uintptr_t>(buckets) + 1);
-    check(nbt::gui::findSpeedlockService(&cache, layout, out) == nbt::gui::SpeedlockBadBuckets,
-          "misaligned buckets refused");
-    cache.buckets = buckets;
+    cache.vptr = &cacheVtableTag;
+    cache.mutexVptr = &wrongVtableTag;
+    check(nbt::gui::findSpeedlockService(&cache, kHostLayout, &verify, out) ==
+              nbt::gui::SpeedlockBadMutexVptr,
+          "unexpected mutex vtable refused");
 
-    cache.bucketCount = 0;
-    check(nbt::gui::findSpeedlockService(&cache, layout, out) == nbt::gui::SpeedlockBadBucketCount,
-          "zero bucket count refused");
-    cache.bucketCount = static_cast<uint32_t>(layout.maxBuckets + 1);
-    check(nbt::gui::findSpeedlockService(&cache, layout, out) == nbt::gui::SpeedlockBadBucketCount,
-          "excessive bucket count refused");
-    cache.bucketCount = 2;
+    cache.mutexVptr = &mutexVtableTag;
+    check(nbt::gui::findSpeedlockService(&cache, kHostLayout, &verify, out) ==
+              nbt::gui::SpeedlockNotReady,
+          "empty buckets -> not ready");
 
-    // Misaligned node
-    buckets[0] = reinterpret_cast<FakeNode *>(reinterpret_cast<uintptr_t>(&node) + 1);
-    check(nbt::gui::findSpeedlockService(&cache, layout, out) == nbt::gui::SpeedlockBadNode,
-          "misaligned node refused");
+    void *emptyBuckets[2] = {NULL, NULL};
+    cache.buckets = emptyBuckets;
+    cache.bucketCount = 257;
+    check(nbt::gui::findSpeedlockService(&cache, kHostLayout, &verify, out) ==
+              nbt::gui::SpeedlockBadBucketCount,
+          "bucket count > 256 refused");
 
-    // Cyclic chain must hit ChainTooLong
-    FakeTls emptyTls = {NULL, NULL, NULL};
-    FakeNode loop = {&svc, &emptyTls, NULL};
-    loop.next = &loop;
-    buckets[0] = &loop;
-    check(nbt::gui::findSpeedlockService(&cache, layout, out) == nbt::gui::SpeedlockChainTooLong,
+    // Cyclic bucket chain must terminate with ChainTooLong
+    FakeNode cyclic = {NULL, NULL, NULL};
+    cyclic.next = &cyclic;
+    void *cyclicBuckets[1] = {&cyclic};
+    cache.buckets = cyclicBuckets;
+    cache.bucketCount = 1;
+    check(nbt::gui::findSpeedlockService(&cache, kHostLayout, &verify, out) ==
+              nbt::gui::SpeedlockChainTooLong,
           "cyclic bucket chain refused");
-    buckets[0] = &node;
 
-    // Misaligned TLS
-    node.tls = reinterpret_cast<char *>(&liveTls) + 1;
-    check(nbt::gui::findSpeedlockService(&cache, layout, out) == nbt::gui::SpeedlockBadTls,
-          "misaligned TLS refused");
-    node.tls = &liveTls;
+    // Bad TLS vtable refused
+    FakeTypeInfo ti = {&typeinfoVtableTag, "20CRhmiSpeedlockServer"};
+    FakeServiceVtableBlock vtBlock;
+    memset(&vtBlock, 0, sizeof(vtBlock));
+    vtBlock.typeinfo = &ti;
+    vtBlock.slots[4] = reinterpret_cast<void *>(&fakeSetSpeedlockDisabled);
+    FakeService svc = {vtBlock.slots, 0, false};
+    FakeTls tls = {&wrongVtableTag, NULL, &svc};
+    FakeNode node = {NULL, &tls, NULL};
+    void *buckets[1] = {&node};
+    cache.buckets = buckets;
+    cache.bucketCount = 1;
+    check(nbt::gui::findSpeedlockService(&cache, kHostLayout, &verify, out) ==
+              nbt::gui::SpeedlockBadTls,
+          "unexpected TLS vtable refused");
 
-    // Empty TLS returns NotReady (retryable)
-    liveTls.instance = NULL;
-    check(nbt::gui::findSpeedlockService(&cache, layout, out) == nbt::gui::SpeedlockNotReady,
-          "empty TLS returns NotReady");
-    liveTls.instance = &svc;
+    // Wrong service RTTI refused
+    tls.vptr = &tlsVtableTag;
+    ti.name = "20CHmiOtherService";
+    check(nbt::gui::findSpeedlockService(&cache, kHostLayout, &verify, out) ==
+              nbt::gui::SpeedlockBadServiceRtti,
+          "non-speedlock service RTTI refused");
 
-    // Misaligned service, null vtable, null vtable[4]
-    liveTls.instance = reinterpret_cast<char *>(&svc) + 1;
-    check(nbt::gui::findSpeedlockService(&cache, layout, out) == nbt::gui::SpeedlockBadService,
-          "misaligned service refused");
-    liveTls.instance = &svc;
-
-    svc.vptr = NULL;
-    check(nbt::gui::findSpeedlockService(&cache, layout, out) ==
+    // Service vtable outside loaded modules refused
+    ti.name = "20CRhmiSpeedlockServer";
+    gRejectAddr = vtBlock.slots;
+    check(nbt::gui::findSpeedlockService(&cache, kHostLayout, &verify, out) ==
               nbt::gui::SpeedlockBadServiceVtable,
-          "null service vtable refused");
-    svc.vptr = svcVtable;
+          "unloaded service vtable refused");
 
-    svcVtable[4] = NULL;
-    check(nbt::gui::findSpeedlockService(&cache, layout, out) == nbt::gui::SpeedlockBadMethod,
-          "null vtable[4] method refused");
+    // Method outside loaded modules refused
+    gRejectAddr = vtBlock.slots[4];
+    check(nbt::gui::findSpeedlockService(&cache, kHostLayout, &verify, out) ==
+              nbt::gui::SpeedlockBadMethod,
+          "unloaded method pointer refused");
+    gRejectAddr = NULL;
 }
 
 void testAllowlistShaAndStatus() {
-    check(nbt::gui::speedlockHmiPluginAllowed(
-              "444cd65f74dbe98e28847433247925bcf87e7138e759c3241737b10ae16d1ad2"),
-          "verified ID5_2211 libhmiplugin.so hash allowed");
-    check(!nbt::gui::speedlockHmiPluginAllowed(
-              "0000000000000000000000000000000000000000000000000000000000000000"),
-          "unknown libhmiplugin.so hash rejected");
-    check(!nbt::gui::speedlockHmiPluginAllowed("short"), "short hash rejected");
+    static const char kPlugin[] =
+        "444cd65f74dbe98e28847433247925bcf87e7138e759c3241737b10ae16d1ad2";
+    static const char kServerHead[] =
+        "0264d5659cb71c07c675736a4c27a373efdfd6b18457926eba2b28a9ec82aa42";
+    check(nbt::gui::speedlockBuildAllowed(kPlugin, 58217296u, kServerHead),
+          "ID5_2211 plugin+server pair allowed");
+    check(!nbt::gui::speedlockBuildAllowed(
+              "0000000000000000000000000000000000000000000000000000000000000000", 58217296u,
+              kServerHead),
+          "unknown plugin digest rejected");
+    check(!nbt::gui::speedlockBuildAllowed(kPlugin, 12345u, kServerHead),
+          "wrong server size rejected");
+    check(
+        !nbt::gui::speedlockBuildAllowed(
+            kPlugin, 58217296u, "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"),
+        "wrong server head digest rejected");
 
-    char tmpl[] = "/tmp/nbt-speedlock-test-XXXXXX";
+    // FIPS 180-4 SHA-256("abc") + maxBytes prefix check
+    char tmpl[] = "/tmp/nbt-speedlock-sha-XXXXXX";
     const int fd = mkstemp(tmpl);
-    check(fd >= 0, "temp file created");
+    check(fd >= 0, "mkstemp for sha256 test");
     if (fd >= 0) {
-        check(write(fd, "abc", 3) == 3, "wrote test bytes");
+        check(write(fd, "abcdef", 6) == 6, "write abcdef");
         close(fd);
-        char hex[65] = "";
-        check(nbt::gui::speedlockFileSha256(tmpl, hex), "speedlockFileSha256 succeeded");
+        char hex[65];
+        uint64_t sz = 0;
+        check(nbt::gui::speedlockFileSha256(tmpl, hex, 3, &sz), "prefix sha256 succeeds");
+        check(sz == 6, "full file size reported alongside prefix hash");
         check(!strcmp(hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
-              "SHA-256('abc') matches FIPS 180-4 vector");
+              "SHA-256(abc) matches FIPS 180-4 vector");
         unlink(tmpl);
     }
 
@@ -231,7 +300,6 @@ void testUiWarningFlow() {
     ui.go(nbt::gui::Settings);
     ui.focus = 0;
 
-    // Enter Choice, move to "on" (index 1), press Select -> must show SpeedlockConfirm
     ui.press(nbt::gui::KeySelect);
     check(ui.screen == nbt::gui::Choice, "enters Choice screen");
     ui.press(nbt::gui::KeyDown);
@@ -244,12 +312,10 @@ void testUiWarningFlow() {
     nbt::gui::ViewBuilder::build(ui, view);
     check(view.lineCount >= 2 && view.itemCount == 2, "warning renders two lines and two choices");
 
-    // Pressing No cancels back to Settings without queuing R_SET
     ui.press(nbt::gui::KeySelect);
     check(ui.screen == nbt::gui::Settings && ui.queued == nbt::gui::R_NONE,
           "No cancels without saving");
 
-    // Confirming Enable queues R_SET with "on"
     ui.press(nbt::gui::KeySelect);
     ui.press(nbt::gui::KeyDown);
     ui.press(nbt::gui::KeySelect);
@@ -257,13 +323,12 @@ void testUiWarningFlow() {
     ui.press(nbt::gui::KeySelect);
     check(ui.queued == nbt::gui::R_SET && !strcmp(ui.settingValue, "on"), "Enable queues R_SET on");
 
-    // Turning off when already on skips warning and queues R_SET "off" directly
     strcpy(ui.settings.items[0].value, "on");
     ui.queued = nbt::gui::R_NONE;
     ui.go(nbt::gui::Settings);
     ui.focus = 0;
     ui.press(nbt::gui::KeySelect);
-    ui.press(nbt::gui::KeyUp); // move from "on" (1) to "off" (0)
+    ui.press(nbt::gui::KeyUp);
     ui.press(nbt::gui::KeySelect);
     check(ui.queued == nbt::gui::R_SET && !strcmp(ui.settingValue, "off"),
           "turning off saves immediately without warning");

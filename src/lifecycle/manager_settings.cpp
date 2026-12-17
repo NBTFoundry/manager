@@ -259,14 +259,20 @@ int setLegacy(nbt_fs *fs, const char *key, const char *value) {
         errno = EINVAL;
         return -1;
     }
-    if (!strcmp(key, "native_audio") || !strcmp(key, "theme")) {
+    if (!strcmp(key, "native_audio")) {
         const size_t n = strlen(value);
         char text[16];
-        memcpy(text, value, n);
+        memcpy(text, value, n); // a declared choice: at most "interrupt"
         text[n] = '\n';
-        const bool audio = !strcmp(key, "native_audio");
-        return replace(fs, audio ? NBT_FS_MANAGER_NATIVE_AUDIO_NEXT : NBT_FS_MANAGER_THEME_NEXT,
-                       audio ? NBT_FS_MANAGER_NATIVE_AUDIO : NBT_FS_MANAGER_THEME, text, n + 1);
+        return replace(fs, NBT_FS_MANAGER_NATIVE_AUDIO_NEXT, NBT_FS_MANAGER_NATIVE_AUDIO, text,
+                       n + 1);
+    }
+    if (!strcmp(key, "theme")) {
+        const size_t n = strlen(value);
+        char text[model::kThemeFileMax + 1];
+        memcpy(text, value, n); // a declared choice: at most "supra"
+        text[n] = '\n';
+        return replace(fs, NBT_FS_MANAGER_THEME_NEXT, NBT_FS_MANAGER_THEME, text, n + 1);
     }
     const int on = !strcmp(value, "on");
     if (!strcmp(key, "speedlock_bypass")) {
@@ -280,7 +286,6 @@ int setLegacy(nbt_fs *fs, const char *key, const char *value) {
 }
 
 } // namespace
-
 core::Result<sdk::SettingsList> ManagerSettings::load(const storage::ManagedRoot &root) {
     sdk::SettingsList settings;
     if (!root.valid() || loadLegacy(const_cast<nbt_fs *>(root.legacy()), &settings.legacy())) {
@@ -289,7 +294,6 @@ core::Result<sdk::SettingsList> ManagerSettings::load(const storage::ManagedRoot
     }
     return core::Result<sdk::SettingsList>::success(std::move(settings));
 }
-
 core::Status ManagerSettings::set(const storage::ManagedRoot &root, const char *key,
                                   const char *value) {
     if (!root.valid() || setLegacy(const_cast<nbt_fs *>(root.legacy()), key, value)) {
@@ -297,12 +301,9 @@ core::Status ManagerSettings::set(const storage::ManagedRoot &root, const char *
     }
     return core::Status();
 }
-
 } // namespace lifecycle
 } // namespace nbt
-
 extern "C" {
-
 int nbt_manager_settings_load(nbt_fs *fs, nbt_settings *settings) {
     if (!fs || !settings) {
         errno = EINVAL;
@@ -316,7 +317,6 @@ int nbt_manager_settings_load(nbt_fs *fs, nbt_settings *settings) {
     *settings = loaded.value().legacy();
     return 0;
 }
-
 int nbt_manager_settings_set(nbt_fs *fs, const char *key, const char *value) {
     if (!fs) {
         errno = EINVAL;
@@ -325,5 +325,4 @@ int nbt_manager_settings_set(nbt_fs *fs, const char *key, const char *value) {
     const nbt::storage::ManagedRoot root(*fs);
     return nbt::lifecycle::ManagerSettings::set(root, key, value).ok() ? 0 : -1;
 }
-
 } // extern "C"

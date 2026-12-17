@@ -15,11 +15,23 @@ namespace {
 
 const char kStatusMagic[] = "NBTSPDL1\n";
 
-/* Verified libhmiplugin.so SHA-256 digests whose CPluginInstanceCache layout
- * matches kEvo32SpeedlockLayout (checked by disassembly + on-car test). */
-const char *const kAllowedHmiPluginHashes[] = {
-    // NBTevo ID5_2211 (F20 M140i, S810 Australia)
-    "444cd65f74dbe98e28847433247925bcf87e7138e759c3241737b10ae16d1ad2",
+struct AllowedBuild {
+    const char *hmiPluginSha256;
+    uint64_t serverBinSize;
+    const char *serverHeadSha256;
+};
+
+/* Verified NBTevo builds (checked by disassembly + on-car test):
+ *   - libhmiplugin.so full SHA-256 (pins CPluginInstanceCache / TLS layout)
+ *   - HmiMain3D file size + first-64 KiB SHA-256 (pins CRhmiSpeedlockServer
+ *     vtable[4] without stalling the HMI thread hashing a 58 MiB binary) */
+const AllowedBuild kAllowedBuilds[] = {
+    // NBTevo ID5_2211 (F20 M140i, S810 Australia) — only build verified so far
+    {
+        "444cd65f74dbe98e28847433247925bcf87e7138e759c3241737b10ae16d1ad2",
+        58217296u,
+        "0264d5659cb71c07c675736a4c27a373efdfd6b18457926eba2b28a9ec82aa42",
+    },
 };
 
 bool validPtr(const void *p, const SpeedlockCacheLayout &layout) {
@@ -28,9 +40,19 @@ bool validPtr(const void *p, const SpeedlockCacheLayout &layout) {
            (layout.pointerAlign <= 1 || (addr % layout.pointerAlign) == 0);
 }
 
+bool validStringPtr(const void *p, const SpeedlockCacheLayout &layout) {
+    return reinterpret_cast<uintptr_t>(p) >= layout.minValidAddr;
+}
+
 const void *readPtr(const void *base, size_t offset) {
     const void *value = NULL;
     memcpy(&value, static_cast<const unsigned char *>(base) + offset, sizeof(value));
+    return value;
+}
+
+const void *readPtrBefore(const void *base, size_t offset) {
+    const void *value = NULL;
+    memcpy(&value, static_cast<const unsigned char *>(base) - offset, sizeof(value));
     return value;
 }
 
@@ -38,6 +60,33 @@ uint32_t readU32(const void *base, size_t offset) {
     uint32_t value = 0;
     memcpy(&value, static_cast<const unsigned char *>(base) + offset, sizeof(value));
     return value;
+}
+
+bool rttiMatches(const void *serviceVtable, const SpeedlockCacheLayout &layout,
+                 const SpeedlockVerify &verify) {
+    if (!verify.expectedRttiA && !verify.expectedRttiB) {
+        return true;
+    }
+    const void *typeinfo = readPtrBefore(serviceVtable, sizeof(void *));
+    if (!validPtr(typeinfo, layout) ||
+        (verify.inLoadedModule && !verify.inLoadedModule(typeinfo))) {
+        return false;
+    }
+    const void *namePtr = readPtr(typeinfo, sizeof(void *));
+    if (!validStringPtr(namePtr, layout) ||
+        (verify.inLoadedModule && !verify.inLoadedModule(namePtr))) {
+        return false;
+    }
+    const char *name = static_cast<const char *>(namePtr);
+    if (verify.expectedRttiA && !strncmp(name, verify.expectedRttiA, 128) &&
+        !strcmp(name, verify.expectedRttiA)) {
+        return true;
+    }
+    if (verify.expectedRttiB && !strncmp(name, verify.expectedRttiB, 128) &&
+        !strcmp(name, verify.expectedRttiB)) {
+        return true;
+    }
+    return false;
 }
 
 const char *stateToken(SpeedlockRuntimeState state) {
@@ -56,22 +105,31 @@ const char *stateToken(SpeedlockRuntimeState state) {
 } // namespace
 
 SpeedlockLookupResult findSpeedlockService(const void *cache, const SpeedlockCacheLayout &layout,
-                                           SpeedlockService &out) {
+                                           const SpeedlockVerify *verify, SpeedlockService &out) {
     out.instance = NULL;
     out.setDisabledFn = NULL;
     if (!validPtr(cache, layout)) {
         return SpeedlockBadCache;
     }
-    const void *cacheVptr = readPtr(cache, 0);
-    if (!validPtr(cacheVptr, layout)) {
+    const void *vptr = readPtr(cache, 0);
+    if (!validPtr(vptr, layout) || (verify && verify->cacheVptr && vptr != verify->cacheVptr)) {
         return SpeedlockBadVptr;
     }
+    if (verify && verify->mutexVptr) {
+        const void *mutexVptr = readPtr(cache, layout.mutexOffset);
+        if (!validPtr(mutexVptr, layout) || mutexVptr != verify->mutexVptr) {
+            return SpeedlockBadMutexVptr;
+        }
+    }
     const void *buckets = readPtr(cache, layout.bucketsOffset);
+    const uint32_t bucketCount = readU32(cache, layout.bucketCountOffset);
+    if (!buckets || bucketCount == 0) {
+        return SpeedlockNotReady;
+    }
     if (!validPtr(buckets, layout)) {
         return SpeedlockBadBuckets;
     }
-    const uint32_t bucketCount = readU32(cache, layout.bucketCountOffset);
-    if (bucketCount == 0 || bucketCount > layout.maxBuckets) {
+    if (bucketCount > layout.maxBuckets) {
         return SpeedlockBadBucketCount;
     }
     for (uint32_t i = 0; i < bucketCount; ++i) {
@@ -89,21 +147,32 @@ SpeedlockLookupResult findSpeedlockService(const void *cache, const SpeedlockCac
                 if (!validPtr(tls, layout)) {
                     return SpeedlockBadTls;
                 }
-                const void *svc = readPtr(tls, layout.tlsInstanceOffset);
-                if (svc) {
-                    if (!validPtr(svc, layout)) {
+                const void *tlsVptr = readPtr(tls, 0);
+                if (!validPtr(tlsVptr, layout) ||
+                    (verify && verify->tlsVptr && tlsVptr != verify->tlsVptr)) {
+                    return SpeedlockBadTls;
+                }
+                const void *service = readPtr(tls, layout.tlsInstanceOffset);
+                if (service) {
+                    if (!validPtr(service, layout)) {
                         return SpeedlockBadService;
                     }
-                    const void *vptr = readPtr(svc, 0);
-                    if (!validPtr(vptr, layout)) {
+                    const void *serviceVtable = readPtr(service, 0);
+                    if (!validPtr(serviceVtable, layout) ||
+                        (verify && verify->inLoadedModule &&
+                         !verify->inLoadedModule(serviceVtable))) {
                         return SpeedlockBadServiceVtable;
                     }
-                    const void *fn = readPtr(vptr, layout.vtableSlot * sizeof(void *));
-                    if (!validPtr(fn, layout)) {
+                    if (verify && !rttiMatches(serviceVtable, layout, *verify)) {
+                        return SpeedlockBadServiceRtti;
+                    }
+                    const void *method = readPtr(serviceVtable, layout.vtableSlot * sizeof(void *));
+                    if (!validStringPtr(method, layout) ||
+                        (verify && verify->inLoadedModule && !verify->inLoadedModule(method))) {
                         return SpeedlockBadMethod;
                     }
-                    out.instance = const_cast<void *>(svc);
-                    out.setDisabledFn = const_cast<void *>(fn);
+                    out.instance = const_cast<void *>(service);
+                    out.setDisabledFn = const_cast<void *>(method);
                     return SpeedlockOk;
                 }
             }
@@ -122,34 +191,42 @@ const char *speedlockLookupReason(SpeedlockLookupResult result) {
     case SpeedlockBadCache:
         return "invalid cache pointer";
     case SpeedlockBadVptr:
-        return "invalid cache vtable";
+        return "unexpected cache vtable";
+    case SpeedlockBadMutexVptr:
+        return "unexpected cache mutex vtable";
     case SpeedlockBadBuckets:
-        return "invalid buckets pointer";
+        return "invalid bucket table";
     case SpeedlockBadBucketCount:
         return "bucket count out of range";
     case SpeedlockBadNode:
         return "invalid bucket node";
     case SpeedlockChainTooLong:
-        return "bucket chain too long";
+        return "bucket chain limit exceeded";
     case SpeedlockBadTls:
-        return "invalid TLS entry";
+        return "unexpected TLS entry";
     case SpeedlockBadService:
         return "invalid service pointer";
     case SpeedlockBadServiceVtable:
         return "invalid service vtable";
+    case SpeedlockBadServiceRtti:
+        return "unexpected service type";
     case SpeedlockBadMethod:
-        return "invalid vtable method";
+        return "invalid service method";
+    default:
+        return "unknown";
     }
-    return "unknown";
 }
 
-bool speedlockHmiPluginAllowed(const char *hexDigest) {
-    if (!hexDigest || strlen(hexDigest) != 64) {
+bool speedlockBuildAllowed(const char *hmiPluginDigest, uint64_t serverSize,
+                           const char *serverHeadDigest) {
+    if (!hmiPluginDigest || strlen(hmiPluginDigest) != 64 || !serverHeadDigest ||
+        strlen(serverHeadDigest) != 64 || serverSize == 0) {
         return false;
     }
-    for (size_t i = 0; i < sizeof(kAllowedHmiPluginHashes) / sizeof(kAllowedHmiPluginHashes[0]);
-         ++i) {
-        if (!strcmp(hexDigest, kAllowedHmiPluginHashes[i])) {
+    for (size_t i = 0; i < sizeof(kAllowedBuilds) / sizeof(kAllowedBuilds[0]); ++i) {
+        if (!strcmp(hmiPluginDigest, kAllowedBuilds[i].hmiPluginSha256) &&
+            serverSize == kAllowedBuilds[i].serverBinSize &&
+            !strcmp(serverHeadDigest, kAllowedBuilds[i].serverHeadSha256)) {
             return true;
         }
     }

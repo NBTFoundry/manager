@@ -453,8 +453,11 @@ class ManagerUiTests(unittest.TestCase):
         # drawn by the renderer; BACK returns to Status, then to Settings.
         view = self.send("down", "down", "down", "select")
         view = self.send(*(["down"] * 5), "select")  # Settings > Maintenance
-        self.assertEqual(view.items, ["Debug log: off", "Status", "Self test", "Tools"])
-        view = self.send("down", "select")
+        self.assertEqual(
+            view.items,
+            ["Debug log: off", "App speedlock bypass: off", "Status", "Self test", "Tools"],
+        )
+        view = self.send("down", "down", "select")
         self.assertEqual((view.screen, view.title), (STATUS, "Status"), view.text())
         self.assertEqual(view.items, ["Test the gamepad"])
         self.assertIn("Last error: none since the manager opened", view.lines)
@@ -465,7 +468,7 @@ class ManagerUiTests(unittest.TestCase):
         view = self.send("back")
         self.assertEqual(view.screen, STATUS, view.text())
         view = self.send("back")
-        self.assertEqual((view.screen, view.focus), (SETTINGS, 1), view.text())
+        self.assertEqual((view.screen, view.focus), (SETTINGS, 2), view.text())
         self.send("back", "back")
         self.finish()
 
@@ -478,11 +481,11 @@ class ManagerUiTests(unittest.TestCase):
         self.assertEqual((view.screen, view.items), (SECTIONS, SECTION_NAMES), view.text())
         view = self.send(*(["down"] * 5), "select")
         self.assertEqual((view.screen, view.title, view.items[-1]), (SETTINGS, "Maintenance", "Tools"))
-        view = self.send("down", "down", "down", "select")
+        view = self.send("down", "down", "down", "down", "select")
         self.assertEqual((view.screen, view.title, view.items),
                          (TOOLS, "Tools", ["Restart head unit", "Enable SSH"]))
         view = self.send("back")
-        self.assertEqual((view.screen, view.focus), (SETTINGS, 3), view.text())
+        self.assertEqual((view.screen, view.focus), (SETTINGS, 4), view.text())
         view = self.send("select", "down", "select")
         self.assertEqual((view.screen, view.title, view.focus, view.items),
                          (SSH_CONFIRM, "Enable SSH?", 0, ["No", "Enable SSH"]))
@@ -503,7 +506,7 @@ class ManagerUiTests(unittest.TestCase):
         view = self.until(APPS)
         self.assertEqual(view.focus, 1)
         self.send("select")
-        view = self.send(*(["down"] * 5), "select", "down", "down", "down", "select")
+        view = self.send(*(["down"] * 5), "select", "down", "down", "down", "down", "select")
         self.assertEqual(view.screen, TOOLS)
         # Restart head unit asks first, Later focused; the answer sends IDRIVE RESTART.
         view = self.send("select")

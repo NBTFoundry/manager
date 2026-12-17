@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace nbt {
@@ -138,7 +139,8 @@ void sha256FinalHex(Sha256 &ctx, char hex[65]) {
 
 } // namespace
 
-bool speedlockFileSha256(const char *path, char hexDigest[65]) {
+bool speedlockFileSha256(const char *path, char hexDigest[65], size_t maxBytes,
+                         uint64_t *fileSizeOut) {
     if (!path || !hexDigest) {
         return false;
     }
@@ -146,11 +148,29 @@ bool speedlockFileSha256(const char *path, char hexDigest[65]) {
     if (fd < 0) {
         return false;
     }
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0) {
+        close(fd);
+        return false;
+    }
+    if (fileSizeOut) {
+        *fileSizeOut = static_cast<uint64_t>(st.st_size);
+    }
     Sha256 ctx;
     sha256Init(ctx);
     uint8_t buf[1024];
+    size_t remaining = maxBytes;
     for (;;) {
-        const ssize_t n = read(fd, buf, sizeof(buf));
+        size_t want = sizeof(buf);
+        if (maxBytes != 0) {
+            if (remaining == 0) {
+                break;
+            }
+            if (want > remaining) {
+                want = remaining;
+            }
+        }
+        const ssize_t n = read(fd, buf, want);
         if (n < 0 && errno == EINTR) {
             continue;
         }
@@ -162,6 +182,9 @@ bool speedlockFileSha256(const char *path, char hexDigest[65]) {
             break;
         }
         sha256Update(ctx, buf, static_cast<size_t>(n));
+        if (maxBytes != 0) {
+            remaining -= static_cast<size_t>(n);
+        }
     }
     if (close(fd) != 0) {
         return false;

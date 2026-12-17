@@ -13,8 +13,10 @@ namespace gui {
 
 static const char kSpeedlockStatusPath[] = "/dev/shmem/nbt-manager.speedlock";
 static const size_t kSpeedlockDetailMax = 64;
+static const size_t kSpeedlockServerHeadBytes = 65536;
 
 struct SpeedlockCacheLayout {
+    size_t mutexOffset;
     size_t bucketsOffset;
     size_t bucketCountOffset;
     size_t nodeTlsOffset;
@@ -28,12 +30,23 @@ struct SpeedlockCacheLayout {
 };
 
 /* Verified on NBTevo ID5_2211 (QNX 6.5 ARMv7 / GCC 4.4.2 libstdc++):
- *   CPluginInstanceCache: buckets at +0x18, bucket_count at +0x1c
- *   unordered_map node:   tls at +0x04, next at +0x08
+ *   CPluginInstanceCache:    COSMutex at +0x04, buckets at +0x18, bucket_count at +0x1c
+ *   unordered_map node:      tls at +0x04, next at +0x08
  *   CPluginInstanceCacheTLS: m_instance at +0x08
  *   IRhmiSpeedlockService:   vtable[4] (+0x10) = setSpeedlockDisabled(bool) */
 static const SpeedlockCacheLayout kEvo32SpeedlockLayout = {
-    0x18, 0x1c, 0x04, 0x08, 0x08, 4, 65536, 64, 0x10000u, 4,
+    0x04, 0x18, 0x1c, 0x04, 0x08, 0x08, 4, 256, 64, 0x10000u, 4,
+};
+
+/* Optional runtime pointer checks supplied by the plugin (vtable pointers from
+ * dlsym, loaded-module membership from dladdr, and Itanium RTTI type names). */
+struct SpeedlockVerify {
+    const void *cacheVptr;
+    const void *mutexVptr;
+    const void *tlsVptr;
+    bool (*inLoadedModule)(const void *addr);
+    const char *expectedRttiA;
+    const char *expectedRttiB;
 };
 
 enum SpeedlockLookupResult {
@@ -41,6 +54,7 @@ enum SpeedlockLookupResult {
     SpeedlockNotReady,
     SpeedlockBadCache,
     SpeedlockBadVptr,
+    SpeedlockBadMutexVptr,
     SpeedlockBadBuckets,
     SpeedlockBadBucketCount,
     SpeedlockBadNode,
@@ -48,6 +62,7 @@ enum SpeedlockLookupResult {
     SpeedlockBadTls,
     SpeedlockBadService,
     SpeedlockBadServiceVtable,
+    SpeedlockBadServiceRtti,
     SpeedlockBadMethod,
 };
 
@@ -56,21 +71,24 @@ struct SpeedlockService {
     void *setDisabledFn;
 };
 
-/* Walks a CPluginInstanceCache object using `layout`, validating every pointer
- * alignment/range and chain bound before returning the IRhmiSpeedlockService*
- * and its vtable[vtableSlot] function pointer. */
+/* Walks a CPluginInstanceCache object using `layout` and optional `verify`
+ * checks before returning the IRhmiSpeedlockService* and its vtable[vtableSlot]
+ * function pointer. */
 SpeedlockLookupResult findSpeedlockService(const void *cache, const SpeedlockCacheLayout &layout,
-                                           SpeedlockService &out);
+                                           const SpeedlockVerify *verify, SpeedlockService &out);
 
 const char *speedlockLookupReason(SpeedlockLookupResult result);
 
-/* True iff `hexDigest` (64 lowercase hex chars) is a verified libhmiplugin.so
- * build whose CPluginInstanceCache layout matches kEvo32SpeedlockLayout. */
-bool speedlockHmiPluginAllowed(const char *hexDigest);
+/* True iff the pair (libhmiplugin.so full SHA-256, CRhmiSpeedlockServer binary
+ * file size + first-64 KiB SHA-256) matches a verified NBTevo build. */
+bool speedlockBuildAllowed(const char *hmiPluginDigest, uint64_t serverSize,
+                           const char *serverHeadDigest);
 
-/* Computes the lowercase hex SHA-256 of `path` using stack memory only (no
- * OpenSSL, no heap). Returns true on success. */
-bool speedlockFileSha256(const char *path, char hexDigest[65]);
+/* Computes the lowercase hex SHA-256 of `path` (or its first `maxBytes` when
+ * non-zero) using stack memory only (no OpenSSL, no heap). Writes the full
+ * file size into `*fileSizeOut` when non-null. Returns true on success. */
+bool speedlockFileSha256(const char *path, char hexDigest[65], size_t maxBytes = 0,
+                         uint64_t *fileSizeOut = NULL);
 
 enum SpeedlockRuntimeState {
     SpeedlockStateUnknown = 0,

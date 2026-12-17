@@ -163,3 +163,32 @@ QNX's natural 2/3-link report is accepted only under /dev/shmem. Persistent
 trust/settings/lifetime-lock files remain under the central managed-root path
 policy and retain the one-link check. No fsync/rename is assumed on shmem.
 The lifetime lock itself is on the managed QNX6 filesystem.
+
+## RHMI speedlock bypass
+
+Some regional NBT Evo builds (e.g. Australia, Taiwan) lock RHMI apps while the
+vehicle is in motion via `CRhmiSpeedlockServer`. Under Settings › Maintenance ›
+**App speedlock bypass** (off by default, behind a confirmation screen), the
+manager writes `manager/speedlock-bypass`. From the existing 1 s `runnablePoll`
+on iDrive's plugin dispatcher thread (no extra thread or timer),
+`plugin/speedlock_bypass.cpp` reads that setting and toggles
+`IRhmiSpeedlockService::setSpeedlockDisabled(bool)` live without restarting
+iDrive (re-applying at boot only while on).
+
+Before touching `HmiMain3D`, the plugin verifies:
+- Both `/opt/hmi/ID5/lib/libhmiplugin.so` (full SHA-256) and
+  `/opt/hmi/ID5/bin/HmiMain3D` (file size + first-64 KiB SHA-256) match an
+  allowlisted build (`src/gui/speedlock_bypass.cpp`, currently `ID5_2211`).
+- The cache's vtable (`_ZTVN9hmiplugin20CPluginInstanceCacheE`), its internal
+  `COSMutex` vtable (`_ZTV8COSMutex`), and each TLS entry's vtable
+  (`_ZTVN9hmiplugin23CPluginInstanceCacheTLSE`) match `dlsym`; the bucket walk
+  holds `COSMutex::take/give` around `findSpeedlockService`, caps buckets at
+  256 and chain hops at 64, and checks `dladdr` + Itanium RTTI
+  (`20CRhmiSpeedlockServer` / `THmiPluginProxy<CRhmiSpeedlockServer,
+  IRhmiSpeedlockService>`) on the service vtable and `vtable[4]`.
+- A 15 s flash crash guard (`state/manager/speedlock-guard`,
+  `plugin/speedlock_guard.cpp`): if iDrive stops while a window is open, the
+  bypass is turned off for that plugin build so iDrive cannot boot-loop.
+
+Status is recorded in `/dev/shmem/nbt-manager.speedlock` (read by
+`manager.speedlock` in Self test) and one line is logged per state change.
