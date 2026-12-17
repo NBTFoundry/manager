@@ -71,6 +71,8 @@ const KindPath kManagerPaths[] = {
     {NBT_FS_ENTRIES_GUARD, "state/manager/entries-guard"},
     {NBT_FS_MANAGER_NATIVE_AUDIO, "manager/native-audio"},
     {NBT_FS_MANAGER_NATIVE_AUDIO_NEXT, "manager/native-audio.next"},
+    {NBT_FS_MANAGER_SPEEDLOCK_BYPASS, "manager/speedlock-bypass"},
+    {NBT_FS_MANAGER_SPEEDLOCK_BYPASS_NEXT, "manager/speedlock-bypass.next"},
     {NBT_FS_MANAGER_THEME, "manager/theme"},
     {NBT_FS_MANAGER_THEME_NEXT, "manager/theme.next"},
     {NBT_FS_REVIEW_PRESENTATION, "state/manager/presentation"},

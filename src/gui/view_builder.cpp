@@ -220,6 +220,13 @@ core::Status ViewBuilder::build(const UiController &ui, UiView &v) {
     case Choice:
         buildChoice(ui, &v);
         break;
+    case SpeedlockConfirm:
+        textf(v.title, sizeof(v.title), T_SPEEDLOCK_QUESTION);
+        addText(&v, T_SPEEDLOCK_WARN_SCOPE);
+        addText(&v, T_SPEEDLOCK_WARN_LAW);
+        addItem(&v, text(T_NO));
+        addItem(&v, text(T_SPEEDLOCK_ENABLE));
+        break;
     case LanguagePick:
         languageView(ui, v);
         break;

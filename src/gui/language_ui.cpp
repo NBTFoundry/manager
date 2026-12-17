@@ -122,6 +122,9 @@ const char *settingLabel(const UiController &ui, const nbt_setting &setting) {
         if (!strcmp(setting.key, "phone_open")) {
             return text(T_SETTING_PHONE_OPEN);
         }
+        if (!strcmp(setting.key, "speedlock_bypass")) {
+            return text(T_SETTING_SPEEDLOCK_BYPASS);
+        }
     }
     return setting.label;
 }

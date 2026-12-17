@@ -170,6 +170,8 @@ typedef enum {
      * sound uses (nbt/manager_settings.h), replaced through its .next. */
     NBT_FS_MANAGER_NATIVE_AUDIO,
     NBT_FS_MANAGER_NATIVE_AUDIO_NEXT,
+    NBT_FS_MANAGER_SPEEDLOCK_BYPASS,
+    NBT_FS_MANAGER_SPEEDLOCK_BYPASS_NEXT,
     /* manager/theme: the manager screen's colour theme setting, replaced
      * through its .next (nbt/model/theme.hpp). */
     NBT_FS_MANAGER_THEME,

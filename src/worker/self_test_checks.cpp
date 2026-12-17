@@ -4,10 +4,12 @@
 #include "nbt/worker/self_test_rows.hpp"
 
 #include "nbt/core/unique_fd.hpp"
+#include "nbt/gui/speedlock_bypass.hpp"
 #include "nbt/launcher/plugin_status.hpp"
 #include "nbt/launcher/shim_trial.hpp"
 #include "nbt/log/crash_report.hpp"
 #include "nbt/log/head_unit.hpp"
+#include "nbt/manager_settings.h"
 #include "nbt/process/audio_mixer.hpp"
 #include "nbt/process/runner_path.hpp"
 #include "nbt/storage/files_root.hpp"
@@ -117,6 +119,19 @@ void selfTestManagerChecks(nbt_fs *fs, const SelfTestPrepared &prepared, SelfTes
           : shim == launcher::ShimStatusFailed    ? 'f'
                                                   : 's',
           launcher::shimStatusText(shim));
+    if (!nbt_manager_speedlock_bypass(fs)) {
+        r.add("manager", "speedlock", 's', "off");
+    } else {
+        gui::SpeedlockRuntimeState st = gui::SpeedlockStateUnknown;
+        char detail[gui::kSpeedlockDetailMax] = "";
+        if (!gui::speedlockStatusRead(gui::kSpeedlockStatusPath, st, detail, sizeof(detail))) {
+            r.add("manager", "speedlock", 's', "on (not reported)");
+        } else if (st == gui::SpeedlockStateApplied) {
+            r.add("manager", "speedlock", 'p', detail[0] ? detail : "applied");
+        } else {
+            r.add("manager", "speedlock", 'f', detail[0] ? detail : "skipped");
+        }
+    }
     // The head unit itself (docs/head-unit-builds.md): its build, the first
     // thing to know about a report from an unknown car, and whether it has
     // the Wi-Fi Direct the phone joins.

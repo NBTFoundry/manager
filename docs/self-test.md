@@ -140,7 +140,7 @@ guest since bridge 1.11, so all three check it.
 A missing report is `start fail` ("no report"). The worker adds
 `manager.release` (verified, version), `manager.runner`, `manager.files`
 (the hard disk's files root), `manager.space` (free space), `manager.audio`,
-`manager.plugin`, `manager.shim`, `unit.firmware`, `unit.wifi` and the
+`manager.plugin`, `manager.shim`, `manager.speedlock`, `unit.firmware`, `unit.wifi` and the
 answers `you.screen`, `you.sound`.
 
 `unit.firmware` is the head unit's build (`head-unit-builds.md`): an NBT Evo
@@ -159,6 +159,12 @@ installer would give wrongly on this car: it fails.
 and `off after failed starts` fail (without it iDrive gets the controller's
 keys and takes the screen for media sound); `turned off` and `not installed`
 are skipped.
+
+`manager.speedlock` reports the opt-in RHMI app speedlock bypass
+(`plugin/README.md`): skipped (`off`) when the setting is off; passes
+(`applied`) when on and applied in `HmiMain3D`, or fails with the plugin's
+reason (`unverified build`, `disabled after crash`, etc.) when on but not
+applied.
 
 `manager.audio` is how the sound went while the three played, from the
 audio mixer's state file (`audio-mixer.md`): `media, level L, G gaps, Q

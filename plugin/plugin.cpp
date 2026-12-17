@@ -27,12 +27,11 @@
 #include "media_focus.hpp"
 #include "phone_runtime.hpp"
 #include "shortcut.hpp"
-
+#include "speedlock_bypass.hpp"
 using nbt::plugin::guiRunning;
 using nbt::plugin::logError;
 using nbt::plugin::nowMs;
 using nbt::plugin::spawnLauncher;
-
 namespace {
 const unsigned kOpenAction = 2;
 const unsigned kBlankState = 14;
@@ -186,6 +185,7 @@ void runnablePoll(void *) {
                                        phoneRuntime.opening,
                                    hold->blank && hold->phase == nbt::gui::HoldIdle, &openToReturn);
         nbt::plugin::pollShortcutEntries(instance, now);
+        nbt::plugin::pollSpeedlockBypass(now);
         carLanguage.poll(now);
         carData.poll(now);
         if (!polling) {

@@ -7,7 +7,7 @@ namespace nbt {
 namespace gui {
 namespace {
 
-const char* const kRows[381 * 7] = {
+const char* const kRows[386 * 7] = {
     "running", "en cours", "l\303\244uft", "in esecuzione", "en ejecuci\303\263n", "\350\277\220\350\241\214\344\270\255", "\345\256\237\350\241\214\344\270\255",  // running
     "starting", "d\303\251marrage", "startet", "in avvio", "iniciando", "\346\255\243\345\234\250\345\220\257\345\212\250", "\350\265\267\345\213\225\344\270\255",  // row_starting
     "stopping", "arr\303\252t en cours", "wird beendet", "in arresto", "deteni\303\251ndose", "\346\255\243\345\234\250\345\201\234\346\255\242", "\345\201\234\346\255\242\344\270\255",  // row_stopping
@@ -56,6 +56,11 @@ const char* const kRows[381 * 7] = {
     "Native audio", "Audio natif", "Natives Audio", "Audio nativo", "Audio nativo", "\345\216\237\347\224\237\351\237\263\351\242\221", "\343\203\215\343\202\244\343\203\206\343\202\243\343\203\226\343\202\252\343\203\274\343\203\207\343\202\243\343\202\252",  // setting_native_audio
     "Theme", "Th\303\250me", "Design", "Tema", "Tema", "\344\270\273\351\242\230", "\343\203\206\343\203\274\343\203\236",  // setting_theme
     "Open from phone", "Ouvrir depuis le t\303\251l\303\251phone", "Vom Telefon \303\266ffnen", "Apri dal telefono", "Abrir desde el tel\303\251fono", "\344\273\216\346\211\213\346\234\272\346\211\223\345\274\200", "\343\202\271\343\203\236\343\203\274\343\203\210\343\203\225\343\202\251\343\203\263\343\201\213\343\202\211\351\226\213\343\201\217",  // setting_phone_open
+    "App speedlock bypass", "Lever le blocage en roulant", "App-Fahrsperre umgehen", "Rimuovi blocco app in moto", "Desactivar bloqueo en marcha", "\350\247\243\351\231\244\350\241\214\351\251\266\344\270\255\345\272\224\347\224\250\351\224\201\345\256\232", "\350\265\260\350\241\214\344\270\255\343\202\242\343\203\227\343\203\252\345\210\266\351\231\220\343\202\222\350\247\243\351\231\244",  // setting_speedlock_bypass
+    "Bypass app speedlock?", "Lever le blocage des apps ?", "App-Fahrsperre umgehen?", "Rimuovere blocco app in moto?", "\302\277Desactivar bloqueo de apps?", "\350\247\243\351\231\244\350\241\214\351\251\266\344\270\255\345\272\224\347\224\250\351\224\201\345\256\232\357\274\237", "\350\265\260\350\241\214\344\270\255\343\202\242\343\203\227\343\203\252\345\210\266\351\231\220\343\202\222\350\247\243\351\231\244\343\201\227\343\201\276\343\201\231\343\201\213\357\274\237",  // speedlock_question
+    "Lifts the motion lock for all RHMI apps, not only NBT Manager", "L\303\250ve le blocage en roulant pour toutes les apps RHMI", "Hebt die Fahrsperre f\303\274r alle RHMI-Apps auf, nicht nur diese", "Rimuove il blocco in movimento per tutte le app RHMI", "Quita el bloqueo en marcha a todas las apps RHMI", "\345\260\206\350\247\243\351\231\244\346\211\200\346\234\211 RHMI \345\272\224\347\224\250\347\232\204\350\241\214\351\251\266\351\224\201\345\256\232\357\274\214\344\270\215\344\273\205\346\230\257 NBT Manager", "\345\205\250\343\201\246\343\201\256RHMI\343\202\242\343\203\227\343\203\252\343\201\256\350\265\260\350\241\214\344\270\255\345\210\266\351\231\220\343\201\214\350\247\243\351\231\244\343\201\225\343\202\214\343\201\276\343\201\231",  // speedlock_warn_scope
+    "The driver stays responsible and must follow local law", "Le conducteur reste responsable et suit la loi locale", "Der Fahrer bleibt verantwortlich und muss Gesetze beachten", "Il conducente resta responsabile per le leggi locali", "El conductor es responsable y debe cumplir la ley local", "\346\202\250\344\273\215\351\234\200\350\207\252\350\241\214\347\241\256\344\277\235\345\256\211\345\205\250\345\271\266\346\214\211\346\263\225\350\247\204\344\275\277\347\224\250", "\343\203\211\343\203\251\343\202\244\343\203\220\343\203\274\343\201\214\343\201\233\343\201\215\343\201\253\343\202\223\343\202\222\343\202\202\343\201\241\350\246\217\345\256\232\343\201\253\343\201\227\343\201\237\343\201\214\343\201\243\343\201\246\343\201\217\343\201\240\343\201\225\343\201\204",  // speedlock_warn_law
+    "Enable", "Activer", "Aktivieren", "Attiva", "Activar", "\345\220\257\347\224\250", "\346\234\211\345\212\271\343\201\253\343\201\231\343\202\213",  // speedlock_enable
     "Interrupting (at least 25)", "Interruption (au moins 25)", "Unterbrechend (mind. 25)", "Interruzione (almeno 25)", "Interrupci\303\263n (m\303\255nimo 25)", "\346\217\222\346\222\255\357\274\210\350\207\263\345\260\221 25\357\274\211", "\345\211\262\343\202\212\350\276\274\343\201\277\357\274\210\346\234\200\344\275\216 25\357\274\211",  // value_audio_interrupt
     "Media source", "Source multim\303\251dia", "Medienquelle", "Sorgente multimediale", "Fuente multimedia", "\345\252\222\344\275\223\351\237\263\346\272\220", "\343\203\241\343\203\207\343\202\243\343\202\242\343\202\275\343\203\274\343\202\271",  // value_audio_media
     "on", "activ\303\251", "an", "attivo", "activado", "\345\274\200", "\343\202\252\343\203\263",  // value_on
@@ -393,7 +398,7 @@ const char* const kRows[381 * 7] = {
 
 }  // namespace
 
-const ::nbt::ui::Catalog kTexts = {kRows, 381u};
+const ::nbt::ui::Catalog kTexts = {kRows, 386u};
 
 }  // namespace gui
 }  // namespace nbt
