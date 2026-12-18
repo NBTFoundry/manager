@@ -172,21 +172,23 @@ class AppSettingsTests(unittest.TestCase):
         self.assertIn("key0000000000011=fghijklmnopq\n", values)
         self.assertEqual(values, (self.state / "settings").read_text())
         self.assertTrue(command("SETTINGS plain live").startswith("SETTINGS\t0\trestart"))
-        self.assertTrue(command("SETTINGS manager live").startswith("SETTINGS\t6\trestart"))
+        self.assertTrue(command("SETTINGS manager live").startswith("SETTINGS\t7\trestart"))
         for line in ("SETTINGS test unknown", "SETTINGS test live x"):
             self.assertEqual(command(line), "ERR invalid-command")
         # Exercise the largest environment: 12 values plus both paths,
-        # bridge/version, status descriptor, the theme, launch mode and surface
-        # (20 entries).
+        # bridge/version, status descriptor, the theme, Animations off, launch
+        # mode and surface (21 entries).
         record = (self.state / "installed").read_text().replace("bridge-uses=\n", "bridge-uses=show,status\n")
         self.private("state/test/installed", record)
+        self.assertEqual(command("SET manager motion off"), "OK")
         self.assertEqual(command("START test"), "OK screen")
         self.wait_for(lambda: app_holder(self.state / "lease"))
         env = [e for e in Path(f"/proc/{lock_holder(self.state / 'lease')}/environ").read_bytes().split(b"\0") if e]
         # Plus NBT-AAD's PATH and whichever HMI runtime variables are set.
-        self.assertEqual(len(env), 21 + len(hmi_runtime()))
+        self.assertEqual(len(env), 22 + len(hmi_runtime()))
         self.assertIn(b"NBT_SURFACE=1291", env)
         self.assertIn(b"NBT_THEME=bmw", env)
+        self.assertIn(b"NBT_MOTION=off", env)
         self.assertTrue(set(hmi_runtime()) <= set(env))
         self.assertFalse([e for e in env if e.startswith(b"HOME=")])  # nothing else ambient
         self.assertIn(b"NBT_BRIDGE_CAPS=show,status,live-settings", env)
@@ -290,10 +292,11 @@ class AppSettingsTests(unittest.TestCase):
         manager = self.root / "manager"
         log, old, conf = manager / "debug.log", manager / "debug.log.1", manager / "controller.conf"
         self.assertEqual(command("SETTINGS manager"),
-                         "SETTINGS\t6\tdebug_log|Debug log|off|off,on\tinvert|Invert knob|off|off,on"
+                         "SETTINGS\t7\tdebug_log|Debug log|off|off,on\tinvert|Invert knob|off|off,on"
                          "\trelease|Hand back controller|off|off,on"
                          "\tnative_audio|Native audio|interrupt|interrupt,media"
                          "\ttheme|Theme|auto|auto,bmw,mini,supra"
+                         "\tmotion|Animations|on|off,on"
                          "\tphone_open|Open from phone|on|off,on")
         # Open from phone: on unless switched off (state/manager/phone-open).
         self.assertEqual(command("SET manager phone_open off"), "OK")
@@ -311,6 +314,15 @@ class AppSettingsTests(unittest.TestCase):
         self.assertIn("\ttheme|Theme|auto|", command("SETTINGS manager"))
         self.assertEqual(command("SET manager theme auto"), "OK")
         self.assertEqual((manager / "theme").read_text(), "auto\n")
+        # Animations: on unless manager/motion says off.
+        self.assertEqual(command("SET manager motion off"), "OK")
+        self.assertEqual((manager / "motion").read_text(), "off\n")
+        self.assertIn("\tmotion|Animations|off|off,on", command("SETTINGS manager"))
+        self.assertEqual(command("SET manager motion slow"), "ERR settings")
+        (manager / "motion").write_text("no\n")
+        self.assertIn("\tmotion|Animations|on|off,on", command("SETTINGS manager"))
+        self.assertEqual(command("SET manager motion on"), "OK")
+        self.assertEqual((manager / "motion").read_text(), "on\n")
         # Debug log on: created private, and the worker logs from then on.
         self.assertEqual(command("SET manager debug_log on"), "OK")
         self.assertEqual(log.stat().st_mode & 0o777, 0o600)
@@ -385,7 +397,7 @@ class AppSettingsTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(command("SET manager language " + value), "ERR settings")
         self.assertEqual(language.read_text(), "auto\n")
-        self.assertEqual(command("SETTINGS manager").count("\t"), 7)
+        self.assertEqual(command("SETTINGS manager").count("\t"), 8)
         self.assertNotIn("language", command("SETTINGS manager"))
         self.assertEqual(command("QUIT"), "OK")
 

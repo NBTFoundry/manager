@@ -175,6 +175,12 @@ size_t bridgeEnvironment(nbt_app_environment *out, size_t count, const nbt_bridg
                  model::themeCode(model::themeEffective(choice, model::themeCarRead(make))));
         out->list[count] = out->text[count];
         ++count;
+        // Animations switched off: its screens stay still too.
+        if (!nbt_manager_motion(const_cast<nbt_fs *>(fs))) {
+            strcpy(out->text[count], "NBT_MOTION=off");
+            out->list[count] = out->text[count];
+            ++count;
+        }
     }
     return count;
 }

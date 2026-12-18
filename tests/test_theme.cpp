@@ -199,23 +199,27 @@ static void test_rendering(void) {
     for (unsigned i = 0; i < 4; ++i) {
         card.installIndex = i;
         CHECK(installArt(card) == steps[i]);
-        UiRenderer::prepare(card, 5000 + i * 1000);
+        // Between two runs of the bar's sheen (every 2.6 s): the picture alone moves.
+        const uint64_t at = 2600 * (2 + i) + 1200;
+        UiRenderer::prepare(card, at);
         CHECK(renderer.render(card, NULL, frame).ok()); // from its start
         const uint32_t begun = digest(frame);
         other = card;
         nbt::gui::Area drawn;
-        UiRenderer::prepare(card, 5000 + i * 1000 + 400);
+        UiRenderer::prepare(card, at + 400);
         CHECK(card != other && renderer.render(card, NULL, frame, &drawn).ok());
         CHECK(digest(frame) != begun);
         CHECK(!drawn.empty() && drawn.width <= steps[i]->size); // the picture alone
     }
     card.screen = Result;
+    card.progress = 100; // the bar full: it rests
     snprintf(card.items[0], sizeof(card.items[0]), "OK");
     card.itemCount = 1;
     CHECK(installArt(card) == &nbt::ui::art::kSuccess);
     UiRenderer::prepare(card, 20000);
     CHECK(renderer.render(card, NULL, frame).ok());
     const uint32_t begun = digest(frame);
+    UiRenderer::prepare(card, 24000); // the bar sets off for the value the last frame gave
     UiRenderer::prepare(card, 25000); // played once: it stays on its last frame
     CHECK(renderer.render(card, NULL, frame).ok() && digest(frame) != begun);
     other = card;

@@ -489,6 +489,7 @@ event("caps=" + os.environ.get("NBT_BRIDGE_CAPS", "absent"))
 event("status=" + os.environ.get("NBT_STATUS_FD", "absent"))
 event("surface=" + os.environ.get("NBT_SURFACE", "absent"))
 event("theme=" + os.environ.get("NBT_THEME", "absent"))
+event("motion=" + os.environ.get("NBT_MOTION", "absent"))
 try:
     os.fstat(5)
     event("fd5=open")
@@ -708,6 +709,7 @@ while not stopping:
         # The one application surface, held by this host for its life.
         self.assertIn("surface=1291", self.events())
         self.assertIn("theme=bmw", self.events())  # the manager's look: BMW's with no car
+        self.assertIn("motion=absent", self.events())  # Animations on: nothing said
         self.assertEqual(lock_holder(self.surface_lock), host)
         for _ in range(20):
             self.assertEqual(command("START test"), "OK screen")

@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: MPL-2.0
-/* manager/native-audio, read: the audio connection applications' sound uses
- * (nbt/manager_settings.h; written by SET manager native_audio). */
+/* The one-word setting files, read: manager/native-audio, the audio
+ * connection applications' sound uses, and manager/motion, the Animations
+ * setting (nbt/manager_settings.h; written by SET manager <key>). */
 #include "nbt/manager_settings.h"
 
 #include <errno.h>
 #include <string.h>
 #include <unistd.h>
 
-extern "C" {
+namespace {
 
-int nbt_manager_native_audio(nbt_fs *fs) {
-    const int fd =
-        fs ? nbt_fs_open(fs, NBT_FS_MANAGER_NATIVE_AUDIO, "manager", NULL, NBT_FS_READ) : -1;
+/* Whether the file holds exactly `word` and a newline. */
+bool holds(nbt_fs *fs, nbt_fs_path_kind kind, const char *word) {
+    const int fd = fs ? nbt_fs_open(fs, kind, "manager", NULL, NBT_FS_READ) : -1;
     if (fd < 0) {
-        return 0;
+        return false;
     }
     char text[32];
     ssize_t n;
@@ -21,12 +22,22 @@ int nbt_manager_native_audio(nbt_fs *fs) {
         n = read(fd, text, sizeof(text) - 1);
     } while (n < 0 && errno == EINTR);
     close(fd);
-    // Anything but the exact word keeps the default connection.
-    static const char kMedia[] = "media\n";
-    return n == static_cast<ssize_t>(sizeof(kMedia) - 1) &&
-                   !memcmp(text, kMedia, sizeof(kMedia) - 1)
-               ? 1
-               : 0;
+    const size_t length = strlen(word);
+    return n == static_cast<ssize_t>(length + 1) && !memcmp(text, word, length) &&
+           text[length] == '\n';
+}
+
+} // namespace
+
+extern "C" {
+
+// Anything but the exact word keeps the default.
+int nbt_manager_native_audio(nbt_fs *fs) {
+    return holds(fs, NBT_FS_MANAGER_NATIVE_AUDIO, "media") ? 1 : 0;
+}
+
+int nbt_manager_motion(nbt_fs *fs) {
+    return holds(fs, NBT_FS_MANAGER_MOTION, "off") ? 0 : 1;
 }
 
 } // extern "C"

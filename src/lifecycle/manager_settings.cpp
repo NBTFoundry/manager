@@ -24,6 +24,7 @@ const char *const kDeclarations[] = {
     "release|Hand back controller|off|off,on",
     "native_audio|Native audio|interrupt|interrupt,media",
     "theme|Theme|auto|auto,bmw,mini,supra",
+    "motion|Animations|on|off,on",
     "phone_open|Open from phone|on|off,on",
 };
 
@@ -76,10 +77,11 @@ int declare(nbt_settings *settings) {
     return 0;
 }
 
-void setValue(nbt_settings *settings, const char *key, int on) {
+const char *const kOnOff[] = {"off", "on"};
+void setValue(nbt_settings *settings, const char *key, const char *value) {
     const int index = nbt_settings_find(settings, key);
     if (index >= 0) {
-        strcpy(settings->items[index].value, on ? "on" : "off");
+        strcpy(settings->items[index].value, value);
     }
 }
 
@@ -215,19 +217,16 @@ int loadLegacy(nbt_fs *fs, nbt_settings *settings) {
         return -1;
     }
     (void)nbt_controller_config_load(fs, &config);
-    setValue(settings, "debug_log", log);
-    setValue(settings, "invert", config.invert);
-    setValue(settings, "release", config.release);
+    setValue(settings, "debug_log", kOnOff[log != 0]);
+    setValue(settings, "invert", kOnOff[config.invert != 0]);
+    setValue(settings, "release", kOnOff[config.release != 0]);
     storage::ManagedRoot root(*fs);
-    setValue(settings, "phone_open", storage::PhoneStore(root).openEnabled());
-    const int audio = nbt_settings_find(settings, "native_audio");
-    if (audio >= 0 && nbt_manager_native_audio(fs)) {
-        strcpy(settings->items[audio].value, "media");
-    }
-    const int theme = nbt_settings_find(settings, "theme");
+    setValue(settings, "phone_open", kOnOff[storage::PhoneStore(root).openEnabled()]);
+    setValue(settings, "motion", kOnOff[nbt_manager_motion(fs) != 0]);
+    setValue(settings, "native_audio", nbt_manager_native_audio(fs) ? "media" : "interrupt");
     int choice = model::kThemeAuto;
-    if (theme >= 0 && !model::themeSettingLoad(fs, choice)) {
-        strcpy(settings->items[theme].value, model::themeSettingCode(choice));
+    if (!model::themeSettingLoad(fs, choice)) {
+        setValue(settings, "theme", model::themeSettingCode(choice));
     }
     return 0;
 }
@@ -257,20 +256,20 @@ int setLegacy(nbt_fs *fs, const char *key, const char *value) {
         errno = EINVAL;
         return -1;
     }
-    if (!strcmp(key, "native_audio")) {
-        const size_t n = strlen(value);
-        char text[16];
-        memcpy(text, value, n); // a declared choice: at most "interrupt"
-        text[n] = '\n';
-        return replace(fs, NBT_FS_MANAGER_NATIVE_AUDIO_NEXT, NBT_FS_MANAGER_NATIVE_AUDIO, text,
-                       n + 1);
-    }
-    if (!strcmp(key, "theme")) {
-        const size_t n = strlen(value);
-        char text[model::kThemeFileMax + 1];
-        memcpy(text, value, n); // a declared choice: at most "supra"
-        text[n] = '\n';
-        return replace(fs, NBT_FS_MANAGER_THEME_NEXT, NBT_FS_MANAGER_THEME, text, n + 1);
+    static const struct { // one word in a file of its own
+        const char *key;
+        nbt_fs_path_kind next, kind;
+    } kWords[] = {{"native_audio", NBT_FS_MANAGER_NATIVE_AUDIO_NEXT, NBT_FS_MANAGER_NATIVE_AUDIO},
+                  {"theme", NBT_FS_MANAGER_THEME_NEXT, NBT_FS_MANAGER_THEME},
+                  {"motion", NBT_FS_MANAGER_MOTION_NEXT, NBT_FS_MANAGER_MOTION}};
+    for (size_t i = 0; i < sizeof(kWords) / sizeof(kWords[0]); ++i) {
+        if (!strcmp(key, kWords[i].key)) {
+            const size_t n = strlen(value);
+            char text[16];
+            memcpy(text, value, n); // a declared choice: at most "interrupt"
+            text[n] = '\n';
+            return replace(fs, kWords[i].next, kWords[i].kind, text, n + 1);
+        }
     }
     const int on = !strcmp(value, "on");
     if (!strcmp(key, "debug_log")) {

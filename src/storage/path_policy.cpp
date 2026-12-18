@@ -73,6 +73,8 @@ const KindPath kManagerPaths[] = {
     {NBT_FS_MANAGER_NATIVE_AUDIO_NEXT, "manager/native-audio.next"},
     {NBT_FS_MANAGER_THEME, "manager/theme"},
     {NBT_FS_MANAGER_THEME_NEXT, "manager/theme.next"},
+    {NBT_FS_MANAGER_MOTION, "manager/motion"},
+    {NBT_FS_MANAGER_MOTION_NEXT, "manager/motion.next"},
     {NBT_FS_REVIEW_PRESENTATION, "state/manager/presentation"},
     {NBT_FS_REVIEW_PRESENTATION_NEXT, "state/manager/presentation.next"},
     {NBT_FS_BATCH_RELEASE, "state/manager/batch-release.upload"},

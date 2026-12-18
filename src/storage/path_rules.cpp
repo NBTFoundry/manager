@@ -32,7 +32,7 @@ bool PathPolicy::canCreate(PathKind kind) {
            kind == NBT_FS_MANAGER_SELFTEST_NEXT || kind == NBT_FS_MANAGER_BUNDLED ||
            kind == NBT_FS_MANAGER_THEME_NEXT || kind == NBT_FS_DIAG_GATEWAY_NEXT ||
            kind == NBT_FS_CAR_ID_NEXT || kind == NBT_FS_MANAGER_APP_MENU_NEXT ||
-           kind == NBT_FS_REVIEW_PRESENTATION_NEXT;
+           kind == NBT_FS_REVIEW_PRESENTATION_NEXT || kind == NBT_FS_MANAGER_MOTION_NEXT;
 }
 
 bool PathPolicy::canLock(PathKind kind) {
@@ -90,6 +90,7 @@ bool PathPolicy::canReplace(PathKind from, PathKind to) {
            (from == NBT_FS_CRASH_REPORT_NEXT && to == NBT_FS_CRASH_REPORT) ||
            (from == NBT_FS_MANAGER_SELFTEST_NEXT && to == NBT_FS_MANAGER_SELFTEST) ||
            (from == NBT_FS_MANAGER_THEME_NEXT && to == NBT_FS_MANAGER_THEME) ||
+           (from == NBT_FS_MANAGER_MOTION_NEXT && to == NBT_FS_MANAGER_MOTION) ||
            (from == NBT_FS_MANAGER_APP_MENU_NEXT && to == NBT_FS_MANAGER_APP_MENU) ||
            (from == NBT_FS_DIAG_GATEWAY_NEXT && to == NBT_FS_DIAG_GATEWAY) ||
            (from == NBT_FS_CAR_ID_NEXT && to == NBT_FS_CAR_ID);

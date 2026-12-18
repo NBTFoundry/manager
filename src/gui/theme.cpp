@@ -2,6 +2,8 @@
 #include "nbt/gui/theme.hpp"
 
 #include "nbt/log.h"
+#include "nbt/manager_settings.h"
+#include "nbt/ui/motion.hpp"
 
 #include <errno.h>
 
@@ -56,6 +58,8 @@ void ThemeWatch::apply(bool log) {
                  model::themeCode(theme));
     }
     setCurrentTheme(theme);
+    // The Animations setting, read with it: off stills every screen.
+    ui::set_motion(!ready_ || nbt_manager_motion(&fs_));
 }
 
 } // namespace gui

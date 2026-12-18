@@ -10,13 +10,11 @@ namespace nbt {
 namespace gui {
 namespace draw {
 namespace {
-using ui::draw::bar;
 using ui::draw::box;
 using ui::draw::kMargin;
 using ui::draw::label;
 using ui::draw::px;
 using ui::draw::row;
-using ui::draw::spinner;
 typedef ui::Palette Palette;
 lv_area_t hits[2];
 bool valid[2];
@@ -24,8 +22,20 @@ void hit(unsigned item, int32_t x, int32_t y, int32_t w, int32_t h) {
     hits[item] = {x, y, x + w - 1, y + h - 1};
     valid[item] = true;
 }
+/* A check, 10 x 7 units, centred in a `side` square at (x, y): short solid
+ * bars, without depending on font glyphs. */
+bool check(lv_obj_t *parent, uint32_t color, int32_t x, int32_t y, int32_t side) {
+    for (int32_t i = -4; i <= 4; ++i) {
+        const int32_t sy = i < -1 ? i + 4 : -i + 2;
+        if (!box(parent, x + (side - px(10)) / 2 + px(i + 4), y + (side - px(7)) / 2 + px(sy + 2),
+                 px(2), px(2), color, LV_OPA_COVER, 0)) {
+            return false;
+        }
+    }
+    return true;
+}
 bool symbol(lv_obj_t *parent, uint32_t color, int32_t x, int32_t y, bool cancel) {
-    const int32_t side = px(22), center = side / 2;
+    const int32_t side = px(22);
     lv_obj_t *circle = box(parent, x, y, side, side, 0xffffff, LV_OPA_10, LV_RADIUS_CIRCLE);
     if (!circle) {
         return false;
@@ -33,17 +43,14 @@ bool symbol(lv_obj_t *parent, uint32_t color, int32_t x, int32_t y, bool cancel)
     lv_obj_set_style_border_width(circle, px(1), 0);
     lv_obj_set_style_border_color(circle, lv_color_hex(color), 0);
     lv_obj_set_style_border_opa(circle, LV_OPA_40, 0);
-    // Draw the marks as short solid bars, without depending on font glyphs.
+    if (!cancel) {
+        return check(parent, color, x, y, side);
+    }
+    // A cross, 10 x 10 units, centred like the check.
+    const int32_t cx = x + (side - px(10)) / 2 + px(4), cy = y + (side - px(10)) / 2 + px(4);
     for (int32_t i = -4; i <= 4; ++i) {
-        const int32_t sy = cancel ? i : (i < -1 ? i + 4 : -i + 2);
-        // The check is 10 x 7 units. Center its bounds on the circle itself;
-        // children of the bordered circle inherit an extra border inset.
-        lv_obj_t *markParent = cancel ? circle : parent;
-        const int32_t markX = cancel ? center + px(i) : x + (side - px(10)) / 2 + px(i + 4);
-        const int32_t markY = cancel ? center + px(sy) : y + (side - px(7)) / 2 + px(sy + 2);
-        if (!box(markParent, markX, markY, px(2), px(2), color, LV_OPA_COVER, 0) ||
-            (cancel &&
-             !box(circle, center + px(i), center - px(i), px(2), px(2), color, LV_OPA_COVER, 0))) {
+        if (!box(parent, cx + px(i), cy + px(i), px(2), px(2), color, LV_OPA_COVER, 0) ||
+            !box(parent, cx + px(i), cy - px(i), px(2), px(2), color, LV_OPA_COVER, 0)) {
             return false;
         }
     }
@@ -65,6 +72,10 @@ bool button(lv_obj_t *screen, const Palette &c, const UiView &v, const lv_font_t
     lv_obj_set_style_border_color(body, lv_color_hex(focus ? c.accent : c.rule), 0);
     lv_obj_set_style_border_width(body, px(1), 0);
     lv_obj_set_style_border_opa(body, LV_OPA_COVER, 0);
+    hit(item, x, y, w, h);
+    if (!font) { // bare: the caller's picture says it
+        return true;
+    }
     const int32_t line = lv_font_get_line_height(font);
     const int32_t symbolY = (h - line - px(25)) / 2;
     if (!symbol(body, c.foreground, (w - px(22)) / 2, symbolY, cancel)) {
@@ -76,64 +87,49 @@ bool button(lv_obj_t *screen, const Palette &c, const UiView &v, const lv_font_t
         return false;
     }
     lv_obj_set_style_text_align(caption, LV_TEXT_ALIGN_CENTER, 0);
-    hit(item, x, y, w, h);
     return true;
 }
-bool progress(lv_obj_t *screen, const Palette &c, const UiView &v, const ui::Fonts &fonts,
-              int32_t left, int32_t right, int32_t bottom) {
-    const int32_t line = lv_font_get_line_height(fonts.line), width = right - left;
-    const bool compact = v.lineCount > 2;
-    const int32_t top = bottom - (compact ? line + px(22) : line * 3 + px(44));
-    char percent[16];
-    snprintf(percent, sizeof(percent), "%d%%", v.progress);
-    if (!label(screen, text(compact ? T_INSTALL_APPROVAL : T_INSTALL_PROGRESS), fonts.line,
-               c.foreground, left, top, width - px(50)) ||
-        !label(screen, percent, fonts.line, c.muted, right - px(44), top, px(44)) ||
-        bar(c, screen, left, top + line + px(4), width, v.progress)) {
+/* The steps as one bar: each has its part of it, with its name under it and
+ * a mark at its end, lit once the step is done. The bar fills by itself
+ * (ui::draw::live_bar); `names` false leaves the bar and its marks. */
+bool timeline(const ui::DrawContext &where, const UiView &v, int32_t left, int32_t right, int32_t y,
+              bool names) {
+    const Palette &c = where.colors;
+    lv_obj_t *screen = where.screen;
+    const int32_t node = px(22), barH = px(ui::draw::kBarHeight);
+    const int32_t count = v.installCount ? static_cast<int32_t>(v.installCount) : 1;
+    const int32_t width = right - left - node / 2; // the last mark ends at the right edge
+    if (ui::draw::live_bar(where, left, y + (node - barH) / 2, width, v.progress, count)) {
         return false;
     }
-    if (compact) {
-        const int32_t thinY = top + line + px(16);
-        return box(screen, left, thinY, width, px(3), c.track, LV_OPA_COVER, 0) &&
-               (!v.stepProgress || box(screen, left, thinY, width * v.stepProgress / 100, px(3),
-                                       c.muted, LV_OPA_COVER, 0));
-    }
-    const int32_t stepY = top + line + px(20);
-    const char *status = v.screen == Review ? text(T_INSTALL_APPROVAL) : v.stepLabel;
-    if (!label(screen, status, fonts.line, c.muted, left, stepY, width)) {
-        return false;
-    }
-    const int32_t thinY = stepY + line + px(4), thinH = px(4);
-    if (!box(screen, left, thinY, width, thinH, c.track, LV_OPA_COVER, 0) ||
-        (v.stepProgress > 0 && !box(screen, left, thinY, width * v.stepProgress / 100, thinH,
-                                    c.muted, LV_OPA_COVER, 0))) {
-        return false;
-    }
-    static const TextId names[] = {T_STEP_DOWNLOAD, T_STEP_DECOMPRESS, T_STEP_MOVE, T_STEP_TEST};
-    const int32_t phaseY = thinY + thinH + px(9);
-    for (unsigned i = 0; i < v.installCount; ++i) {
-        const bool done =
-            i < v.installIndex || v.screen == Result || (v.screen == Review && i == 0);
-        const bool current = i == v.installIndex && !done;
-        const int32_t x =
-            left + width * static_cast<int32_t>(i) / static_cast<int32_t>(v.installCount);
-        const int32_t w = width / static_cast<int32_t>(v.installCount) - px(5);
-        const uint32_t color = current ? c.foreground : c.muted;
-        if (!box(screen, x, phaseY, w, px(1),
-                 current ? c.accent
-                 : done  ? c.muted
-                         : c.track,
-                 LV_OPA_COVER, 0)) {
+    static const TextId kNames[] = {T_STEP_DOWNLOAD, T_STEP_DECOMPRESS, T_STEP_MOVE, T_STEP_TEST};
+    for (int32_t i = 0; i < static_cast<int32_t>(v.installCount); ++i) {
+        const bool done = i < static_cast<int32_t>(v.installIndex) || v.screen == Result ||
+                          (v.screen == Review && i == 0);
+        const bool current = i == static_cast<int32_t>(v.installIndex) && !done;
+        const int32_t from = left + width * i / count, to = left + width * (i + 1) / count;
+        lv_obj_t *mark = box(screen, to - node / 2, y, node, node, done ? c.accent : c.dialog,
+                             LV_OPA_COVER, LV_RADIUS_CIRCLE);
+        if (!mark) {
             return false;
         }
-        if (done && !symbol(screen, c.muted, x, phaseY + px(4), false)) {
+        lv_obj_set_style_border_width(mark, px(2), 0);
+        lv_obj_set_style_border_color(mark, lv_color_hex(done || current ? c.accent : c.track), 0);
+        if (done && !check(screen, c.foreground, to - node / 2, y, node)) {
             return false;
         }
         const unsigned step = v.installSteps[i];
-        if (step < 1 || step > NBT_STEPS ||
-            !label(screen, text(names[step - 1]), fonts.line, color, x + (done ? px(27) : 0),
-                   phaseY + px(6), w - (done ? px(27) : 0))) {
+        if (step < 1 || step > NBT_STEPS) {
             return false;
+        }
+        if (names) {
+            lv_obj_t *name = label(screen, text(kNames[step - 1]), where.fonts.line,
+                                   current ? c.foreground : c.muted, from, y + node + px(3),
+                                   to - from - node / 2);
+            if (!name) {
+                return false;
+            }
+            lv_obj_set_style_text_align(name, LV_TEXT_ALIGN_CENTER, 0);
         }
     }
     return true;
@@ -175,18 +171,37 @@ int installCard(const ui::DrawContext &where, const UiView &v) {
     lv_obj_t *screen = where.screen;
     const Palette &c = where.colors;
     const ui::Fonts &fonts = where.fonts;
-    // The card starts right under the title rule, above where a list would.
-    const int32_t right = where.right, top = where.top - px(6), bottom = where.bottom;
-    const int32_t left = px(kMargin), width = right - left;
-    const int32_t art = px(v.lineCount > 2 ? 40 : 54), buttonWidth = px(86), gap = px(6),
-                  y = top + px(8);
-    // Right of the name: two buttons, a step's picture and name, or the
-    // success and OK.
-    const ui::Art *moving = installArt(v);
-    const int32_t actions = v.screen == Review || v.screen == Progress
-                                ? 2 * buttonWidth + gap
-                                : buttonWidth + gap + px(ui::art::kSuccess.size);
-    const int32_t nameX = left + art + px(12), nameWidth = right - actions - nameX - px(12);
+    // Many notes (a dense permission review): a lower head, the bar without names.
+    const bool compact = v.lineCount > 2;
+    const int32_t line = lv_font_get_line_height(fonts.line);
+    const int32_t titleH = lv_font_get_line_height(fonts.title);
+    const int32_t art = px(compact ? 44 : 64), buttonWidth = px(86), gap = px(6), pad = px(12);
+    const int32_t steps = px(22) + (compact ? 0 : px(3) + line);
+    const int32_t under = px(compact ? 12 : 18); // the head's rule, and room on both its sides
+    // One panel, as high as what it holds, in the middle of the room under
+    // the title rule (a list would start lower).
+    const int32_t room = where.bottom - where.top + px(2);
+    int32_t height = pad + art + under + static_cast<int32_t>(v.lineCount) * line +
+                     (v.lineCount ? px(8) : 0) + steps + pad;
+    height = height > room ? room : height;
+    const int32_t panelY = where.top - px(2) + (room - height) / 2;
+    const int32_t radius = c.radius < 0 ? px(18) : c.radius * 2;
+    lv_obj_t *panel = box(screen, px(kMargin), panelY, where.right - px(kMargin), height, c.dialog,
+                          LV_OPA_COVER, radius);
+    if (!panel) {
+        return -1;
+    }
+    lv_obj_set_style_border_color(panel, lv_color_hex(c.rule), 0);
+    lv_obj_set_style_border_width(panel, px(1), 0);
+    lv_obj_set_scrollable(panel, false);
+    if (c.look != ui::kLookGlow &&
+        !box(panel, 0, 0, where.right - px(kMargin), px(3), c.accent, LV_OPA_COVER, 0)) {
+        return -1;
+    }
+    const int32_t left = px(kMargin) + pad, right = where.right - pad, width = right - left;
+    const int32_t y = panelY + pad;
+    const int32_t actions = 2 * buttonWidth + gap;
+    const int32_t nameX = left + art + px(14), nameWidth = right - actions - nameX - px(12);
     const lv_image_dsc_t *icon = appIconPreview(v.installIcon);
     if (icon) {
         lv_obj_t *image = lv_image_create(screen);
@@ -198,56 +213,70 @@ int installCard(const ui::DrawContext &where, const UiView &v) {
         lv_image_set_pivot(image, 0, 0);
         lv_obj_set_pos(image, left, y);
     } else {
-        lv_obj_t *tile = box(screen, left, y, art, art, c.track, LV_OPA_COVER, px(5));
+        lv_obj_t *tile = box(screen, left, y, art, art, c.track, LV_OPA_COVER, px(6));
         char initial[] = {v.installName[0], 0};
-        lv_obj_t *mark = tile ? label(tile, initial, fonts.title, c.foreground, 0,
-                                      (art - lv_font_get_line_height(fonts.title)) / 2, art)
-                              : NULL;
+        lv_obj_t *mark =
+            tile ? label(tile, initial, fonts.title, c.foreground, 0, (art - titleH) / 2, art)
+                 : NULL;
         if (!mark) {
             return -1;
         }
         lv_obj_set_style_text_align(mark, LV_TEXT_ALIGN_CENTER, 0);
     }
-    if (!label(screen, v.installName, fonts.title, c.foreground, nameX, y + px(3), nameWidth) ||
-        !label(screen, v.installVersion, fonts.line, c.muted, nameX, y + px(34), nameWidth)) {
+    const int32_t nameY = y + (art - titleH - line - px(2)) / 2;
+    if (!label(screen, v.installName, fonts.title, c.foreground, nameX, nameY, nameWidth) ||
+        !label(screen, v.installVersion, fonts.line, c.muted, nameX, nameY + titleH + px(2),
+               nameWidth)) {
         return -1;
     }
+    // Right of the name: the answers, or how far it is (the step's picture,
+    // the percentage, the step), or the one button with the success in it.
+    const ui::Art *moving = installArt(v);
+    const int32_t pictureY = moving ? y + (art - px(moving->size)) / 2 : y;
     if (v.screen == Review) {
         if (!button(screen, c, v, fonts.line, 1, false, right - actions, y, buttonWidth, art) ||
             !button(screen, c, v, fonts.line, 0, true, right - buttonWidth, y, buttonWidth, art)) {
             return -1;
         }
     } else if (v.screen == Result) {
-        if (!button(screen, c, v, fonts.line, 0, false, right - buttonWidth, y, buttonWidth, art) ||
-            (moving &&
-             ui::draw::play(where, *moving, right - actions, y + (art - px(moving->size)) / 2))) {
+        // The picture is the button's face, all in the foreground: its ring
+        // would not show on a cursor of the accent. A low head keeps the word.
+        const bool face = moving && px(moving->size) + px(8) <= art;
+        Palette light = c;
+        light.accent = c.foreground;
+        const ui::DrawContext on = {where.screen, light,        where.fonts, where.left, where.top,
+                                    where.right,  where.bottom, where.focus, where.kit};
+        if (!button(screen, c, v, face ? NULL : fonts.line, 0, false, right - buttonWidth, y,
+                    buttonWidth, art) ||
+            (face &&
+             ui::draw::play(on, *moving, right - (buttonWidth + px(moving->size)) / 2, pictureY))) {
             return -1;
         }
     } else {
-        if (moving ? ui::draw::play(where, *moving, right - (actions + px(moving->size)) / 2,
-                                    y + px(34) - px(moving->size))
-                   : spinner(c, screen, right - actions / 2, y + px(17), px(22), v.spinAngle)) {
-            return -1;
-        }
+        char percent[16];
+        snprintf(percent, sizeof(percent), "%d%%", v.progress);
+        const int32_t textW = px(104), textX = right - textW;
+        lv_obj_t *figure = label(screen, percent, fonts.title, c.foreground, textX, nameY, textW);
         lv_obj_t *status =
-            label(screen, v.stepLabel, fonts.line, c.muted, right - actions, y + px(34), actions);
-        if (!status) {
+            label(screen, v.stepLabel, fonts.line, c.muted, textX, nameY + titleH + px(2), textW);
+        if (!figure || !status ||
+            (moving &&
+             ui::draw::play(where, *moving, textX - px(4) - px(moving->size), pictureY))) {
             return -1;
         }
-        lv_obj_set_style_text_align(status, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_text_align(figure, LV_TEXT_ALIGN_RIGHT, 0);
+        lv_obj_set_style_text_align(status, LV_TEXT_ALIGN_RIGHT, 0);
     }
-    const int32_t line = lv_font_get_line_height(fonts.line);
-    int32_t noteY = y + art + px(7);
+    if (ui::draw::rule(c, screen, left, y + art + under / 2, width, false)) {
+        return -1;
+    }
+    int32_t noteY = y + art + under;
     for (size_t i = 0; i < v.lineCount; ++i, noteY += line) {
         if (!label(screen, v.lines[i], fonts.line, c.muted, left, noteY, width)) {
             return -1;
         }
     }
-    // Dense permission reviews retain all warnings and use compact progress.
-    if (!progress(screen, c, v, fonts, left, right, bottom)) {
-        return -1;
-    }
-    return 0;
+    return timeline(where, v, left, right, panelY + height - pad - steps, !compact) ? 0 : -1;
 }
 } // namespace draw
 } // namespace gui

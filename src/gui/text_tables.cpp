@@ -7,7 +7,7 @@ namespace nbt {
 namespace gui {
 namespace {
 
-const char* const kRows[381 * 7] = {
+const char* const kRows[382 * 7] = {
     "running", "en cours", "l\303\244uft", "in esecuzione", "en ejecuci\303\263n", "\350\277\220\350\241\214\344\270\255", "\345\256\237\350\241\214\344\270\255",  // running
     "starting", "d\303\251marrage", "startet", "in avvio", "iniciando", "\346\255\243\345\234\250\345\220\257\345\212\250", "\350\265\267\345\213\225\344\270\255",  // row_starting
     "stopping", "arr\303\252t en cours", "wird beendet", "in arresto", "deteni\303\251ndose", "\346\255\243\345\234\250\345\201\234\346\255\242", "\345\201\234\346\255\242\344\270\255",  // row_stopping
@@ -55,6 +55,7 @@ const char* const kRows[381 * 7] = {
     "Hand back controller", "Rendre le contr\303\264leur", "Controller zur\303\274ckgeben", "Restituisci il controller", "Devolver el controlador", "\344\272\244\350\277\230\346\216\247\345\210\266\345\231\250", "\343\202\263\343\203\263\343\203\210\343\203\255\343\203\274\343\203\251\343\203\274\343\202\222\346\210\273\343\201\231",  // setting_release
     "Native audio", "Audio natif", "Natives Audio", "Audio nativo", "Audio nativo", "\345\216\237\347\224\237\351\237\263\351\242\221", "\343\203\215\343\202\244\343\203\206\343\202\243\343\203\226\343\202\252\343\203\274\343\203\207\343\202\243\343\202\252",  // setting_native_audio
     "Theme", "Th\303\250me", "Design", "Tema", "Tema", "\344\270\273\351\242\230", "\343\203\206\343\203\274\343\203\236",  // setting_theme
+    "Animations", "Animations", "Animationen", "Animazioni", "Animaciones", "\345\212\250\347\224\273", "\343\202\242\343\203\213\343\203\241\343\203\274\343\202\267\343\203\247\343\203\263",  // setting_motion
     "Open from phone", "Ouvrir depuis le t\303\251l\303\251phone", "Vom Telefon \303\266ffnen", "Apri dal telefono", "Abrir desde el tel\303\251fono", "\344\273\216\346\211\213\346\234\272\346\211\223\345\274\200", "\343\202\271\343\203\236\343\203\274\343\203\210\343\203\225\343\202\251\343\203\263\343\201\213\343\202\211\351\226\213\343\201\217",  // setting_phone_open
     "Interrupting (at least 25)", "Interruption (au moins 25)", "Unterbrechend (mind. 25)", "Interruzione (almeno 25)", "Interrupci\303\263n (m\303\255nimo 25)", "\346\217\222\346\222\255\357\274\210\350\207\263\345\260\221 25\357\274\211", "\345\211\262\343\202\212\350\276\274\343\201\277\357\274\210\346\234\200\344\275\216 25\357\274\211",  // value_audio_interrupt
     "Media source", "Source multim\303\251dia", "Medienquelle", "Sorgente multimediale", "Fuente multimedia", "\345\252\222\344\275\223\351\237\263\346\272\220", "\343\203\241\343\203\207\343\202\243\343\202\242\343\202\275\343\203\274\343\202\271",  // value_audio_media
@@ -393,7 +394,7 @@ const char* const kRows[381 * 7] = {
 
 }  // namespace
 
-const ::nbt::ui::Catalog kTexts = {kRows, 381u};
+const ::nbt::ui::Catalog kTexts = {kRows, 382u};
 
 }  // namespace gui
 }  // namespace nbt

@@ -342,7 +342,7 @@ class ManagerUiTests(unittest.TestCase):
 
     def test_theme_chosen_in_settings(self):
         view = self.send("down", "down", "down", "select", "select")  # Settings > Display
-        self.assertEqual((view.title, view.items), ("Display", ["Theme: Automatic",
+        self.assertEqual((view.title, view.items), ("Display", ["Theme: Automatic", "Animations: on",
                                                                  "Language: Automatic (English)"]))
         view = self.send("select")
         self.assertEqual((view.screen, view.title), (CHOICE, "Theme"), view.text())
@@ -351,6 +351,11 @@ class ManagerUiTests(unittest.TestCase):
         self.assertEqual(view.screen, SETTINGS, view.text())
         self.assertEqual(view.items[0], "Theme: MINI")
         self.assertEqual((self.root / "manager/theme").read_text(), "mini\n")
+        view = self.send("down", "select")  # Animations
+        self.assertEqual((view.title, view.items), ("Animations", ["off", "on  (current)"]))
+        view = self.send("up", "select")
+        self.assertEqual(view.items[1], "Animations: off")
+        self.assertEqual((self.root / "manager/motion").read_text(), "off\n")
         self.finish()
 
     def key_request(self, path, body):

@@ -54,10 +54,16 @@ Keep the current interaction contract unless the requested design changes it:
   "Pictures"), never from Manager's own assets: the install card shows the
   step under way and the success (`installArt()`, placed with
   `ui::draw::play()`: the kit plays it and draws only its part again), the
-  page a phone while pairing and an open box for a list with nothing in it
-  (`pageArt()` in `ui_renderer.cpp`).
+  page a phone while pairing, an open box for a list with nothing in it and
+  the failure mark on an error (`pageArt()` in `ui_renderer.cpp`).
+  Settings > Display > Animations (`motion`) stills all of it:
+  `ThemeWatch` passes it to `ui::set_motion()`.
 - `src/gui/install_view.cpp` and `install_draw.cpp` keep icon, name and version
-  visible through review, progress and success. Install/Cancel are compact,
+  visible through review, progress and success, in one panel centred on the
+  page: head, a status block at its right (Install/Cancel, then the step's
+  picture with the percentage and step, then the success and OK), the notes,
+  and the steps as one bar along the bottom (`ui::draw::live_bar()`, a mark
+  at each step's end). Install/Cancel are compact,
   wider-than-tall buttons at the top right, initially focused on Cancel.
   Preserve overall and current-stage progress, every permission warning in
   dense reviews, and Manager self-update restart handling. The card omits

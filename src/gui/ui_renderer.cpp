@@ -109,8 +109,13 @@ const ui::Art *pageArt(const UiView &v) {
     if (v.screen == Pairing) {
         return &ui::art::kPairing;
     }
+    if (v.screen == Error) {
+        return &ui::art::kFailure;
+    }
+    // Nothing listed yet: no application, no phone but Back, no file but Import.
     return (v.screen == Apps && v.appViewSelector && !v.appTiles) ||
-                   (v.screen == Phones && v.itemCount == 1)
+                   ((v.screen == Phones || v.screen == Files || v.screen == UsbFiles) &&
+                    v.itemCount <= 1)
                ? &ui::art::kEmpty
                : NULL;
 }
