@@ -93,7 +93,8 @@ bool UiView::operator==(const UiView &other) const {
            !memcmp(itemStyle, other.itemStyle, sizeof(itemStyle)) &&
            appViewSelector == other.appViewSelector && appGrid == other.appGrid &&
            appPicked == other.appPicked && appTiles == other.appTiles &&
-           appNameTick == other.appNameTick && !strcmp(appControls, other.appControls) &&
+           appNameTick == other.appNameTick && motion == other.motion &&
+           !strcmp(appControls, other.appControls) &&
            !memcmp(appActive, other.appActive, sizeof(appActive)) &&
            !memcmp(appIcons, other.appIcons, sizeof(appIcons)) && modal == other.modal;
 }

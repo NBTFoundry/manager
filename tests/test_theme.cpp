@@ -158,6 +158,22 @@ static void test_rendering(void) {
         CHECK(accent > 100); // the progress bar, and a theme's edge, rail or dot
         CHECK(cursor > 2000);
     }
+    // The kit moves the cursor by itself: the view differs while it is on its
+    // way (the session draws again), and no longer once it has arrived.
+    UiRenderer::prepare(v, 1000);
+    CHECK(renderer.render(v, NULL, frame).ok());
+    v.focus = 1;
+    UiRenderer::prepare(v, 1016);
+    CHECK(renderer.render(v, NULL, frame).ok());
+    other = v;
+    UiRenderer::prepare(v, 1049);
+    CHECK(v != other);
+    CHECK(renderer.render(v, NULL, frame).ok());
+    UiRenderer::prepare(v, 2000);
+    CHECK(renderer.render(v, NULL, frame).ok());
+    other = v;
+    UiRenderer::prepare(v, 2033);
+    CHECK(v == other);
 }
 
 /* Pixels drawn in the foreground colour (the title, the items) in rows [top, bottom). */

@@ -189,6 +189,7 @@ int GuiSession::stepWorkerAndUi() {
     if (!ui_.view(view_).ok()) {
         return -1;
     }
+    volumeOsd_.setTheme(view_.theme);
     UiRenderer::prepare(view_, nowMs_);
     // A change waits for the next frame slot (waitInput wakes for it).
     if (!hidden_ && view_ != shown_ && pacer_.due(nowMs_)) {

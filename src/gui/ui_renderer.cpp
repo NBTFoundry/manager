@@ -202,6 +202,7 @@ void UiRenderer::prepare(UiView &view, uint64_t now) {
     toPage(view, items, dialog, custom, page);
     pages().animate(page, now);
     view.appNameTick = page.name_tick;
+    view.motion = pages().motion_key();
 }
 
 core::Status UiRenderer::render(const UiView &view, const ui::QrCode *qr, Frame &frame,

@@ -39,10 +39,17 @@ Keep the current interaction contract unless the requested design changes it:
   Cancel's default focus when changing navigation, and test against rendered
   hit areas (`tests/test_focus_order.cpp`).
 - The grid fills up to five columns per row: six apps use a row of five and
-  a second row with one app. One row uses the full available height. Empty cells share the disabled
-  tile background without an icon; long app names scroll. Running activity uses
-  a different background from a picked-up entry; status text stays in the bar
-  above the icons. Keep the header settings cog light grey.
+  a second row with one app. One row uses the full available height. Empty cells are a
+  fainter tile background without an icon. Icons are 48 units (cached at 48
+  and 96 pixels, `app_icons.cpp`); a name too long for its tile takes the
+  smaller font, then scrolls while focused. Running activity uses a different
+  background from a picked-up entry and a short mark under the name; under
+  the cursor the theme's cursor stays and the mark turns white. Status text
+  stays in the bar above the icons. Keep the header settings cog light grey.
+- The kit moves the cursor, bars, dialogs and notices by itself (SDK
+  `docs/ui.md`, "Motion"): `UiRenderer::prepare()` puts `motion_key()` in the
+  view so the session draws while something moves. Nothing in a view may
+  depend on the clock otherwise.
 - `src/gui/install_view.cpp` and `install_draw.cpp` keep icon, name and version
   visible through review, progress and success. Install/Cancel are compact,
   wider-than-tall buttons at the top right, initially focused on Cancel.

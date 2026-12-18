@@ -13,7 +13,7 @@ struct Icon {
     char id[49], name[65];
     unsigned char hash[32];
     bool loaded, decoded;
-    alignas(16) unsigned char small[36 * 36 * 4], large[72 * 72 * 4], preview[128 * 128 * 4];
+    alignas(16) unsigned char small[48 * 48 * 4], large[96 * 96 * 4], preview[128 * 128 * 4];
     lv_image_dsc_t images[3];
 };
 Icon icons[kCount];
@@ -79,11 +79,11 @@ void decode(Icon &icon, const package::Presentation &p) {
     // LVGL's LodePNG fork returns an owned draw buffer, not a raw pixel allocation.
     lv_draw_buf_t *decoded = reinterpret_cast<lv_draw_buf_t *>(rgba);
     if (!error && w == 256 && h == 256 && decoded && decoded->data) {
-        resize(decoded->data, icon.small, 36);
-        resize(decoded->data, icon.large, 72);
+        resize(decoded->data, icon.small, 48);
+        resize(decoded->data, icon.large, 96);
         resize(decoded->data, icon.preview, 128);
-        descriptor(icon.images[0], icon.small, 36);
-        descriptor(icon.images[1], icon.large, 72);
+        descriptor(icon.images[0], icon.small, 48);
+        descriptor(icon.images[1], icon.large, 96);
         descriptor(icon.images[2], icon.preview, 128);
         icon.decoded = true;
     }

@@ -113,6 +113,10 @@ struct UiView {
     bool appActive[kAppsMax];
     char appControls[kTextMax + 1]; // right of a focused app's status
     unsigned appNameTick;           // only advances when the focused label overflows
+    /* How far what moves by itself is (the cursor on its way, a bar filling, a
+     * dialog rising, a busy title's dots): the renderer's digest, so that a
+     * view on its way differs from the one shown (UiRenderer::prepare). */
+    unsigned motion;
     bool installCard;
     unsigned char installIcon;
     char installName[65];
