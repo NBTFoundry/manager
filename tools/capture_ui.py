@@ -8,14 +8,14 @@
     make simulator && python3 tools/capture_ui.py --languages --out /tmp/languages
     make simulator && python3 tools/capture_ui.py --site [--version 1.2.3] --out /tmp/site
 
-Needs Xvfb, python-xlib, ffmpeg (with libwebp) and ImageMagick (`magick`);
+Needs Xvfb, python-xlib, ffmpeg (with libx264 and libwebp) and ImageMagick (`magick`);
 pngquant is used when present. The simulator's worker is simulated: nothing is
 installed. --languages captures the main screens in each language instead, to
 review translations on the panel (not for the documentation). --site captures
 the website's (NBTFoundry.github.io): the menu in each theme
 (<theme>-apps.png, for its tools/phone_car.py themes), the hero's clip
-(apps-live.webp and its still apps.webp, for site/screens) and the install
-clip (install.webp, for tools/phone_car.py install).
+(apps-live.mp4 and its still apps.webp, for site/screens) and the install
+clip (install.mp4, for tools/phone_car.py install).
 """
 
 import argparse
@@ -88,7 +88,7 @@ class Session:
     def record(self, path, seconds):
         """Starts recording the screen for `seconds`; returns the ffmpeg process."""
         return subprocess.Popen(
-            ["ffmpeg", "-loglevel", "error", "-y", "-f", "x11grab", "-draw_mouse", "0", "-framerate", "24",
+            ["ffmpeg", "-loglevel", "error", "-y", "-f", "x11grab", "-draw_mouse", "0", "-framerate", "30",
              "-video_size", f"{WIDTH}x{HEIGHT}", "-i", self.name, "-t", str(seconds),
              "-c:v", "libx264rgb", "-crf", "0", "-preset", "ultrafast", str(path)])
 
@@ -127,26 +127,14 @@ def frame_gif(src, dst, width=960, fps=12, colors=96):
         "-loop", "0", str(dst)], check=True)
 
 
-def webp(src, dst, width=960, fps=12, quality=None):
-    """The recording as an animated WebP for the website: lossy at `quality`, else lossless.
-    Repeated frames are merged into one shown longer, so the still screens cost nothing."""
-    from PIL import Image, ImageChops  # Pillow, only for the website's captures
-
-    with tempfile.TemporaryDirectory(prefix="nbt-frames-") as folder:
-        subprocess.run([
-            "ffmpeg", "-loglevel", "error", "-y", "-i", str(src), "-vf",
-            f"fps={fps},scale={width}:-1:flags=lanczos", str(Path(folder) / "%04d.png")], check=True)
-        frames, durations = [], []
-        for path in sorted(Path(folder).iterdir()):
-            frame = Image.open(path).convert("RGB")
-            if frames and not ImageChops.difference(frame, frames[-1]).getbbox():
-                durations[-1] += 1000 // fps
-                continue
-            frames.append(frame)
-            durations.append(1000 // fps)
-    options = dict(lossless=True) if quality is None else dict(quality=quality)
-    frames[0].save(dst, save_all=True, append_images=frames[1:], duration=durations, loop=0,
-                   method=6, minimize_size=True, allow_mixed=quality is not None, **options)
+def mp4(src, dst, width=960, crf=23):
+    """The recording as a video for the website: H.264, 30 frames a second, no sound,
+    its index first so that it starts while it loads."""
+    subprocess.run([
+        "ffmpeg", "-loglevel", "error", "-y", "-i", str(src), "-vf",
+        f"fps=30,scale={width}:-2:flags=lanczos,format=yuv420p", "-c:v", "libx264",
+        "-preset", "veryslow", "-crf", str(crf), "-movflags", "+faststart", "-an", str(dst)],
+        check=True)
 
 
 def release():
@@ -204,12 +192,12 @@ def capture_site(out, version=None):
     with tempfile.TemporaryDirectory(prefix="nbt-capture-") as temporary:
         tmp = Path(temporary)
         record_apps(tmp / "apps.mkv", NBT_SIM_VERSION=version)
-        webp(tmp / "apps.mkv", out / "apps-live.webp", quality=80)
+        mp4(tmp / "apps.mkv", out / "apps-live.mp4")
         subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", "0.6", "-i", str(tmp / "apps.mkv"),
                         "-frames:v", "1", "-vf", "scale=960:-1:flags=lanczos", "-c:v", "libwebp",
                         "-q:v", "86", str(out / "apps.webp")], check=True)
         record_install(tmp / "install.mkv", NBT_SIM_VERSION=version)
-        webp(tmp / "install.mkv", out / "install.webp")
+        mp4(tmp / "install.mkv", out / "install.mp4", width=1440, crf=14)
 
 
 def capture_languages(out):
