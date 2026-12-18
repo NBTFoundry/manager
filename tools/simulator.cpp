@@ -21,7 +21,8 @@
  * Applications: NBT_SIM_APPS lists the installed ones instead of media-player
  * and test, comma-separated, for captures: `id` or `id|status`, which runs it
  * with that status line (android-auto|Connected,gauges,doom). NBT_SIM_UPLOAD
- * names the application U uploads (default test).
+ * names the application U uploads (default test); NBT_SIM_RECEIVE_MS makes
+ * that upload take this long, named after its first tenth (default: at once).
  * Usage: nbt-simulator [scale] */
 #include "nbt/core/system.hpp"
 #include "nbt/gui/frame.hpp"
@@ -76,6 +77,12 @@ static struct {
     char message[64];
     int autostart[APPS_MAX]; /* Start with the car: 0 off, 1 on, 2 on but paused (media-player) */
 } w = {0, "", 1, 0, "", {1, 0}, -1, 0, 0, "-", {2, 0}};
+
+/* NBT_SIM_RECEIVE_MS: how long U's upload takes to arrive, 0 for at once. */
+static uint64_t receive_ms(void) {
+    const char *value = getenv("NBT_SIM_RECEIVE_MS");
+    return value ? (uint64_t)strtoul(value, NULL, 10) : 0;
+}
 
 /* What the test application declares in its package. */
 static const char kTestDeclared[] = "background|Background color|blue|blue,red,green,black";
@@ -291,6 +298,9 @@ static void worker(const char *command, char *reply, size_t size, uint64_t now) 
         w.stopping = -1;
         snprintf(w.message, sizeof(w.message), "Application stopped");
     }
+    if (w.state == 7 && now - w.since_ms >= receive_ms()) { /* the upload is in: its review */
+        w.state = 2;
+    }
     if (!strcmp(command, "LIST")) {
         size_t used = (size_t)snprintf(reply, size, "APPS\t%d", app_count);
         for (int i = 0; i < app_count && used < size; ++i) {
@@ -342,12 +352,21 @@ static void worker(const char *command, char *reply, size_t size, uint64_t now) 
         case 3:
             snprintf(reply, size, "STATUS\t%d\t%s\tv%u\tv%u\t%u\t%s\t%s", w.state, w.app,
                      w.installed, w.installed + 1, w.installed + 1, w.digest,
-                     w.state == 2 ? "Package verified; approve in iDrive"
-                                  : "Checking application health");
+                     w.state == 2              ? "Package verified; approve in iDrive"
+                     : now - w.since_ms < 1500 ? "Installing update"
+                                               : "Checking application health");
             break;
         case 4:
             snprintf(reply, size, "STATUS\t4\t%s\tv%u\t-\t0\t-\tUpdate installed", w.app,
                      w.installed);
+            break;
+        case 7: /* named once the start of the file is in */
+            if ((now - w.since_ms) * 10 < receive_ms()) {
+                snprintf(reply, size, "STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package");
+            } else {
+                snprintf(reply, size, "STATUS\t7\t%s\tv%u\tv%u\t0\t-\tReceiving the package", w.app,
+                         w.installed, w.installed + 1);
+            }
             break;
         default:
             snprintf(reply, size, "STATUS\t0\t-\t-\t-\t0\t-\t%s", w.message);
@@ -356,6 +375,11 @@ static void worker(const char *command, char *reply, size_t size, uint64_t now) 
     } else if (!strcmp(command, "PROGRESS")) {
         /* The 4 s install: Decompress 1 s, Move 0.5 s, Test 2.5 s. */
         const uint64_t t = w.state == 3 ? now - w.since_ms : 0;
+        if (w.state == 7) {
+            snprintf(reply, size, "PROGRESS\t1\t%u",
+                     (unsigned)((now - w.since_ms) * 100 / receive_ms()));
+            return;
+        }
         const unsigned step = w.state != 3 ? 0 : t < 1000 ? 2 : t < 1500 ? 3 : 4;
         const unsigned percent = step == 2   ? (unsigned)(t / 10)
                                  : step == 3 ? (unsigned)((t - 1000) / 5)
@@ -471,7 +495,9 @@ static void phone(void) {
     if (pairing) {
         phonePending = true;
     } else if (w.state == 1 || w.state == 0) {
-        w.state = 2;
+        w.state = receive_ms() ? 7 : 2;
+        const nbt::core::Result<uint64_t> at = nbt::core::monotonicMs();
+        w.since_ms = at.ok() ? at.value() : 0;
         if (!fixed_digest(w.digest)) {
             random_hex(w.digest, 32);
         }

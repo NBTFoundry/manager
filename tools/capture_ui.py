@@ -178,12 +178,12 @@ def record_apps(path, list_view=False, **environment):
 
 
 def record_install(path, **environment):
-    """A phone sends an update; the driver reviews and installs it."""
-    s = Session(**INSTALL, **environment)
+    """A phone sends an update; it arrives, the driver reviews and installs it."""
+    s = Session(**INSTALL, NBT_SIM_RECEIVE_MS="2400", **environment)
     try:
-        rec = s.record(path, 11)
+        rec = s.record(path, 14)
         time.sleep(1.0)
-        s.key("u", after=1.6)                                          # upload arrives: review
+        s.key("u", after=4.2)                                          # upload arrives: review
         s.key("Up", after=0.9)                                         # Install (left of Cancel)
         s.key("Return", after=2.4)                                     # the one confirmation
         rec.wait()
@@ -288,12 +288,15 @@ def main():
             s.close()
         s = Session()
         try:
-            s.key("Down"); s.key("Down"); s.key("Return", after=0.8)   # Settings
+            for _ in range(3):
+                s.key("Down")                                          # past the view switch: the cog
+            s.key("Return", after=0.8)                                 # Settings
             s.still(tmp / "settings.png")
             for _ in range(3):
                 s.key("Down")
-            s.key("Return", after=0.8)                                 # Phone
-            s.key("Return", after=1.5)                                 # Pair a phone
+            s.key("Return", after=0.8)                                 # Pairing
+            s.key("Return", after=0.8)                                 # Add Phone
+            s.key("Down"); s.key("Return", after=1.5)                  # Wi-Fi
             s.still(tmp / "pair-qr.png")
             s.key("u", after=1.5)                                      # a phone asks to pair
             s.still(tmp / "pair-code.png")
