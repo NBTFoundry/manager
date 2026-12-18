@@ -139,6 +139,27 @@ bool progress(lv_obj_t *screen, const Palette &c, const UiView &v, const ui::Fon
     return true;
 }
 } // namespace
+} // namespace draw
+const ui::Art *installArt(const UiView &v) {
+    if (!v.installCard || (v.screen != Result && v.screen != Progress)) {
+        return NULL;
+    }
+    if (v.screen == Result) {
+        return &ui::art::kSuccess;
+    }
+    switch (v.installIndex < v.installCount ? v.installSteps[v.installIndex] : NBT_STEP_NONE) {
+    case NBT_STEP_DOWNLOAD:
+        return &ui::art::kDownload;
+    case NBT_STEP_DECOMPRESS:
+        return &ui::art::kUnpack;
+    case NBT_STEP_MOVE:
+        return &ui::art::kInstall;
+    case NBT_STEP_TEST:
+        return &ui::art::kCheck;
+    }
+    return NULL;
+}
+namespace draw {
 void resetInstallHits() {
     valid[0] = valid[1] = false;
 }
@@ -155,8 +176,13 @@ int installCard(lv_obj_t *screen, const Palette &c, const UiView &v, const ui::F
     const int32_t left = px(kMargin), width = right - left;
     const int32_t art = px(v.lineCount > 2 ? 40 : 54), buttonWidth = px(86), gap = px(6),
                   y = top + px(8);
-    const int32_t actions =
-        v.screen == Review || v.screen == Progress ? 2 * buttonWidth + gap : buttonWidth;
+    // Right of the name: two buttons, a step's picture and name, or the
+    // success and OK.
+    const ui::Art *moving = installArt(v);
+    const unsigned frame = !moving ? 0 : v.artTick ? v.artTick - 1 : moving->rest;
+    const int32_t actions = v.screen == Review || v.screen == Progress
+                                ? 2 * buttonWidth + gap
+                                : buttonWidth + gap + px(ui::art::kSuccess.size);
     const int32_t nameX = left + art + px(12), nameWidth = right - actions - nameX - px(12);
     const lv_image_dsc_t *icon = appIconPreview(v.installIcon);
     if (icon) {
@@ -189,11 +215,15 @@ int installCard(lv_obj_t *screen, const Palette &c, const UiView &v, const ui::F
             return -1;
         }
     } else if (v.screen == Result) {
-        if (!button(screen, c, v, fonts.line, 0, false, right - buttonWidth, y, buttonWidth, art)) {
+        if (!button(screen, c, v, fonts.line, 0, false, right - buttonWidth, y, buttonWidth, art) ||
+            (moving && ui::draw::picture(c, screen, right - actions,
+                                         y + (art - px(moving->size)) / 2, *moving, frame))) {
             return -1;
         }
     } else {
-        if (spinner(c, screen, right - actions / 2, y + px(17), px(22), v.spinAngle)) {
+        if (moving ? ui::draw::picture(c, screen, right - (actions + px(moving->size)) / 2,
+                                       y + px(34) - px(moving->size), *moving, frame)
+                   : spinner(c, screen, right - actions / 2, y + px(17), px(22), v.spinAngle)) {
             return -1;
         }
         lv_obj_t *status =

@@ -24,7 +24,7 @@ const int32_t kWidth = 236, kHeight = 34, kEdge = 2, kStrip = 3, kPad = 10, kIco
               kFigure = 34;
 // A speaker's outline and its two waves. LVGL keeps a line's points: one array per density.
 const lv_point_precise_t kSpeaker[] = {{1, 6}, {4, 6}, {8, 2}, {8, 14}, {4, 10}, {1, 10}, {1, 6}};
-const lv_point_precise_t kSpeaker2[] = {{2, 12}, {8, 12}, {16, 4},  {16, 28},
+const lv_point_precise_t kSpeaker2[] = {{2, 12}, {8, 12}, {16, 4}, {16, 28},
                                         {8, 20}, {2, 20}, {2, 12}};
 
 bool wave(lv_obj_t *parent, int32_t cx, int32_t cy, int32_t r, uint32_t color) {

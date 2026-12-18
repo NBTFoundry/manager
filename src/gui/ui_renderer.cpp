@@ -10,8 +10,10 @@
 #include "nbt/gui/app_icons.hpp"
 #include "nbt/gui/install_view.hpp"
 #include "nbt/gui/text.hpp"
+#include "nbt/ui/art.hpp"
 #include "nbt/ui/draw.hpp"
 #include "nbt/ui/fonts.hpp"
+#include "nbt/ui/motion.hpp"
 #include "nbt/ui/renderer.hpp"
 
 #include <errno.h>
@@ -79,7 +81,7 @@ uint32_t installKey(const UiView &v) {
                            static_cast<int>(v.focus),
                            v.progress,
                            v.stepProgress,
-                           v.spinAngle,
+                           installArt(v) ? static_cast<int>(v.artTick) : v.spinAngle,
                            v.installIcon,
                            static_cast<int>(v.installCount),
                            static_cast<int>(v.installIndex),
@@ -104,6 +106,18 @@ int installHit(void *, int x, int y) {
     return draw::installItemAt(x, y);
 }
 
+/* The picture a page shows by itself: a phone reaching the car while pairing,
+ * the open box of a list with nothing in it. */
+const ui::Art *pageArt(const UiView &v) {
+    if (v.screen == Pairing) {
+        return &ui::art::kPairing;
+    }
+    return (v.screen == Apps && v.appViewSelector && !v.appTiles) ||
+                   (v.screen == Phones && v.itemCount == 1)
+               ? &ui::art::kEmpty
+               : NULL;
+}
+
 /* The view as a page; `items`, `dialog` and `custom` hold what it points to. */
 void toPage(const UiView &v, const ViewItems &items, ui::Dialog &dialog, ui::Custom &custom,
             ui::Page &page) {
@@ -122,7 +136,7 @@ void toPage(const UiView &v, const ViewItems &items, ui::Dialog &dialog, ui::Cus
     page.step_label = v.stepLabel[0] ? v.stepLabel : NULL;
     page.step_progress = v.stepProgress;
     page.spinner = v.spinner != 0;
-    page.spin_angle = v.spinAngle;
+    page.art = pageArt(v);
     page.items = &items;
     page.list = v.appGrid ? ui::kListGrid : ui::kListRows;
     page.name_tick = v.appNameTick;
@@ -203,6 +217,16 @@ void UiRenderer::prepare(UiView &view, uint64_t now) {
     pages().animate(page, now);
     view.appNameTick = page.name_tick;
     view.motion = pages().motion_key();
+    // The install card's picture: from its start each time it is another one.
+    static const ui::Art *shown;
+    static uint64_t since;
+    const ui::Art *art = installArt(view);
+    if (art != shown) {
+        shown = art;
+        since = now;
+    }
+    view.artTick =
+        art && ui::motion() ? ui::draw::art_frame(*art, now > since ? now - since : 0) + 1 : 0;
 }
 
 core::Status UiRenderer::render(const UiView &view, const ui::QrCode *qr, Frame &frame,

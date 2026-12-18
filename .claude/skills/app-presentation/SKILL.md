@@ -50,6 +50,11 @@ Keep the current interaction contract unless the requested design changes it:
   `docs/ui.md`, "Motion"): `UiRenderer::prepare()` puts `motion_key()` in the
   view so the session draws while something moves. Nothing in a view may
   depend on the clock otherwise.
+- Pictures come from the SDK kit (`nbt/ui/art.hpp`, SDK `docs/ui.md`,
+  "Pictures"), never from Manager's own assets: the install card shows the
+  step under way and the success (`installArt()`, its frame in
+  `UiView::artTick`), the page a phone while pairing and an open box for a
+  list with nothing in it (`pageArt()` in `ui_renderer.cpp`).
 - `src/gui/install_view.cpp` and `install_draw.cpp` keep icon, name and version
   visible through review, progress and success. Install/Cancel are compact,
   wider-than-tall buttons at the top right, initially focused on Cancel.

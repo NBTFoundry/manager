@@ -2,6 +2,7 @@
 /* The manager screen's themes: the setting, the car's make from its CarPlay
  * configuration, the palettes and what the renderer draws with them. */
 #include "nbt/gui/frame.hpp"
+#include "nbt/gui/install_view.hpp"
 #include "nbt/gui/theme.hpp"
 #include "nbt/gui/ui_renderer.hpp"
 #include "nbt/model/theme.hpp"
@@ -124,6 +125,11 @@ static uint32_t pixel(const nbt::gui::Frame &frame, size_t x, size_t y) {
     return value & 0xffffffu;
 }
 
+static uint32_t digest(const nbt::gui::Frame &frame) {
+    const nbt::ui::Frame pixels = {frame.pixels, frame.width, frame.height, frame.stride};
+    return pixels.digest();
+}
+
 static void test_rendering(void) {
     using namespace nbt::gui;
     static unsigned char pixels[640 * 240 * 4];
@@ -174,6 +180,43 @@ static void test_rendering(void) {
     other = v;
     UiRenderer::prepare(v, 2033);
     CHECK(v == other);
+    // The install card's pictures: one for each step, playing while it lasts
+    // (the view differs frame after frame), and the success once it is done.
+    UiView card = UiView();
+    card.modal.progress = -1;
+    card.screen = Progress;
+    card.installCard = true;
+    card.progress = 10;
+    card.installCount = 4;
+    snprintf(card.installName, sizeof(card.installName), "Gauges");
+    snprintf(card.installVersion, sizeof(card.installVersion), "1.0.0");
+    snprintf(card.stepLabel, sizeof(card.stepLabel), "Step");
+    const nbt::ui::Art *steps[4] = {&nbt::ui::art::kDownload, &nbt::ui::art::kUnpack,
+                                    &nbt::ui::art::kInstall, &nbt::ui::art::kCheck};
+    for (unsigned i = 0; i < 4; ++i) {
+        card.installSteps[i] = i + 1;
+    }
+    for (unsigned i = 0; i < 4; ++i) {
+        card.installIndex = i;
+        CHECK(installArt(card) == steps[i]);
+        UiRenderer::prepare(card, 5000 + i * 1000);
+        CHECK(card.artTick == 1 && renderer.render(card, NULL, frame).ok()); // from its start
+        const uint32_t begun = digest(frame);
+        other = card;
+        UiRenderer::prepare(card, 5000 + i * 1000 + 400);
+        CHECK(card != other && renderer.render(card, NULL, frame).ok());
+        CHECK(digest(frame) != begun);
+    }
+    card.screen = Result;
+    snprintf(card.items[0], sizeof(card.items[0]), "OK");
+    card.itemCount = 1;
+    CHECK(installArt(card) == &nbt::ui::art::kSuccess);
+    UiRenderer::prepare(card, 20000);
+    CHECK(card.artTick == 1 && renderer.render(card, NULL, frame).ok());
+    UiRenderer::prepare(card, 25000); // played once: it stays on its last frame
+    CHECK(card.artTick == nbt::ui::art::kSuccess.frames && renderer.render(card, NULL, frame).ok());
+    card.installCard = false;
+    CHECK(!installArt(card));
 }
 
 /* Pixels drawn in the foreground colour (the title, the items) in rows [top, bottom). */

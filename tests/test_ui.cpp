@@ -10,6 +10,7 @@
 #include "nbt/gui/theme.hpp"
 #include "nbt/gui/ui_controller.hpp"
 #include "nbt/gui/ui_renderer.hpp"
+#include "nbt/ui/art.hpp"
 
 using nbt::gui::Frame;
 using nbt::gui::Key;
@@ -895,9 +896,12 @@ static void test_shortcut_launch_screen(void) {
         CHECK(renderUi(&v, NULL, &frame) == 0);
         UiRenderer renderer;
         nbt::gui::Area changed;
-        v.spinAngle = 90;
+        UiRenderer::prepare(v, now);
         CHECK(renderer.render(v, NULL, frame, &changed).ok());
-        CHECK(!changed.empty() && changed.width <= 2 * 56 && changed.height <= 2 * 56);
+        UiRenderer::prepare(v, now + 200); // the wait mark has moved on
+        CHECK(renderer.render(v, NULL, frame, &changed).ok());
+        const size_t mark = 2u * nbt::ui::art::kLoading.size; // the wait mark alone
+        CHECK(!changed.empty() && changed.width <= mark && changed.height <= mark);
     }
     unlink(path);
     rmdir(dir);
