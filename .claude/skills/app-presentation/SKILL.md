@@ -63,7 +63,11 @@ Keep the current interaction contract unless the requested design changes it:
   page: head, a status block at its right (Install/Cancel, then the step's
   picture with the percentage and step, then the success and OK), the notes,
   and the steps as one bar along the bottom (`ui::draw::live_bar()`, a mark
-  at each step's end). Install/Cancel are compact,
+  at each step's end). The same panel from a phone upload's first byte to
+  the result: while the package arrives the worker's `STATUS` names it from
+  its manifest (`receiving_status.cpp`, not checked yet) and the panel shows
+  the installed application's icon and name; a parcel and "Receiving a
+  package" until that much is in. Install/Cancel are compact,
   wider-than-tall buttons at the top right, initially focused on Cancel.
   Preserve overall and current-stage progress, every permission warning in
   dense reviews, and Manager self-update restart handling. The card omits

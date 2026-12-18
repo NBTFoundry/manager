@@ -20,8 +20,12 @@ void installSteps(const UiController &ui, UiView *v) {
     if (batchSteps(ui, v)) { // "Update all": one bar for every package
         return;
     }
-    const bool manager = !ui.receiving && !strcmp(ui.review.app, "manager");
-    const bool fresh = !ui.receiving && !ui.review.installed[0];
+    // A package still arriving: by what it says it is, once it does; an
+    // update's steps until then.
+    const WorkerStatus &of = ui.receiving ? ui.arriving : ui.review;
+    const bool known = !ui.receiving || of.app[0];
+    const bool manager = known && !strcmp(of.app, "manager");
+    const bool fresh = known && !of.installed[0];
     unsigned steps[NBT_STEPS], count = 0;
     steps[count++] = NBT_STEP_DOWNLOAD;
     if (!manager) {

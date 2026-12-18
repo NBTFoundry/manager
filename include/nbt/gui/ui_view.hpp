@@ -117,6 +117,9 @@ struct UiView {
      * dialog rising, a busy title's dots): the renderer's digest, so that a
      * view on its way differs from the one shown (UiRenderer::prepare). */
     unsigned motion;
+    /* The install screen's panel (install_draw.cpp). Without a version the
+     * package is not known yet (it still arrives): `installName` says what
+     * goes on and a parcel takes the icon's place. */
     bool installCard;
     unsigned char installIcon;
     char installName[65];

@@ -31,7 +31,30 @@ class SoftwarePhone:
         finally:
             client.close()
 
-    def request(self, host, method, path, body=b'', *, signed_body=None, nonce=None, bad_signature=False):
+    def begin_upload(self, host, body, first):
+        """Sends an upload's request and the first `first` bytes of `body`: a
+        phone part way through. The function returned sends the rest and
+        gives the reply's status."""
+        headers, _ = self.signed_headers(host, 'POST', '/v1/upload', body)
+        client = http.client.HTTPConnection(host, timeout=5)
+        client.putrequest('POST', '/v1/upload')
+        for name, value in {**headers, 'Content-Length': str(len(body))}.items():
+            client.putheader(name, value)
+        client.endheaders(body[:first])
+
+        def finish():
+            try:
+                client.send(body[first:])
+                response = client.getresponse()
+                response.read()
+                if response.getheader('X-NBT-Nonce'):
+                    self.nonces[host] = response.getheader('X-NBT-Nonce')
+                return response.status
+            finally:
+                client.close()
+        return finish
+
+    def signed_headers(self, host, method, path, body=b'', signed_body=None, nonce=None, bad_signature=False):
         if nonce is None:
             nonce = self.nonces.pop(host, None)
         if nonce is None:
@@ -47,6 +70,10 @@ class SoftwarePhone:
         if method == 'POST':
             streamed = path in ('/v1/upload', '/v1/files/data')
             headers['Content-Type'] = 'application/octet-stream' if streamed else 'text/plain'
+        return headers, nonce
+
+    def request(self, host, method, path, body=b'', *, signed_body=None, nonce=None, bad_signature=False):
+        headers, nonce = self.signed_headers(host, method, path, body, signed_body, nonce, bad_signature)
         status, data, response = self.http(host, method, path, body, headers)
         if 'X-NBT-Nonce' in response:
             self.nonces[host] = response['X-NBT-Nonce']

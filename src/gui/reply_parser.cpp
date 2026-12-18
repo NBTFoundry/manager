@@ -230,8 +230,8 @@ int ReplyParser::parseStatus(const char *reply, WorkerStatus &s) {
         if (!s.app[0] || !s.proposed[0] || !s.digest[0]) {
             return -1;
         }
-    } else if (s.proposed[0] || s.digest[0] || s.sequence) {
-        return -1;
+    } else if (s.digest[0] || s.sequence || (s.proposed[0] && s.state != W_RECEIVING)) {
+        return -1; // a package arriving may say its version: its manifest's, not checked yet
     }
     return 0;
 }

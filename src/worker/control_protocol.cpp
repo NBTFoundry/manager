@@ -15,6 +15,7 @@
 #include "nbt/transaction.h"
 #include "nbt/util.h"
 #include "nbt/worker/ipc_dispatcher.hpp"
+#include "nbt/worker/receiving_status.hpp"
 
 #include <errno.h>
 #include <stdio.h>
@@ -109,13 +110,7 @@ core::Status IpcDispatcher::handleStatus() {
     const UpdateBatch &batch = state.batch;
     if (web_.api().receiving() && state.state != State::Verified &&
         state.state != State::Installing) {
-        if (batch.phase != BatchPhase::Receiving) {
-            return control_.respond("STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package\n");
-        }
-        // A batch's package: its place among them (PROTOCOL.md "Update batches").
-        snprintf(output, sizeof(output),
-                 "STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package\t-\tperm:0:0\trecv:%u:%u\n",
-                 batch.received, batch.total);
+        receivingStatus(root_, batch, output, sizeof(output));
         return control_.respond(output);
     }
     if (batch.phase != BatchPhase::None) {

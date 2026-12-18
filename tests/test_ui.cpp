@@ -10,6 +10,7 @@
 #include "nbt/gui/theme.hpp"
 #include "nbt/gui/ui_controller.hpp"
 #include "nbt/gui/ui_renderer.hpp"
+#include "nbt/install_progress.h"
 #include "nbt/ui/art.hpp"
 
 using nbt::gui::Frame;
@@ -1087,6 +1088,25 @@ static void test_install_flow(void) {
     CHECK(home(&ui) == 1 && wantsExit(&ui) && home(NULL) == 0);
 }
 
+/* What arrives says what it is: a new application's two steps and an NBT
+ * Manager release's, from the start. */
+static void test_upload_named(void) {
+    UiController ui;
+    loaded(&ui, "APPS\t1\ttest", "RUNNING\t0");
+    menuStatus = "STATUS\t7\tfresh\t-\tv1\t0\t-\tReceiving the package";
+    progress = "PROGRESS\t1\t40";
+    now += nbt::gui::kPollMs;
+    exchange(&ui, "RUNNING status", "RUNNING\t0");
+    menuStatus = "STATUS\t0\t-\t-\t-\t0\t-\tIdle";
+    UiView v = view(&ui);
+    CHECK(ui.screen == nbt::gui::Progress && !strcmp(v.installName, "fresh") &&
+          !strcmp(v.installVersion, "Version v1") && v.installCount == 2 && v.progress == 20);
+    poll_status(&ui, "STATUS\t7\tmanager\t-\t-\t0\t-\tReceiving the package");
+    v = view(&ui);
+    CHECK(!strcmp(v.installName, "NBT Manager") && !v.installVersion[0] && v.installCount == 2 &&
+          v.installSteps[1] == NBT_STEP_MOVE);
+}
+
 /* "Update all" from a phone: the first package's review says so, the others
  * install without one and follow each result without a push. */
 static void test_update_run(void) {
@@ -1274,9 +1294,16 @@ static void test_upload_progress(void) {
     progress = "PROGRESS\t1\t90";
     poll_status(&ui, "STATUS\t7\t-\t-\t-\t0\t-\tReceiving the package");
     CHECK(view(&ui).stepProgress == 90 && view(&ui).progress == 30);
+    /* Named once its manifest is in, and for as long as it is checked. */
+    CHECK(v.installCard && !v.installVersion[0] && v.installCount == 3);
+    poll_status(&ui, "STATUS\t7\ttest\tv1\tv2\t0\t-\tReceiving the package");
+    v = view(&ui);
+    CHECK(v.installCard && !strcmp(v.installName, "test") && !strcmp(v.title, "Installing") &&
+          !strcmp(v.installVersion, "Installed: v1, new: v2") && v.installCount == 3);
     progress = "PROGRESS\t1\t100";
     poll_status(&ui, "STATUS\t1\t-\t-\t-\t0\t-\tChecking the package");
-    CHECK(view_contains(&ui, "Checking the package") && view(&ui).stepProgress == 100);
+    CHECK(view_contains(&ui, "Checking the package") && view(&ui).stepProgress == 100 &&
+          !strcmp(view(&ui).installName, "test"));
     /* A first install has no health check: two steps. */
     poll_status(&ui,
                 "STATUS\t2\tfresh\t-\tv1\t1\t" DIGEST_A "\tPackage verified; approve in iDrive");
@@ -3027,6 +3054,7 @@ int main(void) {
     test_shortcut_launch_screen();
     test_install_flow();
     test_upload_progress();
+    test_upload_named();
     test_update_run();
     test_update_batch();
     test_older_and_reject();

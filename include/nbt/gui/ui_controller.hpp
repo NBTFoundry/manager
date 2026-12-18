@@ -302,6 +302,10 @@ public:
     size_t focus;
     WorkerStatus status;
     WorkerStatus review;
+    /* What the package still arriving says it is (its manifest, not checked
+     * yet): the install screen names it until its review. No application
+     * until that much is in. */
+    WorkerStatus arriving;
     char host[32];
     char message[kTextMax + 1];
     char detail[2 * kTextMax + 2]; // the worker's reason, shown on up to two lines

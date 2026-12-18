@@ -197,6 +197,7 @@ core::Status UiController::init(const char *interfaceValue, unsigned portNumber)
     settings = nbt_settings();
     status = WorkerStatus();
     review = WorkerStatus();
+    arriving = WorkerStatus();
     appCount = 0;
     stopping = 0;
     liveSettings = 0;

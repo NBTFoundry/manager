@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+/* Who the install screen is about (ui_view.hpp, install_draw.cpp). */
 #include "nbt/gui/install_view.hpp"
 #include "nbt/gui/app_icons.hpp"
 #include "nbt/gui/view_builder.hpp"
@@ -6,23 +7,25 @@
 namespace nbt {
 namespace gui {
 void installIdentity(const UiController &ui, UiView &view) {
-    if (!ui.review.app[0] || ui.receiving) {
+    // While it arrives: what its manifest says, with the installed
+    // application's own icon and name. The package's come with its review.
+    const WorkerStatus &of = ui.receiving ? ui.arriving : ui.review;
+    if (!of.app[0]) {
         return;
     }
     view.installCard = true;
-    if (ui.screen == Progress) {
-        view.spinAngle = static_cast<int>((ui.clockMs / 30u * 12u) % 360u);
-    }
-    view.installIcon = reviewIcon(ui.review.digest);
+    view.installIcon = ui.receiving ? appIcon(of.app) : reviewIcon(of.digest);
     const char *name = appIconName(view.installIcon);
-    const bool manager = !strcmp(ui.review.app, "manager");
+    const bool manager = !strcmp(of.app, "manager");
     ViewBuilder::formatText(view.installName, sizeof(view.installName), "%s",
                             manager   ? "NBT Manager"
                             : name[0] ? name
-                                      : ui.review.app);
-    textf(view.installVersion, sizeof(view.installVersion),
-          ui.review.installed[0] ? T_VERSIONS : T_VERSION,
-          ui.review.installed[0] ? ui.review.installed : ui.review.proposed, ui.review.proposed);
+                                      : of.app);
+    if (of.proposed[0]) { // none yet for a release still arriving
+        textf(view.installVersion, sizeof(view.installVersion),
+              of.installed[0] ? T_VERSIONS : T_VERSION,
+              of.installed[0] ? of.installed : of.proposed, of.proposed);
+    }
 }
 } // namespace gui
 } // namespace nbt

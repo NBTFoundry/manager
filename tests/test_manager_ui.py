@@ -209,6 +209,23 @@ class ManagerUiTests(unittest.TestCase):
         self.assertEqual(view.items[0], "Cancel")
         return view
 
+    def test_a_package_is_named_while_it_arrives(self):
+        # Its manifest is at the start of the file: the install screen names
+        # the application, with the version installed, before the rest is in.
+        self.pair_phone()
+        finish = self.phone.begin_upload(self.host, self.package, 400)
+        view = self.until(PROGRESS)
+        for _ in range(8):
+            if view.install_name:
+                break
+            view = self.send("poll")
+        self.assertEqual((view.title, view.install_name, view.install_version),
+                         ("Installing", "test", "Installed: v1, new: v2"), view.text())
+        self.assertEqual(finish(), 202)
+        view = self.until(REVIEW)
+        self.assertEqual((view.install_name, view.install_version), ("test", "Installed: v1, new: v2"))
+        self.finish()
+
     def test_signed_upload_approval_failure_and_rollback_are_visible(self):
         self.pair_phone()
         view = self.upload_review()

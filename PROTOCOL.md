@@ -467,7 +467,13 @@ first byte: a bar for the whole install above, one for the current step below.
   An application's Move takes no time to speak of and has no step on the
   screen: it shows as the end of Decompress.
 - While a phone's upload streams, `STATUS` reports state `7`, "Receiving the
-  package", unless a package is verified or installing.
+  package", unless a package is verified or installing. Once the start of the
+  file is in (its header and the manifest's first lines), the reply names the
+  application and the version the manifest declares, with the version
+  installed here (`manager` and no version for an NBT Manager release); `-`
+  until then. Nothing of it is checked yet: it only lets the install screen
+  name the package, with the installed application's own icon, from the
+  start. The review that follows is of the verified package.
 - Steps shown: an update Download, Decompress, Test; a new application
   Download, Decompress; a manager release Download, Move. The top bar is the
   steps done plus the current step's share.

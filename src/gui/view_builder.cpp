@@ -264,17 +264,16 @@ core::Status ViewBuilder::build(const UiController &ui, UiView &v) {
     case Progress:
         installIdentity(ui, v);
         textf(v.title, sizeof(v.title), T_INSTALLING_TITLE);
-        if (v.installCard) {
-            textf(v.title, sizeof(v.title), T_UPDATE_INSTALLED);
-        }
         if (ui.receiving ? ui.status.recvTotal != 0 : ui.inBatch()) { // "Update all"
             char count[12];
             snprintf(count, sizeof(count), "%u",
                      ui.receiving ? ui.status.recvTotal : ui.review.batchTotal);
             textf(v.title, sizeof(v.title), T_BATCH_TITLE, count);
         }
-        if (!v.installCard) {
-            addLine(&v, ui.message);
+        if (!v.installCard) { // a package still arriving: the same panel, named by what goes on
+            v.installCard = true;
+            formatText(v.installName, sizeof(v.installName), "%s",
+                       ui.message[0] ? ui.message : text(T_INSTALLING_TITLE));
         }
         addWrapped(&v, ui.detail);
         installSteps(ui, &v);

@@ -20,6 +20,7 @@ void result(UiController &ui, TextId what, const char *reason) {
  * byte, its download the first step (PROTOCOL.md "Install progress"). */
 void startReceiving(UiController &ui) {
     ui.receiving = true;
+    ui.arriving = ui.status.state == W_RECEIVING && ui.status.app[0] ? ui.status : WorkerStatus();
     ui.app[0] = 0;
     ui.installStep = NBT_STEP_DOWNLOAD;
     ui.stepPercent = 0;
@@ -35,6 +36,10 @@ void startReceiving(UiController &ui) {
 
 /* The install screen while the package arrives and is checked, until its review. */
 void receivingUpdate(UiController &ui, const WorkerStatus &s) {
+    if (s.state == W_RECEIVING &&
+        s.app[0]) { // kept while it is checked, and until the next one says
+        ui.arriving = s;
+    }
     if (s.state == W_RECEIVING || (s.recvTotal && (s.state == W_SESSION || s.state == W_OPENED))) {
         if (s.recvTotal) { // a batch's packages arriving, checked, the next one
             batchReceiving(ui, s);

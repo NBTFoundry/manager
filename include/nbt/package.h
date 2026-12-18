@@ -78,6 +78,12 @@ typedef struct {
  * to verify it against with nbt_package_verify. The header, lengths and the
  * whole manifest must be well formed. Returns 0 or -1. */
 int nbt_package_peek_app(int fd, char app[NBT_ID_MAX + 1]);
+/* The same for a package whose file is still being written: the application
+ * and version its manifest declares, once the header and the manifest's first
+ * lines are there. An NBT Manager release gives "manager" and no version.
+ * Only to name what arrives: nothing is checked against a signature or the
+ * file's length. Returns 0, or -1 (not there yet, or no package). */
+int nbt_package_peek_arriving(int fd, char app[NBT_ID_MAX + 1], char version[NBT_VERSION_MAX + 1]);
 /* fd must be a seekable, regular file. The caller retains ownership of fd. */
 int nbt_package_verify(int fd, int public_key_fd, const char *app_id, const char *compatibility,
                        nbt_package *out, char *error, unsigned error_size);

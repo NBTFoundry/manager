@@ -178,13 +178,16 @@ int installCard(const ui::DrawContext &where, const UiView &v) {
     const int32_t art = px(compact ? 44 : 64), buttonWidth = px(86), gap = px(6), pad = px(12);
     const int32_t steps = px(22) + (compact ? 0 : px(3) + line);
     const int32_t under = px(compact ? 12 : 18); // the head's rule, and room on both its sides
-    // One panel, as high as what it holds, in the middle of the room under
-    // the title rule (a list would start lower).
+    // One panel in the room under the title rule (a list would start lower).
+    // Head and bar keep their place from the first byte to the end: notes
+    // make the panel longer, and it starts where one with two still fits.
     const int32_t room = where.bottom - where.top + px(2);
-    int32_t height = pad + art + under + static_cast<int32_t>(v.lineCount) * line +
-                     (v.lineCount ? px(8) : 0) + steps + pad;
-    height = height > room ? room : height;
-    const int32_t panelY = where.top - px(2) + (room - height) / 2;
+    const int32_t base = pad + art + under + steps + pad;
+    const int32_t noted = static_cast<int32_t>(v.lineCount) * line + (v.lineCount ? px(8) : 0);
+    const int32_t height = base + noted > room ? room : base + noted;
+    const int32_t reserve = noted > 2 * line + px(8) ? noted : 2 * line + px(8);
+    const int32_t middle = (room - base) / 2, fits = room - base - reserve;
+    const int32_t panelY = where.top - px(2) + (fits < 0 ? 0 : middle < fits ? middle : fits);
     const int32_t radius = c.radius < 0 ? px(18) : c.radius * 2;
     lv_obj_t *panel = box(screen, px(kMargin), panelY, where.right - px(kMargin), height, c.dialog,
                           LV_OPA_COVER, radius);
@@ -202,7 +205,10 @@ int installCard(const ui::DrawContext &where, const UiView &v) {
     const int32_t y = panelY + pad;
     const int32_t actions = 2 * buttonWidth + gap;
     const int32_t nameX = left + art + px(14), nameWidth = right - actions - nameX - px(12);
-    const lv_image_dsc_t *icon = appIconPreview(v.installIcon);
+    // No version: the package is not known yet (it still arrives), a parcel its icon.
+    const bool known = v.installVersion[0] != 0;
+    const ui::Art *moving = installArt(v);
+    const lv_image_dsc_t *icon = known ? appIconPreview(v.installIcon) : NULL;
     if (icon) {
         lv_obj_t *image = lv_image_create(screen);
         if (!image) {
@@ -215,23 +221,36 @@ int installCard(const ui::DrawContext &where, const UiView &v) {
     } else {
         lv_obj_t *tile = box(screen, left, y, art, art, c.track, LV_OPA_COVER, px(6));
         char initial[] = {v.installName[0], 0};
-        lv_obj_t *mark =
-            tile ? label(tile, initial, fonts.title, c.foreground, 0, (art - titleH) / 2, art)
-                 : NULL;
-        if (!mark) {
+        if (!tile) {
             return -1;
         }
-        lv_obj_set_style_text_align(mark, LV_TEXT_ALIGN_CENTER, 0);
+        if (known) {
+            lv_obj_t *mark =
+                label(tile, initial, fonts.title, c.foreground, 0, (art - titleH) / 2, art);
+            if (!mark) {
+                return -1;
+            }
+            lv_obj_set_style_text_align(mark, LV_TEXT_ALIGN_CENTER, 0);
+        } else { // a closed parcel: its outline, the lid's line and the tape
+            const int32_t w = art / 2, h = art * 2 / 5, bx = (art - w) / 2, by = (art - h) / 2;
+            lv_obj_t *parcel = box(tile, bx, by, w, h, c.track, LV_OPA_TRANSP, px(2));
+            if (!parcel || !box(tile, bx, by + h / 3, w, px(2), c.muted, LV_OPA_COVER, 0) ||
+                !box(tile, (art - px(6)) / 2, by, px(6), h / 3, c.muted, LV_OPA_COVER, 0)) {
+                return -1;
+            }
+            lv_obj_set_style_border_width(parcel, px(2), 0);
+            lv_obj_set_style_border_color(parcel, lv_color_hex(c.muted), 0);
+        }
     }
     const int32_t nameY = y + (art - titleH - line - px(2)) / 2;
-    if (!label(screen, v.installName, fonts.title, c.foreground, nameX, nameY, nameWidth) ||
-        !label(screen, v.installVersion, fonts.line, c.muted, nameX, nameY + titleH + px(2),
-               nameWidth)) {
+    if (!label(screen, v.installName, fonts.title, c.foreground, nameX,
+               known ? nameY : y + (art - titleH) / 2, nameWidth) ||
+        (known && !label(screen, v.installVersion, fonts.line, c.muted, nameX,
+                         nameY + titleH + px(2), nameWidth))) {
         return -1;
     }
     // Right of the name: the answers, or how far it is (the step's picture,
     // the percentage, the step), or the one button with the success in it.
-    const ui::Art *moving = installArt(v);
     const int32_t pictureY = moving ? y + (art - px(moving->size)) / 2 : y;
     if (v.screen == Review) {
         if (!button(screen, c, v, fonts.line, 1, false, right - actions, y, buttonWidth, art) ||
@@ -270,13 +289,13 @@ int installCard(const ui::DrawContext &where, const UiView &v) {
     if (ui::draw::rule(c, screen, left, y + art + under / 2, width, false)) {
         return -1;
     }
-    int32_t noteY = y + art + under;
+    int32_t noteY = y + art + under + steps + px(8);
     for (size_t i = 0; i < v.lineCount; ++i, noteY += line) {
         if (!label(screen, v.lines[i], fonts.line, c.muted, left, noteY, width)) {
             return -1;
         }
     }
-    return timeline(where, v, left, right, panelY + height - pad - steps, !compact) ? 0 : -1;
+    return timeline(where, v, left, right, y + art + under, !compact) ? 0 : -1;
 }
 } // namespace draw
 } // namespace gui
