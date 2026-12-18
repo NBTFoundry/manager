@@ -120,8 +120,8 @@ int phoneReply(UiController &ui, int kind, const char *reply, uint64_t now) {
         }
     } else if (kind == R_PHONE_OPEN && !strcmp(reply, "OK")) {
         ui.go(Pairing);
-        ui.pairingDeadlineMs = now + (ui.phoneUsb ? 300000 : kPairingMs);
-        ui.pairingLeftS = (ui.phoneUsb ? 300000 : kPairingMs) / 1000;
+        ui.pairingDeadlineMs = now + (ui.phoneUsb ? kPairingUsbMs : kPairingMs);
+        ui.pairingLeftS = (ui.phoneUsb ? kPairingUsbMs : kPairingMs) / 1000;
     } else if (kind == R_PHONE_USB_OFF && !strcmp(reply, "OK")) {
         ui.go(Settings);
     } else if (kind == R_PHONE_FORGET && !strcmp(reply, "OK")) {

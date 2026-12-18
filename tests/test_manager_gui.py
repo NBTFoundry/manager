@@ -412,7 +412,10 @@ open(root + "/stopped", "w").close()
         right.close()
         process, _ = self.run_with_controller(None, ([1, 0, 0, 0, 0, 0, 0],))
         self.assertEqual(process.wait(timeout=10), 0)
-        self.assertEqual(sorted(p.name for p in (self.root / "manager").iterdir()), ["gui.lock"])
+        # app-hints: the list's openings, counted (app_hint.hpp)
+        self.assertEqual(sorted(p.name for p in (self.root / "manager").iterdir()),
+                         ["app-hints", "gui.lock"])
+        self.assertEqual((self.root / "manager" / "app-hints").read_text(), "1\n")
 
     def test_unavailable_worker_ends_the_gui_and_cleans_up_the_window(self):
         process = self.start("/nonexistent/worker")

@@ -5,6 +5,7 @@
 #include "nbt/core/system.hpp"
 #include "nbt/display/layer_manager.hpp"
 #include "nbt/gui/gui_session.hpp"
+#include "nbt/gui/ui_renderer.hpp"
 #include "nbt/log.h"
 #include "nbt/most_input.h"
 #include "nbt/process/touch_channel.hpp"
@@ -91,8 +92,19 @@ bool GuiSession::wantsExit() {
     ui_.queued = R_START; // running: shown again (the worker's show), as chosen in the list
     return false;
 }
+// A started application's wait ("Starting <app>...") goes on moving on the
+// manager's surface, which keeps the panel until the application's is made.
+bool GuiSession::startShown() const {
+    return hidden_ && ui_.launching[0] && panel_.surface() == display::kAppSurface &&
+           panel_.active(display::kAppSurface) && !panel_.onPanel(display::kAppSurface);
+}
 int GuiSession::showManager() {
     endTouch();
+    ui_.launching[0] = 0; // the list, not a start's wait
+    if (ui_.view(view_).ok()) {
+        UiRenderer::prepare(view_, nowMs_);
+        shown_ = view_;
+    }
     if (drawUi(shown_) || !screen_.setVisible(true).ok()) {
         return -1;
     }

@@ -70,7 +70,7 @@ void GuiSession::beatWhileWaiting(void *session) {
 
 int GuiSession::waitInput() {
     fd_set readers;
-    uint64_t waitMs = pacer_.waitMs(nowMs_, !hidden_ && view_ != shown_);
+    uint64_t waitMs = pacer_.waitMs(nowMs_, (!hidden_ || startShown()) && view_ != shown_);
     const uint64_t osdWait = volumeOsd_.nextWakeMs(nowMs_);
     if (osdWait > 0 && osdWait < waitMs) {
         waitMs = osdWait;

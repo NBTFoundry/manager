@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+#include "nbt/gui/app_hint.hpp"
 #include "nbt/gui/menu_keys.hpp"
 #include "nbt/gui/settings_sections.hpp"
 #include "nbt/gui/ui_controller.hpp"
@@ -64,8 +65,16 @@ int main() {
     UiView view;
     CHECK(ui.view(view).ok() && view.appGrid && view.appActive[0] &&
           strstr(view.lines[0], "Connecting"));
-    hold(ui, KeySelect);
-    CHECK(ui.appMenu.picked() && ui.queued == R_NONE);
+    // The first openings say what OPTION and holding do.
+    CHECK(ui.appMenu.hint() && strstr(view.appControls, "Hold knob to move"));
+    // A held push fills a line on its tile, a short one shows nothing.
+    CHECK(ui.press(KeySelect) == 1 && ui.view(view).ok() && !view.holdMs);
+    ui.clockMs += kHoldLineMs;
+    CHECK(ui.view(view).ok() && view.holdMs == kHoldMs - kHoldLineMs);
+    ui.clockMs += kHoldMs - kHoldLineMs;
+    advanceHold(ui, ui.clockMs);
+    ui.release(KeySelect);
+    CHECK(ui.appMenu.picked() && ui.queued == R_NONE && ui.view(view).ok() && !view.holdMs);
     CHECK(ui.press(KeyDown) == 1);
     order(ui, "doom", "android-auto", "snes9x");
     CHECK(ui.press(KeyBack) == 1);
@@ -113,6 +122,19 @@ int main() {
     CHECK(reset.release(KeySelect) == 0 && reset.queued == R_NONE);
     CHECK(reset.appMenu.tap(reset, 0, false) && !reset.appMenu.picked());
     order(reset, "diagnostics", "android-auto", "doom");
+
+    // Opened kHintOpens times, the list no longer says it: its line stays, empty.
+    for (unsigned opened = 3; opened < kHintOpens; ++opened) {
+        UiController again;
+        again.appMenu.start(root.c_str());
+        CHECK(again.appMenu.hint());
+    }
+    UiController quiet;
+    quiet.appMenu.start(root.c_str());
+    inventory(quiet, "APPS\t1\tdoom");
+    CHECK(!quiet.appMenu.hint() && quiet.view(view).ok() && view.lineCount == 1 &&
+          !view.lines[0][0] && !view.appControls[0]);
+    CHECK(!unlink((manager + "/app-hints").c_str()));
 
     CHECK(!unlink(preference.c_str()) && !unlink((stateManager + "/sync").c_str()));
     CHECK(!rmdir(stateManager.c_str()) && !rmdir(state.c_str()) && !rmdir(manager.c_str()) &&

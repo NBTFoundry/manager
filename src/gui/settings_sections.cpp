@@ -30,6 +30,37 @@ const TextId kNames[kSettingsSections] = {T_SECTION_DISPLAY, T_SECTION_CONTROLLE
                                           T_SECTION_SOUND,   T_SECTION_PHONE,
                                           T_SHORTCUTS,       T_SECTION_MAINTENANCE};
 
+// One more of a section's values: ", " before it (the catalogue trims the
+// space), or the Chinese and Japanese one.
+void append(char *out, size_t size, const char *value) {
+    const char *separator = text(T_PERM_SEPARATOR);
+    const bool spaced = static_cast<unsigned char>(separator[0]) < 0x80;
+    const size_t used = strlen(out);
+    ViewBuilder::formatText(out + used, size - used, "%s%s%s", used ? separator : "",
+                            used && spaced ? " " : "", value);
+}
+
+// What a section holds, at its row's right end: what is chosen, what is on.
+void summary(const UiController &ui, int section, char *out, size_t size) {
+    for (size_t i = 0; i < ui.settings.count; ++i) {
+        const nbt_setting &s = ui.settings.items[i];
+        if (keySection(s.key) != section || !strcmp(s.value, "off")) {
+            continue;
+        }
+        int theme = model::kThemeAuto; // Automatic: the one it gives
+        const bool followed = !strcmp(s.key, "theme") && model::themeSettingParse(s.value, theme) &&
+                              theme == model::kThemeAuto && model::themeName(currentTheme());
+        append(out, size,
+               followed                ? model::themeName(currentTheme())
+               : strcmp(s.value, "on") ? settingChoice(ui, s.value)
+                                       : settingLabel(ui, s));
+    }
+    if (section == SectionDisplay) {
+        append(out, size,
+               model::languageName(model::languageEffective(ui.languageChoice, ui.carLanguage)));
+    }
+}
+
 void openSection(UiController &ui, int section) {
     ui.message[0] = 0;
     if (section == SectionShortcuts) {
@@ -132,6 +163,7 @@ void sectionsView(const UiController &ui, UiView &v) {
     for (int i = 0; i < kSettingsSections; ++i) {
         if (v.itemCount < kItems) {
             v.itemStyle[v.itemCount] = ItemAction;
+            summary(ui, i, v.itemValue[v.itemCount], sizeof(v.itemValue[0]));
             textf(v.items[v.itemCount++], sizeof(v.items[0]), kNames[i]);
         }
     }

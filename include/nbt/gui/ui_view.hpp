@@ -26,6 +26,7 @@ static const size_t kLines = 6;
 static const size_t kAppsMax = 16;
 static const size_t kItems = kAppsMax + 3;
 static const size_t kModalItems = 2;
+static const size_t kValueMax = 95; // what a row says at its right end
 
 enum Screen {
     Loading,
@@ -91,6 +92,7 @@ struct UiView {
     size_t lineCount;
     char items[kItems][kItemTextMax + 1];
     unsigned char itemStyle[kItems];
+    char itemValue[kItems][kValueMax + 1]; // at a row's right end: a section's settings
     size_t itemCount;
     size_t focus;
     int busy;
@@ -103,6 +105,14 @@ struct UiView {
      * the lines centred, a spinner under them turned to `spinAngle` degrees. */
     int spinner;
     int spinAngle;
+    unsigned char waitIcon; // over such a wait's lines: the starting application's icon
+    /* What moves by itself (screen_motion.hpp): how deep in the menus the
+     * screen is (a deeper one comes in from the right), how long the focused
+     * application must still be held to be picked up (0: not held), and how
+     * much time is left before the screen closes (0-100; -1: it stays). */
+    int depth;
+    unsigned holdMs;
+    int countdown;
     int theme;            // a model::Theme: the palette (theme.hpp)
     int phoneLink;        // a PhoneLink
     bool appViewSelector; // last two logical items: Settings and the view selector

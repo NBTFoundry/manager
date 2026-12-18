@@ -30,6 +30,10 @@ static const unsigned kProgressPollMs = 500; // the install screen's bars
 static const unsigned kPairingMs = 60000;
 static const unsigned kHoldMs = 1500;
 static const unsigned kHoldShowMs = 500;
+static const unsigned kHoldLineMs = 150;   // a held push shows on its tile from then on
+static const unsigned kLaunchShowMs = 250; // a start from the list shows its wait from then on
+static const unsigned kPairingUsbMs = 300000;
+static const unsigned kResultCloseMs = 8000; // an install's result closes by itself
 static const size_t kVersionMax = 23;
 static const size_t kShortcutEntries = 3; // iDrive's App shortcut entries (NBT_SHORTCUTS)
 /* An installed candidate counts as healthy after NBT_HEALTHY_MS ready. */
@@ -174,8 +178,7 @@ public:
     bool takeHandover() {
         const bool requested = handover != 0;
         handover = 0;
-        appRun = requested ? 1 : appRun;
-        launching[0] = requested ? 0 : launching[0]; // the list again once the manager shows
+        appRun = requested ? 1 : appRun; // its wait stays until its picture shows (startShown)
         return requested;
     }
     /* True once when the application handed the panel was seen running in
@@ -319,8 +322,9 @@ public:
     int handover;
     int appRun = 0;             // the handed-over application: 1 started, 2 seen running, 3 ended
     bool targetRunning = false; // the last RUNNING listed `target`
-    // The manager opened for an App shortcut starting this application: "Starting
-    // <app>..." and a spinner instead of the list, until it starts (shortcut_ui.hpp).
+    // This application starts, from the list or by an App shortcut the manager
+    // opened for: its icon, "Starting <app>..." and a spinner instead of the
+    // list, until it starts (shortcut_ui.hpp).
     char launching[kIdMax + 1] = {};
     uint64_t launchSinceMs = 0; // ...shown since
     uint64_t launchMs = 0;      // ...the clock its spinner turns with
@@ -371,8 +375,10 @@ public:
     char shortcutApps[kShortcutEntries][kIdMax + 1] = {}; // App shortcuts, as SHORTCUTS read
     char shortcutNext[kShortcutEntries][kIdMax + 1] = {}; // ...as SHORTCUTS SET writes them
     size_t shortcutSlot = 0;                              // the entry whose page shows (0-based)
-    int shortcutsChanged = 0; // written during this visit: leaving asks to restart
-    int resultKind = 0;       // the Tools request whose result the Result screen shows, else 0
+    int shortcutsChanged = 0;   // written during this visit: leaving asks to restart
+    uint64_t resultSinceMs = 0; // the Result screen shows since, and a key said to keep it
+    int resultStay = 0;         // (screen_motion.hpp)
+    int resultKind = 0;         // the Tools request whose result the Result screen shows, else 0
     int faultStop = 0;
     char quarantinedApp[kIdMax + 1] = {};
     char stopNote[kTextMax + 1] = {};          // "Stopping <app>" while that is the message shown

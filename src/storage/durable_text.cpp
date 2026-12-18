@@ -28,7 +28,8 @@ void textFault(nbt_fs_path_kind kind, const char *step) {
 }
 
 int textBarrier(nbt_fs *fs, nbt_fs_path_kind kind, const char *app) {
-    if (kind != NBT_FS_MANAGER_APP_MENU && kind != NBT_FS_REVIEW_PRESENTATION) {
+    if (kind != NBT_FS_MANAGER_APP_MENU && kind != NBT_FS_MANAGER_APP_HINTS &&
+        kind != NBT_FS_REVIEW_PRESENTATION) {
         return nbt_fs_barrier(fs, app, NULL);
     }
     const int fd = nbt_fs_open(fs, NBT_FS_SYNC, app, NULL, NBT_FS_OPEN_LOCK);
@@ -145,6 +146,7 @@ int nbt_fs_replace_text(nbt_fs *fs, nbt_fs_path_kind next, nbt_fs_path_kind kind
           (next == NBT_FS_MANAGER_SELFTEST_NEXT && kind == NBT_FS_MANAGER_SELFTEST) ||
           (next == NBT_FS_REVIEW_PRESENTATION_NEXT && kind == NBT_FS_REVIEW_PRESENTATION) ||
           (next == NBT_FS_MANAGER_APP_MENU_NEXT && kind == NBT_FS_MANAGER_APP_MENU) ||
+          (next == NBT_FS_MANAGER_APP_HINTS_NEXT && kind == NBT_FS_MANAGER_APP_HINTS) ||
           (next == NBT_FS_DIAG_GATEWAY_NEXT && kind == NBT_FS_DIAG_GATEWAY) ||
           (next == NBT_FS_CAR_ID_NEXT && kind == NBT_FS_CAR_ID))) {
         errno = EINVAL;

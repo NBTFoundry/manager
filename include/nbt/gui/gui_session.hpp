@@ -87,6 +87,7 @@ private:
      * application the phone brought it in front of (front()). */
     bool wantsExit();
     int showManager();
+    bool startShown() const;
     int showHandedOver();
     bool endForUpdate();
     /* Route touch to the visible app or interpret it on the manager's own screen

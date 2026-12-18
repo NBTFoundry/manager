@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/app_menu.hpp"
 
+#include "nbt/gui/app_hint.hpp"
 #include "nbt/gui/app_icons.hpp"
 #include "nbt/gui/ui_controller.hpp"
 #include "nbt/log.h"
@@ -43,9 +44,11 @@ void AppMenu::start(const char *root) {
     savedCount_ = 0;
     pickedFrom_ = kAppsMax;
     persistent_ = root != NULL;
+    hint_ = true;
     if (!root || !root_.initialize(root).ok()) {
         return;
     }
+    hint_ = appHintDue(root_);
     auto file = root_.open(NBT_FS_MANAGER_APP_MENU, "manager", NULL, NBT_FS_READ);
     if (!file.get()) {
         return;

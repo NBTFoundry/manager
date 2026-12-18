@@ -66,7 +66,7 @@ bool Modal::operator==(const Modal &other) const {
 
 bool UiView::valid() const {
     return lineCount <= kLines && itemCount <= kItems && progress >= -1 && progress <= 100 &&
-           stepProgress >= -1 && stepProgress <= 100 &&
+           stepProgress >= -1 && stepProgress <= 100 && countdown >= -1 && countdown <= 100 &&
            (!stepLabel[0] || (progress >= 0 && stepProgress >= 0)) &&
            (!appViewSelector || (appTiles <= kAppsMax && appTiles + 2 == itemCount)) &&
            (!appGrid || appViewSelector) && (!appPicked || (appViewSelector && focus < appTiles)) &&
@@ -91,6 +91,8 @@ bool UiView::operator==(const UiView &other) const {
            !memcmp(code, other.code, sizeof(code)) && !memcmp(lines, other.lines, sizeof(lines)) &&
            !memcmp(items, other.items, sizeof(items)) &&
            !memcmp(itemStyle, other.itemStyle, sizeof(itemStyle)) &&
+           !memcmp(itemValue, other.itemValue, sizeof(itemValue)) && depth == other.depth &&
+           holdMs == other.holdMs && countdown == other.countdown && waitIcon == other.waitIcon &&
            appViewSelector == other.appViewSelector && appGrid == other.appGrid &&
            appPicked == other.appPicked && appTiles == other.appTiles &&
            appNameTick == other.appNameTick && motion == other.motion &&

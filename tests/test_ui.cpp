@@ -568,7 +568,14 @@ static void test_push_starts(void) {
     CHECK(releaseUi(&ui, nbt::gui::KeySelect) == 0);
     /* Its row says it starts; no line above the list moves it. */
     CHECK(!strcmp(view(&ui).items[1], "test  (starting)") && view(&ui).lineCount == 1);
+    /* A start that takes a moment shows its wait in place of the list. */
+    CHECK(!strcmp(ui.launching, "test") && !view(&ui).spinner);
+    now += nbt::gui::kLaunchShowMs;
+    nbt::gui::shortcutStartPoll(ui, now, "/nonexistent");
+    CHECK(view(&ui).spinner && view(&ui).depth == 1 && view_contains(&ui, "Starting Test..."));
+    press(&ui, nbt::gui::KeyDown, 0);
     exchange(&ui, "START test", "OK");
+    CHECK(!ui.launching[0] && !view(&ui).spinner);
     /* Started without the screen (in the background): the manager stays on its
      * list, its row showing it running once read, nothing else. */
     CHECK(!wantsExit(&ui) && ui.screen == nbt::gui::Apps && !view(&ui).modal.shown);
@@ -808,10 +815,15 @@ static void test_shortcut_launch_screen(void) {
         nbt::gui::shortcutStartPoll(ui, now, path); // at once once the list is there
         CHECK(nbt::gui::shortcutRecordRead(path, read) && read.word == nbt::gui::ShortcutTaken);
         exchange(&ui, "START test", "OK screen");
+        CHECK(launching(ui, "test") && view(&ui).depth == 1);
+        // Handed the panel: its wait goes on until its picture shows (the session).
+        CHECK(ui.takeHandover() && launching(ui, "test"));
+        now += 400;
+        nbt::gui::shortcutStartPoll(ui, now, path);
         CHECK(launching(ui, "test"));
-        CHECK(ui.takeHandover() && !ui.launching[0]);
+        ui.launching[0] = 0;
         UiView v = view(&ui);
-        CHECK(!v.spinner && v.itemCount == 3); // the list, when the manager shows again
+        CHECK(!v.spinner && v.itemCount == 3 && !v.depth); // the list, when the manager shows again
     }
     {
         /* A start that fails: the list says why. */
@@ -924,8 +936,13 @@ static void test_new_application(void) {
     exchange(&ui, approve, "OK installing");
     poll_status(&ui, "STATUS\t4\ttest\tv2\t-\t0\t-\tApplication installed");
     CHECK(ui.screen == nbt::gui::Result && view_contains(&ui, "v2"));
-    /* Back on the main menu, the list is read again and has it. */
-    press(&ui, nbt::gui::KeySelect, 1);
+    /* It closes by itself after a while, its bar draining meanwhile: back on
+     * the main menu, the list is read again and has it. */
+    CHECK(view(&ui).countdown == 100 && view(&ui).depth == 1);
+    now += 3000;
+    idle(&ui);
+    CHECK(ui.screen == nbt::gui::Result && view(&ui).countdown == 62);
+    now += nbt::gui::kResultCloseMs - 3000;
     exchange(&ui, "LIST", "APPS\t1\ttest");
     exchange(&ui, "RUNNING status", "RUNNING\t0");
     CHECK(!strcmp(view(&ui).items[0], "test"));
@@ -1079,6 +1096,11 @@ static void test_install_flow(void) {
     poll_status(&ui, "STATUS\t4\ttest\tv2\t-\t0\t-\tUpdate installed");
     CHECK(ui.screen == nbt::gui::Result && view_contains(&ui, "Update installed") &&
           view_contains(&ui, "v2") && !ui.restart.dueMs);
+    /* A turn of the knob keeps it open: read at leisure. */
+    (void)pressUi(&ui, nbt::gui::KeyDown);
+    now += nbt::gui::kResultCloseMs;
+    idle(&ui);
+    CHECK(ui.screen == nbt::gui::Result && view(&ui).countdown == -1);
     press(&ui, nbt::gui::KeySelect, 1);
     CHECK(ui.screen == nbt::gui::Apps && ui.focus == 1 && !installing(&ui) && !ui.app[0] &&
           !ui.updating());
@@ -2059,6 +2081,23 @@ static void test_settings_sections(void) {
     UiController ui;
     loaded(&ui, "APPS\t1\tdemo", "RUNNING\t0");
     manager_settings(&ui);
+    /* Each section says what it holds, at its row's right end. */
+    UiView sections = view(&ui);
+    CHECK(sections.depth == 1 && !strcmp(sections.itemValue[nbt::gui::SectionDisplay], "English") &&
+          !sections.itemValue[nbt::gui::SectionController][0]);
+    {
+        UiController on;
+        loaded(&on, "APPS\t1\tdemo", "RUNNING\t0");
+        press(&on, nbt::gui::KeyDown, 1);
+        press(&on, nbt::gui::KeySelect, 1);
+        exchange(&on, "SETTINGS manager live",
+                 "SETTINGS\t3\trestart\tdebug_log|Debug log|on|off,on\tinvert|Invert knob|on|off,on"
+                 "\trelease|Hand back controller|on|off,on");
+        sections = view(&on);
+        CHECK(!strcmp(sections.itemValue[nbt::gui::SectionController],
+                      "Invert knob, Hand back controller") &&
+              !strcmp(sections.itemValue[nbt::gui::SectionMaintenance], "Debug log"));
+    }
     const char *const kTitles[] = {"Display", "Controller", "Sound", "Pairing"};
     const size_t kRows[] = {1, 2, 0, 2}; // MANAGER_SETTINGS: no theme, audio or phone_open
     for (size_t i = 0; i < 4; ++i) {
@@ -2066,7 +2105,7 @@ static void test_settings_sections(void) {
         press(&ui, nbt::gui::KeySelect, 1);
         UiView v = view(&ui);
         CHECK(ui.screen == nbt::gui::Settings && !strcmp(v.title, kTitles[i]));
-        CHECK(v.itemCount == kRows[i]);
+        CHECK(v.itemCount == kRows[i] && v.depth == 2);
         press(&ui, nbt::gui::KeyBack, 1);
         CHECK(ui.screen == nbt::gui::SettingsSections && ui.focus == i);
     }
@@ -2203,6 +2242,7 @@ static void test_pairing_timeout(void) {
     pair_from_settings(&ui, "SESSION\t172.16.222.1:8080\tDIRECT-03-BMW\tpassphrase");
     exchange(&ui, "PHONE OPEN", "OK");
     CHECK(view_contains(&ui, "Closes in 60 s"));
+    CHECK(view(&ui).countdown == 98 && view(&ui).depth == 4); // its bar, draining
     /* The once-a-second polls do not show the busy dots (seen in the car, dev43). */
     Request request;
     now += nbt::gui::kPollMs;
@@ -2762,8 +2802,8 @@ static void test_pairing_qr(void) {
     CHECK(encodeQr(qr, (const unsigned char *)link, strlen(link), -1) == 0 && qr.version_ >= 1);
     CHECK(viewGet(&ui, &v) == 0 && renderUi(&v, &qr, &frame) == 0);
     side = qr.size() + 2 * nbt::ui::kQrQuiet;
-    scale = H / side;
-    qx = W - side * scale - 8;
+    scale = (H - 12) / side; /* in its frame: 6 pixels around it */
+    qx = W - side * scale - 8 - 6;
     qy = (H - side * scale) / 2;
     CHECK(scale >= 4);
     CHECK(pixel(&frame, qx, qy) == 0xffffffffu); /* quiet zone */
@@ -2771,7 +2811,9 @@ static void test_pairing_qr(void) {
           0xff000000u);
     CHECK(pixel(&frame, qx + (nbt::ui::kQrQuiet + 1) * scale,
                 qy + (nbt::ui::kQrQuiet + 1) * scale) == 0xffffffffu);
-    CHECK(pixel(&frame, qx - 1, qy) != 0xffffffffu); /* text area */
+    CHECK(pixel(&frame, qx - 1, qy) != 0xffffffffu); /* its frame */
+    CHECK(pixel(&frame, qx - 1, qy) !=
+          pixel(&frame, qx - 8, qy + side * scale / 2)); /* text area */
     /* Too small for a scannable code: the view is drawn without it. */
     frame.width = 100;
     frame.height = 60;

@@ -6,6 +6,7 @@
 #include "nbt/gui/menu_keys.hpp"
 #include "nbt/gui/phone_ui.hpp"
 #include "nbt/gui/reply_parser.hpp"
+#include "nbt/gui/screen_motion.hpp"
 #include "nbt/gui/settings_sections.hpp"
 #include "nbt/gui/setup_ui.hpp"
 #include "nbt/gui/shortcut_ui.hpp"
@@ -36,6 +37,7 @@ int UiController::press(Key key) {
         (launching[0] && key != KeyBack && (screen == Apps || screen == Loading))) {
         return 0; // a restart, an update being checked, an App shortcut's start: no menu
     }
+    resultStay |= screen == Result && key != KeySelect && key != KeyBack; // read at leisure
     if (screen == Apps && menuNote(*this)) { // its dialog: the push or BACK closes it
         if (key != KeySelect && key != KeyBack) {
             return 0;
@@ -230,7 +232,10 @@ int UiController::release(Key key) {
     }
     strcpy(target, apps[holdIndex]);
     queued = R_START;
-    message[0] = 0; // its row says "starting"
+    message[0] = 0; // its row says "starting", then the wait does (shortcut_launch.cpp)
+    strcpy(launching, target);
+    launchMs = clockMs;
+    launchSinceMs = clockMs + kLaunchShowMs;
     return 1;
 }
 
@@ -244,6 +249,9 @@ int UiController::nextRequest(uint64_t nowMs, Request &request) {
     restartPoll(*this, nowMs);
     if (outstanding || fatal) {
         return 0;
+    }
+    if (resultCloseDue(*this, nowMs)) {
+        (void)press(KeySelect);
     }
     if (screen == Pairing && !queued && !connected) {
         if (nowMs >= pairingDeadlineMs) {

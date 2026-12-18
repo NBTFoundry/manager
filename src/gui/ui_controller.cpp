@@ -112,6 +112,8 @@ void UiController::leaveSession(const char *msg) {
 void UiController::showResult(const char *msg, const char *detailText, int kind) {
     go(Result);
     resultKind = kind;
+    resultSinceMs = clockMs;
+    resultStay = 0;
     ViewBuilder::formatText(message, sizeof(message), "%s", msg);
     ViewBuilder::formatText(detail, sizeof(detail), "%s", detailText ? detailText : "");
 }

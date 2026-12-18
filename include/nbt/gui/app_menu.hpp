@@ -33,6 +33,10 @@ public:
     bool icons() const {
         return icons_;
     }
+    /* The list still says what OPTION and holding do (app_hint.hpp). */
+    bool hint() const {
+        return hint_;
+    }
 
 private:
     void move(size_t from, size_t to);
@@ -43,7 +47,7 @@ private:
     char ids_[kAppsMax][kIdMax + 1] = {};
     size_t savedCount_ = 0;
     unsigned char order_[kAppsMax] = {};
-    bool enabled_ = false, icons_ = false, custom_ = false, persistent_ = false;
+    bool enabled_ = false, icons_ = false, custom_ = false, persistent_ = false, hint_ = true;
     size_t pickedFrom_ = kAppsMax;
 };
 

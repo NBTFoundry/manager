@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
-/* An App shortcut's application starting (shortcut_ui.hpp, shortcutStartPoll):
- * "Starting <app>..." and a spinner while the list loads and the start runs. */
+/* An application starting, from the list or by an App shortcut (shortcut_ui.hpp,
+ * shortcutStartPoll): its icon, "Starting <app>..." and a spinner while the
+ * list loads and the start runs. */
+#include "nbt/gui/app_icons.hpp"
 #include "nbt/gui/shortcut_record.hpp"
 #include "nbt/gui/shortcut_ui.hpp"
 #include "nbt/gui/view_builder.hpp"
@@ -27,11 +29,18 @@ void launch(UiController &ui, const ShortcutRecord &record, uint64_t nowMs) {
 } // namespace
 
 bool shortcutLaunchView(const UiController &ui, UiView &v) {
-    if (!ui.launching[0] || (ui.screen != Loading && ui.screen != Apps)) {
+    if (!ui.launching[0] || (ui.screen != Loading && ui.screen != Apps) ||
+        ui.launchMs < ui.launchSinceMs) { // a start from the list: not for one that answers at once
         return false;
     }
     char app[kIdMax + 1], line[kTextMax + 1];
-    model::pluginTextsName(ui.launching, app, sizeof(app));
+    v.waitIcon = appIcon(ui.launching);
+    v.depth = 1;
+    if (v.waitIcon && appIconName(v.waitIcon)[0]) {
+        snprintf(app, sizeof(app), "%s", appIconName(v.waitIcon));
+    } else {
+        model::pluginTextsName(ui.launching, app, sizeof(app));
+    }
     textf(line, sizeof(line), T_STARTING_APP, app);
     ViewBuilder::formatText(v.title, sizeof(v.title), "NBT App Manager %s", ui.version);
     ViewBuilder::formatText(v.lines[v.lineCount++], sizeof(v.lines[0]), "%s...", line);
@@ -55,13 +64,17 @@ void shortcutStartPoll(UiController &ui, uint64_t nowMs, const char *path) {
     // starts, at once when its screen shows.
     const bool peek = ui.screen == Loading && !ui.launching[0];
     const bool take = ui.screen == Apps && !ui.queued && !ui.inputBusy() && !ui.stopping;
+    if (take && ui.launching[0] && (ui.handover || ui.appRun)) {
+        return; // started: its wait shows until its picture does
+    }
     if ((!peek && !take) || (nowMs < nextMs && !(take && ui.launching[0]))) {
         return;
     }
     nextMs = nowMs + 300;
     ShortcutRecord record;
     if (!shortcutRecordRead(path, record) || !shortcutRecordDue(record, 0, nowMs)) {
-        ui.launching[0] = take ? 0 : ui.launching[0];
+        // No start under way: the list. One handed the panel keeps its wait.
+        ui.launching[0] = take && !ui.handover && !ui.appRun ? 0 : ui.launching[0];
         return;
     }
     if (peek || record.word != ShortcutStart) {

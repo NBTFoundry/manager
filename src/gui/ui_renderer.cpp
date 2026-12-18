@@ -51,6 +51,7 @@ public:
         item = ui::Item();
         item.text = v_.items[i];
         item.style = v_.itemStyle[i] == ItemAction ? ui::kItemAction : ui::kItemEntry;
+        item.value = v_.itemValue[i][0] ? v_.itemValue[i] : NULL;
         if (v_.appViewSelector && i < kAppsMax && v_.appActive[i]) {
             item.flags |= ui::kItemActive;
         }
@@ -138,6 +139,10 @@ void toPage(const UiView &v, const ViewItems &items, ui::Dialog &dialog, ui::Cus
     page.step_label = v.stepLabel[0] ? v.stepLabel : NULL;
     page.step_progress = v.stepProgress;
     page.spinner = v.spinner != 0;
+    page.picture = v.waitIcon ? appIconImage(v.waitIcon, ui::draw::density() == 2) : NULL;
+    page.depth = v.depth;
+    page.hold_ms = v.holdMs;
+    page.countdown = v.countdown;
     page.art = pageArt(v);
     page.items = &items;
     page.list = v.appGrid ? ui::kListGrid : ui::kListRows;

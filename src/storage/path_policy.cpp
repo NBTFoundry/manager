@@ -80,6 +80,8 @@ const KindPath kManagerPaths[] = {
     {NBT_FS_BATCH_RELEASE, "state/manager/batch-release.upload"},
     {NBT_FS_MANAGER_APP_MENU, "manager/app-menu"},
     {NBT_FS_MANAGER_APP_MENU_NEXT, "manager/app-menu.next"},
+    {NBT_FS_MANAGER_APP_HINTS, "manager/app-hints"},
+    {NBT_FS_MANAGER_APP_HINTS_NEXT, "manager/app-hints.next"},
     {NBT_FS_MANAGER_LOG, "manager/debug.log"},
     {NBT_FS_MANAGER_LOG_OLD, "manager/debug.log.1"},
     {NBT_FS_MANAGER_CRASH, "manager/crash.gui"},

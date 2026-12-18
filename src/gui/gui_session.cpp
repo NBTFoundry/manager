@@ -192,7 +192,10 @@ int GuiSession::stepWorkerAndUi() {
     volumeOsd_.setTheme(view_.theme);
     UiRenderer::prepare(view_, nowMs_);
     // A change waits for the next frame slot (waitInput wakes for it).
-    if (!hidden_ && view_ != shown_ && pacer_.due(nowMs_)) {
+    if (ui_.launching[0] && hidden_ && !startShown()) {
+        ui_.launching[0] = 0; // its picture has the panel: the list when the manager shows again
+    }
+    if ((!hidden_ || startShown()) && view_ != shown_ && pacer_.due(nowMs_)) {
         if (drawFrame(view_)) {
             return -1;
         }

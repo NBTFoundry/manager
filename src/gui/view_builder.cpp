@@ -7,6 +7,7 @@
 #include "nbt/gui/language_ui.hpp"
 #include "nbt/gui/menu_keys.hpp"
 #include "nbt/gui/phone_ui.hpp"
+#include "nbt/gui/screen_motion.hpp"
 #include "nbt/gui/settings_sections.hpp"
 #include "nbt/gui/shortcut_ui.hpp"
 #include "nbt/gui/tools_ui.hpp"
@@ -191,7 +192,7 @@ core::Status ViewBuilder::build(const UiController &ui, UiView &v) {
     v.screen = ui.screen;
     v.theme = currentTheme();
     v.phoneLink = ui.phoneLink;
-    v.progress = v.modal.progress = v.stepProgress = -1;
+    v.progress = v.modal.progress = v.stepProgress = v.countdown = -1;
     if (shortcutLaunchView(ui, v)) { // an App shortcut's application starting
         return core::Status();
     }
@@ -302,6 +303,7 @@ core::Status ViewBuilder::build(const UiController &ui, UiView &v) {
     const size_t focus =
         ui.screen == Settings && ui.managerSettings() ? sectionsVisibleFocus(ui) : ui.focus;
     v.focus = (v.itemCount && focus < v.itemCount) ? focus : 0;
+    screenMotion(ui, v);
     return core::Status();
 }
 

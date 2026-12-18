@@ -26,6 +26,7 @@
  * Usage: nbt-simulator [scale] */
 #include "nbt/core/system.hpp"
 #include "nbt/gui/frame.hpp"
+#include "nbt/gui/shortcut_ui.hpp"
 #include "nbt/gui/theme.hpp"
 #include "nbt/gui/ui_controller.hpp"
 #include "nbt/gui/ui_renderer.hpp"
@@ -74,13 +75,21 @@ static struct {
     int stopping; /* index being stopped, or -1 */
     uint64_t stop_ms;
     int started; /* 1 + the application a START started: the manager closes */
+    uint64_t started_ms;
     char message[64];
     int autostart[APPS_MAX]; /* Start with the car: 0 off, 1 on, 2 on but paused (media-player) */
-} w = {0, "", 1, 0, "", {1, 0}, -1, 0, 0, "-", {2, 0}};
+} w = {0, "", 1, 0, "", {1, 0}, -1, 0, 0, 0, "-", {2, 0}};
 
 /* NBT_SIM_RECEIVE_MS: how long U's upload takes to arrive, 0 for at once. */
 static uint64_t receive_ms(void) {
     const char *value = getenv("NBT_SIM_RECEIVE_MS");
+    return value ? (uint64_t)strtoul(value, NULL, 10) : 0;
+}
+
+/* NBT_SIM_START_MS: how long a started application takes to show, the
+ * manager's wait on the screen meanwhile; 0 for at once. */
+static uint64_t start_ms(void) {
+    const char *value = getenv("NBT_SIM_START_MS");
     return value ? (uint64_t)strtoul(value, NULL, 10) : 0;
 }
 
@@ -464,7 +473,8 @@ static void worker(const char *command, char *reply, size_t size, uint64_t now) 
         } else {
             w.running[index] = 1;
             w.started = 1 + index;
-            snprintf(reply, size, "OK");
+            w.started_ms = now;
+            snprintf(reply, size, start_ms() ? "OK screen" : "OK");
         }
     } else if (!strncmp(command, "SELFTEST ", 9)) {
         /* Settings > Self test (docs/self-test.md): no bundled application
@@ -608,7 +618,7 @@ int main(int argc, char **argv) {
         nbt::gui::Request request;
         char reply[nbt::gui::kReplyMax];
         fd_set readers;
-        struct timeval wait = {0, 50000};
+        struct timeval wait = {0, 16000}; /* a frame: what moves is smooth */
         const nbt::core::Result<uint64_t> nowResult = nbt::core::monotonicMs();
         if (!nowResult.get()) {
             break;
@@ -708,10 +718,11 @@ int main(int argc, char **argv) {
                 dirty = 1;
             }
         }
-        if (ui.wantsExit() || w.started) {
+        const bool started = w.started && now - w.started_ms >= start_ms();
+        if (ui.wantsExit() || started) {
             /* A started application takes the screen and the manager closes;
              * here the manager simply opens again. */
-            if (!w.started) {
+            if (!started) {
                 break;
             }
             if (!strcmp(apps[w.started - 1], "test")) {
@@ -755,6 +766,7 @@ int main(int argc, char **argv) {
             }
             continue;
         }
+        nbt::gui::shortcutStartPoll(ui, now, "/nonexistent"); // a start's wait: its clock
         if (!ui.view(view).ok()) {
             break;
         }

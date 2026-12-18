@@ -61,13 +61,18 @@ void appMenuView(const UiController &ui, UiView &view) {
                 textf(view.lines[0], sizeof(view.lines[0]), T_APP_WITH_STATUS, focusedName,
                       focusedStatus);
                 view.lineCount = 1;
-            } else if (ui.appCount) {
-                appLine(view, text(T_APP_HOLD_HINT));
+            } else if (ui.appCount) { // its place kept: the tiles stay where they are
+                appLine(view, ui.appMenu.hint() ? text(T_APP_HOLD_HINT) : "");
             } else {
                 appLine(view, text(T_NO_APPS));
             }
-            if (focusedStatus) {
+            if (focusedStatus && ui.appMenu.hint()) {
                 textf(view.appControls, sizeof(view.appControls), T_APP_HOLD_HINT);
+            }
+            // A held push picks the application up: a line fills on its tile.
+            if (ui.holding && ui.holdKey == KeySelect && ui.holdIndex < ui.appCount &&
+                !ui.inputBusy() && ui.clockMs >= ui.holdMs + kHoldLineMs) {
+                view.holdMs = kHoldMs - kHoldLineMs;
             }
         }
     } else {

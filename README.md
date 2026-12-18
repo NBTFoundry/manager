@@ -189,8 +189,10 @@ simulated worker with two applications (`NBT_SIM_APPS=android-auto|Connected,doo
 lists others; `|` runs one). Up/Down to move, Enter to select (hold it on an
 application to move it), O for OPTION (its settings), Backspace or Escape to go
 back, M for MENU, U to simulate a phone's pairing request or upload
-(`NBT_SIM_UPLOAD` names its application), Q to quit. It installs nothing
-and opens no network session. `NBT_LANGUAGE=fr` (or `auto`, `en`, `de`, `it`,
+(`NBT_SIM_UPLOAD` names its application; `NBT_SIM_RECEIVE_MS=2400` makes it
+take that long to arrive), Q to quit. `NBT_SIM_START_MS=1500` makes a started
+application take that long to show, the manager's wait on the screen
+meanwhile. It installs nothing and opens no network session. `NBT_LANGUAGE=fr` (or `auto`, `en`, `de`, `it`,
 `es`, `zh`, `ja`) sets the language and `NBT_SIM_CAR_LANGUAGE=13` iDrive's;
 `python3 tools/capture_ui.py --languages --out <dir>` renders the main screens
 in every language. `NBT_THEME=mini` (or `auto`, `bmw`, `supra`) sets the theme

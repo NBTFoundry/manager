@@ -656,6 +656,7 @@ static void guiInput() {
     assert(ui.queued == nbt::gui::R_START); // short tap survives a single receive batch
     // Y / Triangle is the controller's OPTION: the focused application's settings.
     ui.queued = 0;
+    ui.launching[0] = 0; // the start's wait takes no key
     s.buttons = NBT_GAMEPAD_NORTH;
     sendState();
     s.buttons = 0;
