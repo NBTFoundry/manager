@@ -200,21 +200,27 @@ static void test_rendering(void) {
         card.installIndex = i;
         CHECK(installArt(card) == steps[i]);
         UiRenderer::prepare(card, 5000 + i * 1000);
-        CHECK(card.artTick == 1 && renderer.render(card, NULL, frame).ok()); // from its start
+        CHECK(renderer.render(card, NULL, frame).ok()); // from its start
         const uint32_t begun = digest(frame);
         other = card;
+        nbt::gui::Area drawn;
         UiRenderer::prepare(card, 5000 + i * 1000 + 400);
-        CHECK(card != other && renderer.render(card, NULL, frame).ok());
+        CHECK(card != other && renderer.render(card, NULL, frame, &drawn).ok());
         CHECK(digest(frame) != begun);
+        CHECK(!drawn.empty() && drawn.width <= steps[i]->size); // the picture alone
     }
     card.screen = Result;
     snprintf(card.items[0], sizeof(card.items[0]), "OK");
     card.itemCount = 1;
     CHECK(installArt(card) == &nbt::ui::art::kSuccess);
     UiRenderer::prepare(card, 20000);
-    CHECK(card.artTick == 1 && renderer.render(card, NULL, frame).ok());
+    CHECK(renderer.render(card, NULL, frame).ok());
+    const uint32_t begun = digest(frame);
     UiRenderer::prepare(card, 25000); // played once: it stays on its last frame
-    CHECK(card.artTick == nbt::ui::art::kSuccess.frames && renderer.render(card, NULL, frame).ok());
+    CHECK(renderer.render(card, NULL, frame).ok() && digest(frame) != begun);
+    other = card;
+    UiRenderer::prepare(card, 25400);
+    CHECK(card == other);
     card.installCard = false;
     CHECK(!installArt(card));
 }

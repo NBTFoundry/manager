@@ -3,8 +3,7 @@
 #define NBT_GUI_INSTALL_VIEW_HPP
 #include "nbt/gui/ui_controller.hpp"
 #include "nbt/ui/art.hpp"
-#include "nbt/ui/fonts.hpp"
-#include "nbt/ui/theme.hpp"
+#include "nbt/ui/renderer.hpp"
 namespace nbt {
 namespace gui {
 void installIdentity(const UiController &ui, UiView &view);
@@ -13,9 +12,9 @@ void installIdentity(const UiController &ui, UiView &view);
 const ui::Art *installArt(const UiView &view);
 namespace draw {
 /* The install review and progress card, drawn with the SDK kit's pieces
- * (nbt/ui/draw.hpp) under the page's title: a ui::Custom of the renderer's. */
-int installCard(lv_obj_t *screen, const ui::Palette &colors, const UiView &view,
-                const ui::Fonts &fonts, int32_t right, int32_t top, int32_t bottom);
+ * (nbt/ui/draw.hpp) under the page's title: a ui::Custom of the renderer's.
+ * Its picture plays by itself (ui::draw::play). */
+int installCard(const ui::DrawContext &where, const UiView &view);
 void resetInstallHits();
 int installItemAt(int x, int y);
 } // namespace draw

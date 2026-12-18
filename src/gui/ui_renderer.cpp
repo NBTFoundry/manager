@@ -13,7 +13,6 @@
 #include "nbt/ui/art.hpp"
 #include "nbt/ui/draw.hpp"
 #include "nbt/ui/fonts.hpp"
-#include "nbt/ui/motion.hpp"
 #include "nbt/ui/renderer.hpp"
 
 #include <errno.h>
@@ -81,7 +80,7 @@ uint32_t installKey(const UiView &v) {
                            static_cast<int>(v.focus),
                            v.progress,
                            v.stepProgress,
-                           installArt(v) ? static_cast<int>(v.artTick) : v.spinAngle,
+                           installArt(v) ? 0 : v.spinAngle, // a picture plays by itself
                            v.installIcon,
                            static_cast<int>(v.installCount),
                            static_cast<int>(v.installIndex),
@@ -97,9 +96,7 @@ uint32_t installKey(const UiView &v) {
 }
 
 int drawInstall(void *context, const ui::DrawContext &where) {
-    // The card starts right under the title rule, above where a list would.
-    return draw::installCard(where.screen, where.colors, *static_cast<const UiView *>(context),
-                             where.fonts, where.right, where.top - ui::draw::px(6), where.bottom);
+    return draw::installCard(where, *static_cast<const UiView *>(context));
 }
 
 int installHit(void *, int x, int y) {
@@ -217,16 +214,6 @@ void UiRenderer::prepare(UiView &view, uint64_t now) {
     pages().animate(page, now);
     view.appNameTick = page.name_tick;
     view.motion = pages().motion_key();
-    // The install card's picture: from its start each time it is another one.
-    static const ui::Art *shown;
-    static uint64_t since;
-    const ui::Art *art = installArt(view);
-    if (art != shown) {
-        shown = art;
-        since = now;
-    }
-    view.artTick =
-        art && ui::motion() ? ui::draw::art_frame(*art, now > since ? now - since : 0) + 1 : 0;
 }
 
 core::Status UiRenderer::render(const UiView &view, const ui::QrCode *qr, Frame &frame,
@@ -245,9 +232,14 @@ core::Status UiRenderer::render(const UiView &view, const ui::QrCode *qr, Frame 
     toPage(view, items, dialog, custom, page);
     page.qr = qr;
     draw::resetInstallHits();
-    if (view.installCard) { // the card may reach past its box: drawn whole
+    // The card reaches past its box: drawn whole when it changed. Its picture
+    // alone is the kit's to draw again.
+    static uint32_t card;
+    const uint32_t key = view.installCard ? custom.key : 0;
+    if (view.installCard && key != card) {
         pages().invalidate();
     }
+    card = key;
     ui::Frame pixels = frame.kit();
     if (!pages().render(page, pixels, changed)) {
         return core::Status::error(EINVAL, "cannot render UI");

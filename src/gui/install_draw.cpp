@@ -171,15 +171,18 @@ int installItemAt(int x, int y) {
     }
     return -1;
 }
-int installCard(lv_obj_t *screen, const Palette &c, const UiView &v, const ui::Fonts &fonts,
-                int32_t right, int32_t top, int32_t bottom) {
+int installCard(const ui::DrawContext &where, const UiView &v) {
+    lv_obj_t *screen = where.screen;
+    const Palette &c = where.colors;
+    const ui::Fonts &fonts = where.fonts;
+    // The card starts right under the title rule, above where a list would.
+    const int32_t right = where.right, top = where.top - px(6), bottom = where.bottom;
     const int32_t left = px(kMargin), width = right - left;
     const int32_t art = px(v.lineCount > 2 ? 40 : 54), buttonWidth = px(86), gap = px(6),
                   y = top + px(8);
     // Right of the name: two buttons, a step's picture and name, or the
     // success and OK.
     const ui::Art *moving = installArt(v);
-    const unsigned frame = !moving ? 0 : v.artTick ? v.artTick - 1 : moving->rest;
     const int32_t actions = v.screen == Review || v.screen == Progress
                                 ? 2 * buttonWidth + gap
                                 : buttonWidth + gap + px(ui::art::kSuccess.size);
@@ -216,13 +219,13 @@ int installCard(lv_obj_t *screen, const Palette &c, const UiView &v, const ui::F
         }
     } else if (v.screen == Result) {
         if (!button(screen, c, v, fonts.line, 0, false, right - buttonWidth, y, buttonWidth, art) ||
-            (moving && ui::draw::picture(c, screen, right - actions,
-                                         y + (art - px(moving->size)) / 2, *moving, frame))) {
+            (moving &&
+             ui::draw::play(where, *moving, right - actions, y + (art - px(moving->size)) / 2))) {
             return -1;
         }
     } else {
-        if (moving ? ui::draw::picture(c, screen, right - (actions + px(moving->size)) / 2,
-                                       y + px(34) - px(moving->size), *moving, frame)
+        if (moving ? ui::draw::play(where, *moving, right - (actions + px(moving->size)) / 2,
+                                    y + px(34) - px(moving->size))
                    : spinner(c, screen, right - actions / 2, y + px(17), px(22), v.spinAngle)) {
             return -1;
         }

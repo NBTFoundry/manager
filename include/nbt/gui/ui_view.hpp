@@ -117,9 +117,6 @@ struct UiView {
      * dialog rising, a busy title's dots): the renderer's digest, so that a
      * view on its way differs from the one shown (UiRenderer::prepare). */
     unsigned motion;
-    /* The install card's picture (its step, its success): 0 at rest, else its
-     * frame + 1 (UiRenderer::prepare). */
-    unsigned artTick;
     bool installCard;
     unsigned char installIcon;
     char installName[65];
