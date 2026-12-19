@@ -1069,7 +1069,12 @@ void runOne(Target target, const std::vector<uint8_t> &input, FILE *scratch,
         if (!input.empty()) {
             (void)nbt_diag_request_decode(&input[0], input.size(), &request);
             (void)nbt_diag_reply_decode(&input[0], input.size(), &reply);
-            (void)nbt_diag_request_class(&input[0], input.size());
+            // mhd-monitor allows these 3 bytes and nothing else.
+            static const uint8_t kMonitor[] = {0x2c, 0x88, 0x01};
+            if (nbt_diag_request_class(&input[0], input.size()) == NBT_DIAG_MHD_MONITOR &&
+                (input.size() != 3 || memcmp(&input[0], kMonitor, 3) != 0)) {
+                abort();
+            }
         }
         break;
     }

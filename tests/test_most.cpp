@@ -619,6 +619,22 @@ static void tunnel(void) {
            size == 4 && answer == obdCodesOk + 9);
     assert(tunnelReply(obdOk, sizeof(obdOk), 0x12, obdCodes, 1, &answer, &size, &code) ==
            TunnelUnrelated);
+    // MHD's monitor block (mhd-monitor, bridge 1.24): 6C 88 and 36 data bytes, or a
+    // stock engine's 7F 2C.
+    const uint8_t monitor[3] = {0x2C, 0x88, 0x01};
+    uint8_t monitorOk[9 + 38] = {0xF0, 0x63, 0x71, 0x01, 0x0F, 0x0B, 0x12, 0x00, 38, 0x6C, 0x88};
+    monitorOk[9 + 17] = 85; // ethanol %
+    assert(tunnelReply(monitorOk, sizeof(monitorOk), 0x12, monitor, 3, &answer, &size, &code) ==
+               TunnelAnswer &&
+           size == 38 && answer[17] == 85);
+    const uint8_t monitorRefused[] = {0xF0, 0x63, 0x71, 0x01, 0x0F, 0x0B,
+                                      0x12, 0x00, 0x03, 0x7F, 0x2C, 0x12};
+    assert(tunnelReply(monitorRefused, sizeof(monitorRefused), 0x12, monitor, 3, &answer, &size,
+                       &code) == TunnelAnswer &&
+           size == 3 && answer[2] == 0x12);
+    const uint8_t define[2] = {0x2C, 0x01};
+    assert(tunnelReply(monitorOk, sizeof(monitorOk), 0x12, define, 2, &answer, &size, &code) ==
+           TunnelUnrelated); // 6C 88 is no answer to 2C 01
     assert(tunnelReply(ok, 4, 0x12, read, 3, &answer, &size, &code) == TunnelUnrelated);
 }
 

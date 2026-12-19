@@ -13,7 +13,7 @@ the push on a running one stops it. Capabilities give an application more: comin
 a status label in the menu, live settings, MOST messages under a signed policy,
 two wired USB gamepads, the decoded iDrive controller and a folder of files.
 
-The current provider is **bridge 1.23 with
+The current provider is **bridge 1.24 with
 `show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel,someip,dsi,accessory,wifi,spp,tap,capture`**. Applications on the SDK
 (`NBTFoundry/sdk`) get the application side of every capability.
 
@@ -30,7 +30,7 @@ The current provider is **bridge 1.23 with
 | `car-data` (iDrive car data) | 1.6 | [6](#6-car-data-capability-car-data-bridge-16) |
 | `net` (packet-filter rules) | 1.6 | [7](#7-network-capability-net-bridge-16) |
 | `runner` (built without the QNX SDP) | 1.7 | [8](#8-applications-built-without-the-qnx-sdp-capability-runner-bridge-17) |
-| `diag` (requests to the car's control units) | 1.8; `control`/`drive` 1.9; OBD `01` 1.12; OBD `03`/`07`/`0A` 1.13; 12 rules 1.20 | [9](#9-diagnostics-capability-diag-bridge-18), [diag-bridge.md](diag-bridge.md) |
+| `diag` (requests to the car's control units) | 1.8; `control`/`drive` 1.9; OBD `01` 1.12; OBD `03`/`07`/`0A` 1.13; 12 rules 1.20; `mhd-monitor` 1.24 | [9](#9-diagnostics-capability-diag-bridge-18), [diag-bridge.md](diag-bridge.md) |
 | `service` (a background service beside the screen) | 1.9 | [10](#10-background-service-capability-service-bridge-19), [service-bridge.md](service-bridge.md) |
 | `companion` (a page in the phone app) | 1.9; with `runner` 1.11 | [11](#11-phone-companion-capability-companion-bridge-19), [companion-bridge.md](companion-bridge.md) |
 | `touch` (touch screen on the application surface) | 1.10; with `hold` 1.14 | [Touch input](#touch-input) |
@@ -581,8 +581,8 @@ underneath ([bridge-design.md](bridge-design.md)).
 ### 9. Diagnostics (capability `diag`, bridge 1.8)
 
 - **Declaration.** The signed `bridge-diag` policy: the control units (two hex
-  digits) and the request classes each takes, `read`, `codes`, `clear`
-  ([diag-bridge.md](diag-bridge.md)).
+  digits) and the request classes each takes, `read`, `codes`, `mhd-monitor`,
+  `clear`, `control`, `drive` ([diag-bridge.md](diag-bridge.md)).
 - **Channel.** A datagram socket, `NBT_DIAG_FD=10`: one request, one reply,
   in order (`include/nbt/diag_wire.h`). The host is the car's one tester on
   the central gateway (HSFZ, [engine-diagnostics.md](engine-diagnostics.md)),

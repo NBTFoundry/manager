@@ -328,6 +328,7 @@ self test.
 | Found once | `diag: gateway found at <address> (<why> on <link>, tester 0x<tt>)`; the next start of Gauges logs `diagnostics through gateway <address>:6801, tester 0x<tt> (found earlier)` and has values at once |
 | No gateway, MOST tunnel | After the search: `diag: no gateway; through the head unit's MOST tunnel ...`; DME values on Gauges; a unit the tunnel does not reach: `diag: the MOST tunnel refuses 22 to <unit> (31 <code>)` |
 | ENET cable plugged in while on the tunnel | Within a minute the log's `diag: the gateway answers again; the MOST tunnel is left` |
+| An application declaring `12:mhd-monitor` (bridge 1.24) sends `2C 88 01`, through the gateway and through the MOST tunnel | An MHD flex fuel tune: `6C 88` and 36 bytes, byte 17 MHD's ethanol %; a stock engine: `7F 2C` and a code; any other `2C 88` request: status 2 |
 
 ## 11f. Video decoding
 

@@ -22,7 +22,8 @@ unsigned diagPermissions(const char *text) {
     for (unsigned i = 0; i < policy.count; ++i) {
         classes |= policy.rules[i].classes;
     }
-    out |= (classes & (NBT_DIAG_READ | NBT_DIAG_CODES)) ? NBT_PERM_ENGINE : 0u;
+    out |=
+        (classes & (NBT_DIAG_READ | NBT_DIAG_CODES | NBT_DIAG_MHD_MONITOR)) ? NBT_PERM_ENGINE : 0u;
     out |= (classes & NBT_DIAG_CLEAR) ? NBT_PERM_CLEAR : 0u;
     out |= (classes & NBT_DIAG_CONTROL) ? NBT_PERM_CONTROL : 0u;
     return out | ((classes & NBT_DIAG_DRIVE) ? NBT_PERM_DRIVE : 0u);

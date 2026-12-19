@@ -8,11 +8,10 @@ namespace {
 const struct {
     const char *name;
     unsigned bit;
-} kClasses[] = {{"read", NBT_DIAG_READ},
-                {"codes", NBT_DIAG_CODES},
-                {"clear", NBT_DIAG_CLEAR},
-                {"control", NBT_DIAG_CONTROL},
-                {"drive", NBT_DIAG_DRIVE}};
+} kClasses[] = {
+    {"read", NBT_DIAG_READ},   {"codes", NBT_DIAG_CODES},     {"mhd-monitor", NBT_DIAG_MHD_MONITOR},
+    {"clear", NBT_DIAG_CLEAR}, {"control", NBT_DIAG_CONTROL}, {"drive", NBT_DIAG_DRIVE},
+};
 
 int hexDigit(char c) {
     return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
@@ -86,6 +85,9 @@ unsigned nbt_diag_request_class(const uint8_t *uds, size_t size) {
     case 0x22: // read data by identifier: one or more 16-bit identifiers
         return size >= 3 && (size - 1) % 2 == 0 ? NBT_DIAG_READ : 0;
     case 0x2C: // define (01 by identifier, 02 by memory address) or clear (03) a dynamic one
+        if (size == 3 && uds[1] == 0x88 && uds[2] == 0x01) {
+            return NBT_DIAG_MHD_MONITOR; // MHD's monitor block: these 3 bytes, nothing else
+        }
         return size >= 2 && (uds[1] == 0x01 || uds[1] == 0x02 || uds[1] == 0x03) ? NBT_DIAG_READ
                                                                                  : 0;
     case 0x3E: // tester present

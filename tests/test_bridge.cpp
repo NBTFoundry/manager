@@ -365,7 +365,7 @@ static void cds_net_declarations(void) {
     assert(strstr(text, "new_bridge-cds=driving.gear,sensors.PDCStatus\n"
                         "new_bridge-net=tcp:5277@uap0+wfd0\n"));
     nbt_bridge_current(&provider);
-    assert(provider.versions[0].minor == 23);
+    assert(provider.versions[0].minor == 24);
     assert(!nbt_bridge_check(&need, &provider, NULL, &grant, error, sizeof(error)) &&
            !strcmp(grant.caps, "status,hold,car-data,net"));
     memset(&old, 0, sizeof(old));
@@ -401,6 +401,54 @@ static void cds_net_declarations(void) {
     assert(nbt_bridge_requirement_format(&need, "old_", text, sizeof(text)) > 0);
     p = text;
     assert(!nbt_bridge_requirement_parse(&p, "old_", &need) && !*p);
+}
+
+/* mhd-monitor (bridge 1.24): exactly 2C 88 01, to the units declaring it, while
+ * driving too; engine data for the driver. */
+static void diag_mhd_monitor(void) {
+    nbt_diag_policy policy;
+    const char *bad[] = {"12:mhd-monitor+read",        "12:clear+mhd-monitor",
+                         "12:mhd-monitor+drive",       "12:mhd",
+                         "12:mhd-monitor+mhd-monitor", "12:MHD-MONITOR"};
+    for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+        assert(nbt_diag_policy_parse(bad[i], NULL));
+    }
+    assert(!nbt_diag_policy_parse("12:mhd-monitor", &policy) && policy.count == 1 &&
+           policy.rules[0].classes == NBT_DIAG_MHD_MONITOR);
+    assert(!nbt_diag_policy_parse("12:read+codes+mhd-monitor+clear+drive,13:read", &policy) &&
+           policy.rules[0].classes == (NBT_DIAG_READ | NBT_DIAG_CODES | NBT_DIAG_MHD_MONITOR |
+                                       NBT_DIAG_CLEAR | NBT_DIAG_DRIVE));
+    const uint8_t monitor[] = {0x2c, 0x88, 0x01}, longer[] = {0x2c, 0x88, 0x01, 0x00},
+                  shorter[] = {0x2c, 0x88}, other[] = {0x2c, 0x88, 0x02},
+                  sub08[] = {0x2c, 0x08, 0x01}, define[] = {0x2c, 0x01, 0xf3, 0x00};
+    assert(nbt_diag_request_class(monitor, sizeof(monitor)) == NBT_DIAG_MHD_MONITOR);
+    assert(!nbt_diag_request_class(longer, sizeof(longer)));
+    assert(!nbt_diag_request_class(shorter, sizeof(shorter)));
+    assert(!nbt_diag_request_class(other, sizeof(other)));
+    assert(!nbt_diag_request_class(sub08, sizeof(sub08)));
+    assert(nbt_diag_request_class(define, sizeof(define)) == NBT_DIAG_READ);
+    // The unit declaring it, and only that request; read never covers it.
+    assert(nbt_diag_policy_allows(&policy, 0x12, monitor, sizeof(monitor)) ==
+           (NBT_DIAG_MHD_MONITOR | NBT_DIAG_DRIVE));
+    assert(!nbt_diag_policy_allows(&policy, 0x13, monitor, sizeof(monitor)));
+    assert(!nbt_diag_policy_allows(&policy, 0x12, other, sizeof(other)));
+    assert(!nbt_diag_policy_parse("12:mhd-monitor", &policy));
+    assert(nbt_diag_policy_allows(&policy, 0x12, monitor, sizeof(monitor)) ==
+           NBT_DIAG_MHD_MONITOR); // a read: no standstill asked
+    assert(!nbt_diag_policy_allows(&policy, 0x12, define, sizeof(define)));
+    nbt_bridge_requirement need;
+    char *p;
+    char old[] = "bridge=1.23\nbridge-uses=\nbridge-optional=diag\nbridge-diag=12:mhd-monitor\n";
+    p = old;
+    assert(nbt_bridge_requirement_parse(&p, "", &need)); /* came with 1.24 */
+    char good[] = "bridge=1.24\nbridge-uses=\nbridge-optional=diag\nbridge-diag=12:mhd-monitor\n";
+    p = good;
+    assert(!nbt_bridge_requirement_parse(&p, "", &need) &&
+           nbt_permissions(&need) == NBT_PERM_ENGINE);
+    char mixed[] = "bridge=1.23\nbridge-uses=\nbridge-optional=diag\n"
+                   "bridge-diag=12:read,13:read+mhd-monitor\n";
+    p = mixed;
+    assert(nbt_bridge_requirement_parse(&p, "", &need)); /* any rule with it */
 }
 
 /* Diagnostics (bridge 1.8): the policy, the request classes and the wire. */
@@ -534,6 +582,7 @@ static void diag_policy_and_wire(void) {
     char control19[] = "bridge=1.9\nbridge-uses=diag\nbridge-optional=\nbridge-diag=12:control\n";
     p = control19;
     assert(!nbt_bridge_requirement_parse(&p, "", &need));
+    diag_mhd_monitor();
 }
 
 /* The gateway other diagnostic tools on the head unit are set to. */
@@ -1679,7 +1728,7 @@ int main(void) {
     assert(!nbt_bridge_caps_valid(text));
     nbt_bridge_current(&provider);
     assert(provider.count == 1 && provider.versions[0].major == 1 &&
-           provider.versions[0].minor == 23 &&
+           provider.versions[0].minor == 24 &&
            provider.versions[0].oldest == NBT_BRIDGE_OLDEST_MINOR &&
            !strcmp(provider.versions[0].caps, "show,status,live-settings,most,gamepad,controller,"
                                               "files,hold,car-data,net,runner,diag,service,"

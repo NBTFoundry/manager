@@ -15,14 +15,17 @@ hex digits in ascending order, classes in this order.
 | --- | --- | --- |
 | `read` | `01` OBD current data (1.12), `22` read data, `2C 01/02/03` dynamic identifiers, `3E 00` tester present | |
 | `codes` | `19` read fault codes; OBD `03`, `07`, `0A` stored, pending and permanent fault codes (1.13) | |
+| `mhd-monitor` (1.24) | exactly `2C 88 01`: MHD's monitor block (`6C 88` and its data; a unit without MHD answers `7F 2C`) | |
 | `clear` | `14` clear fault codes | the car standing still |
 | `control` (1.9) | `2E` write data, `2F` input/output control, `31 01/02/03` routines | the car standing still |
 | `drive` (1.9) | lifts "standing still" from `clear` and `control` of the rule | with one of them |
 
 `clear` and `control` allow `10 01/03` (default and extended session), standing
 still too unless `drive`. Every other request is refused on the head unit:
-security access (`27`), resets (`11`), programming and transfers. Example:
-`12:read+codes+clear` (the engine). The install review lists what a policy
+security access (`27`), resets (`11`), programming and transfers; `read`
+never covers `2C 88 01`, nor `mhd-monitor` anything else. Examples:
+`12:read+codes+clear` (the engine), `12:read+mhd-monitor` (the engine's data
+and an MHD tune's monitor block). The install review lists what a policy
 allows as permissions ([permissions.md](permissions.md)).
 
 ## Wire

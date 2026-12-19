@@ -704,7 +704,7 @@ while not stopping:
         self.wait_for(lambda: show_holder(self.host_lock))
         host, application = lock_holder(self.host_lock), lock_holder(self.lease)
         self.assertEqual(show_holder(self.host_lock), host)
-        self.assertIn("bridge=1.23", self.events())
+        self.assertIn("bridge=1.24", self.events())
         self.assertIn("caps=show", self.events())
         # The one application surface, held by this host for its life.
         self.assertIn("surface=1291", self.events())
@@ -1930,6 +1930,46 @@ event("exit")
         self.assertIn(f"diag: gateway 127.0.0.9:{gateway.port} did not answer (errno ", text)
         self.assertIn("dwc0 is 127.0.0.5/255.255.0.0 up, neighbours 127.0.0.8 127.0.0.1", text)
         self.assertIn("diag: gateway found at 127.0.0.1", text)
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: command("STATUS").split("\t")[7] == "Application stopped")
+        self.assertEqual(command("QUIT"), "OK")
+
+    def test_diag_mhd_monitor_only_to_its_units(self):
+        """Bridge 1.24 `mhd-monitor`: exactly 2C 88 01 reaches the units that
+        declare it; read does not cover it, nor it anything else."""
+        gateway = FakeHsfzGateway()
+        self.addCleanup(gateway.close)
+        monitor = "6c88" + "00" * 15 + "55" + "00" * 20  # 38 bytes, ethanol 85 % in byte 17
+        gateway.ANSWERS = dict(FakeHsfzGateway.ANSWERS, **{"2c8801": monitor})
+        self.enterContext(mock.patch.dict(os.environ, {"NBT_DIAG_GATEWAY": f"127.0.0.1:{gateway.port}"}))
+        self.script_app(
+            "import socket, struct\n"
+            "os.write(3, b'R')\n"
+            "link = socket.socket(fileno=10)\n"
+            "def ask(ecu, uds, ident):\n"
+            "    link.send(bytes([1, ecu]) + struct.pack('<HH', ident, 0) + uds)\n"
+            "    reply = link.recv(8192)\n"
+            "    print('reply %d status %d via %d %s' % (ident, reply[4], reply[5], reply[6:].hex()), flush=True)\n"
+            "ask(0x12, bytes.fromhex('2c8801'), 1)\n"
+            "ask(0x12, bytes.fromhex('22f40c'), 2)\n"
+            "ask(0x12, bytes.fromhex('2c8802'), 3)\n"
+            "ask(0x12, bytes.fromhex('2c880100'), 4)\n"
+            "ask(0x13, bytes.fromhex('2c8801'), 5)\n"
+            "ask(0x40, bytes.fromhex('2c8801'), 6)\n"
+            "while True:\n    time.sleep(0.5)\n    os.write(3, b'R')\n")
+        record = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE6\n")
+        record += "bridge=1.24\nbridge-uses=\nbridge-optional=diag\nbridge-diag=12:mhd-monitor,40:read\n"
+        (self.root / "state/test/installed").write_text(record)
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        self.wait_for(lambda: "reply 6 status" in self.app_log())
+        log = self.app_log()
+        self.assertEqual(len(bytes.fromhex(monitor)), 38)
+        self.assertIn(f"reply 1 status 0 via 1 {monitor}\n", log)
+        for ident in range(2, 7):
+            self.assertIn(f"reply {ident} status 2 via 0 \n", log)
+        self.assertEqual([(dst, uds.hex()) for _, dst, uds in gateway.requests if dst != 0x10],
+                         [(0x12, "2c8801")])
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: command("STATUS").split("\t")[7] == "Application stopped")
         self.assertEqual(command("QUIT"), "OK")

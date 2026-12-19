@@ -139,14 +139,17 @@ bool validRequirement(const nbt_bridge_requirement *v) {
     } else if (v->tap[0]) {
         return false;
     }
-    // `diag` came with bridge 1.8, its classes control and drive with 1.9.
+    // `diag` came with bridge 1.8, its classes control and drive with 1.9,
+    // mhd-monitor with 1.24.
     if (declared(v, "diag")) {
         nbt_diag_policy policy;
         if (!v->diag[0] || nbt_diag_policy_parse(v->diag, &policy) || minor < 8) {
             return false;
         }
         for (unsigned i = 0; i < policy.count; ++i) {
-            if ((policy.rules[i].classes & (NBT_DIAG_CONTROL | NBT_DIAG_DRIVE)) && before19) {
+            const unsigned classes = policy.rules[i].classes;
+            if (((classes & (NBT_DIAG_CONTROL | NBT_DIAG_DRIVE)) && before19) ||
+                ((classes & NBT_DIAG_MHD_MONITOR) && minor < 24)) {
                 return false;
             }
         }

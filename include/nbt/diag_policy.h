@@ -3,19 +3,24 @@
 #define NBT_DIAG_POLICY_H
 
 /* The control units an application may send diagnostic requests to
- * (capability `diag`, bridge 1.8; `control` and `drive` 1.9), declared in its
- * signed package as one `bridge-diag=` line and shown to the driver as
- * permissions before it installs (docs/permissions.md):
+ * (capability `diag`, bridge 1.8), declared in its signed package as one
+ * `bridge-diag=` line and shown to the driver as permissions before it
+ * installs (docs/permissions.md):
  *
  *   <ecu>:<class>[+<class>...][,<ecu>:...]
  *
- * 1-12 rules (more than 8 from bridge 1.20), ECU addresses as two lowercase hex digits in ascending
- * order, each with its classes in this order: read     0x01 OBD current data (1.12), 0x22 read
- * data, 0x2C 01/02/03 dynamic identifiers, 0x3E 00 tester present codes    0x19 read fault codes,
- * OBD 0x03/0x07/0x0A stored, pending and permanent fault codes (1.13) clear    0x14 clear fault
- * codes, parked only control  0x2E write data, 0x2F input/output control, 0x31 01/02/03 routines,
- *            parked only
- *   drive    clear and control also while the car moves (with one of them)
+ * 1-12 rules (more than 8 from bridge 1.20), ECU addresses as two lowercase
+ * hex digits in ascending order, each with its classes in this order:
+ *   read         0x01 OBD current data (1.12), 0x22 read data,
+ *                0x2C 01/02/03 dynamic identifiers, 0x3E 00 tester present
+ *   codes        0x19 read fault codes, OBD 0x03/0x07/0x0A stored, pending
+ *                and permanent fault codes (1.13)
+ *   mhd-monitor  exactly 0x2C 88 01, MHD's monitor block (1.24)
+ *   clear        0x14 clear fault codes, parked only
+ *   control      0x2E write data, 0x2F input/output control,
+ *                0x31 01/02/03 routines, parked only (1.9)
+ *   drive        clear and control also while the car moves (with one of
+ *                them, 1.9)
  * clear and control allow 0x10 01/03 (default and extended session). Every
  * other request is refused: security access, programming, resets
  * (docs/diag-bridge.md). Allocation free. */
@@ -30,8 +35,9 @@
 #define NBT_DIAG_CODES 2u
 #define NBT_DIAG_CLEAR 4u
 #define NBT_DIAG_CONTROL 8u
-#define NBT_DIAG_DRIVE 16u   /* a rule's modifier, never a request's class */
-#define NBT_DIAG_SESSION 32u /* a request's class only: allowed with clear or control */
+#define NBT_DIAG_DRIVE 16u       /* a rule's modifier, never a request's class */
+#define NBT_DIAG_SESSION 32u     /* a request's class only: allowed with clear or control */
+#define NBT_DIAG_MHD_MONITOR 64u /* the one request 2C 88 01 (bridge 1.24) */
 
 #ifdef __cplusplus
 extern "C" {

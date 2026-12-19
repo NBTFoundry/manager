@@ -12,7 +12,7 @@
 
 #define NBT_PERM_BACKGROUND 0x001u  /* `service` */
 #define NBT_PERM_CAR_DATA 0x002u    /* `car-data`, `capture` */
-#define NBT_PERM_ENGINE 0x004u      /* `diag` read or codes */
+#define NBT_PERM_ENGINE 0x004u      /* `diag` read, codes or mhd-monitor */
 #define NBT_PERM_FILES 0x008u       /* `files` */
 #define NBT_PERM_PHONE_NET 0x010u   /* `net`, `accessory`, `wifi`, `spp` */
 #define NBT_PERM_MOST_READ 0x020u   /* `most` rx, `dsi`, `tap` */
