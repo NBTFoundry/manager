@@ -209,23 +209,37 @@ def capture_languages(out):
             s.still(out / f"{code}-menu.png")
             s.key("u", after=1.6)                                      # an update arrives
             s.still(out / f"{code}-review.png")
-            s.key("Return", after=0.8)                                 # Reject
-            s.key("Down"); s.key("Down"); s.key("Return", after=0.8)   # Settings
+        finally:
+            s.close()
+        s = Session(NBT_LANGUAGE=code, NBT_SIM_CAR_LANGUAGE="1")
+        try:
+            for _ in range(3):
+                s.key("Down")                                          # past view switch: the cog
+            s.key("Return", after=0.8)                                 # Settings
             s.still(out / f"{code}-settings.png")
-            for _ in range(5):
-                s.key("Down")
-            s.key("Return", after=0.8)                                 # Language
+            s.key("Return", after=0.6)                                 # Display
+            s.key("Down"); s.key("Down"); s.key("Return", after=0.8)   # Theme, Animations, Language
             s.still(out / f"{code}-language.png")
-            s.key("BackSpace", after=0.8)
-            s.key("Down"); s.key("Return", after=1.5)                  # Pair a phone
-            s.key("u", after=1.5)                                      # a phone asks to pair
+            s.key("BackSpace", after=0.5)
+            s.key("BackSpace", after=0.6)
+            for _ in range(3):
+                s.key("Down")                                          # Pairing
+            s.key("Return", after=0.6)
+            s.key("Return", after=0.6)                                 # Add phone
+            s.key("Down"); s.key("Return", after=1.5)                  # Wi-Fi
+            s.key("u", after=1.6)                                      # a phone asks to pair
             s.still(out / f"{code}-pair-code.png")
-            s.key("Return", after=0.8)                                 # No
-            s.key("Return", after=0.8)                                 # OK: the main menu
-            s.key("Down"); s.key("Down"); s.key("Return", after=0.8)   # Settings
-            for _ in range(8):
-                s.key("Down")
-            s.key("Return", after=0.8)                                 # Status
+        finally:
+            s.close()
+        s = Session(NBT_LANGUAGE=code, NBT_SIM_CAR_LANGUAGE="1")
+        try:
+            for _ in range(3):
+                s.key("Down")                                          # the cog
+            s.key("Return", after=0.8)                                 # Settings
+            for _ in range(5):
+                s.key("Down")                                          # Maintenance
+            s.key("Return", after=0.6)
+            s.key("Down"); s.key("Return", after=0.8)                  # Status (after Debug log)
             s.still(out / f"{code}-status.png")
         finally:
             s.close()
@@ -233,7 +247,7 @@ def capture_languages(out):
         s = Session(NBT_LANGUAGE=code, NBT_SIM_CAR_LANGUAGE="1")
         try:
             s.key("o", after=1.2)                                      # media-player's settings
-            s.key("Down"); s.key("Return", after=0.8)                  # Files
+            s.key("Down"); s.key("Down"); s.key("Return", after=0.8)   # Files
             s.still(out / f"{code}-files.png")
             s.key("Return", after=3.0)                                 # Import from a USB stick
             s.still(out / f"{code}-usb.png")

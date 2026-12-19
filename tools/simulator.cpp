@@ -27,11 +27,13 @@
 #include "nbt/core/system.hpp"
 #include "nbt/gui/frame.hpp"
 #include "nbt/gui/shortcut_ui.hpp"
+#include "nbt/gui/text.hpp"
 #include "nbt/gui/theme.hpp"
 #include "nbt/gui/ui_controller.hpp"
 #include "nbt/gui/ui_renderer.hpp"
 #include "nbt/model/language.hpp"
 #include "nbt/settings.h"
+#include "nbt/ui/motion.hpp"
 #include "nbt/ui/qr.hpp"
 #include "nbt/util.h"
 
@@ -98,9 +100,12 @@ static const char kTestDeclared[] = "background|Background color|blue|blue,red,g
 static nbt_settings settings[APPS_MAX];
 /* The manager's own (src/lifecycle/manager_settings.cpp), kept in memory here. */
 static const char *const manager_declared[] = {
-    "debug_log|Debug log|off|off,on", "invert|Invert knob|off|off,on",
+    "debug_log|Debug log|off|off,on",
+    "invert|Invert knob|off|off,on",
     "release|Hand back controller|off|off,on",
-    "native_audio|Native audio|interrupt|interrupt,media", "theme|Theme|auto|auto,bmw,mini,supra"};
+    "native_audio|Native audio|interrupt|interrupt,media",
+    "theme|Theme|auto|auto,bmw,mini,supra",
+    "motion|Animations|on|on,off"};
 static nbt_settings manager_settings;
 static bool pairing = false, phonePending = false;
 
@@ -162,6 +167,15 @@ static nbt_settings *settings_of(const char *name) {
     return app_index(name) >= 0 ? &settings[app_index(name)] : NULL;
 }
 
+static void sim_status(nbt::gui::UiController &ui) {
+    nbt::gui::StatusFacts &f = ui.facts;
+    nbt::gui::textf(f.keys, sizeof(f.keys), nbt::gui::T_KEYS,
+                    nbt::gui::text(nbt::gui::T_KEYS_KEPT));
+    nbt::gui::textf(f.controller, sizeof(f.controller), nbt::gui::T_CONTROLLER,
+                    nbt::gui::text(nbt::gui::T_CONTROLLER_MOST));
+    nbt::gui::textf(f.pad, sizeof(f.pad), nbt::gui::T_PAD_NONE);
+}
+
 /* The language setting and iDrive's language, from the environment. */
 static void sim_language(nbt::gui::UiController &ui) {
     const char *setting = getenv("NBT_LANGUAGE"), *car = getenv("NBT_SIM_CAR_LANGUAGE");
@@ -173,6 +187,7 @@ static void sim_language(nbt::gui::UiController &ui) {
                          ? language
                          : -1;
     ui.applyLanguage();
+    sim_status(ui);
 }
 
 /* The Theme setting `value` (NULL: NBT_THEME) and the car's make, shown at once. */
@@ -459,6 +474,8 @@ static void worker(const char *command, char *reply, size_t size, uint64_t now) 
             strcpy(list->items[setting].value, value);
             if (list == &manager_settings && !strcmp(key, "theme")) {
                 sim_theme(value);
+            } else if (list == &manager_settings && !strcmp(key, "motion")) {
+                nbt::ui::set_motion(!strcmp(value, "on"));
             }
             snprintf(reply, size, "OK");
         } else {
@@ -768,6 +785,7 @@ int main(int argc, char **argv) {
             continue;
         }
         nbt::gui::shortcutStartPoll(ui, now, "/nonexistent"); // a start's wait: its clock
+        sim_status(ui);
         if (!ui.view(view).ok()) {
             break;
         }
