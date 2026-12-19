@@ -116,8 +116,10 @@ says what that car's links hold even when nothing is found.
   0x050, routine 0x0F0B, diagnostic source 0x63, after registering target key
   0x06F0. Request `63 F0 31 01 0F 0B <unit> <length u16> <UDS>`; the report
   `.. .. 71 01 0F 0B <unit> <length u16> <answer>`, or `7F 31 <code>` when the
-  tunnel refuses (`78`: still working). Requests up to 16 bytes, replies up to
-  512; a pending reply waits up to 5 s.
+  tunnel refuses (`78`: still working). Requests up to 16 bytes are known
+  to be carried, replies up to 512; the manager attempts up to 64 and lets
+  the tunnel refuse longer than it carries (a headlight routine start
+  needs 28); a pending reply waits up to 5 s.
 - Reported working on a 2018 320i (N20) for DME `22` reads with nothing in the
   OBD port; `19`, `14` and `2F` untested there, and other units never seen
   answering (same project's documentation). The request names the unit, so

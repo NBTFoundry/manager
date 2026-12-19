@@ -21,8 +21,11 @@ static const uint16_t kTunnelFunction = 0x050;
 static const uint16_t kTunnelKey = (uint16_t)(kTunnelFblock << 8 | kTunnelInstance);
 static const uint16_t kTunnelRoutine = 0x0F0B;
 static const uint8_t kTunnelSource = 0x63; // the head unit's diagnostic address
-// The longest UDS request the tunnel is known to carry.
-static const size_t kTunnelRequestMax = 16;
+// The longest UDS request sent through the tunnel. Requests up to 16 bytes
+// are known to be carried; longer ones (a headlight routine start is 28)
+// are attempted and the tunnel itself refuses what it cannot carry, which
+// the caller already reports as no route.
+static const size_t kTunnelRequestMax = 64;
 static const size_t kTunnelFrameMax = 9 + kTunnelRequestMax;
 
 /* The tunnel's request for `uds` to `ecu` into `out`: its length, or 0 when

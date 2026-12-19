@@ -2,6 +2,7 @@
 /* Without a gateway, `diag` goes through the head unit's MOST diagnosis
  * tunnel (docs/diag-bridge.md), and tries the gateway again once a minute. */
 #include "nbt/log.h"
+#include "nbt/most/tunnel.hpp"
 #include "nbt/most_service.h"
 #include "nbt/process/diag_service.hpp"
 #include "nbt/util.h"
@@ -119,8 +120,9 @@ void DiagService::answerViaMost(const nbt_diag_request &request, unsigned kind) 
     } else if (viaMost_ && result == NBT_MOST_TUNNEL_UNAVAILABLE && !unsentLogged_) {
         unsentLogged_ = true;
         nbt_logf("host %s: diag: %02x to %02x not sent through the MOST tunnel (%u bytes, at "
-                 "most 16; or the tunnel is gone)",
-                 app_, request.uds[0], request.ecu, static_cast<unsigned>(request.size));
+                 "most %u; or the tunnel is gone)",
+                 app_, request.uds[0], request.ecu, static_cast<unsigned>(request.size),
+                 static_cast<unsigned>(most::kTunnelRequestMax));
     }
     if (!viaMost_) {
         unlease();
