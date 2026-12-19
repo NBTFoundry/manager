@@ -330,6 +330,48 @@ BMW's own plugins (`ActiveSeating`, `SecurityMenu`):
 This is build-level agreement with this firmware's libraries, not runtime
 proof.
 
+### Where a plugin's entry goes
+
+Static findings in `HmiMain3D` (NBTevo_Y21432J, Ghidra on given addresses).
+Only state 20 is confirmed in cars.
+
+- **Named types.** `data/ro/app/hmigenengine/hmigen_generationrules.pbg`
+  (protobuf) maps each `applicationType` to a state and an anchor focus id:
+  `Multimedia`, `Radio` 20 (Media/Radio list); `Phone`, `Addressbook` 30;
+  `Navigation` 40; `OnlineApps`, `OnlineServices`, `ConnectedDriveStore`,
+  `CarSharing` 50; `Settings`, `VehicleInformation` 60; `ServiceMenu` 10038,
+  `DebugApplication` 10036, `Settings__SpecialVehicle` 1711,
+  `OnlineEntertainment` 1557, `MMenu` 2179. A second set (`padMenuEntry`)
+  goes to state 2291, the choices of a main-menu tile's content. No type
+  names the main menu.
+- **`Custom`** ("entry button everywhere", `CAppStubManager`, `0x10aa324`):
+  `insertStateID` plus `insertAfterFocusID` or `replaceFocusID`. The one
+  check on the state: a menu provider registered for it in
+  `CHmiMenuProviderRegistry` ("No menu provider registered for StateID %d!").
+  The position comes from a static spec, state → focus id → order (built at
+  `0x25338f4`: 1651 states, 7393 entries); an anchor not in it puts the
+  entry first ("No spec found for FocusID"). An `entryButtonFocusID` outside
+  the spec is swapped for a managed id unless the developer menu
+  (`ENTWICKLER_MENU`) is on.
+- **The main menu** is state 1, `ST_Start_Main_Selection`. The BMW and MINI
+  main-menu activities (`0x30b224`, `0x31767c`) register a
+  `CHmiMenuProviderBase` for it, the class of the category lists. Spec:
+  focus ids 506, 507, 508, 509, 510, 1058 (orders 1-6, the six native
+  entries). Apple CarPlay's entry (focus id 9525, `CHmiCarPlayMainMenuEntry`,
+  shown by `onCarPlayStateChanged`) is not in the spec: other modules' entries
+  live in the same provider.
+- So `insertStateID="1"` with one of those anchors passes every check found.
+  Open: how the main menu draws an entry it did not make (ID6: tiles of
+  `LT_Button_Startmenu` with a live pad under the title; ID5: a list), the
+  stub's widget type (`LT_Button_1Row_1IconLeft` for states other than 20),
+  and whether iDrive starts cleanly with it. `replaceFocusID` would take a
+  native entry's place.
+- **In NBT Manager** only `plugin/NbtManager.xml` names the state:
+  `insertStateID`, `insertAfterFocusID` and model 40 (`NativeStateID`, where
+  event 51 returns; `tests/test_plugin_resources.py` keeps it equal to
+  `insertStateID`). Ours sits after 2270 (order 17 of state 20), as NBT-AAD's,
+  NBTApps' and the EntryNav2 ports'.
+
 ### Actions from a plugin's entries
 
 - A press reaches the plugin as message `0xC0000000`: `PluginApp::handleMessage`

@@ -223,6 +223,19 @@ After "Restart iDrive" for the plugin with the three entries:
 | The button, Android Auto running behind iDrive (after a camera, a warning, the phone's exit) | Android Auto comes back; the manager does not open (`shortcut 1: android-auto asked to come back`, the host's `show forwarded`) |
 | The button with the manager already open | The same, through the open session's worker (`its worker takes the press`) |
 
+### Main-menu entry (test plugin only)
+
+A test `NbtManager.xml` with the App Manager entry at `insertStateID="1"`,
+`insertAfterFocusID="510"`, model 40 = 1 (see head-unit-interfaces.md,
+"Where a plugin's entry goes"). SSH open first, the release XML at hand.
+
+| Action | Expected |
+| --- | --- |
+| Restart iDrive | iDrive comes back; if it restarts again, put the release XML back over SSH |
+| MENU | **App Manager** in the main menu after the fifth native entry; note how it is drawn (title, icon, tile body, ID5 or ID6) |
+| Choose it | The manager opens; BACK/MENU close it to the main menu |
+| Media list | No App Manager entry there |
+
 ## 11. MOST subscriptions and parameter capture (A1/A3/B3/B4)
 
 Record the firmware, manager commit, monitor package
