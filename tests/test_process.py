@@ -76,8 +76,9 @@ while True:
         self.run_probe("gamepad", program)
 
     def test_an_application_started_by_its_host_keeps_the_hosts_priority(self):
-        # Two below iDrive, a game got what the head unit left (car, 0.31.2);
-        # only services and bare starts are lowered now.
+        # Two below iDrive, a game got what the head unit left (car, 0.31.2),
+        # and a service did not signal ready within 5 s (car, 0.45.1); only
+        # bare starts are lowered now.
         program = f"""#!/usr/bin/python3
 import fcntl, os, socket, time
 assert os.nice(0) == {os.nice(0)}, os.nice(0)

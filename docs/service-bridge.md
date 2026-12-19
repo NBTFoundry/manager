@@ -43,7 +43,10 @@ the application runs as before.
 - Its host: `nbt-manager --service <app>`, holding `state/<app>/service.lock`;
   the service process holds `state/<app>/service.lease`, as the application
   holds `lease`. Its output goes to `state/<app>/service.log`.
-- The readiness and heartbeat contract is the application's (descriptor 3).
+- The readiness and heartbeat contract is the application's (descriptor 3),
+  and so is its priority: its host's, as iDrive's own programs (two below,
+  a service did not get the CPU to signal ready within 5 s). Keep it light:
+  it runs beside iDrive while iDrive is on the screen.
 
 ## Talking to its application
 

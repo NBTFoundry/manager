@@ -2322,8 +2322,8 @@ event("exit")
         runs = self.root / "data/test/runs"
         self.script_app(
             "role = os.environ.get('NBT_ROLE', 'absent')\n"
-            "print('role=%s caps=%s surface=%s' % (role, os.environ.get('NBT_BRIDGE_CAPS'),\n"
-            "      os.environ.get('NBT_SURFACE', 'absent')), flush=True)\n"
+            "print('role=%s caps=%s surface=%s nice=%d' % (role, os.environ.get('NBT_BRIDGE_CAPS'),\n"
+            "      os.environ.get('NBT_SURFACE', 'absent'), os.nice(0)), flush=True)\n"
             "os.write(3, b'R')\n"
             "if role == 'app':\n    time.sleep(1.0)\n    sys.exit(0)\n"
             f"with open({str(runs)!r}, 'a') as out:\n    out.write('run\\n')\n"
@@ -2340,9 +2340,11 @@ event("exit")
         self.assertEqual(command("START test"), "OK screen")
         self.wait_for(lambda: lock_holder(service_lock))
         self.wait_for(lambda: "role=service" in (service_log.read_text() if service_log.exists() else ""))
-        self.assertIn("role=app caps=show,service surface=1291", self.app_log())
-        # The phone page is the service's (docs/companion-bridge.md).
-        self.assertIn("role=service caps=service,companion surface=absent", service_log.read_text())
+        self.assertIn(f"role=app caps=show,service surface=1291 nice={os.nice(0)}", self.app_log())
+        # The phone page is the service's (docs/companion-bridge.md). Its
+        # priority is its host's, as the application's (docs/service-bridge.md).
+        self.assertIn(f"role=service caps=service,companion surface=absent nice={os.nice(0)}",
+                      service_log.read_text())
         # The application ends; its service runs on, and is listed as such.
         self.wait_for(lambda: not lock_holder(self.host_lock))
         self.assertTrue(lock_holder(service_lock))

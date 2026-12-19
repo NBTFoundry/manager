@@ -38,9 +38,11 @@ int nbt_process_start_host_channels(nbt_fs *fs, const char *app, char *const *en
     // An application runs at its host's priority, as iDrive's own programs do:
     // two below, every thread of the head unit came first and a game got what
     // was left (car, 0.31.2: frames late with the CPU not idle). It is stopped
-    // while iDrive is shown. A service runs behind iDrive: it stays lower.
+    // while iDrive is shown. Its service too: two below, it did not get the
+    // CPU to start and signal ready within 5 s (car, 0.45.1: HA Bridge's
+    // service, started by hand and again, stopped both times).
     nbt::process::ChildSandbox sandbox = nbt::process::defaultAppSandbox();
-    sandbox.lowerPriority = c->service != 0;
+    sandbox.lowerPriority = false;
     return ProcessGroup::start(fs, app, NBT_FS_ACTIVE, NULL, environment, c->status, c->most, -1,
                                &sandbox, child, now_ms, c->gamepad, c->controller, c->hold, c->diag,
                                c->companion, c->touch, c->mic, c->someip, c->dsi, c->accessory,
