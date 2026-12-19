@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 /* The view model (nbt/gui/ui_view.hpp): what one frame shows. */
 #include "nbt/gui/ui_view.hpp"
+#include "nbt/gui/theme.hpp"
 
 #include <stdio.h>
 #include <string.h>
@@ -48,7 +49,20 @@ const char *screenName(Screen screen) {
 void UiView::setErrorMessage(const char *message) {
     *this = UiView();
     screen = Error;
-    snprintf(title, sizeof(title), "NBT MANAGER");
+    progress = stepProgress = countdown = modal.progress = -1;
+    theme = currentTheme();
+    snprintf(title, sizeof(title), "NBT App Manager");
+    snprintf(lines[0], sizeof(lines[0]), "%s", message);
+    lineCount = 1;
+}
+
+void UiView::setLoadingMessage(const char *message) {
+    *this = UiView();
+    screen = Loading;
+    progress = stepProgress = countdown = modal.progress = -1;
+    spinner = 1;
+    theme = currentTheme();
+    snprintf(title, sizeof(title), "NBT App Manager");
     snprintf(lines[0], sizeof(lines[0]), "%s", message);
     lineCount = 1;
 }
@@ -91,8 +105,17 @@ bool UiView::operator==(const UiView &other) const {
            !memcmp(code, other.code, sizeof(code)) && !memcmp(lines, other.lines, sizeof(lines)) &&
            !memcmp(items, other.items, sizeof(items)) &&
            !memcmp(itemStyle, other.itemStyle, sizeof(itemStyle)) &&
+           !memcmp(itemFlags, other.itemFlags, sizeof(itemFlags)) &&
            !memcmp(itemValue, other.itemValue, sizeof(itemValue)) && depth == other.depth &&
-           holdMs == other.holdMs && countdown == other.countdown && waitIcon == other.waitIcon &&
+           holdMs == other.holdMs && holdWarn == other.holdWarn && countdown == other.countdown &&
+           !strcmp(toast, other.toast) && !strcmp(hint, other.hint) &&
+           confirmCard == other.confirmCard && resultLaunch == other.resultLaunch &&
+           successArt == other.successArt && padConnected == other.padConnected &&
+           padLx == other.padLx && padLy == other.padLy && padRx == other.padRx &&
+           padRy == other.padRy && padLt == other.padLt && padRt == other.padRt &&
+           padButtons == other.padButtons && padFamily == other.padFamily &&
+           !memcmp(statusOk, other.statusOk, sizeof(statusOk)) &&
+           !strcmp(statusVersion, other.statusVersion) && waitIcon == other.waitIcon &&
            appViewSelector == other.appViewSelector && appGrid == other.appGrid &&
            appPicked == other.appPicked && appTiles == other.appTiles &&
            appNameTick == other.appNameTick && motion == other.motion &&

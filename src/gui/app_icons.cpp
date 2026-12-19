@@ -161,6 +161,16 @@ unsigned char reviewIcon(const char *digest) {
 const char *appIconName(unsigned char index) {
     return index && index <= kCount ? icons[index - 1].name : "";
 }
+const char *appDisplayName(const char *id) {
+    if (!id || !id[0]) {
+        return "";
+    }
+    if (!strcmp(id, "manager")) {
+        return "NBT Manager";
+    }
+    const char *name = appIconName(appIcon(id));
+    return name && name[0] ? name : id;
+}
 const lv_image_dsc_t *appIconImage(unsigned char index, bool large) {
     return index && index <= kCount && icons[index - 1].decoded
                ? &icons[index - 1].images[large ? 1 : 0]

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 /* The files screens' views (files_ui.hpp). */
+#include "nbt/gui/app_icons.hpp"
 #include "nbt/gui/files_ui.hpp"
-
 #include "nbt/gui/view_builder.hpp"
+#include "nbt/ui/page.hpp"
 
 #include <stdio.h>
 #include <string.h>
@@ -25,12 +26,19 @@ void item(UiView &v, ItemStyle style, TextId id, const char *a = NULL, const cha
 }
 
 void fileItem(UiView &v, const char *name, uint64_t bytes, bool stored) {
+    if (v.itemCount >= kItems) {
+        return;
+    }
     char size[32];
     formatSize(bytes, size, sizeof(size));
+    const size_t i = v.itemCount++;
+    v.itemStyle[i] = ItemEntry;
+    ViewBuilder::formatText(v.items[i], sizeof(v.items[0]), "%s", name);
     if (stored) {
-        item(v, ItemEntry, T_USB_STORED, name);
+        textf(v.itemValue[i], sizeof(v.itemValue[0]), T_USB_STORED_TAG);
+        v.itemFlags[i] = ui::kItemOk;
     } else {
-        item(v, ItemEntry, T_FILE_ROW, name, size);
+        ViewBuilder::formatText(v.itemValue[i], sizeof(v.itemValue[0]), "%s", size);
     }
 }
 
@@ -40,7 +48,7 @@ void count(unsigned value, char *out, size_t size) {
 
 void filesList(const UiController &ui, UiView &v) {
     const FilesState &f = ui.files;
-    textf(v.title, sizeof(v.title), T_FILES_TITLE, ui.settingsApp);
+    textf(v.title, sizeof(v.title), T_FILES_TITLE, appDisplayName(ui.settingsApp));
     if (ui.message[0]) {
         ViewBuilder::formatText(v.lines[v.lineCount++], sizeof(v.lines[0]), "%s", ui.message);
     }
@@ -53,8 +61,12 @@ void filesList(const UiController &ui, UiView &v) {
         formatSize(f.quota, quota, sizeof(quota));
         textf(space, sizeof(space), T_FILES_SPACE, used, quota);
         line(v, T_FILES_USAGE, files, space);
+        textf(v.hint, sizeof(v.hint), T_FILES_DELETE_HINT);
     }
-    item(v, ItemAction, T_FILES_IMPORT);
+    if (v.itemCount < kItems) {
+        v.itemFlags[v.itemCount] = ui::kItemNav;
+    }
+    item(v, ItemEntry, T_FILES_IMPORT);
     for (unsigned i = 0; i < f.pageCount; ++i) {
         fileItem(v, f.names[i], f.sizes[i], false);
     }
@@ -66,11 +78,12 @@ void filesList(const UiController &ui, UiView &v) {
 void usbList(const UiController &ui, UiView &v) {
     const FilesState &f = ui.files;
     char a[16], b[16];
-    textf(v.title, sizeof(v.title), T_USB_TITLE, ui.settingsApp);
+    textf(v.title, sizeof(v.title), T_USB_TITLE, appDisplayName(ui.settingsApp));
     switch (f.usbPhase) {
     case UsbScanning:
         line(v, T_USB_SCANNING);
-        v.busy = 1;
+        v.spinner = 1;
+        v.busy = 0;
         break;
     case UsbImporting:
         count(f.done < f.total ? f.done + 1 : f.total, a, sizeof(a));
@@ -94,7 +107,7 @@ void usbList(const UiController &ui, UiView &v) {
         if (f.usbCount) {
             line(v, T_USB_FOUND, a);
         } else {
-            line(v, T_USB_NONE, ui.settingsApp);
+            line(v, T_USB_NONE, appDisplayName(ui.settingsApp));
         }
         break;
     }
@@ -160,7 +173,8 @@ void filesView(const UiController &ui, UiView &v) {
         textf(v.title, sizeof(v.title), T_FILE_DELETE_QUESTION, name);
         line(v, T_FILE_DELETE_NOTE);
         item(v, ItemEntry, T_NO);
-        item(v, ItemEntry, T_YES_DELETE);
+        item(v, ItemAction, T_YES_DELETE);
+        v.confirmCard = true;
     }
 }
 

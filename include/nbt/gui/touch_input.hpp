@@ -69,11 +69,16 @@ public:
     void configure(int stepPx, int slopPx, int backPx);
     /* At most one gesture per sample. */
     TouchGesture feed(const TouchSample &sample, uint64_t nowMs = 0, unsigned holdMs = 0);
+    /* Fires Hold once elapsed >= holdMs without waiting for finger lift. */
+    TouchGesture poll(uint64_t nowMs, unsigned holdMs);
+    /* True while a stationary finger is held down before Hold fires. */
+    bool holding(int &x, int &y, uint64_t nowMs, uint64_t &elapsedMs) const;
     void reset();
 
 private:
     int stepPx_, slopPx_, backPx_;
     bool down_, dragging_, swiped_;
+    bool holdFired_ = false;
     uint8_t id_;
     uint64_t startMs_ = 0;
     int startX_, startY_, lastX_, lastY_, stepY_;

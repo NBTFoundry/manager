@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+#include "nbt/gui/app_icons.hpp"
 #include "nbt/gui/status_update.hpp"
 #include "nbt/gui/ui_controller.hpp"
 #include "nbt/gui/worker_channel.hpp"
@@ -165,7 +166,7 @@ int UiController::reply(const char *replyText, uint64_t nowMs) {
               : !strcmp(replyText, "ERR incompatible") ? T_APP_NEEDS_UPDATE
               : !strcmp(replyText, "ERR usb-busy")     ? T_USB_PHONE_RELEASE
                                                        : T_CANNOT_START,
-              target);
+              appDisplayName(target));
         queued = R_RUNNING;
         return 0;
     case R_STOP:
@@ -177,14 +178,17 @@ int UiController::reply(const char *replyText, uint64_t nowMs) {
         if (!ReplyParser::isError(replyText)) {
             break;
         }
-        textf(message, sizeof(message), T_CANNOT_STOP, target);
+        textf(message, sizeof(message), T_CANNOT_STOP, appDisplayName(target));
         queued = R_RUNNING;
         return 0;
     case R_REMOVE:
         if (!strcmp(replyText, "OK") || !strcmp(replyText, "ERR missing")) {
+            char toast[kTextMax + 1];
+            textf(toast, sizeof(toast), T_APP_UNINSTALLED_NAMED, appDisplayName(target));
             queued = R_LIST; // reload the list without it
             mainMenu(0);
-            textf(message, sizeof(message), T_APP_UNINSTALLED_NAMED, target);
+            message[0] = 0;
+            showToast(toast);
             return 0;
         }
         if (!ReplyParser::isError(replyText)) {
@@ -196,7 +200,7 @@ int UiController::reply(const char *replyText, uint64_t nowMs) {
               !strcmp(replyText, "ERR running") ? T_STOP_FIRST
               : !strcmp(replyText, "ERR busy")  ? T_BUSY_UNINSTALL_LATER
                                                 : T_CANNOT_UNINSTALL,
-              target);
+              appDisplayName(target));
         queued = R_RUNNING;
         return 0;
     case R_APPROVE:
@@ -223,7 +227,7 @@ int UiController::reply(const char *replyText, uint64_t nowMs) {
             }
             textf(message, sizeof(message),
                   managerSettings() ? T_CANNOT_READ_SETTINGS : T_CANNOT_READ_APP_SETTINGS,
-                  settingsApp);
+                  appDisplayName(settingsApp));
             return 0;
         }
         if (ReplyParser::parseSettings(*this, replyText)) {
@@ -233,7 +237,7 @@ int UiController::reply(const char *replyText, uint64_t nowMs) {
             go(managerSettings() ? SettingsSections : Settings);
         }
         if (settingsUpdate && !message[0]) { // its page opens, to uninstall it
-            textf(message, sizeof(message), T_APP_NEEDS_UPDATE, settingsApp);
+            textf(message, sizeof(message), T_APP_NEEDS_UPDATE, appDisplayName(settingsApp));
         }
         if (focus >= itemCount()) {
             focus = 0;
@@ -246,21 +250,25 @@ int UiController::reply(const char *replyText, uint64_t nowMs) {
         go(Settings);
         focus = settingIndex;
         if (strcmp(replyText, "OK")) {
-            textf(message, sizeof(message), T_CANNOT_SAVE_SETTING);
+            showToast(text(T_CANNOT_SAVE_SETTING));
+        } else {
+            noteSettingSaved();
         }
         queued = R_SETTINGS;
         return 0;
     case R_UNBLOCK:
         if (!strcmp(replyText, "OK")) {
+            char toast[kTextMax + 1];
             quarantinedApp[0] = 0;
             go(Settings);
-            textf(message, sizeof(message), T_APP_UNBLOCKED, settingsApp);
+            textf(toast, sizeof(toast), T_APP_UNBLOCKED, appDisplayName(settingsApp));
+            showToast(toast);
             return 0;
         }
         if (!ReplyParser::isError(replyText)) {
             break;
         }
-        textf(message, sizeof(message), T_CANNOT_UNBLOCK, settingsApp);
+        textf(message, sizeof(message), T_CANNOT_UNBLOCK, appDisplayName(settingsApp));
         return 0;
     default:
         break;
@@ -268,32 +276,6 @@ int UiController::reply(const char *replyText, uint64_t nowMs) {
     fail(1, text(T_WORKER_PROTOCOL_ERROR));
     clearSecrets();
     return -1;
-}
-
-void UiController::abortApp(TextId why) {
-    if (selfTestAbort(*this)) { // stopped, then the self test goes on
-        return;
-    }
-    appRun = 0;
-    handover = 0;
-    launching[0] = 0;
-    const size_t i = appIndex(target);
-    mainMenu(i < appCount ? i : 0);
-    if (why == T_STOPPING_APP) { // its row says "stopping"
-        message[0] = 0;
-        textf(stopNote, sizeof(stopNote), why, target);
-    } else {
-        textf(message, sizeof(message), why, target);
-    }
-    if (target[0] && !stopping) {
-        faultStop = 1;
-        queued = R_STOP;
-    }
-}
-
-void UiController::requestFailed() {
-    fail(1, text(T_WORKER_UNAVAILABLE));
-    clearSecrets();
 }
 
 void UiController::pump(WorkerChannel &channel) {

@@ -137,7 +137,7 @@ int GuiSession::start(bool &workerStarted) {
              static_cast<unsigned>(screen_.targetHeight()),
              static_cast<unsigned>(screen_.frame().width),
              static_cast<unsigned>(screen_.frame().height));
-    shown_.setErrorMessage(text(T_STARTING));
+    shown_.setLoadingMessage(text(T_STARTING));
     UiRenderer::invalidate(); // a new frame: drawn whole
     if (drawUi(shown_)) {     // the first post makes LayerManager create the surface
         nbt_logf("first frame failed");
@@ -191,6 +191,10 @@ int GuiSession::stepWorkerAndUi() {
     language_.poll(ui_, nowMs_);
     theme_.poll(nowMs_);
     ui_.pump(channel_);
+    if (ui_.themeDirty) {
+        ui_.themeDirty = false;
+        theme_.refresh(nowMs_);
+    }
     if (gamepad_.takeHandover()) {
         handOver();
     }

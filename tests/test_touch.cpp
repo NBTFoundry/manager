@@ -220,6 +220,16 @@ static int test_gestures(void) {
     CHECK(tracker.feed(at(1, 400, 200)).kind == TouchGesture::None);
     tracker.reset();
     CHECK(tracker.feed(at(3, 400, 200)).kind == TouchGesture::None);
+    /* poll(): fires Hold live without waiting for lift, and lift emits None. */
+    CHECK(tracker.feed(at(1, 200, 200), 1000, 1500).kind == TouchGesture::None);
+    int hx = 0, hy = 0;
+    uint64_t elapsed = 0;
+    CHECK(tracker.holding(hx, hy, 1500, elapsed) && hx == 200 && hy == 200 && elapsed == 500);
+    CHECK(tracker.poll(2499, 1500).kind == TouchGesture::None);
+    g = tracker.poll(2500, 1500);
+    CHECK(g.kind == TouchGesture::Hold && g.x == 200 && g.y == 200);
+    CHECK(tracker.poll(2600, 1500).kind == TouchGesture::None);
+    CHECK(tracker.feed(at(3, 200, 200), 2700, 1500).kind == TouchGesture::None);
     return 0;
 }
 

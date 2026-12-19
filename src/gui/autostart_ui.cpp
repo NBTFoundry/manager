@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/autostart_ui.hpp"
+#include "nbt/gui/app_icons.hpp"
 
 #include "nbt/gui/reply_parser.hpp"
 #include "nbt/gui/view_builder.hpp"
@@ -41,7 +42,7 @@ int autostartReply(UiController &ui, const char *reply) {
     if (saved) {
         nbt_logf("%s starts with the car: %s", ui.settingsApp, ui.autostartPick ? "on" : "off");
     } else {
-        textf(ui.message, sizeof(ui.message), T_CANNOT_SAVE_SETTING);
+        ui.showToast(text(T_CANNOT_SAVE_SETTING));
     }
     ui.queued = R_SETTINGS; // the page as the worker now has it
     return 0;
@@ -56,7 +57,7 @@ bool autostartNote(const UiController &ui, char *out, size_t size) {
     if (ui.managerSettings() || !ui.autostart || !ui.autostartPaused) {
         return false;
     }
-    textf(out, size, T_AUTOSTART_PAUSED, ui.settingsApp);
+    textf(out, size, T_AUTOSTART_PAUSED, appDisplayName(ui.settingsApp));
     return true;
 }
 

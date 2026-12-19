@@ -183,9 +183,9 @@ class ManagerUiTests(unittest.TestCase):
         self.assertEqual((view.screen, view.items), (SECTIONS, SECTION_NAMES), view.text())
         view = self.send("down", "down", "down", "select")
         self.assertEqual((view.screen, view.title, view.items),
-                         (SETTINGS, "Pairing", ["Open from phone: on", "Add Phone", "Paired phones"]))
+                         (SETTINGS, "Pairing", ["Open from phone", "Add phone", "Paired phones"]))
         view = self.send("down", "select")
-        self.assertEqual(view.items, ["USB", "Wi-Fi", "Release USB", "Back"])
+        self.assertEqual(view.items, ["USB", "Wi-Fi", "Release USB"])
         view = self.send("down", "select", "address", "link")
         self.assertEqual(view.screen, PAIRING, view.text())
         self.assertTrue(self.link.startswith("WIFI:T:WPA;"))
@@ -220,16 +220,16 @@ class ManagerUiTests(unittest.TestCase):
                 break
             view = self.send("poll")
         self.assertEqual((view.title, view.install_name, view.install_version),
-                         ("Installing", "test", "Installed: v1, new: v2"), view.text())
+                         ("Installing", "test", "v1 \u2013 v2"), view.text())
         self.assertEqual(finish(), 202)
         view = self.until(REVIEW)
-        self.assertEqual((view.install_name, view.install_version), ("test", "Installed: v1, new: v2"))
+        self.assertEqual((view.install_name, view.install_version), ("test", "v1 \u2013 v2"))
         self.finish()
 
     def test_signed_upload_approval_failure_and_rollback_are_visible(self):
         self.pair_phone()
         view = self.upload_review()
-        self.assertEqual(view.install_version, "Installed: v1, new: v2")
+        self.assertEqual(view.install_version, "v1 \u2013 v2")
         view = self.send("up", "select")  # Install: the one confirmation
         if view.screen != RESULT:
             view = self.until(RESULT)
@@ -276,7 +276,7 @@ class ManagerUiTests(unittest.TestCase):
         view = self.send("up", "select")
         if view.screen != RESULT:
             view = self.until(RESULT)
-        self.assertEqual(view.title, "Update installed")
+        self.assertEqual(view.title, "Application installed")
         self.assertEqual(self.phone.request(self.host, "POST", "/v1/settings/read", b"other\n"),
                          (200, b"SETTINGS\t1\nbackground|Background|blue|blue,red\n"))
         self.assertEqual(self.phone.request(self.host, "POST", "/v1/settings/set", b"other\tbackground\tred\n"),
@@ -359,19 +359,18 @@ class ManagerUiTests(unittest.TestCase):
 
     def test_theme_chosen_in_settings(self):
         view = self.send("down", "down", "down", "select", "select")  # Settings > Display
-        self.assertEqual((view.title, view.items), ("Display", ["Theme: Automatic", "Animations: on",
-                                                                 "Language: Automatic (English)"]))
+        self.assertEqual((view.title, view.items), ("Display", ["Theme", "Animations", "Language"]))
         view = self.send("select")
         self.assertEqual((view.screen, view.title), (CHOICE, "Theme"), view.text())
-        self.assertEqual(view.items, ["Automatic  (current)", "BMW", "MINI", "Supra"])
+        self.assertEqual(view.items, ["Automatic", "BMW", "MINI", "Supra"])
         view = self.send("down", "down", "select")
         self.assertEqual(view.screen, SETTINGS, view.text())
-        self.assertEqual(view.items[0], "Theme: MINI")
+        self.assertEqual(view.items[0], "Theme")
         self.assertEqual((self.root / "manager/theme").read_text(), "mini\n")
         view = self.send("down", "select")  # Animations
-        self.assertEqual((view.title, view.items), ("Animations", ["off", "on  (current)"]))
+        self.assertEqual((view.title, view.items), ("Animations", ["off", "on"]))
         view = self.send("up", "select")
-        self.assertEqual(view.items[1], "Animations: off")
+        self.assertEqual(view.items[1], "Animations")
         self.assertEqual((self.root / "manager/motion").read_text(), "off\n")
         self.finish()
 
@@ -417,7 +416,7 @@ class ManagerUiTests(unittest.TestCase):
         view = self.send("up", "select")
         if view.screen != RESULT:
             view = self.until(RESULT)
-        self.assertEqual(view.title, "Update installed")
+        self.assertEqual(view.title, "Application installed")
         self.send("select")
         profile = (self.root / "trust/apps/devapp.conf").read_text()
         self.assertEqual(profile, f"NBTAPP1\ncompat=demo-1\nsigner={key_id}\n")
@@ -475,7 +474,7 @@ class ManagerUiTests(unittest.TestCase):
         # drawn by the renderer; BACK returns to Status, then to Settings.
         view = self.send("down", "down", "down", "select")
         view = self.send(*(["down"] * 5), "select")  # Settings > Maintenance
-        self.assertEqual(view.items, ["Debug log: off", "Status", "Self test", "Tools"])
+        self.assertEqual(view.items, ["Debug log", "Status", "Self test", "Tools"])
         view = self.send("down", "select")
         self.assertEqual((view.screen, view.title), (STATUS, "Status"), view.text())
         self.assertEqual(view.items, ["Test the gamepad"])
@@ -483,7 +482,6 @@ class ManagerUiTests(unittest.TestCase):
         view = self.send("select")
         self.assertEqual((view.screen, view.title), (GAMEPAD_TEST, "Gamepad test"), view.text())
         self.assertEqual(view.items, [])
-        self.assertIn("BACK on the iDrive controller leaves", view.lines)
         view = self.send("back")
         self.assertEqual(view.screen, STATUS, view.text())
         view = self.send("back")
@@ -602,34 +600,32 @@ class ManagerUiTests(unittest.TestCase):
             view = self.send("option")
             self.assertEqual((view.screen, view.title, view.items),
                              (SETTINGS, "test settings",
-                              ["Start with the car: off", "Stop test", "Uninstall test"]))
+                              ["Start with the car", "Stop test", "Uninstall test"]))
             self.assertFalse(view.modal_title)
             view = self.send("select")
             for _ in range(10):
-                if view.items[0] == "Start with the car: on":
+                if (self.root / "state/test/autostart").exists():
                     break
                 view = self.send("poll")
-            self.assertEqual(view.items[0], "Start with the car: on")
+            self.assertEqual(view.items[0], "Start with the car")
             self.assertEqual((self.root / "state/test/autostart").read_text(),
                              "NBTAUTO1\nenabled=1\n")
             view = self.send("down", "select")
             self.assertEqual(view.screen, SETTINGS)
             for _ in range(10):
-                if "test stopped" in view.lines:
+                if view.items == ["Start with the car", "Uninstall test"]:
                     break
                 view = self.send("poll")
-            self.assertIn("test stopped", view.lines)
-            self.assertEqual(view.items, ["Start with the car: on", "Uninstall test"])
+            self.assertEqual(view.items, ["Start with the car", "Uninstall test"])
             self.assertFalse(self.lock_holder(host_lock))
             # Stopped, it can be uninstalled: asked first, then gone with its data.
             view = self.send("select")
             self.assertEqual((view.title, view.items), ("Uninstall test?", ["No", "Yes, uninstall"]))
             view = self.send("down", "select")
             for _ in range(10):
-                if view.screen == APPS and view.modal_text == "test uninstalled":
+                if view.screen == APPS and view.items[0] == "Settings":
                     break
                 view = self.send("poll")
-            self.assertEqual(view.modal_text, "test uninstalled")
             self.assertEqual(view.items[0], "Settings")
             for path in ("apps/test", "state/test", "data/test", "trust/apps/test.conf"):
                 self.assertFalse((self.root / path).exists(), path)

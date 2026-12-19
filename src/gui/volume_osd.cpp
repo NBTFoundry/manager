@@ -5,6 +5,7 @@
 #include "nbt/log.h"
 #include "nbt/most_input.h"
 #include "nbt/ui/draw.hpp"
+#include "nbt/ui/motion.hpp"
 
 #include <string.h>
 #include <unistd.h>
@@ -99,6 +100,9 @@ void VolumeOsd::clearSurface() {
 /* 0..256 of the pill shows: it comes in at a volume step, stays kHideMs after
  * the last one, then fades. */
 unsigned VolumeOsd::level(uint64_t nowMs) const {
+    if (!ui::motion()) {
+        return nowMs >= hideAtMs_ ? 0u : 256u;
+    }
     const uint64_t since = nowMs > shownAtMs_ ? nowMs - shownAtMs_ : 0;
     const uint64_t in = since >= kFadeInMs ? 256u : since * 256u / kFadeInMs;
     const uint64_t past = nowMs > hideAtMs_ ? nowMs - hideAtMs_ : 0;

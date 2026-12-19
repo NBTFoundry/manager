@@ -250,13 +250,15 @@ static void test_language_screen(void) {
     CHECK(ui.screen == SettingsSections && !strcmp(v.items[0], "Display"));
     PRESS(ui, KeySelect); // Display: Language (no theme in MANAGER_SETTINGS)
     v = view(ui);
-    CHECK(ui.screen == Settings && !strcmp(v.items[0], "Language: Automatic (English)"));
+    CHECK(ui.screen == Settings && !strcmp(v.items[0], "Language") &&
+          !strcmp(v.itemValue[0], "Automatic (English)"));
     /* iDrive in German: Automatic follows it at once, the manager's own
      * settings included; the values sent stay the declared ones. */
     ui.carLanguage = LangDe;
     ui.applyLanguage();
     v = view(ui);
-    CHECK(!strcmp(v.title, "Anzeige") && !strcmp(v.items[0], "Sprache: Automatisch (Deutsch)"));
+    CHECK(!strcmp(v.title, "Anzeige") && !strcmp(v.items[0], "Sprache") &&
+          !strcmp(v.itemValue[0], "Automatisch (Deutsch)"));
     PRESS(ui, KeyBack);
     v = view(ui);
     CHECK(!strcmp(v.title, "Einstellungen") && !strcmp(v.items[3], "Kopplung") &&
@@ -267,11 +269,12 @@ static void test_language_screen(void) {
     PRESS(ui, KeyBack);
     ui.focus = SectionMaintenance;
     PRESS(ui, KeySelect);
-    CHECK(!strcmp(view(ui).items[0], "Debug-Protokoll: aus"));
+    CHECK(!strcmp(view(ui).items[0], "Debug-Protokoll") && !strcmp(view(ui).itemValue[0], "aus"));
     PRESS(ui, KeySelect); // Debug log's choices, translated
     v = view(ui);
     CHECK(ui.screen == Choice && !strcmp(v.title, "Debug-Protokoll") &&
-          !strcmp(v.items[0], "aus  (aktuell)") && !strcmp(v.items[1], "an"));
+          !strcmp(v.items[0], "aus") && !strcmp(v.itemValue[0], "aktuell") &&
+          !strcmp(v.items[1], "an"));
     PRESS(ui, KeyDown);
     PRESS(ui, KeySelect);
     CHECK(answer(ui, "SET manager debug_log on", "OK") == 0);
@@ -284,9 +287,10 @@ static void test_language_screen(void) {
     PRESS(ui, KeySelect);
     v = view(ui);
     CHECK(ui.screen == LanguagePick && ui.focus == 0 && v.itemCount == 8 &&
-          !strcmp(v.title, "Sprache") && !strcmp(v.items[0], "Automatisch (Deutsch)  (aktuell)") &&
-          !strcmp(v.items[1], "English") && !strcmp(v.items[2], "Français") &&
-          !strcmp(v.items[6], "中文") && !strcmp(v.items[7], "日本語"));
+          !strcmp(v.title, "Sprache") && !strcmp(v.items[0], "Automatisch (Deutsch)") &&
+          !strcmp(v.itemValue[0], "aktuell") && !strcmp(v.items[1], "English") &&
+          !strcmp(v.items[2], "Français") && !strcmp(v.items[6], "中文") &&
+          !strcmp(v.items[7], "日本語"));
     CHECK(!strcmp(screenName(ui.screen), "language"));
     PRESS(ui, KeyBack);
     CHECK(ui.screen == Settings && ui.focus == ui.managerEntry(EntryLanguage));
@@ -299,19 +303,20 @@ static void test_language_screen(void) {
     CHECK(answer(ui, "SET manager language fr", "OK") == 0);
     CHECK(ui.screen == Settings && ui.focus == ui.managerEntry(EntryLanguage) &&
           ui.languageChoice == LangFr && currentLanguage() == LangFr);
-    CHECK(!strcmp(view(ui).items[0], "Langue : Français"));
+    CHECK(!strcmp(view(ui).items[0], "Langue") && !strcmp(view(ui).itemValue[0], "Français"));
     ui.carLanguage = LangJa;
     ui.applyLanguage();
     CHECK(currentLanguage() == LangFr);
     /* A refused save says so and keeps the language. */
     PRESS(ui, KeySelect);
-    CHECK(ui.focus == 2 && !strcmp(view(ui).items[2], "Français  (actuel)"));
+    CHECK(ui.focus == 2 && !strcmp(view(ui).items[2], "Français") &&
+          !strcmp(view(ui).itemValue[2], "actuel"));
     PRESS(ui, KeyUp);
     PRESS(ui, KeyUp);
     PRESS(ui, KeySelect);
     CHECK(answer(ui, "SET manager language auto", "ERR settings") == 0);
     CHECK(ui.screen == Settings && ui.languageChoice == LangFr &&
-          !strcmp(view(ui).lines[0], "Impossible d'enregistrer le réglage"));
+          !strcmp(view(ui).toast, "Impossible d'enregistrer le réglage"));
     /* Automatic saved: iDrive's Japanese. */
     PRESS(ui, KeySelect);
     PRESS(ui, KeyUp);
@@ -319,12 +324,13 @@ static void test_language_screen(void) {
     PRESS(ui, KeySelect);
     CHECK(answer(ui, "SET manager language auto", "OK") == 0);
     CHECK(ui.languageChoice == kLanguageAuto && currentLanguage() == LangJa &&
-          !strcmp(view(ui).title, "表示") && !strcmp(view(ui).items[0], "言語：自動（日本語）"));
+          !strcmp(view(ui).title, "表示") && !strcmp(view(ui).items[0], "言語") &&
+          !strcmp(view(ui).itemValue[0], "自動（日本語）"));
     /* Dutch in iDrive: Automatic shows English, and says so. */
     ui.carLanguage = -1;
     ui.applyLanguage();
-    CHECK(currentLanguage() == LangEn &&
-          !strcmp(view(ui).items[0], "Language: Automatic (English)"));
+    CHECK(currentLanguage() == LangEn && !strcmp(view(ui).items[0], "Language") &&
+          !strcmp(view(ui).itemValue[0], "Automatic (English)"));
     /* Anything but OK or an error is the worker's protocol error. */
     PRESS(ui, KeySelect);
     PRESS(ui, KeySelect);

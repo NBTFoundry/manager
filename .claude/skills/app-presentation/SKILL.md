@@ -38,14 +38,17 @@ Keep the current interaction contract unless the requested design changes it:
   installation buttons; counterclockwise goes left. Keep semantic item ids and
   Cancel's default focus when changing navigation, and test against rendered
   hit areas (`tests/test_focus_order.cpp`).
-- The grid fills up to five columns per row: six apps use a row of five and
-  a second row with one app. One row uses the full available height. Empty cells are a
-  fainter tile background without an icon. Icons are 48 units (cached at 48
-  and 96 pixels, `app_icons.cpp`); a name too long for its tile takes the
-  smaller font, then scrolls while focused. Running activity uses a different
-  background from a picked-up entry and a short mark under the name; under
-  the cursor the theme's cursor stays and the mark turns white. Status text
-  stays in the bar above the icons. Keep the header settings cog light grey.
+- The grid fills up to five columns per row on wide panels (three columns on
+  800×480 at density 2): six apps use a row of five and a second row with one
+  app. Small counts cap tile width and single-row height so one to three apps do
+  not stretch across the screen. Empty grid cells are left blank. Icons are 48
+  units (cached at 48 and 96 pixels, `app_icons.cpp`) in both Icons and List
+  views; a name too long for its tile takes the smaller font, then scrolls while
+  focused. Running activity uses a green body and a top-right green dot badge
+  (bordered white when focused), distinct from a picked-up orange entry. Status
+  text stays in the bar above the icons, with contextual hints right-aligned
+  when focused on an app. The header settings cog is muted unfocused and turns
+  white on focus.
 - The kit moves the cursor, bars, dialogs and notices by itself (SDK
   `docs/ui.md`, "Motion"): `UiRenderer::prepare()` puts `motion_key()` in the
   view so the session draws while something moves. Nothing in a view may
@@ -58,12 +61,14 @@ Keep the current interaction contract unless the requested design changes it:
   the failure mark on an error (`pageArt()` in `ui_renderer.cpp`).
   Settings > Display > Animations (`motion`) stills all of it:
   `ThemeWatch` passes it to `ui::set_motion()`.
-- `src/gui/install_view.cpp` and `install_draw.cpp` keep icon, name and version
-  visible through review, progress and success, in one panel centred on the
-  page: head, a status block at its right (Install/Cancel, then the step's
-  picture with the percentage and step, then the success and OK), the notes,
-  and the steps as one bar along the bottom (`ui::draw::live_bar()`, a mark
-  at each step's end). The same panel from a phone upload's first byte to
+- `src/gui/install_view.cpp`, `install_card_helpers.cpp`, and `install_draw.cpp`
+  keep icon, name and version visible through review, progress and result, in
+  one accented card anchored at a fixed vertical baseline: head, a status block
+  at its right (Install/Cancel, then the step's picture with the percentage and
+  step, then the green OK button plus optional Open button on single-app
+  installs), the notes, a draining countdown bar on auto-closing results, and
+  the steps as one bar along the bottom (`ui::draw::live_bar()`, a rounded check
+  mark at each step's end). The same panel from a phone upload's first byte to
   the result: while the package arrives the worker's `STATUS` names it from
   its manifest (`receiving_status.cpp`, not checked yet) and the panel shows
   the installed application's icon and name; a parcel and "Receiving a

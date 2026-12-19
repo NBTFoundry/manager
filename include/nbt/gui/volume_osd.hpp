@@ -36,6 +36,7 @@ public:
         return volumeFd_;
     }
     uint64_t nextWakeMs(uint64_t nowMs) const;
+    unsigned level(uint64_t nowMs) const;
 
 private:
     VolumeOsd(const VolumeOsd &);
@@ -43,7 +44,6 @@ private:
 
     void clearSurface();
     void showPill(unsigned shown);
-    unsigned level(uint64_t nowMs) const;
 
     ScreenWindow window_;
     int volumeFd_;

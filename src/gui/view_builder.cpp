@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/view_builder.hpp"
+#include "nbt/gui/app_icons.hpp"
 #include "nbt/gui/autostart_ui.hpp"
 #include "nbt/gui/batch_ui.hpp"
 #include "nbt/gui/files_ui.hpp"
@@ -11,6 +12,8 @@
 #include "nbt/gui/settings_sections.hpp"
 #include "nbt/gui/shortcut_ui.hpp"
 #include "nbt/gui/tools_ui.hpp"
+#include "nbt/model/theme.hpp"
+#include "nbt/ui/page.hpp"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -24,13 +27,6 @@ void addItem(UiView *v, const char *label) {
     if (v->itemCount < kItems) {
         ViewBuilder::formatText(v->items[v->itemCount++], sizeof(v->items[0]), "%s", label);
     }
-}
-
-void addAction(UiView *v, const char *label) {
-    if (v->itemCount < kItems) {
-        v->itemStyle[v->itemCount] = ItemAction;
-    }
-    addItem(v, label);
 }
 
 void addText(UiView *v, TextId id, const char *a = NULL, const char *b = NULL) {
@@ -66,54 +62,6 @@ void addWrapped(UiView *v, const char *reason) {
     }
 }
 
-void buildSettings(const UiController &ui, UiView *v) {
-    const bool manager = ui.managerSettings();
-    if (manager) {
-        sectionPageView(ui, *v); // settings_sections.hpp
-        return;
-    }
-    textf(v->title, sizeof(v->title), T_APP_SETTINGS, ui.settingsApp);
-    char label[kTextMax + 1];
-    if (ui.settingsVersion[0]) {
-        textf(label, sizeof(label), T_VERSION, ui.settingsVersion);
-        addLine(v, label);
-    }
-    if (ui.message[0]) {
-        addLine(v, ui.message);
-    }
-    if (autostartNote(ui, label, sizeof(label))) {
-        addLine(v, label);
-    }
-    addText(v,
-            ui.settings.count && ui.liveSettings ? T_APPLY_NOW
-            : ui.settings.count                  ? T_APPLY_APP_NEXT
-                                                 : T_NO_SETTINGS,
-            ui.settingsApp);
-    for (size_t i = 0; i < ui.settings.count; ++i) {
-        const nbt_setting &s = ui.settings.items[i];
-        textf(label, sizeof(label), T_SETTING_ROW, settingLabel(ui, s), settingChoice(ui, s.value));
-        addItem(v, label);
-    }
-    autostartEntry(ui, label, sizeof(label)); // autostartItem()
-    addItem(v, label);
-    if (ui.stopEntry()) {
-        textf(label, sizeof(label), T_STOP_APP, ui.settingsApp);
-        addAction(v, label);
-    }
-    if (ui.unblockEntry()) {
-        textf(label, sizeof(label), T_UNBLOCK_APP, ui.settingsApp);
-        addAction(v, label);
-    }
-    if (ui.filesEntry()) { // its files, before Uninstall (filesItem)
-        addAction(v, text(T_FILES));
-    }
-    textf(label, sizeof(label), T_UNINSTALL_APP, ui.settingsApp);
-    addAction(v, label);
-    if (!v->itemCount) {
-        addAction(v, text(T_BACK));
-    }
-}
-
 // What the driver acts on: application, versions, key, fault-code clearing.
 // The approval stays bound to the package's SHA-256 (APPROVE), never shown.
 void buildReview(const UiController &ui, UiView *v) {
@@ -138,39 +86,6 @@ void buildReview(const UiController &ui, UiView *v) {
     }
     addItem(v, text(T_CANCEL));
     addItem(v, text(T_INSTALL)); // any version, older ones too
-}
-
-void buildUninstall(const UiController &ui, UiView *v) {
-    textf(v->title, sizeof(v->title), T_UNINSTALL_QUESTION, ui.settingsApp);
-    if (ui.queued == R_REMOVE || ui.outstanding == R_REMOVE) {
-        addLine(v, ui.message);
-    }
-    if (ui.phoneAction[0]) {
-        addText(v, T_REQUESTED_BY, ui.phoneName);
-    }
-    addText(v, T_UNINSTALL_DELETES, ui.settingsApp);
-    addText(v, T_CANNOT_UNDO);
-    addItem(v, text(T_NO));
-    addItem(v, text(T_YES_UNINSTALL));
-}
-
-void buildChoice(const UiController &ui, UiView *v) {
-    if (ui.settingIndex >= ui.settings.count) {
-        return;
-    }
-    const nbt_setting *s = &ui.settings.items[ui.settingIndex];
-    ViewBuilder::formatText(v->title, sizeof(v->title), "%s", settingLabel(ui, *s));
-    addText(v, ui.managerSettings() ? T_SETTINGS : T_APP_SETTINGS, ui.settingsApp);
-    for (size_t i = 0; i < s->choice_count; ++i) {
-        char label[kTextMax + 1];
-        const char *choice = settingChoice(ui, s->choices[i]);
-        if (strcmp(s->choices[i], s->value)) {
-            ViewBuilder::formatText(label, sizeof(label), "%s", choice);
-        } else {
-            textf(label, sizeof(label), T_CURRENT_CHOICE, choice);
-        }
-        addItem(v, label);
-    }
 }
 
 } // namespace
@@ -201,25 +116,26 @@ core::Status ViewBuilder::build(const UiController &ui, UiView &v) {
     const bool poll =
         !ui.queued && (ui.outstanding == R_STATUS || ui.outstanding == R_RUNNING ||
                        ui.outstanding == R_SERVICES || ui.outstanding == R_PHONE_STATUS);
-    v.busy =
-        (ui.inputBusy() && !poll) || ui.stopping || ui.screen == Loading || ui.screen == Progress;
+    v.busy = (ui.inputBusy() && !poll) || ui.stopping || ui.screen == Progress;
     switch (ui.screen) {
     case Loading:
-        formatText(v.title, sizeof(v.title), "NBT App Manager %s", ui.version);
+        formatText(v.title, sizeof(v.title), "NBT App Manager");
         addText(&v, T_LOADING_APPS);
+        v.spinner = 1;
+        v.busy = 0;
         break;
     case Apps:
     case Restarting: // the list behind the restart's dialog (restart_ui.hpp)
         appMenuView(ui, v);
         break;
     case Settings:
-        buildSettings(ui, &v);
+        settingsPageView(ui, v);
         break;
     case Uninstall:
-        buildUninstall(ui, &v);
+        uninstallPageView(ui, v);
         break;
     case Choice:
-        buildChoice(ui, &v);
+        choicePageView(ui, v);
         break;
     case LanguagePick:
         languageView(ui, v);
@@ -291,18 +207,38 @@ core::Status ViewBuilder::build(const UiController &ui, UiView &v) {
               : ui.resultKind    ? T_TOOLS
                                  : T_INSTALL_OR_UPDATE);
         if (v.installCard) {
-            textf(v.title, sizeof(v.title), T_UPDATE_INSTALLED);
+            textf(v.title, sizeof(v.title),
+                  ui.review.installed[0] ? T_UPDATE_INSTALLED : T_W_APP_INSTALLED);
         }
         if (!v.installCard) {
             addLine(&v, ui.message);
             addWrapped(&v, ui.detail);
         }
+        v.resultLaunch = ui.resultCanLaunch();
         addItem(&v, text(ui.screen == Result ? T_OK : (ui.fatal ? T_CLOSE : T_RETRY)));
+        if (v.resultLaunch) {
+            addItem(&v, text(T_OPEN_APP));
+        }
+        if (resultCloses(ui)) {
+            textf(v.hint, sizeof(v.hint), T_RESULT_AUTO_CLOSE);
+        }
         break;
     }
     const size_t focus =
         ui.screen == Settings && ui.managerSettings() ? sectionsVisibleFocus(ui) : ui.focus;
     v.focus = (v.itemCount && focus < v.itemCount) ? focus : 0;
+    if (ui.screen == Choice && ui.managerSettings() && ui.settingIndex < ui.settings.count &&
+        !strcmp(ui.settings.items[ui.settingIndex].key, "theme") &&
+        v.focus < ui.settings.items[ui.settingIndex].choice_count) {
+        int themeChoice = model::kThemeAuto;
+        if (model::themeSettingParse(ui.settings.items[ui.settingIndex].choices[v.focus],
+                                     themeChoice)) {
+            v.theme = model::themeEffective(themeChoice, currentCarTheme());
+        }
+    }
+    if (ui.toastText[0] && ui.clockMs < ui.toastUntilMs) {
+        formatText(v.toast, sizeof(v.toast), "%s", ui.toastText);
+    }
     screenMotion(ui, v);
     return core::Status();
 }

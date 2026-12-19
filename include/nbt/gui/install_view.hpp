@@ -15,6 +15,7 @@ namespace draw {
  * (nbt/ui/draw.hpp) under the page's title: a ui::Custom of the renderer's.
  * Its picture plays by itself (ui::draw::play). */
 int installCard(const ui::DrawContext &where, const UiView &view);
+uint32_t installCardKey(const UiView &view);
 void resetInstallHits();
 int installItemAt(int x, int y);
 } // namespace draw

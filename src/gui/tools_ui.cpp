@@ -79,7 +79,9 @@ void toolsView(const UiController &ui, UiView &v) {
         ViewBuilder::formatText(v.lines[v.lineCount++], sizeof(v.lines[0]), "%s",
                                 text(T_SSH_UNTIL_RESTART));
         textf(v.items[v.itemCount++], sizeof(v.items[0]), T_NO);
+        v.itemStyle[v.itemCount] = ItemAction;
         textf(v.items[v.itemCount++], sizeof(v.items[0]), T_ENABLE_SSH);
+        v.confirmCard = true;
         return;
     }
     textf(v.title, sizeof(v.title), T_TOOLS);

@@ -7,6 +7,7 @@
 #include "nbt/gui/view_builder.hpp"
 #include "nbt/gui/worker_text.hpp"
 #include "nbt/install_progress.h"
+#include "nbt/ui/page.hpp"
 
 #include <stdio.h>
 #include <string.h>
@@ -139,12 +140,11 @@ void batchProgress(UiController &ui, const WorkerStatus &s) {
 }
 
 int batchReviewPress(UiController &ui, Key key) {
-    const size_t rows = ui.batchRows();
-    if (key == KeyBack || ui.focus == rows || !ui.batch.count) {
+    if (key == KeyBack || ui.focus == 0 || !ui.batch.count) {
         ui.leaveSession(text(T_UPDATE_REJECTED));
         return 1;
     }
-    if (ui.focus < rows) {
+    if (ui.focus >= 2) {
         return 1; // a package's row: nothing to do
     }
     if (!ReplyParser::samePackage(ui.status, ui.review)) {
@@ -180,11 +180,17 @@ void batchReviewView(const UiController &ui, UiView &v) {
             line(v, T_BATCH_LEFT_OUT, e.app[0] ? displayName(e.app) : "-", reason);
         }
     }
+    char devs[kTextMax + 1] = {};
     for (unsigned i = 0; i < list.count; ++i) {
         const BatchItem &e = list.items[i];
         if (e.kept && e.developer[0]) {
-            line(v, T_BATCH_DEVELOPER, displayName(e.app), e.developer);
+            const size_t used = strlen(devs);
+            ViewBuilder::formatText(devs + used, sizeof(devs) - used, "%s%s: %s", used ? " · " : "",
+                                    displayName(e.app), e.developer);
         }
+    }
+    if (devs[0] && v.lineCount < kLines) {
+        ViewBuilder::formatText(v.lines[v.lineCount++], sizeof(v.lines[0]), "%s", devs);
     }
     for (unsigned i = 0; i < list.count; ++i) {
         const BatchItem &e = list.items[i];
@@ -196,19 +202,7 @@ void batchReviewView(const UiController &ui, UiView &v) {
             reviewPermissions(added, true, &v);
         }
     }
-    for (unsigned i = 0; i < list.count; ++i) {
-        const BatchItem &e = list.items[i];
-        if (!e.kept) {
-            continue;
-        }
-        if (e.installed[0]) {
-            textf(versions, sizeof(versions), T_BATCH_VERSIONS, e.installed, e.version);
-        } else {
-            snprintf(versions, sizeof(versions), "%s", e.version);
-        }
-        textf(label, sizeof(label), T_BATCH_ROW, displayName(e.app), versions);
-        item(v, label);
-    }
+    // Actions at the top so Install all is always reachable without scrolling.
     item(v, text(T_CANCEL));
     if (list.count) {
         snprintf(count, sizeof(count), "%u", static_cast<unsigned>(ui.batchRows()));
@@ -217,6 +211,24 @@ void batchReviewView(const UiController &ui, UiView &v) {
             v.itemStyle[v.itemCount] = ItemAction;
         }
         item(v, label);
+    }
+    for (unsigned i = 0; i < list.count && v.itemCount < kItems; ++i) {
+        const BatchItem &e = list.items[i];
+        if (!e.kept) {
+            continue;
+        }
+        if (e.installed[0]) {
+            ViewBuilder::formatText(versions, sizeof(versions), "%s \xE2\x80\x93 %s", e.installed,
+                                    e.version);
+        } else {
+            snprintf(versions, sizeof(versions), "%s", e.version);
+        }
+        const size_t idx = v.itemCount;
+        ViewBuilder::formatText(v.itemValue[idx], sizeof(v.itemValue[0]), "%s", versions);
+        if (e.newPermissions) {
+            v.itemFlags[idx] = ui::kItemWarn;
+        }
+        item(v, displayName(e.app));
     }
 }
 

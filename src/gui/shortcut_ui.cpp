@@ -5,6 +5,7 @@
 #include "nbt/gui/view_builder.hpp"
 #include "nbt/log.h"
 #include "nbt/model/plugin_texts.hpp"
+#include "nbt/ui/page.hpp"
 #include "nbt/util.h"
 #include <stdio.h>
 #include <string.h>
@@ -196,7 +197,7 @@ int shortcutReply(UiController &ui, int kind, const char *reply) {
         nbt_logf("App shortcuts: %s | %s | %s", ui.shortcutApps[0], ui.shortcutApps[1],
                  ui.shortcutApps[2]);
     } else {
-        textf(ui.message, sizeof(ui.message), T_CANNOT_SAVE_SETTING);
+        ui.showToast(text(T_CANNOT_SAVE_SETTING));
     }
     return 0;
 }
@@ -220,9 +221,11 @@ void shortcutView(const UiController &ui, UiView &v) {
         for (size_t i = 0; i < kShortcutEntries; ++i) {
             snprintf(number, sizeof(number), "%u", static_cast<unsigned>(i + 1));
             name(ui.shortcutApps[i], app, sizeof(app));
-            textf(label, sizeof(label), T_SHORTCUT_ROW, number,
-                  app[0] ? app : text(T_SHORTCUT_EMPTY));
-            ViewBuilder::formatText(v.items[v.itemCount++], sizeof(v.items[0]), "%s", label);
+            textf(v.items[v.itemCount], sizeof(v.items[0]), T_SHORTCUT_SLOT_LABEL, number);
+            ViewBuilder::formatText(v.itemValue[v.itemCount], sizeof(v.itemValue[0]), "%s",
+                                    app[0] ? app : text(T_SHORTCUT_EMPTY));
+            v.itemFlags[v.itemCount] = ui::kItemNav | (app[0] ? ui::kItemOk : 0);
+            ++v.itemCount;
         }
         return;
     }
@@ -242,12 +245,13 @@ void shortcutView(const UiController &ui, UiView &v) {
             const int other = slotOf(ui, id);
             name(id, app, sizeof(app));
             snprintf(number, sizeof(number), "%d", other + 1);
-            if (other < 0) {
-                ViewBuilder::formatText(label, sizeof(label), "%s", app);
-            } else if (static_cast<size_t>(other) == ui.shortcutSlot) {
-                textf(label, sizeof(label), T_CURRENT_CHOICE, app);
-            } else {
-                textf(label, sizeof(label), T_SHORTCUT_ELSEWHERE, app, number);
+            ViewBuilder::formatText(label, sizeof(label), "%s", app);
+            if (other >= 0 && static_cast<size_t>(other) == ui.shortcutSlot) {
+                textf(v.itemValue[v.itemCount], sizeof(v.itemValue[0]), T_CURRENT_TAG);
+                v.itemFlags[v.itemCount] = ui::kItemOk;
+            } else if (other >= 0) {
+                textf(v.itemValue[v.itemCount], sizeof(v.itemValue[0]), T_SHORTCUT_SLOT_TAG,
+                      number);
             }
         }
         ViewBuilder::formatText(v.items[v.itemCount++], sizeof(v.items[0]), "%s", label);

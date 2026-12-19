@@ -17,8 +17,9 @@ bool languagePress(UiController &ui, Key key);
 bool languageRequest(const UiController &ui, int kind, Request &request);
 int languageReply(UiController &ui, const char *reply);
 void languageView(const UiController &ui, UiView &view);
-/* The Settings row: "Language: Automatic (Deutsch)". */
+/* The Settings row: "Language: Automatic (Deutsch)", and its value alone. */
 void languageEntry(const UiController &ui, char *out, size_t size);
+void languageValue(const UiController &ui, char *out, size_t size);
 const char *settingLabel(const UiController &ui, const nbt_setting &setting);
 const char *settingChoice(const UiController &ui, const char *choice);
 

@@ -190,6 +190,7 @@ static void sim_theme(const char *value) {
     if (index >= 0) {
         strcpy(manager_settings.items[index].value, nbt::model::themeSettingCode(choice));
     }
+    nbt::gui::setCurrentCarTheme(car);
     nbt::gui::setCurrentTheme(nbt::model::themeEffective(choice, car));
 }
 

@@ -287,7 +287,9 @@ int filesReply(UiController &ui, int kind, const char *reply, uint64_t now) {
         if (error) {
             textf(ui.message, sizeof(ui.message), T_CANNOT_DELETE_FILE, f.names[f.selected]);
         } else {
-            textf(ui.message, sizeof(ui.message), T_FILE_DELETED, f.names[f.selected]);
+            char toast[kTextMax + 1];
+            textf(toast, sizeof(toast), T_FILE_DELETED, f.names[f.selected]);
+            ui.showToast(toast);
         }
         firstPage(ui);
         return 0;

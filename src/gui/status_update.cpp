@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/status_update.hpp"
+#include "nbt/gui/app_icons.hpp"
 #include "nbt/gui/batch_ui.hpp"
 #include "nbt/gui/reply_parser.hpp"
 #include "nbt/gui/view_builder.hpp"
@@ -72,7 +73,7 @@ void receivingUpdate(UiController &ui, const WorkerStatus &s) {
         ui.review = s;
         ui.installStep = NBT_STEP_DECOMPRESS;
         ui.stepPercent = 0;
-        textf(ui.message, sizeof(ui.message), T_INSTALLING_APP, s.app, s.proposed);
+        textf(ui.message, sizeof(ui.message), T_INSTALLING_APP, appDisplayName(s.app), s.proposed);
         ui.detail[0] = 0;
         return;
     }
@@ -123,11 +124,14 @@ void updateUiStatus(UiController &ui) {
         }
         if (s.state == W_FAILED) {
             if (ui.screen == Settings || stopShown) {
-                textf(ui.message, sizeof(ui.message), T_CANNOT_STOP, ui.target);
+                textf(ui.message, sizeof(ui.message), T_CANNOT_STOP, appDisplayName(ui.target));
             }
         } else if (!strcmp(s.message, "Application stopped")) {
             if (ui.screen == Settings) {
-                textf(ui.message, sizeof(ui.message), T_APP_STOPPED, ui.target);
+                char toast[kTextMax + 1];
+                textf(toast, sizeof(toast), T_APP_STOPPED, appDisplayName(ui.target));
+                ui.message[0] = 0;
+                ui.showToast(toast);
             } else if (stopShown) {
                 ui.message[0] = 0; // on the menu, its row no longer says "running"
             }
@@ -197,7 +201,8 @@ void updateUiStatus(UiController &ui) {
         }
         if (s.state == W_INSTALLED && ours) {
             if (strcmp(s.app, "manager")) {
-                ui.showResult(text(T_UPDATE_INSTALLED), s.installed);
+                ui.showResult(text(ui.review.installed[0] ? T_UPDATE_INSTALLED : T_W_APP_INSTALLED),
+                              s.installed);
             } else { // "NBT Manager <version> starts in a moment": the GUI ends then
                 char why[sizeof(ui.detail)];
                 workerText(why, sizeof(why), s.message);

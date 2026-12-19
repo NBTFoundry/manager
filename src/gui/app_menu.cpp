@@ -233,7 +233,7 @@ bool AppMenu::press(UiController &ui, Key key) {
             if (pickedFrom_ != focus) {
                 remember(ui);
                 if (!save()) {
-                    ui.setNotice(text(T_CANNOT_SAVE_SETTING));
+                    ui.showToast(text(T_CANNOT_SAVE_SETTING));
                 }
             }
             pickedFrom_ = kAppsMax;
@@ -259,7 +259,7 @@ bool AppMenu::press(UiController &ui, Key key) {
     ui.holding = 0;
     icons_ = !icons_;
     if (!save()) {
-        ui.setNotice(text(T_CANNOT_SAVE_SETTING));
+        ui.showToast(text(T_CANNOT_SAVE_SETTING));
     }
     return true;
 }

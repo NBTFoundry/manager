@@ -26,6 +26,10 @@ const int32_t kWidth = 236, kHeight = 34, kEdge = 2, kStrip = 3, kPad = 10, kIco
 const lv_point_precise_t kSpeaker[] = {{1, 6}, {4, 6}, {8, 2}, {8, 14}, {4, 10}, {1, 10}, {1, 6}};
 const lv_point_precise_t kSpeaker2[] = {{2, 12}, {8, 12}, {16, 4}, {16, 28},
                                         {8, 20}, {2, 20}, {2, 12}};
+const lv_point_precise_t kMuteA[] = {{11, 5}, {16, 11}};
+const lv_point_precise_t kMuteB[] = {{16, 5}, {11, 11}};
+const lv_point_precise_t kMuteA2[] = {{22, 10}, {32, 22}};
+const lv_point_precise_t kMuteB2[] = {{32, 10}, {22, 22}};
 
 bool wave(lv_obj_t *parent, int32_t cx, int32_t cy, int32_t r, uint32_t color) {
     lv_obj_t *arc = lv_arc_create(parent);
@@ -49,18 +53,33 @@ bool wave(lv_obj_t *parent, int32_t cx, int32_t cy, int32_t r, uint32_t color) {
 
 /* The speaker, kIcon wide, its middle at height `cy`: the waves grow with the
  * volume, none when it is off. */
-bool speaker(lv_obj_t *parent, int32_t x, int32_t cy, uint32_t color, int pct) {
+bool speaker(lv_obj_t *parent, int32_t x, int32_t cy, uint32_t color, uint32_t muteColor, int pct) {
     lv_obj_t *shape = lv_line_create(parent);
     if (!shape) {
         return false;
     }
-    lv_line_set_points(shape, ui::draw::density() >= 2 ? kSpeaker2 : kSpeaker,
-                       sizeof(kSpeaker) / sizeof(kSpeaker[0]));
+    const bool hi = ui::draw::density() >= 2;
+    lv_line_set_points(shape, hi ? kSpeaker2 : kSpeaker, sizeof(kSpeaker) / sizeof(kSpeaker[0]));
     lv_obj_set_pos(shape, x, cy - px(8));
     lv_obj_set_style_line_width(shape, px(2), 0);
     lv_obj_set_style_line_color(shape, lv_color_hex(color), 0);
     lv_obj_set_style_line_rounded(shape, true, 0);
-    return (pct <= 0 || wave(parent, x + px(9), cy, px(5), color)) &&
+    if (pct <= 0) {
+        const lv_point_precise_t *const lines[2] = {hi ? kMuteA2 : kMuteA, hi ? kMuteB2 : kMuteB};
+        for (size_t i = 0; i < 2; ++i) {
+            lv_obj_t *slash = lv_line_create(parent);
+            if (!slash) {
+                return false;
+            }
+            lv_line_set_points(slash, lines[i], 2);
+            lv_obj_set_pos(slash, x, cy - px(8));
+            lv_obj_set_style_line_width(slash, px(2), 0);
+            lv_obj_set_style_line_color(slash, lv_color_hex(muteColor), 0);
+            lv_obj_set_style_line_rounded(slash, true, 0);
+        }
+        return true;
+    }
+    return wave(parent, x + px(9), cy, px(5), color) &&
            (pct < 50 || wave(parent, x + px(9), cy, px(9), color));
 }
 
@@ -93,7 +112,7 @@ bool build(lv_obj_t *screen, const ui::Palette &c, const ui::Fonts &fonts, int p
     lv_obj_t *number = ui::draw::label(panel, figure, fonts.item, c.foreground, figureX,
                                        (inner - line) / 2, px(kFigure));
     if (!number || !box(panel, 0, 0, strip, inner, c.accent, LV_OPA_COVER, 0) ||
-        !speaker(panel, strip + pad, inner / 2, c.foreground, pct) ||
+        !speaker(panel, strip + pad, inner / 2, pct <= 0 ? c.muted : c.foreground, c.accent, pct) ||
         ui::draw::bar_to(c, panel, barX, (inner - px(ui::draw::kBarHeight)) / 2,
                          figureX - pad - barX, pct * 10)) {
         return false;

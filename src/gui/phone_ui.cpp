@@ -17,7 +17,7 @@ bool phonePress(UiController &ui, Key key) {
         return true;
     }
     if (ui.screen == PairMethod) {
-        if (key == KeyBack || ui.focus == 3) {
+        if (key == KeyBack) {
             ui.go(Settings);
         } else if (ui.focus == 2) {
             ui.queued = R_PHONE_USB_OFF;

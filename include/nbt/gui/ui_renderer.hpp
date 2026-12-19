@@ -26,6 +26,9 @@ public:
     static void invalidate();
     /* The item of the last frame's list at a point of the frame, or -1. */
     static int itemAt(int x, int y);
+    enum DialogHit { DialogNone, DialogItem, DialogOutside };
+    static DialogHit dialogAt(int x, int y, size_t &index);
+    static bool inAppsStatusBand(int x, int y, int frameHeight);
     /* That list's row height in frame pixels (a usual one without a list). */
     static int rowHeight();
 };

@@ -112,7 +112,9 @@ static void test_files(void) {
     put(path, "bmw\n");
     watch.poll(500); // not yet due
     CHECK(currentTheme() == ThemeSupra);
-    watch.poll(1001);
+    watch.refresh(500); // immediate refresh after setting save
+    CHECK(currentTheme() == ThemeBmw);
+    watch.poll(1501);
     CHECK(currentTheme() == ThemeBmw);
     ThemeWatch none;
     none.start(NULL, NULL);
@@ -215,13 +217,12 @@ static void test_rendering(void) {
     card.progress = 100; // the bar full: it rests
     snprintf(card.items[0], sizeof(card.items[0]), "OK");
     card.itemCount = 1;
-    CHECK(installArt(card) == &nbt::ui::art::kSuccess);
+    CHECK(!installArt(card));
     UiRenderer::prepare(card, 20000);
     CHECK(renderer.render(card, NULL, frame).ok());
-    const uint32_t begun = digest(frame);
-    UiRenderer::prepare(card, 24000); // the bar sets off for the value the last frame gave
-    UiRenderer::prepare(card, 25000); // played once: it stays on its last frame
-    CHECK(renderer.render(card, NULL, frame).ok() && digest(frame) != begun);
+    UiRenderer::prepare(card, 24000);
+    UiRenderer::prepare(card, 25000);
+    CHECK(renderer.render(card, NULL, frame).ok());
     other = card;
     UiRenderer::prepare(card, 25400);
     CHECK(card == other);

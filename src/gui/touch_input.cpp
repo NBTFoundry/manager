@@ -111,7 +111,32 @@ void TouchTracker::configure(int stepPx, int slopPx, int backPx) {
 }
 
 void TouchTracker::reset() {
-    down_ = dragging_ = swiped_ = false;
+    down_ = dragging_ = swiped_ = holdFired_ = false;
+}
+
+TouchGesture TouchTracker::poll(uint64_t nowMs, unsigned holdMs) {
+    TouchGesture gesture = {TouchGesture::None, 0, 0, 0};
+    if (!down_ || dragging_ || swiped_ || holdFired_ || !holdMs || nowMs < startMs_ ||
+        nowMs - startMs_ < holdMs || distance(lastX_, startX_) > slopPx_ ||
+        distance(lastY_, startY_) > slopPx_) {
+        return gesture;
+    }
+    holdFired_ = true;
+    gesture.kind = TouchGesture::Hold;
+    gesture.x = startX_;
+    gesture.y = startY_;
+    return gesture;
+}
+
+bool TouchTracker::holding(int &x, int &y, uint64_t nowMs, uint64_t &elapsedMs) const {
+    if (!down_ || dragging_ || swiped_ || holdFired_ || distance(lastX_, startX_) > slopPx_ ||
+        distance(lastY_, startY_) > slopPx_) {
+        return false;
+    }
+    x = startX_;
+    y = startY_;
+    elapsedMs = nowMs >= startMs_ ? nowMs - startMs_ : 0;
+    return true;
 }
 
 TouchGesture TouchTracker::feed(const TouchSample &sample, uint64_t nowMs, unsigned holdMs) {
@@ -126,7 +151,7 @@ TouchGesture TouchTracker::feed(const TouchSample &sample, uint64_t nowMs, unsig
     if (!down_) {
         if (lead) { // a finger went down (or its first sample was missed)
             down_ = true;
-            dragging_ = swiped_ = false;
+            dragging_ = swiped_ = holdFired_ = false;
             id_ = lead->id;
             startMs_ = nowMs;
             startX_ = lastX_ = lead->x;
@@ -140,6 +165,10 @@ TouchGesture TouchTracker::feed(const TouchSample &sample, uint64_t nowMs, unsig
             lastY_ = lead->y;
         }
         down_ = false;
+        if (holdFired_) {
+            holdFired_ = false;
+            return gesture;
+        }
         if (!dragging_ && !swiped_ && distance(lastX_, startX_) <= slopPx_ &&
             distance(lastY_, startY_) <= slopPx_) {
             gesture.kind = holdMs && nowMs >= startMs_ && nowMs - startMs_ >= holdMs

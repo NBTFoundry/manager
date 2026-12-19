@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+#include "nbt/gui/app_icons.hpp"
 #include "nbt/gui/autostart_ui.hpp"
 #include "nbt/gui/batch_ui.hpp"
 #include "nbt/gui/files_ui.hpp"
@@ -63,9 +64,10 @@ int UiController::press(Key key) {
     const size_t items = itemCount();
     if (key == KeyUp || key == KeyDown) {
         holding = 0;
-        // Review draws Install (1) to the left of the default Cancel (0).
-        // A batch's review is a list: rows, Cancel, Install all.
-        const bool previous = (key == KeyUp) != (screen == Review && !inBatch());
+        // Review draws Install (1) left of Cancel (0); Result draws Open (1) left of OK (0).
+        const bool flipped =
+            (screen == Review && !inBatch()) || (screen == Result && resultCanLaunch());
+        const bool previous = (key == KeyUp) != flipped;
         if (previous && focus > 0) {
             --focus;
             return 1;
@@ -118,7 +120,7 @@ int UiController::press(Key key) {
             strcpy(target, settingsApp);
             faultStop = 0;
             queued = R_STOP;
-            textf(message, sizeof(message), T_STOPPING_APP, target);
+            textf(message, sizeof(message), T_STOPPING_APP, appDisplayName(target));
             memcpy(stopNote, message, sizeof(stopNote));
             return 1;
         }
@@ -169,7 +171,7 @@ int UiController::press(Key key) {
         }
         strcpy(target, settingsApp);
         queued = R_REMOVE;
-        textf(message, sizeof(message), T_UNINSTALLING_APP, target);
+        textf(message, sizeof(message), T_UNINSTALLING_APP, appDisplayName(target));
         return 1;
     case Review:
         if (inBatch()) {
@@ -194,10 +196,23 @@ int UiController::press(Key key) {
         installStep = strcmp(review.app, "manager") ? NBT_STEP_DECOMPRESS : NBT_STEP_MOVE;
         stepPercent = 0;
         queued = R_APPROVE;
-        textf(message, sizeof(message), T_INSTALLING_APP, review.app, review.proposed);
+        textf(message, sizeof(message), T_INSTALLING_APP, appDisplayName(review.app),
+              review.proposed);
         detail[0] = 0;
         return 1;
     case Result:
+        if (key == KeySelect && resultCanLaunch() && focus == 1) {
+            char openApp[kIdMax + 1];
+            memcpy(openApp, review.app, sizeof(openApp));
+            mainMenu(appIndex(openApp));
+            strcpy(target, openApp);
+            strcpy(launching, openApp);
+            launchMs = clockMs;
+            launchSinceMs = clockMs + kLaunchShowMs;
+            queued = R_START;
+            message[0] = 0;
+            return 1;
+        }
         queued = R_LIST; // an installation may have added an application
         mainMenu(appCount);
         message[0] = 0;

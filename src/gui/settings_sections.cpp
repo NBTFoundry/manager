@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/settings_sections.hpp"
 
+#include "nbt/gui/app_icons.hpp"
 #include "nbt/gui/language_ui.hpp"
 #include "nbt/gui/view_builder.hpp"
+#include "nbt/ui/page.hpp"
 
 #include <string.h>
 
@@ -30,34 +32,101 @@ const TextId kNames[kSettingsSections] = {T_SECTION_DISPLAY, T_SECTION_CONTROLLE
                                           T_SECTION_SOUND,   T_SECTION_PHONE,
                                           T_SHORTCUTS,       T_SECTION_MAINTENANCE};
 
-// One more of a section's values: ", " before it (the catalogue trims the
-// space), or the Chinese and Japanese one.
+// " · " on Latin locales, or the locale's own separator on CJK.
 void append(char *out, size_t size, const char *value) {
-    const char *separator = text(T_PERM_SEPARATOR);
-    const bool spaced = static_cast<unsigned char>(separator[0]) < 0x80;
+    if (!value || !value[0]) {
+        return;
+    }
+    const char *raw = text(T_PERM_SEPARATOR);
+    const bool latin = static_cast<unsigned char>(raw[0]) < 0x80;
     const size_t used = strlen(out);
-    ViewBuilder::formatText(out + used, size - used, "%s%s%s", used ? separator : "",
-                            used && spaced ? " " : "", value);
+    ViewBuilder::formatText(out + used, size - used, "%s%s", used ? (latin ? " · " : raw) : "",
+                            value);
 }
 
-// What a section holds, at its row's right end: what is chosen, what is on.
+// What a section holds, at its row's right end.
 void summary(const UiController &ui, int section, char *out, size_t size) {
-    for (size_t i = 0; i < ui.settings.count; ++i) {
-        const nbt_setting &s = ui.settings.items[i];
-        if (keySection(s.key) != section || !strcmp(s.value, "off")) {
-            continue;
-        }
-        int theme = model::kThemeAuto; // Automatic: the one it gives
-        const bool followed = !strcmp(s.key, "theme") && model::themeSettingParse(s.value, theme) &&
-                              theme == model::kThemeAuto && model::themeName(currentTheme());
-        append(out, size,
-               followed                ? model::themeName(currentTheme())
-               : strcmp(s.value, "on") ? settingChoice(ui, s.value)
-                                       : settingLabel(ui, s));
-    }
+    out[0] = 0;
     if (section == SectionDisplay) {
+        for (size_t i = 0; i < ui.settings.count; ++i) {
+            const nbt_setting &s = ui.settings.items[i];
+            if (!strcmp(s.key, "theme")) {
+                int theme = model::kThemeAuto;
+                const bool followed = model::themeSettingParse(s.value, theme) &&
+                                      theme == model::kThemeAuto &&
+                                      model::themeName(currentTheme());
+                append(out, size,
+                       followed ? model::themeName(currentTheme()) : settingChoice(ui, s.value));
+            }
+        }
         append(out, size,
                model::languageName(model::languageEffective(ui.languageChoice, ui.carLanguage)));
+        for (size_t i = 0; i < ui.settings.count; ++i) {
+            const nbt_setting &s = ui.settings.items[i];
+            if (!strcmp(s.key, "motion") && !strcmp(s.value, "off")) {
+                char offText[kTextMax + 1];
+                textf(offText, sizeof(offText), T_SETTING_ROW, settingLabel(ui, s),
+                      settingChoice(ui, s.value));
+                append(out, size, offText);
+            }
+        }
+        return;
+    }
+    if (section == SectionController) {
+        for (size_t i = 0; i < ui.settings.count; ++i) {
+            const nbt_setting &s = ui.settings.items[i];
+            if (keySection(s.key) == section && !strcmp(s.value, "on")) {
+                append(out, size, settingLabel(ui, s));
+            }
+        }
+        if (!out[0]) {
+            append(out, size, text(T_DEFAULT_VALUE));
+        }
+        return;
+    }
+    if (section == SectionSound) {
+        for (size_t i = 0; i < ui.settings.count; ++i) {
+            const nbt_setting &s = ui.settings.items[i];
+            if (keySection(s.key) == section) {
+                append(out, size, settingChoice(ui, s.value));
+            }
+        }
+        return;
+    }
+    if (section == SectionPhone) {
+        if (ui.phoneLink == PhoneLinkWifi) {
+            append(out, size, text(T_PAIR_WIFI));
+        } else if (ui.phoneLink == PhoneLinkUsb) {
+            append(out, size, text(T_PAIR_USB));
+        }
+        for (size_t i = 0; i < ui.settings.count; ++i) {
+            const nbt_setting &s = ui.settings.items[i];
+            if (keySection(s.key) == section && !strcmp(s.value, "on") && !out[0]) {
+                append(out, size, settingLabel(ui, s));
+            }
+        }
+        if (!out[0]) {
+            append(out, size, text(T_DEFAULT_VALUE));
+        }
+        return;
+    }
+    if (section == SectionShortcuts) {
+        for (size_t i = 0; i < kShortcutEntries; ++i) {
+            if (ui.shortcutApps[i][0]) {
+                append(out, size, appDisplayName(ui.shortcutApps[i]));
+            }
+        }
+        if (!out[0]) {
+            append(out, size, text(T_DEFAULT_VALUE));
+        }
+        return;
+    }
+    append(out, size, ui.version);
+    for (size_t i = 0; i < ui.settings.count; ++i) {
+        const nbt_setting &s = ui.settings.items[i];
+        if (keySection(s.key) == section && !strcmp(s.value, "on")) {
+            append(out, size, settingLabel(ui, s));
+        }
     }
 }
 
@@ -119,6 +188,22 @@ size_t sectionsVisibleFocus(const UiController &ui) {
 
 bool sectionsPress(UiController &ui, Key key) {
     if (ui.screen == SettingsSections) {
+        if (ui.resetOrderConfirm) {
+            if (key == KeyUp && ui.resetOrderFocus > 0) {
+                --ui.resetOrderFocus;
+            } else if (key == KeyDown && ui.resetOrderFocus == 0) {
+                ++ui.resetOrderFocus;
+            } else if (key == KeyBack || (key == KeySelect && ui.resetOrderFocus == 0)) {
+                ui.resetOrderConfirm = false;
+                ui.resetOrderFocus = 0;
+            } else if (key == KeySelect) {
+                ui.resetOrderConfirm = false;
+                ui.resetOrderFocus = 0;
+                ui.showToast(
+                    text(ui.appMenu.reset(ui) ? T_APP_ORDER_RESET : T_CANNOT_SAVE_SETTING));
+            }
+            return true;
+        }
         if (key == KeyUp || key == KeyDown) {
             return false; // the list's own steps
         }
@@ -127,8 +212,8 @@ bool sectionsPress(UiController &ui, Key key) {
         } else if (key == KeySelect && ui.focus < kSettingsSections) {
             openSection(ui, static_cast<int>(ui.focus));
         } else if (key == KeySelect && ui.appMenu.enabled() && ui.focus == kSettingsSections) {
-            textf(ui.message, sizeof(ui.message),
-                  ui.appMenu.reset(ui) ? T_APP_ORDER_RESET : T_CANNOT_SAVE_SETTING);
+            ui.resetOrderConfirm = true;
+            ui.resetOrderFocus = 0;
         }
         return true;
     }
@@ -162,7 +247,8 @@ void sectionsView(const UiController &ui, UiView &v) {
     textf(v.title, sizeof(v.title), T_SETTINGS);
     for (int i = 0; i < kSettingsSections; ++i) {
         if (v.itemCount < kItems) {
-            v.itemStyle[v.itemCount] = ItemAction;
+            v.itemStyle[v.itemCount] = ItemEntry;
+            v.itemFlags[v.itemCount] = ui::kItemNav;
             summary(ui, i, v.itemValue[v.itemCount], sizeof(v.itemValue[0]));
             textf(v.items[v.itemCount++], sizeof(v.items[0]), kNames[i]);
         }
@@ -173,6 +259,15 @@ void sectionsView(const UiController &ui, UiView &v) {
     }
     if (ui.message[0]) {
         ViewBuilder::formatText(v.lines[v.lineCount++], sizeof(v.lines[0]), "%s", ui.message);
+    }
+    if (ui.resetOrderConfirm) {
+        v.modal.shown = 1;
+        textf(v.modal.title, sizeof(v.modal.title), T_RESET_ORDER_QUESTION);
+        textf(v.modal.text, sizeof(v.modal.text), T_RESET_ORDER_NOTE);
+        textf(v.modal.items[0], sizeof(v.modal.items[0]), T_NO);
+        textf(v.modal.items[1], sizeof(v.modal.items[1]), T_YES_RESET);
+        v.modal.itemCount = 2;
+        v.modal.focus = ui.resetOrderFocus < 2 ? ui.resetOrderFocus : 0;
     }
 }
 
@@ -190,24 +285,30 @@ void sectionPageView(const UiController &ui, UiView &v) {
         }
         char *label = v.items[v.itemCount];
         const size_t size = sizeof(v.items[0]);
+        v.itemStyle[v.itemCount] = ItemEntry;
+        v.itemFlags[v.itemCount] = ui::kItemNav;
         if (i < ui.settings.count) {
             const nbt_setting &s = ui.settings.items[i];
-            char row[kTextMax + 1];
-            textf(row, sizeof(row), T_SETTING_ROW, settingLabel(ui, s), settingChoice(ui, s.value));
-            ViewBuilder::formatText(label, size, "%s", row);
+            ViewBuilder::formatText(label, size, "%s", settingLabel(ui, s));
+            ViewBuilder::formatText(v.itemValue[v.itemCount], sizeof(v.itemValue[0]), "%s",
+                                    settingChoice(ui, s.value));
+            if (!strcmp(s.value, "on")) {
+                v.itemFlags[v.itemCount] |= ui::kItemOk;
+            }
             settings = true;
         } else if (i == ui.managerEntry(EntryLanguage)) {
-            char row[kTextMax + 1];
-            languageEntry(ui, row, sizeof(row)); // as a setting
-            ViewBuilder::formatText(label, size, "%s", row);
+            textf(label, size, T_LANGUAGE);
+            languageValue(ui, v.itemValue[v.itemCount], sizeof(v.itemValue[0]));
         } else {
-            v.itemStyle[v.itemCount] = ItemAction;
             textf(label, size, kEntryTexts[i - ui.settings.count]);
         }
         ++v.itemCount;
     }
     if (settings && v.lineCount < kLines) {
-        textf(v.lines[v.lineCount++], sizeof(v.lines[0]), T_APPLY_MANAGER_NEXT);
+        const bool immediate =
+            ui.settingsSection == SectionDisplay || ui.settingsSection == SectionPhone;
+        textf(v.lines[v.lineCount++], sizeof(v.lines[0]),
+              immediate ? T_APPLY_NOW : T_APPLY_MANAGER_NEXT);
     }
 }
 

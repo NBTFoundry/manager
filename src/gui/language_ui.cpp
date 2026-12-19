@@ -5,6 +5,7 @@
 #include "nbt/gui/view_builder.hpp"
 #include "nbt/log.h"
 #include "nbt/model/theme.hpp"
+#include "nbt/ui/page.hpp"
 
 #include <stdio.h>
 #include <string.h>
@@ -76,7 +77,7 @@ int languageReply(UiController &ui, const char *reply) {
         ui.applyLanguage();
         nbt_logf("language %s", model::languageSettingCode(ui.languageChoice));
     } else {
-        textf(ui.message, sizeof(ui.message), T_CANNOT_SAVE_SETTING);
+        ui.showToast(text(T_CANNOT_SAVE_SETTING));
     }
     return 0;
 }
@@ -88,12 +89,17 @@ void languageView(const UiController &ui, UiView &v) {
          ++choice) {
         char name[kTextMax + 1];
         choiceName(ui, choice, name, sizeof(name));
+        ViewBuilder::formatText(v.items[v.itemCount], sizeof(v.items[0]), "%s", name);
         if (choice == ui.languageChoice) {
-            textf(v.items[v.itemCount++], sizeof(v.items[0]), T_CURRENT_CHOICE, name);
-        } else {
-            ViewBuilder::formatText(v.items[v.itemCount++], sizeof(v.items[0]), "%s", name);
+            textf(v.itemValue[v.itemCount], sizeof(v.itemValue[0]), T_CURRENT_TAG);
+            v.itemFlags[v.itemCount] = ui::kItemOk;
         }
+        ++v.itemCount;
     }
+}
+
+void languageValue(const UiController &ui, char *out, size_t size) {
+    choiceName(ui, ui.languageChoice, out, size);
 }
 
 void languageEntry(const UiController &ui, char *out, size_t size) {

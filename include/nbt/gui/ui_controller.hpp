@@ -34,6 +34,7 @@ static const unsigned kHoldLineMs = 150;   // a held push shows on its tile from
 static const unsigned kLaunchShowMs = 250; // a start from the list shows its wait from then on
 static const unsigned kPairingUsbMs = 300000;
 static const unsigned kResultCloseMs = 8000; // an install's result closes by itself
+static const unsigned kToastMs = 2600;
 static const size_t kVersionMax = 23;
 static const size_t kShortcutEntries = 3; // iDrive's App shortcut entries (NBT_SHORTCUTS)
 /* An installed candidate counts as healthy after NBT_HEALTHY_MS ready. */
@@ -195,6 +196,10 @@ public:
     /* Logs screen changes without credentials or request bodies. */
     void logChanges();
     void setNotice(const char *notice);
+    void showToast(const char *msg);
+    bool resultCanLaunch() const;
+    void resetTransientState();
+    void noteSettingSaved();
     int home();
     bool installing() const;
     /* An install or update under way, from the session to the installation:
@@ -313,6 +318,11 @@ public:
     char message[kTextMax + 1];
     char detail[2 * kTextMax + 2]; // the worker's reason, shown on up to two lines
     char notice[kTextMax + 1];
+    char toastText[kTextMax + 1] = {};
+    uint64_t toastUntilMs = 0;
+    bool themeDirty = false;
+    bool resetOrderConfirm = false;
+    size_t resetOrderFocus = 0;
     char captureNote[kTextMax + 1];      // CaptureWatch: when iDrive gets the keys too
     char captureSeen[kTextMax + 1] = {}; // the capture note last closed on the main menu
     int queued;

@@ -113,10 +113,39 @@ void GuiSession::serviceTouch() {
         const int count = touchFrames_.feed(datagram, size, samples, 4);
         for (int i = 0; i < count; ++i) {
             if (mine) {
-                applyTouch(
-                    touchTracker_.feed(samples[i], nowMs_, ui_.screen == Apps ? kHoldMs : 0));
+                const bool wasHolding = ui_.holding && ui_.holdKey == KeySelect;
+                const TouchGesture gesture = touchTracker_.feed(
+                    samples[i], nowMs_, ui_.screen == Apps && ui_.appCount >= 2 ? kHoldMs : 0);
+                if (wasHolding && gesture.kind != TouchGesture::None) {
+                    ui_.holding = 0;
+                }
+                applyTouch(gesture);
             } else if (touchApp_.valid() && !touchResetPending_) {
                 forwardTouch(samples[i]);
+            }
+        }
+    }
+    if (mine) {
+        int hx = 0, hy = 0;
+        uint64_t elapsed = 0;
+        const bool canHold = ui_.screen == Apps && ui_.appCount >= 2 && !ui_.appMenu.picked() &&
+                             !ui_.inputBusy() && !ui_.stopping;
+        const TouchGesture held = touchTracker_.poll(nowMs_, canHold ? kHoldMs : 0);
+        if (held.kind == TouchGesture::Hold) {
+            ui_.holding = 0;
+            applyTouch(held);
+        } else if (canHold && touchTracker_.holding(hx, hy, nowMs_, elapsed) &&
+                   elapsed >= kHoldLineMs) {
+            const int item = UiRenderer::itemAt(
+                static_cast<int>(static_cast<size_t>(hx) * frame.width / panelWidth),
+                static_cast<int>(static_cast<size_t>(hy) * frame.height / panelHeight));
+            if (item >= 0 && static_cast<size_t>(item) < ui_.appCount && !ui_.holding) {
+                ui_.focus = static_cast<size_t>(item);
+                ui_.holding = 1;
+                ui_.holdKey = KeySelect;
+                ui_.holdIndex = ui_.appMenu.appAt(ui_.focus, ui_.appCount);
+                ui_.holdMs = nowMs_ >= elapsed ? nowMs_ - elapsed : nowMs_;
+                ui_.holdFired = 0;
             }
         }
     }
@@ -133,7 +162,9 @@ void GuiSession::applyTouch(const TouchGesture &gesture) {
         return;
     }
     if (gesture.kind == TouchGesture::Step) {
-        const Key key = gesture.steps > 0 ? KeyDown : KeyUp;
+        const bool flipped = (ui_.screen == Review && !ui_.inBatch()) ||
+                             (ui_.screen == Result && ui_.resultCanLaunch());
+        const Key key = (gesture.steps > 0) != flipped ? KeyDown : KeyUp;
         for (int i = gesture.steps > 0 ? gesture.steps : -gesture.steps; i > 0; --i) {
             ui_.press(key);
         }
@@ -143,19 +174,51 @@ void GuiSession::applyTouch(const TouchGesture &gesture) {
     if (!ui_.view(now).ok()) {
         return;
     }
-    if (now.modal.shown) { // a dialog: a tap anywhere is its one answer
-        if (gesture.kind == TouchGesture::Tap && now.modal.itemCount) {
-            nbt_logf("touch: tap, the dialog's answer");
-            ui_.press(KeySelect);
-            ui_.release(KeySelect);
+    const Frame &frame = screen_.frame();
+    const int fx =
+        static_cast<int>(static_cast<size_t>(gesture.x) * frame.width / screen_.targetWidth());
+    const int fy =
+        static_cast<int>(static_cast<size_t>(gesture.y) * frame.height / screen_.targetHeight());
+    if (now.modal.shown || now.confirmCard) {
+        if (gesture.kind != TouchGesture::Tap) {
+            return;
+        }
+        size_t idx = 0;
+        const UiRenderer::DialogHit dh = UiRenderer::dialogAt(fx, fy, idx);
+        if (dh == UiRenderer::DialogOutside) {
+            nbt_logf("touch: tap outside dialog, back");
+            ui_.press(KeyBack);
+            return;
+        }
+        if (dh == UiRenderer::DialogItem) {
+            const size_t limit = now.modal.shown ? now.modal.itemCount : now.itemCount;
+            if (idx < limit) {
+                for (size_t turns = 0; turns < kItems; ++turns) {
+                    const size_t cur = now.modal.shown ? now.modal.focus : now.focus;
+                    if (cur == idx) {
+                        break;
+                    }
+                    ui_.press(cur < idx ? KeyDown : KeyUp);
+                    if (!ui_.view(now).ok()) {
+                        return;
+                    }
+                }
+                nbt_logf("touch: tap, dialog item %u", static_cast<unsigned>(idx + 1));
+                ui_.press(KeySelect);
+                ui_.release(KeySelect);
+            }
         }
         return;
     }
-    const Frame &frame = screen_.frame();
-    const int item = UiRenderer::itemAt(
-        static_cast<int>(static_cast<size_t>(gesture.x) * frame.width / screen_.targetWidth()),
-        static_cast<int>(static_cast<size_t>(gesture.y) * frame.height / screen_.targetHeight()));
+    const int item = UiRenderer::itemAt(fx, fy);
     if (item < 0) {
+        if (gesture.kind == TouchGesture::Tap && ui_.screen == Apps && !ui_.appMenu.picked() &&
+            ui_.focus < ui_.appCount &&
+            UiRenderer::inAppsStatusBand(fx, fy, static_cast<int>(frame.height))) {
+            nbt_logf("touch: tap, status bar option");
+            ui_.press(KeyOption);
+            ui_.release(KeyOption);
+        }
         return;
     }
     if (ui_.screen == Apps &&

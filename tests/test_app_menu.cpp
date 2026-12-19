@@ -66,7 +66,9 @@ int main() {
     CHECK(ui.view(view).ok() && view.appGrid && view.appActive[0] &&
           strstr(view.lines[0], "Connecting"));
     // The first openings say what OPTION and holding do.
-    CHECK(ui.appMenu.hint() && strstr(view.appControls, "Hold knob to move"));
+    CHECK(ui.appMenu.hint() && strstr(view.appControls, "OPTION: settings") &&
+          strstr(view.appControls, "Hold OPTION: stop") &&
+          strstr(view.appControls, "Hold knob: move"));
     // A held push fills a line on its tile, a short one shows nothing.
     CHECK(ui.press(KeySelect) == 1 && ui.view(view).ok() && !view.holdMs);
     ui.clockMs += kHoldLineMs;
@@ -85,7 +87,13 @@ int main() {
     CHECK(ui.release(KeyOption) == 1 && ui.queued == R_SETTINGS);
     CHECK(!strcmp(ui.settingsApp, "android-auto"));
     ui.queued = R_NONE;
-    hold(ui, KeyOption);
+    CHECK(ui.press(KeyOption) == 1);
+    ui.clockMs += kHoldLineMs;
+    CHECK(ui.view(view).ok() && view.holdWarn && view.holdMs == kHoldMs - kHoldLineMs &&
+          !view.modal.shown && strstr(view.lines[0], "Keep holding OPTION to stop it"));
+    ui.clockMs += kHoldMs - kHoldLineMs;
+    advanceHold(ui, ui.clockMs);
+    ui.release(KeyOption);
     CHECK(ui.queued == R_STOP && !strcmp(ui.target, "android-auto"));
     ui.queued = R_NONE;
 
@@ -109,6 +117,10 @@ int main() {
     reopened.focus = kSettingsSections;
     CHECK(reopened.view(view).ok() && !strcmp(view.items[view.focus], "Reset apps order"));
     CHECK(reopened.press(KeySelect) == 1 && reopened.screen == SettingsSections);
+    CHECK(reopened.resetOrderConfirm && reopened.view(view).ok() && view.modal.shown &&
+          view.modal.itemCount == 2 && view.modal.focus == 0);
+    CHECK(reopened.press(KeyDown) == 1 && reopened.press(KeySelect) == 1 &&
+          !reopened.resetOrderConfirm);
     order(reopened, "android-auto", "diagnostics", "doom");
 
     UiController reset;
@@ -134,6 +146,11 @@ int main() {
     inventory(quiet, "APPS\t1\tdoom");
     CHECK(!quiet.appMenu.hint() && quiet.view(view).ok() && view.lineCount == 1 &&
           !view.lines[0][0] && !view.appControls[0]);
+    // With a single app, holding Select does not arm the move hold line.
+    CHECK(quiet.press(KeySelect) == 1);
+    quiet.clockMs += kHoldLineMs;
+    CHECK(quiet.view(view).ok() && !view.holdMs);
+    CHECK(quiet.release(KeySelect) == 1);
     CHECK(!unlink((manager + "/app-hints").c_str()));
 
     CHECK(!unlink(preference.c_str()) && !unlink((stateManager + "/sync").c_str()));

@@ -81,7 +81,7 @@ int ReplyParser::parseBatch(UiController &ui, const char *reply) {
     }
     ui.batch = list;
     if (ui.screen == Review && ui.inBatch()) {
-        ui.focus = ui.batchRows(); // Cancel
+        ui.focus = 0; // Cancel
     }
     return 0;
 }

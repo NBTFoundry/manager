@@ -22,9 +22,12 @@ void installIdentity(const UiController &ui, UiView &view) {
                             : name[0] ? name
                                       : of.app);
     if (of.proposed[0]) { // none yet for a release still arriving
-        textf(view.installVersion, sizeof(view.installVersion),
-              of.installed[0] ? T_VERSIONS : T_VERSION,
-              of.installed[0] ? of.installed : of.proposed, of.proposed);
+        if (of.installed[0]) {
+            ViewBuilder::formatText(view.installVersion, sizeof(view.installVersion),
+                                    "%s \xE2\x80\x93 %s", of.installed, of.proposed);
+        } else {
+            textf(view.installVersion, sizeof(view.installVersion), T_VERSION, of.proposed);
+        }
     }
 }
 } // namespace gui

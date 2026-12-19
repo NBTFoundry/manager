@@ -12,7 +12,9 @@
 #include "nbt/gui/text.hpp"
 #include "nbt/gui/theme.hpp"
 #include "nbt/gui/ui_renderer.hpp"
+#include "nbt/gui/volume_osd.hpp"
 #include "nbt/model/theme.hpp"
+#include "nbt/ui/motion.hpp"
 #include "nbt/ui/qr.hpp"
 
 #include <stdio.h>
@@ -458,6 +460,12 @@ int main(int argc, char **argv) {
     CHECK(!setenv("NBT_FAKE_SCREEN_ONE_BUFFER", "1", 1)); // Screen refuses two: one, as before
     test_window(2, 0, 0, 640, 240);
     CHECK(!unsetenv("NBT_FAKE_SCREEN_ONE_BUFFER"));
+    VolumeOsd osd;
+    osd.onVolume(40, 1000);
+    nbt::ui::set_motion(false);
+    CHECK(osd.level(1010) == 256u && osd.level(2400) == 0u);
+    nbt::ui::set_motion(true);
+    CHECK(osd.level(1010) < 256u && osd.level(2410) > 0u);
 #endif
     puts("redraw-test: OK");
     return 0;

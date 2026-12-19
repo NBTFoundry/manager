@@ -2,6 +2,7 @@
 #include "nbt/gui/ui_controller.hpp"
 
 #include "nbt/core/secure.hpp"
+#include "nbt/gui/app_icons.hpp"
 #include "nbt/gui/files_ui.hpp"
 #include "nbt/gui/settings_sections.hpp"
 #include "nbt/gui/shortcut_ui.hpp"
@@ -62,6 +63,8 @@ void UiController::go(Screen nextScreen) {
     screen = nextScreen;
     focus = 0;
     holding = 0;
+    resetOrderConfirm = false;
+    resetOrderFocus = 0;
 }
 
 void UiController::mainMenu(size_t index) {
@@ -142,8 +145,9 @@ size_t UiController::itemCount() const {
         return settingIndex < settings.count ? settings.items[settingIndex].choice_count : 0;
     case LanguagePick: // Automatic, then each language
         return 1 + model::kLanguageCount;
-    case Pairing:
     case Result:
+        return resultCanLaunch() ? 2u : 1u;
+    case Pairing:
     case Error:
     case Status: // Test the gamepad
         return 1;
@@ -158,9 +162,9 @@ size_t UiController::itemCount() const {
     case Review: // a batch's rows, Cancel, then Install all once listed
         return inBatch() ? batchRows() + (batch.count ? 2u : 1u) : 2u;
     case PairMethod:
-        return 4;
+        return 3;
     case Phones:
-        return phoneCount + 1;
+        return phoneCount;
     case SettingsSections:
         return kSettingsSections + (appMenu.enabled() ? 1u : 0u);
     case Shortcuts:
@@ -196,6 +200,7 @@ core::Status UiController::init(const char *interfaceValue, unsigned portNumber)
     memset(message, 0, sizeof(message));
     memset(detail, 0, sizeof(detail));
     memset(notice, 0, sizeof(notice));
+    resetTransientState();
     settings = nbt_settings();
     status = WorkerStatus();
     review = WorkerStatus();
@@ -247,30 +252,6 @@ core::Status UiController::pairingLink(core::Span<char> output) const {
         return core::Status::error(EPERM, "Wi-Fi code unavailable");
     }
     return wifiCodeText(wifiSsid, wifiPass.data(), output);
-}
-
-void UiController::logChanges() {
-    if (screen != loggedScreen) {
-        nbt_logf("screen %s -> %s%s%s", screenName(loggedScreen), screenName(screen),
-                 message[0] ? ": " : "", message);
-        loggedScreen = screen;
-    }
-    if (screen == Pairing && connected != loggedConnected) {
-        nbt_logf(connected ? "paired phone upload received" : "pairing started");
-        loggedConnected = connected;
-    } else if (screen != Pairing) {
-        loggedConnected = 0;
-    }
-}
-
-void UiController::handoverFailed() {
-    appRun = 0;
-    launching[0] = 0;
-    textf(message, sizeof(message), T_APP_NOT_SHOWN, target);
-}
-
-void UiController::setNotice(const char *value) {
-    ViewBuilder::formatText(notice, sizeof(notice), "%s", value ? value : "");
 }
 
 bool UiController::installing() const {

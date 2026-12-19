@@ -2,10 +2,11 @@
 /* The self test's screens (selftest_ui.hpp): its menu, the run, the two
  * questions and what did not pass, groups and checks named in the car's
  * language, details as the worker wrote them. */
+#include "nbt/gui/app_icons.hpp"
 #include "nbt/gui/selftest_ui.hpp"
-
 #include "nbt/gui/ui_controller.hpp"
 #include "nbt/gui/view_builder.hpp"
+#include "nbt/ui/page.hpp"
 
 #include <stdio.h>
 #include <string.h>
@@ -79,6 +80,9 @@ void resultsView(const S &t, UiView &v) {
         textf(out, sizeof(out), T_ST_SUMMARY, number[0], number[1]);
     } else {
         textf(out, sizeof(out), T_ST_ALL_PASSED, number[0]);
+        if (!t.rows) {
+            v.successArt = true;
+        }
     }
     line(v, out);
     if (t.skipped) {
@@ -93,9 +97,15 @@ void resultsView(const S &t, UiView &v) {
         } else {
             snprintf(name, sizeof(name), "%s", t.keys[i]);
         }
-        textf(out, sizeof(out), t.codes[i] == 'f' ? T_ST_FAILED_ROW : T_ST_SKIPPED_ROW, name,
-              t.details[i]);
-        item(v, out, ItemEntry);
+        if (v.itemCount < kItems) {
+            ViewBuilder::formatText(v.itemValue[v.itemCount], sizeof(v.itemValue[0]), "%s: %s",
+                                    text(t.codes[i] == 'f' ? T_ST_FAILED_TAG : T_ST_SKIPPED_TAG),
+                                    t.details[i]);
+            if (t.codes[i] == 'f') {
+                v.itemFlags[v.itemCount] = ui::kItemWarn;
+            }
+        }
+        item(v, name, ItemEntry);
     }
     item(v, text(T_OK), ItemAction);
 }
@@ -137,9 +147,10 @@ void selfTestView(const UiController &ui, UiView &v) {
             item(v, text(T_ST_CONTINUE), ItemAction);
             break;
         }
-        v.busy = 1;
+        v.spinner = 1;
+        v.busy = 0;
         if (t.phase == S::StopOthers) {
-            textf(out, sizeof(out), T_STOPPING_APP, ui.target);
+            textf(out, sizeof(out), T_STOPPING_APP, appDisplayName(ui.target));
             line(v, out);
         } else if (t.phase == S::Preparing) {
             line(v, text(T_ST_PREPARING));
@@ -150,6 +161,12 @@ void selfTestView(const UiController &ui, UiView &v) {
             snprintf(b, sizeof(b), "%u", static_cast<unsigned>(t.count));
             textf(out, sizeof(out), T_ST_TEST_OF, a, b);
             line(v, out);
+            if (t.count > 0) {
+                v.progress = static_cast<int>((t.next * 100u) / t.count);
+                if (v.progress > 100) {
+                    v.progress = 100;
+                }
+            }
         }
         break;
     case SelfTestAsk:

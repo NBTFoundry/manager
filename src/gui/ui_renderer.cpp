@@ -9,6 +9,7 @@
 
 #include "nbt/gui/app_icons.hpp"
 #include "nbt/gui/install_view.hpp"
+#include "nbt/gui/status_draw.hpp"
 #include "nbt/gui/text.hpp"
 #include "nbt/ui/art.hpp"
 #include "nbt/ui/draw.hpp"
@@ -16,6 +17,7 @@
 #include "nbt/ui/renderer.hpp"
 
 #include <errno.h>
+#include <stdio.h>
 
 extern "C" const nbt_ui_font_set nbt_font; // src/gui/fonts (tools/make_fonts.py)
 
@@ -35,14 +37,18 @@ struct HeaderItems {
     size_t gearItem, tabsItem;
 } header;
 
+bool hasCustom(const UiView &v) {
+    return v.installCard || v.screen == Status || v.screen == GamepadTest;
+}
+
 /* The view's items as the kit reads them: the applications with their
  * pictures and states, or the screen's rows. */
 class ViewItems : public ui::Items {
 public:
     explicit ViewItems(const UiView &view)
-        : v_(view), count_(view.installCard       ? 0
-                           : view.appViewSelector ? view.appTiles
-                                                  : view.itemCount) {
+        : v_(view), count_(hasCustom(view) || view.confirmCard ? 0
+                           : view.appViewSelector              ? view.appTiles
+                                                               : view.itemCount) {
     }
     size_t count() const {
         return count_;
@@ -51,6 +57,7 @@ public:
         item = ui::Item();
         item.text = v_.items[i];
         item.style = v_.itemStyle[i] == ItemAction ? ui::kItemAction : ui::kItemEntry;
+        item.flags = v_.itemFlags[i];
         item.value = v_.itemValue[i][0] ? v_.itemValue[i] : NULL;
         if (v_.appViewSelector && i < kAppsMax && v_.appActive[i]) {
             item.flags |= ui::kItemActive;
@@ -58,8 +65,8 @@ public:
         if (i == v_.focus && v_.appPicked) {
             item.flags |= ui::kItemPicked;
         }
-        if (v_.appGrid && i < kAppsMax) {
-            item.icon = appIconImage(v_.appIcons[i], ui::draw::density() == 2);
+        if (v_.appViewSelector && i < kAppsMax) {
+            item.icon = appIconImage(v_.appIcons[i], v_.appGrid && ui::draw::density() == 2);
         }
     }
 
@@ -68,40 +75,18 @@ private:
     size_t count_;
 };
 
-/* What the install card shows: when it changes, the card is drawn again. */
-uint32_t installKey(const UiView &v) {
-    uint32_t h = 2166136261u;
-    const auto mix = [&h](const void *data, size_t size) {
-        const unsigned char *p = static_cast<const unsigned char *>(data);
-        for (size_t i = 0; i < size; ++i) {
-            h = (h ^ p[i]) * 16777619u;
-        }
-    };
-    const int numbers[] = {static_cast<int>(v.screen),
-                           static_cast<int>(v.focus),
-                           v.progress,
-                           v.stepProgress,
-                           installArt(v) ? 0 : v.spinAngle, // a picture plays by itself
-                           v.installIcon,
-                           static_cast<int>(v.installCount),
-                           static_cast<int>(v.installIndex),
-                           static_cast<int>(v.lineCount)};
-    mix(numbers, sizeof(numbers));
-    mix(v.installSteps, sizeof(v.installSteps));
-    mix(v.installName, sizeof(v.installName));
-    mix(v.installVersion, sizeof(v.installVersion));
-    mix(v.stepLabel, sizeof(v.stepLabel));
-    mix(v.lines, sizeof(v.lines[0]) * (v.lineCount < kLines ? v.lineCount : kLines));
-    mix(v.items, sizeof(v.items[0]) * 2);
-    return h;
-}
-
 int drawInstall(void *context, const ui::DrawContext &where) {
     return draw::installCard(where, *static_cast<const UiView *>(context));
 }
-
 int installHit(void *, int x, int y) {
     return draw::installItemAt(x, y);
+}
+int drawStatus(void *context, const ui::DrawContext &where) {
+    const UiView &v = *static_cast<const UiView *>(context);
+    return v.screen == GamepadTest ? draw::gamepadCard(where, v) : draw::statusCard(where, v);
+}
+int statusHit(void *, int x, int y) {
+    return draw::statusItemAt(x, y);
 }
 
 /* The picture a page shows by itself: a phone reaching the car while pairing,
@@ -113,21 +98,36 @@ const ui::Art *pageArt(const UiView &v) {
     if (v.screen == Error) {
         return &ui::art::kFailure;
     }
-    // Nothing listed yet: no application, no phone but Back, no file but Import.
+    if (v.successArt) {
+        return &ui::art::kSuccess;
+    }
+    // Nothing listed yet: no application, no phone, no file but Import.
     return (v.screen == Apps && v.appViewSelector && !v.appTiles) ||
-                   ((v.screen == Phones || v.screen == Files || v.screen == UsbFiles) &&
-                    v.itemCount <= 1)
+                   (v.screen == Phones && !v.itemCount) ||
+                   ((v.screen == Files || v.screen == UsbFiles) && v.itemCount <= 1)
                ? &ui::art::kEmpty
                : NULL;
 }
 
-/* The view as a page; `items`, `dialog` and `custom` hold what it points to. */
-void toPage(const UiView &v, const ViewItems &items, ui::Dialog &dialog, ui::Custom &custom,
-            ui::Page &page) {
+void joinLines(const UiView &v, char *out, size_t size) {
+    size_t used = 0;
+    out[0] = 0;
+    for (size_t i = 0; i < v.lineCount && i < kLines && used + 1 < size; ++i) {
+        const int n = snprintf(out + used, size - used, "%s%s", used ? "\n" : "", v.lines[i]);
+        if (n <= 0) {
+            break;
+        }
+        used = used + static_cast<size_t>(n) < size ? used + static_cast<size_t>(n) : size - 1;
+    }
+}
+
+/* The view as a page; `items`, `dialog`, `dialogText` and `custom` hold what it points to. */
+void toPage(const UiView &v, const ViewItems &items, ui::Dialog &dialog, char *dialogText,
+            size_t dialogTextSize, ui::Custom &custom, ui::Page &page) {
     header.shown = false;
-    page.title = v.title;
+    page.title = v.confirmCard ? "" : v.title;
     page.busy = v.busy != 0;
-    page.line_count = v.installCard                  ? 0
+    page.line_count = hasCustom(v) || v.confirmCard  ? 0
                       : v.lineCount < ui::kPageLines ? v.lineCount
                                                      : ui::kPageLines;
     for (size_t i = 0; i < page.line_count; ++i) {
@@ -142,7 +142,10 @@ void toPage(const UiView &v, const ViewItems &items, ui::Dialog &dialog, ui::Cus
     page.picture = v.waitIcon ? appIconImage(v.waitIcon, ui::draw::density() == 2) : NULL;
     page.depth = v.depth;
     page.hold_ms = v.holdMs;
+    page.hold_warn = v.holdWarn;
     page.countdown = v.countdown;
+    page.toast = v.toast[0] ? v.toast : NULL;
+    page.hint = v.hint[0] ? v.hint : NULL;
     page.art = pageArt(v);
     page.items = &items;
     page.list = v.appGrid ? ui::kListGrid : ui::kListRows;
@@ -180,12 +183,29 @@ void toPage(const UiView &v, const ViewItems &items, ui::Dialog &dialog, ui::Cus
         }
         dialog.focus = v.modal.focus;
         page.dialog = &dialog;
+    } else if (v.confirmCard) {
+        joinLines(v, dialogText, dialogTextSize);
+        dialog.title = v.title;
+        dialog.text = dialogText;
+        dialog.lines = 4;
+        dialog.item_count = v.itemCount < ui::kDialogItems ? v.itemCount : ui::kDialogItems;
+        for (size_t i = 0; i < dialog.item_count; ++i) {
+            dialog.items[i] = v.items[i];
+        }
+        dialog.focus = v.focus;
+        page.dialog = &dialog;
     }
     if (v.installCard) {
         custom.draw = drawInstall;
         custom.hit = installHit;
         custom.context = const_cast<UiView *>(&v);
-        custom.key = installKey(v);
+        custom.key = draw::installCardKey(v);
+        page.custom = &custom;
+    } else if (v.screen == Status || v.screen == GamepadTest) {
+        custom.draw = drawStatus;
+        custom.hit = statusHit;
+        custom.context = const_cast<UiView *>(&v);
+        custom.key = draw::statusCardKey(v);
         page.custom = &custom;
     }
 }
@@ -211,6 +231,22 @@ int UiRenderer::itemAt(int x, int y) {
                                                         : static_cast<int>(hit.index);
 }
 
+UiRenderer::DialogHit UiRenderer::dialogAt(int x, int y, size_t &index) {
+    const ui::Hit hit = pages().hit(x, y);
+    if (hit.kind == ui::Hit::kDialogItem) {
+        index = hit.index;
+        return DialogItem;
+    }
+    return hit.kind == ui::Hit::kDialogOutside ? DialogOutside : DialogNone;
+}
+
+bool UiRenderer::inAppsStatusBand(int, int y, int frameHeight) {
+    const int d = ui::draw::density();
+    const int headerBottom = d * 42;
+    const int bandBottom = d * 72;
+    return y >= headerBottom && y <= bandBottom && y < frameHeight;
+}
+
 int UiRenderer::rowHeight() {
     return pages().row_height();
 }
@@ -218,9 +254,11 @@ int UiRenderer::rowHeight() {
 void UiRenderer::prepare(UiView &view, uint64_t now) {
     const ViewItems items(view);
     ui::Dialog dialog;
+    char dialogText[kLines * (kTextMax + 1)];
+    dialogText[0] = 0;
     ui::Custom custom = ui::Custom();
     ui::Page page;
-    toPage(view, items, dialog, custom, page);
+    toPage(view, items, dialog, dialogText, sizeof(dialogText), custom, page);
     pages().animate(page, now);
     view.appNameTick = page.name_tick;
     view.motion = pages().motion_key();
@@ -237,19 +275,14 @@ core::Status UiRenderer::render(const UiView &view, const ui::QrCode *qr, Frame 
     ui::use_fonts(&nbt_font);
     const ViewItems items(view);
     ui::Dialog dialog;
+    char dialogText[kLines * (kTextMax + 1)];
+    dialogText[0] = 0;
     ui::Custom custom = ui::Custom();
     ui::Page page;
-    toPage(view, items, dialog, custom, page);
+    toPage(view, items, dialog, dialogText, sizeof(dialogText), custom, page);
     page.qr = qr;
     draw::resetInstallHits();
-    // The card reaches past its box: drawn whole when it changed. Its picture
-    // alone is the kit's to draw again.
-    static uint32_t card;
-    const uint32_t key = view.installCard ? custom.key : 0;
-    if (view.installCard && key != card) {
-        pages().invalidate();
-    }
-    card = key;
+    draw::resetStatusHits();
     ui::Frame pixels = frame.kit();
     if (!pages().render(page, pixels, changed)) {
         return core::Status::error(EINVAL, "cannot render UI");

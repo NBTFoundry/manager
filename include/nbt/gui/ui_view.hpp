@@ -92,6 +92,7 @@ struct UiView {
     size_t lineCount;
     char items[kItems][kItemTextMax + 1];
     unsigned char itemStyle[kItems];
+    unsigned char itemFlags[kItems];       // ui::ItemFlag bits
     char itemValue[kItems][kValueMax + 1]; // at a row's right end: a section's settings
     size_t itemCount;
     size_t focus;
@@ -112,7 +113,21 @@ struct UiView {
      * much time is left before the screen closes (0-100; -1: it stays). */
     int depth;
     unsigned holdMs;
+    bool holdWarn;
     int countdown;
+    char toast[kTextMax + 1];
+    char hint[kTextMax + 1];
+    bool confirmCard;
+    bool resultLaunch;
+    bool successArt;
+    // Compact visual snapshot for Status and GamepadTest custom cards.
+    bool padConnected;
+    int8_t padLx, padLy, padRx, padRy;
+    uint8_t padLt, padRt;
+    uint16_t padButtons;
+    uint8_t padFamily;
+    bool statusOk[4];
+    char statusVersion[24];
     int theme;            // a model::Theme: the palette (theme.hpp)
     int phoneLink;        // a PhoneLink
     bool appViewSelector; // last two logical items: Settings and the view selector
@@ -139,6 +154,7 @@ struct UiView {
 
     bool valid() const;
     void setErrorMessage(const char *message);
+    void setLoadingMessage(const char *message);
     bool operator==(const UiView &other) const;
     bool operator!=(const UiView &other) const {
         return !(*this == other);

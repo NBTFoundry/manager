@@ -393,7 +393,10 @@ w_no_update_checked = 没有可检查的更新
 
 app_icons = 图标
 app_list = 列表
-app_hold_hint = OPTION 打开应用设置 · 长按停止 · 长按旋钮移动
+app_hold_hint = OPTION：设置 · 长按 OPTION：停止 · 长按旋钮：移动
+app_move_only_hint = OPTION：设置 · 长按旋钮：移动
+app_settings_hint = OPTION：设置
+hold_option_stop = 继续长按 OPTION 以停止
 app_move_hint = 旋转移动，按下放置，BACK 取消
 app_moving = 正在移动 {1}
 app_with_status = {1}：{2}
@@ -405,6 +408,24 @@ install_approval = 等待确认
 
 # USB phone connection
 add_phone = 添加手机
+pair_method_hint = 选择手机连接方式
+release_usb_hint = 停止配件应用
+current_tag = 当前
+shortcut_slot_tag = 快捷 {1}
+shortcut_slot_label = 快捷 {1}
+usb_stored_tag = 已在车机
+default_value = 默认
+connected_tag = 已连接
+open_app = 打开
+reset_order_question = 重置应用顺序？
+reset_order_note = 应用将按 A–Z 排序
+yes_reset = 是，重置
+result_auto_close = 即将自动关闭 · 旋转保持打开
+files_delete_hint = 长按删除
+phones_remove_hint = 按下移除
+st_passed_tag = 已通过
+st_failed_tag = 失败
+st_skipped_tag = 已跳过
 pair_usb = USB
 pair_wifi = Wi-Fi
 usb_phone_stop = 释放 USB

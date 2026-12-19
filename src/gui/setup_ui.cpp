@@ -178,7 +178,9 @@ void setupView(const UiController &ui, UiView &v) {
     }
     textf(v.lines[v.lineCount++], sizeof(v.lines[0]), T_RESTART_LIKE_OFF_ON);
     textf(v.items[v.itemCount++], sizeof(v.items[0]), T_LATER);
+    v.itemStyle[v.itemCount] = ItemAction;
     textf(v.items[v.itemCount++], sizeof(v.items[0]), T_RESTART_HEAD_UNIT);
+    v.confirmCard = true;
 }
 
 } // namespace gui

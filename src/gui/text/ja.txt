@@ -393,7 +393,10 @@ w_no_update_checked = 確認できたアップデートはありません
 
 app_icons = アイコン
 app_list = 一覧
-app_hold_hint = OPTION でアプリ設定 · 長押しで停止 · ノブ長押しで移動
+app_hold_hint = OPTION：設定 · OPTION 長押し：停止 · ノブ長押し：移動
+app_move_only_hint = OPTION：設定 · ノブ長押し：移動
+app_settings_hint = OPTION：設定
+hold_option_stop = 停止するには OPTION を長押し
 app_move_hint = 回して移動、押して配置、BACK で取消
 app_moving = {1} を移動中
 app_with_status = {1}：{2}
@@ -405,6 +408,24 @@ install_approval = 確認待ち
 
 # USB phone connection
 add_phone = 電話を追加
+pair_method_hint = 電話の接続を選んでください
+release_usb_hint = アクセサリアプリを終了
+current_tag = 現在
+shortcut_slot_tag = ショートカット {1}
+shortcut_slot_label = ショートカット {1}
+usb_stored_tag = 車両に保存済み
+default_value = デフォルト
+connected_tag = 接続済み
+open_app = 開く
+reset_order_question = アプリの順序をリセット？
+reset_order_note = アプリを A–Z 順に並べます
+yes_reset = はい、リセット
+result_auto_close = 自動で閉じます · 回してそのまま
+files_delete_hint = 長押しで削除
+phones_remove_hint = 押して削除
+st_passed_tag = 成功
+st_failed_tag = 失敗
+st_skipped_tag = スキップ
 pair_usb = USB
 pair_wifi = Wi-Fi
 usb_phone_stop = USB を解放

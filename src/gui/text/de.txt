@@ -392,7 +392,10 @@ w_no_update_checked = Kein Update konnte geprüft werden
 
 app_icons = Symbole
 app_list = Liste
-app_hold_hint = OPTION: App-Einstellungen · Halten: beenden · Knopf halten: verschieben
+app_hold_hint = OPTION: Einstellungen · OPTION halten: stoppen · Knopf: bewegen
+app_move_only_hint = OPTION: Einstellungen · Knopf halten: bewegen
+app_settings_hint = OPTION: Einstellungen
+hold_option_stop = OPTION weiter halten zum Stoppen
 app_move_hint = Drehen: verschieben · Drücken: ablegen · BACK: abbrechen
 app_moving = {1} verschieben
 app_with_status = {1} · {2}
@@ -404,6 +407,24 @@ install_approval = Auf Bestätigung warten
 
 # USB phone connection
 add_phone = Telefon hinzufügen
+pair_method_hint = Verbindungsmethode für das Telefon wählen
+release_usb_hint = beendet Zubehör-App
+current_tag = aktuell
+shortcut_slot_tag = Platz {1}
+shortcut_slot_label = Kurzbefehl {1}
+usb_stored_tag = im Fahrzeug
+default_value = Standard
+connected_tag = verbunden
+open_app = Öffnen
+reset_order_question = App-Reihenfolge zurücksetzen?
+reset_order_note = Anwendungen werden von A–Z sortiert
+yes_reset = Ja, zurücksetzen
+result_auto_close = Schließt automatisch · Drehen zum Behalten
+files_delete_hint = Halten zum Löschen
+phones_remove_hint = Drücken zum Entfernen
+st_passed_tag = bestanden
+st_failed_tag = fehlgeschlagen
+st_skipped_tag = übersprungen
 pair_usb = USB
 pair_wifi = Wi-Fi
 usb_phone_stop = USB freigeben
