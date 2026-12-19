@@ -2089,66 +2089,6 @@ static void test_shortcuts_section(void) {
     CHECK(bad.reply("SHORTCUTS\tdoom\tdemo", now) == -1);
 }
 
-/* Settings > App shortcuts with the manager's main_menu setting: a fourth row
- * toggles it at once (SET manager main_menu), and leaving asks to restart,
- * which applies it as it does the names (setup_ui.hpp). */
-static void test_main_menu_row(void) {
-    UiController ui;
-    loaded(&ui, "APPS\t1\tdoom", "RUNNING\t0");
-    while (ui.focus < ui.appCount) {
-        press(&ui, nbt::gui::KeyDown, 1);
-    }
-    press(&ui, nbt::gui::KeySelect, 1);
-    exchange(&ui, "SETTINGS manager live",
-             "SETTINGS\t2\trestart\tdebug_log|Debug log|off|off,on"
-             "\tmain_menu|App Manager in main menu|off|off,on");
-    UiView v = view(&ui);
-    CHECK(ui.screen == nbt::gui::SettingsSections &&
-          !strcmp(v.itemValue[nbt::gui::SectionShortcuts], "Default"));
-    ui.focus = nbt::gui::SectionShortcuts;
-    press(&ui, nbt::gui::KeySelect, 1);
-    exchange(&ui, "SHORTCUTS", "SHORTCUTS\tdoom\t\t");
-    v = view(&ui);
-    CHECK(ui.screen == nbt::gui::Shortcuts && v.itemCount == 4 &&
-          !strcmp(v.items[3], "App Manager in main menu") && !strcmp(v.itemValue[3], "off") &&
-          view_contains(&ui, "after App Manager"));
-    /* Not in Maintenance: its section is this page. */
-    CHECK(nbt::gui::settingsRowSection(ui, 1) == nbt::gui::SectionShortcuts);
-    for (int i = 0; i < 3; ++i) {
-        press(&ui, nbt::gui::KeyDown, 1);
-    }
-    press(&ui, nbt::gui::KeySelect, 1);
-    exchange(&ui, "SET manager main_menu on", "OK");
-    v = view(&ui);
-    CHECK(ui.screen == nbt::gui::Shortcuts && ui.focus == 3 && !strcmp(v.itemValue[3], "on") &&
-          ui.mainMenuChanged && !ui.shortcutsChanged && view_contains(&ui, "Media list"));
-    /* A refusal says so and keeps the value. */
-    press(&ui, nbt::gui::KeySelect, 1);
-    exchange(&ui, "SET manager main_menu off", "ERR settings");
-    CHECK(!strcmp(view(&ui).toast, "Cannot save the setting") &&
-          !strcmp(view(&ui).itemValue[3], "on"));
-    /* Leaving: Restart head unit? with App Manager's line only. */
-    press(&ui, nbt::gui::KeyBack, 1);
-    v = view(&ui);
-    CHECK(ui.screen == nbt::gui::RestartIdrive && ui.restartRename && v.lineCount == 2 &&
-          !strcmp(v.lines[0], "App Manager's place in iDrive changes at the restart"));
-    press(&ui, nbt::gui::KeyDown, 1);
-    press(&ui, nbt::gui::KeySelect, 1);
-    exchange(&ui, "SETUP NAMES", "SETUP\tplugin");
-    exchange(&ui, "IDRIVE RESTART", "OK");
-    CHECK(ui.screen == nbt::gui::Restarting);
-    /* The sections' row says it is on. */
-    UiController on;
-    loaded(&on, "APPS\t1\tdoom", "RUNNING\t0");
-    while (on.focus < on.appCount) {
-        press(&on, nbt::gui::KeyDown, 1);
-    }
-    press(&on, nbt::gui::KeySelect, 1);
-    exchange(&on, "SETTINGS manager live",
-             "SETTINGS\t1\trestart\tmain_menu|App Manager in main menu|on|off,on");
-    CHECK(!strcmp(view(&on).itemValue[nbt::gui::SectionShortcuts], "App Manager in main menu"));
-}
-
 /* Every manager Settings section shows its rows only; Up and Down stay in it,
  * BACK goes to the sections, BACK again to the list. */
 static void test_settings_sections(void) {
@@ -3268,7 +3208,6 @@ int main(void) {
     test_manager_update_restarts();
     test_shortcut_names_question();
     test_shortcuts_section();
-    test_main_menu_row();
     test_review_after_a_hold_stop();
     test_settings_sections();
     test_pairing_wifi();

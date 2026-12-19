@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 /* manager/shortcuts, read: the applications iDrive's App shortcut entries
  * open (nbt/manager_settings.h; written by SET manager shortcut<n>), and
- * manager/shortcut-names, what the entries are named after. Applying them also
- * applies manager/main-menu, App Manager's place (nbt/model/main_menu.hpp). */
+ * manager/shortcut-names, what the entries are named after. */
 #include "nbt/log.h"
 #include "nbt/manager_settings.h"
 #include "nbt/model/plugin_texts.hpp"
@@ -90,37 +89,6 @@ int store(nbt_fs *fs, nbt_fs_path_kind next, nbt_fs_path_kind kind,
     return synced ? 0 : -1;
 }
 
-/* manager/main-menu-applied follows manager/main-menu: "on\n" or absent. */
-int applyMainMenu(nbt_fs *fs) {
-    if (!nbt_manager_main_menu(fs)) {
-        return nbt_fs_unlink(fs, NBT_FS_MANAGER_MAIN_MENU_APPLIED, "manager", NULL) &&
-                       errno != ENOENT
-                   ? -1
-                   : 0;
-    }
-    if (nbt_fs_unlink(fs, NBT_FS_MANAGER_MAIN_MENU_APPLIED_NEXT, "manager", NULL) &&
-        errno != ENOENT) {
-        return -1;
-    }
-    const int fd =
-        nbt_fs_open(fs, NBT_FS_MANAGER_MAIN_MENU_APPLIED_NEXT, "manager", NULL, NBT_FS_CREATE);
-    if (fd < 0) {
-        return -1;
-    }
-    ssize_t w;
-    do {
-        w = write(fd, "on\n", 3);
-    } while (w < 0 && errno == EINTR);
-    const bool written = w == 3 && !fsync(fd);
-    if (close(fd) || !written ||
-        nbt_fs_rename(fs, NBT_FS_MANAGER_MAIN_MENU_APPLIED_NEXT, NBT_FS_MANAGER_MAIN_MENU_APPLIED,
-                      "manager", NULL)) {
-        (void)nbt_fs_unlink(fs, NBT_FS_MANAGER_MAIN_MENU_APPLIED_NEXT, "manager", NULL);
-        return -1;
-    }
-    return 0;
-}
-
 } // namespace
 
 extern "C" {
@@ -135,7 +103,7 @@ int nbt_manager_shortcut_names_load(nbt_fs *fs, char apps[NBT_SHORTCUTS][NBT_ID_
 
 int nbt_manager_shortcut_names_apply(nbt_fs *fs) {
     char apps[NBT_SHORTCUTS][NBT_ID_MAX + 1];
-    if (load(fs, NBT_FS_MANAGER_SHORTCUTS, apps) || applyMainMenu(fs)) {
+    if (load(fs, NBT_FS_MANAGER_SHORTCUTS, apps)) {
         return -1;
     }
     return store(fs, NBT_FS_MANAGER_SHORTCUT_NAMES_NEXT, NBT_FS_MANAGER_SHORTCUT_NAMES, apps);
@@ -158,9 +126,6 @@ int nbt_manager_shortcuts_store(nbt_fs *fs, const char apps[NBT_SHORTCUTS][NBT_I
 
 int nbt_manager_shortcut_names_pending(nbt_fs *fs) {
     char apps[NBT_SHORTCUTS][NBT_ID_MAX + 1], names[NBT_SHORTCUTS][NBT_ID_MAX + 1];
-    if (nbt_manager_main_menu(fs) != nbt_manager_main_menu_applied(fs)) {
-        return 1;
-    }
     if (load(fs, NBT_FS_MANAGER_SHORTCUTS, apps) ||
         load(fs, NBT_FS_MANAGER_SHORTCUT_NAMES, names)) {
         return 0;

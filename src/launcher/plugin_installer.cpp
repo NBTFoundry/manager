@@ -139,8 +139,8 @@ core::Status PluginInstaller::preflight(nbt_hmi_fs &hmi, int releaseFd, int keyF
     if (final < 0 || temporary < 0) {
         return failEntries(error, errorSize, detail);
     }
-    if (final) { // ours: the texts may bear the App shortcut names and the XML App
-                 // Manager's place (main menu), which SETUP keeps
+    if (final) { // ours: the texts may bear the App shortcut names, which SETUP keeps,
+                 // and the XML 0.47.0's main-menu place, which SETUP puts back
         for (unsigned i = 0; i < NBT_HMI_FILES; ++i) {
             if (i != NBT_HMI_TEXTS && i != NBT_HMI_XML && matches(hmi, 0, i, files[i])) {
                 return fail(error, errorSize, "existing HMI plugin conflicts with release");

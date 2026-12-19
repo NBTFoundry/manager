@@ -26,7 +26,6 @@ const char *const kDeclarations[] = {
     "theme|Theme|auto|auto,bmw,mini,supra",
     "motion|Animations|on|off,on",
     "phone_open|Open from phone|on|off,on",
-    "main_menu|App Manager in main menu|off|off,on",
 };
 
 int barrier(nbt_fs *fs) {
@@ -223,7 +222,6 @@ int loadLegacy(nbt_fs *fs, nbt_settings *settings) {
     storage::ManagedRoot root(*fs);
     setValue(settings, "phone_open", kOnOff[storage::PhoneStore(root).openEnabled()]);
     setValue(settings, "motion", kOnOff[nbt_manager_motion(fs) != 0]);
-    setValue(settings, "main_menu", kOnOff[nbt_manager_main_menu(fs) != 0]);
     setValue(settings, "native_audio", nbt_manager_native_audio(fs) ? "media" : "interrupt");
     int choice = model::kThemeAuto;
     if (!model::themeSettingLoad(fs, choice)) {
@@ -262,8 +260,7 @@ int setLegacy(nbt_fs *fs, const char *key, const char *value) {
         nbt_fs_path_kind next, kind;
     } kWords[] = {{"native_audio", NBT_FS_MANAGER_NATIVE_AUDIO_NEXT, NBT_FS_MANAGER_NATIVE_AUDIO},
                   {"theme", NBT_FS_MANAGER_THEME_NEXT, NBT_FS_MANAGER_THEME},
-                  {"motion", NBT_FS_MANAGER_MOTION_NEXT, NBT_FS_MANAGER_MOTION},
-                  {"main_menu", NBT_FS_MANAGER_MAIN_MENU_NEXT, NBT_FS_MANAGER_MAIN_MENU}};
+                  {"motion", NBT_FS_MANAGER_MOTION_NEXT, NBT_FS_MANAGER_MOTION}};
     for (size_t i = 0; i < sizeof(kWords) / sizeof(kWords[0]); ++i) {
         if (!strcmp(key, kWords[i].key)) {
             const size_t n = strlen(value);

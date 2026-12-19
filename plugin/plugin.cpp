@@ -20,7 +20,6 @@
 #include "focus_loss_poll.hpp"
 #include "framework.hpp"
 #include "launcher_spawn.hpp"
-#include "main_menu_guard.hpp"
 #include "media_focus.hpp"
 #include "phone_runtime.hpp"
 #include "shortcut.hpp"
@@ -290,8 +289,6 @@ bmw::PluginApp *create(bmw::IDispatcher &dispatcher, const char *name, const bmw
     if (instance) {
         return NULL;
     }
-    // As early as iDrive reaches the plugin: before its menus are drawn.
-    nbt::plugin::mainMenuGuardStart(nowMs());
     memset(objectStorage, 0, sizeof(objectStorage));
     bmw::PluginApp *app = new (objectStorage)
         bmw::PluginApp(dispatcher, bmw::BasicString<char>(name ? name : "NbtManager"), 1, 0,

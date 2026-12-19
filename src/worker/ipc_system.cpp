@@ -58,14 +58,10 @@ core::Status IpcDispatcher::handleSystem(bool setup, const char *cursor) {
         if (!cursor || strcmp(cursor, "RESTART")) {
             return control_.respond("ERR invalid-command\n");
         }
-        // A restart asked for is no failed start for the plugin's guards.
+        // A restart asked for is no failed start for the plugin's entry guard.
         if (nbt_fs_unlink(root_.legacy(), NBT_FS_ENTRIES_GUARD, "manager", NULL) &&
             errno != ENOENT) {
             nbt_logf("restart: the entries' guard stays (errno %d)", errno);
-        }
-        if (nbt_fs_unlink(root_.legacy(), NBT_FS_MAIN_MENU_GUARD, "manager", NULL) &&
-            errno != ENOENT) {
-            nbt_logf("restart: the main menu entry's guard stays (errno %d)", errno);
         }
         return control_.respond(nbt_system_restart_idrive() ? "ERR restart\n" : "OK\n");
     }

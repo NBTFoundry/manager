@@ -95,9 +95,6 @@ int refreshPlugin(const char *hmiRoot, int releaseFd, int keyFd, const char *com
     if (files.textsSize) {
         installer.setOwn(NBT_HMI_TEXTS, files.texts, files.textsSize);
     }
-    if (files.xmlSize) {
-        installer.setOwn(NBT_HMI_XML, files.xml, files.xmlSize);
-    }
     if (!installer.refresh(hmi, releaseFd, keyFd, compat, release.sha256, changed, error, errorSize)
              .ok()) {
         if (error && errorSize && !*error) {
@@ -142,8 +139,8 @@ int refreshLocked(nbt_fs *fs, const char *hmiRoot, nbt_remount_fn remount, bool 
     } else {
         *changed |= launcherOld ? NBT_REFRESH_LAUNCHER : 0u;
         result = 0;
-        static nbt::launcher::PluginFiles files; // 36 KiB: not on the stack
-        nbt::launcher::pluginFilesRead(fs, file, release, files);
+        static nbt::launcher::PluginFiles files; // 4 KiB: not on the stack
+        nbt::launcher::pluginFilesRead(fs, files);
         if (!nbt::launcher::pluginFilesCurrent(hmiRoot, release, files)) {
             if (remount && remount(1)) {
                 result = fail(error, errorSize, "cannot make the iDrive plugin folder writable");

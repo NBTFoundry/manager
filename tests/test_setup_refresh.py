@@ -19,15 +19,6 @@ TEXTS = BUILD / "plugin-texts"
 PACK = ROOT / "tools/package_release.py"
 NAMES = ("libNbtManager.so", "NbtManager.manifest", "NbtManager.xml", "NbtManager_ALL_Texts.zip",
          "NbtManager_ALL_Images.zip")
-# App Manager in iDrive's main menu (nbt/model/main_menu.hpp), in file order.
-MAIN_MENU = (
-    (b'insertAfterFocusID="2270" insertStateID="20" text="App Manager">',
-     b'insertAfterFocusID="1058" insertStateID="1" text="App Manager">'),
-    (b'<raIntModel id="40" modelType="NativeStateID" value="20"/>',
-     b'<raIntModel id="40" modelType="NativeStateID" value="1"/>'),
-    (b'insertAfterFocusID="32755" insertStateID="20" text="App shortcut 1">',
-     b'insertAfterFocusID="2270" insertStateID="20" text="App shortcut 1">'),
-)
 
 
 def run(*args, env=None):
@@ -54,9 +45,8 @@ class SetupRefreshTests(unittest.TestCase):
             if result.returncode:
                 raise RuntimeError(result.stderr.decode())
         # Release 1 is what an older kit installed; release 4 changes the launcher
-        # and every plugin file; release 5 changes neither (a GUI/worker update);
-        # release 6 carries the real NbtManager.xml.
-        for sequence, generation in ((1, 1), (4, 2), (5, 2), (6, 2)):
+        # and every plugin file; release 5 changes neither (a GUI/worker update).
+        for sequence, generation in ((1, 1), (4, 2), (5, 2)):
             elf = bytearray(128)
             elf[:7] = b"\x7fELF\x01\x01\x01"
             elf[16:20] = b"\x02\x00\x28\x00"
@@ -73,8 +63,6 @@ class SetupRefreshTests(unittest.TestCase):
             (plugin / "libNbtManager.so").write_bytes(elf)
             for name in NAMES[1:]:
                 (plugin / name).write_bytes(f"{name} generation {generation}".encode())
-            if sequence == 6:
-                shutil.copyfile(ROOT / "plugin/NbtManager.xml", plugin / "NbtManager.xml")
             # As a release carries it (make_resources.py): equal to plugin-texts with
             # none named (tests/test_plugin_resources.py).
             texts(plugin / "NbtManager_ALL_Texts.zip")
@@ -185,54 +173,21 @@ class SetupRefreshTests(unittest.TestCase):
         self.assertEqual(result.stdout, b"remount rw\nremount ro\nchanged=2\n", result.stderr)
         self.assertEqual(self.plugin(), plain)
 
-    def manager_file(self, name, text):
-        path = self.root / "manager" / name
-        path.write_text(text)
-        path.chmod(0o600)
-        return path
-
-    def test_main_menu_entry_applied_then_given_up(self):
-        """App Manager in iDrive's main menu: SETUP installs the release's
-        NbtManager.xml rewritten once the driver applied the setting
-        (manager/main-menu-applied, SETUP NAMES right before a restart); the
-        plugin giving it up (`--entry-reset`) puts the release's back."""
-        self.install(6)
-        plain = self.expected_plugin(6)
-        desired = self.manager_file("main-menu", "on\n")
-        result = self.refresh("rw")  # chosen, not applied: nothing to write
-        self.assertEqual((result.returncode, result.stdout), (0, b"changed=0\n"), result.stderr)
-        applied = self.manager_file("main-menu-applied", "on\n")
+    def test_main_menu_xml_of_0_47_0_goes_back_to_the_release(self):
+        """0.47.0's setting "App Manager in main menu" left a rewritten
+        NbtManager.xml: reinstalling over it is no conflict, and SETUP puts the
+        release's back (App Manager in the Media list again)."""
+        self.install(4)
+        plain = self.expected_plugin(4)
+        xml = self.hmi / "Plugins/NbtManager/NbtManager.xml"
+        xml.write_bytes(plain["NbtManager.xml"] + b"<!-- main menu -->")
+        (self.root / "manager/main-menu-applied").write_text("on\n")
+        result = run(PLUGIN, self.hmi, self.path / "release-4", self.path / "manager.pub", "demo-1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        xml.write_bytes(plain["NbtManager.xml"] + b"<!-- main menu -->")
         result = self.refresh()
         self.assertEqual(result.stdout, b"remount rw\nremount ro\nchanged=2\n", result.stderr)
-        xml = plain["NbtManager.xml"]
-        for old, new in MAIN_MENU:
-            self.assertEqual(xml.count(old), 1, old)
-            xml = xml.replace(old, new)
-        live = self.plugin()
-        self.assertEqual(live["NbtManager.xml"], xml)
-        self.assertEqual({k: v for k, v in live.items() if k != "NbtManager.xml"},
-                         {k: v for k, v in plain.items() if k != "NbtManager.xml"})
-        again = self.refresh("rw")  # current: no remount
-        self.assertEqual((again.returncode, again.stdout), (0, b"changed=0\n"), again.stderr)
-        # The plugin gave it up: the setting removed, the release's file back.
-        desired.unlink()
-        applied.unlink()
-        env = dict(os.environ, NBT_TEST_MANAGER_ROOT=str(self.root), NBT_TEST_HMI_ROOT=str(self.hmi))
-        result = run(LAUNCHER, "--entry-reset", env=env)
-        self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.plugin(), plain)
-        result = run(LAUNCHER, "--entry-reset", env=env)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.plugin(), plain)
-
-    def test_main_menu_entry_needs_its_places_in_the_release(self):
-        """A release whose NbtManager.xml lacks an edit's text keeps its own."""
-        self.install(4)
-        self.manager_file("main-menu", "on\n")
-        self.manager_file("main-menu-applied", "on\n")
-        result = self.refresh("rw")
-        self.assertEqual((result.returncode, result.stdout), (0, b"changed=0\n"), result.stderr)
-        self.assertEqual(self.plugin(), self.expected_plugin(4))
 
     def test_launcher_alone_needs_no_remount(self):
         self.install(4, launcher_from=1)

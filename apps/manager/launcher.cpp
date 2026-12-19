@@ -97,12 +97,9 @@ int main(int argc, char **argv) {
     const int autostart = argc == 2 && !strcmp(argv[1], "--autostart");
     const unsigned shortcut = argc == 2 ? nbt::worker::shortcutSlot(argv[1]) : 0;
     const bool returnApp = argc == 2 && !strcmp(argv[1], "--return-app");
-    /* --entry-reset: the plugin gave App Manager's main-menu entry up
-     * (nbt/model/main_menu.hpp); the iDrive plugin goes back to the release's. */
-    const bool entryReset = argc == 2 && !strcmp(argv[1], "--entry-reset");
     if (!(argc == 2 && !strcmp(argv[1], "--open")) && !(argc == 2 && !strcmp(argv[1], "--door")) &&
-        !autostart && !shortcut && !returnApp && !entryReset && !transfer && !bootstrap &&
-        !provision && !refresh && !removeCapture && !tryShim && !shimCheck && !shimSwitch) {
+        !autostart && !shortcut && !returnApp && !transfer && !bootstrap && !provision &&
+        !refresh && !removeCapture && !tryShim && !shimCheck && !shimSwitch) {
         return 2;
     }
     /* --provision-app <app> <compat> <key-size> <package-size> <package-sha256> */
@@ -194,26 +191,6 @@ int main(int argc, char **argv) {
             return 1;
         }
         printf("CAPTURE_REMOVED\n");
-        return 0;
-    }
-    if (entryReset) {
-        const char *hmi = NULL, *starterCfg = NULL;
-        unsigned changed = 0;
-        if (capturePaths(&hmi, &starterCfg)) {
-            return 1;
-        }
-        (void)nbt_log_open(&fs, "launcher");
-        // An open manager holds the lock: its next SETUP puts the entry back.
-        const int result = nbt_manager_refresh_installed(&fs, hmi, nbt_system_remount, &changed,
-                                                         error, sizeof(error));
-        if (result) {
-            nbt_logf("entry reset: %s", result > 0 ? "an update is on trial; SETUP after it "
-                                                     "puts the entry back"
-                                                   : error);
-            return 1;
-        }
-        nbt_logf("entry reset: iDrive plugin %s",
-                 changed & NBT_REFRESH_PLUGIN ? "replaced" : "current");
         return 0;
     }
     if (refresh) { /* the installer's Update, after --stage-update (manager_refresh.h) */

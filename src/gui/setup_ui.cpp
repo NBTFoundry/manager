@@ -105,7 +105,7 @@ int setupReply(UiController &ui, int kind, const char *reply, uint64_t now) {
     if (kind == R_AUTOSTART) {
         return autostartReply(ui, reply);
     }
-    if (kind == R_SHORTCUT || kind == R_SHORTCUTS || kind == R_MAIN_MENU) {
+    if (kind == R_SHORTCUT || kind == R_SHORTCUTS) {
         return shortcutReply(ui, kind, reply);
     }
     if (kind == R_SETUP_NAMES) { // then the restart the driver chose
@@ -170,13 +170,8 @@ int setupReply(UiController &ui, int kind, const char *reply, uint64_t now) {
 
 void setupView(const UiController &ui, UiView &v) {
     textf(v.title, sizeof(v.title), T_RESTART_QUESTION);
-    if (ui.restartRename) { // App shortcut names and App Manager's place: with the restart
-        if (ui.shortcutsChanged || !ui.mainMenuChanged) {
-            textf(v.lines[v.lineCount++], sizeof(v.lines[0]), T_NAMES_ON_RESTART);
-        }
-        if (ui.mainMenuChanged) {
-            textf(v.lines[v.lineCount++], sizeof(v.lines[0]), T_MAIN_MENU_ON_RESTART);
-        }
+    if (ui.restartRename) { // App shortcut names: applied only with the restart
+        textf(v.lines[v.lineCount++], sizeof(v.lines[0]), T_NAMES_ON_RESTART);
     } else if (!ui.restartFromTools) { // Tools asks without the plugin update's lines
         textf(v.lines[v.lineCount++], sizeof(v.lines[0]), T_ENTRY_UPDATED);
         textf(v.lines[v.lineCount++], sizeof(v.lines[0]), T_LOADS_ON_RESTART);

@@ -233,21 +233,7 @@ typedef enum {
     /* manager/app-hints: how many times the application list opened, a
      * number; its hint line shows the first few times only (app_hint.cpp). */
     NBT_FS_MANAGER_APP_HINTS,
-    NBT_FS_MANAGER_APP_HINTS_NEXT,
-    /* manager/main-menu: App Manager in iDrive's main menu ("on\n"; absent or
-     * anything else off), the setting main_menu (nbt/model/main_menu.hpp),
-     * replaced through its .next. */
-    NBT_FS_MANAGER_MAIN_MENU,
-    NBT_FS_MANAGER_MAIN_MENU_NEXT,
-    /* manager/main-menu-applied: the place iDrive's entry was last installed
-     * for, copied from manager/main-menu when the driver applies it (as
-     * manager/shortcut-names); the plugin's guard removes both. */
-    NBT_FS_MANAGER_MAIN_MENU_APPLIED,
-    NBT_FS_MANAGER_MAIN_MENU_APPLIED_NEXT,
-    /* state/manager/main-menu-guard: the plugin's window at each iDrive start
-     * with the main-menu entry (plugin/main_menu_guard.cpp); removed by the
-     * worker before a restart it starts, as the entries' guard. */
-    NBT_FS_MAIN_MENU_GUARD
+    NBT_FS_MANAGER_APP_HINTS_NEXT
 } nbt_fs_path_kind;
 
 /* NBT_FS_APPEND opens an existing debug log (NBT_FS_MANAGER_LOG) for
@@ -337,8 +323,8 @@ int nbt_fs_app_remove(nbt_fs *fs, const char *app);
 /* NbtManager_ALL_Texts.zip: written from the App shortcut assignments
  * (nbt/model/plugin_texts.hpp), not always the release's copy. */
 #define NBT_HMI_TEXTS 3
-/* NbtManager.xml: the main-menu rewrite when that is applied
- * (nbt/model/main_menu.hpp), else the release's copy. */
+/* NbtManager.xml: the release's; a car that turned 0.47.0's main-menu setting
+ * on may still hold that rewrite until SETUP replaces it. */
 #define NBT_HMI_XML 2
 
 typedef struct {

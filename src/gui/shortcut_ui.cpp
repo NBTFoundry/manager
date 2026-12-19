@@ -41,26 +41,6 @@ size_t pickRows(const UiController &ui, Row *rows) {
     return n;
 }
 
-// The manager's main_menu setting, as SETTINGS manager read it; NULL when absent
-// (an older worker): the Shortcuts page then has no row for it.
-nbt_setting *mainMenuSetting(UiController &ui) {
-    for (size_t i = 0; ui.managerSettings() && i < ui.settings.count; ++i) {
-        if (!strcmp(ui.settings.items[i].key, "main_menu")) {
-            return &ui.settings.items[i];
-        }
-    }
-    return NULL;
-}
-
-const nbt_setting *mainMenuSetting(const UiController &ui) {
-    return mainMenuSetting(const_cast<UiController &>(ui));
-}
-
-bool mainMenuOn(const UiController &ui) {
-    const nbt_setting *s = mainMenuSetting(ui);
-    return s && !strcmp(s->value, "on");
-}
-
 int slotOf(const UiController &ui, const char *app) {
     for (size_t i = 0; i < kShortcutEntries; ++i) {
         if (!strcmp(ui.shortcutApps[i], app)) {
@@ -78,8 +58,7 @@ void swapNext(UiController &ui, size_t a, size_t b) {
 }
 
 void leave(UiController &ui) {
-    // The names and App Manager's place, applied with the restart (setup_ui.hpp).
-    if (ui.shortcutsChanged || ui.mainMenuChanged) {
+    if (ui.shortcutsChanged) { // the names, applied with the restart (setup_ui.hpp)
         ui.go(RestartIdrive);
         ui.restartRename = 1;
         ui.restartFromShortcuts = 1;
@@ -134,10 +113,6 @@ bool shortcutPress(UiController &ui, Key key) {
     if (ui.screen == Shortcuts) {
         if (key == KeyBack) {
             leave(ui);
-        } else if (key == KeySelect && ui.focus == kShortcutEntries && mainMenuSetting(ui)) {
-            ui.message[0] = 0;
-            ui.mainMenuPick = !mainMenuOn(ui);
-            ui.queued = R_MAIN_MENU;
         } else if (key == KeySelect && ui.focus < kShortcutEntries) {
             ui.shortcutSlot = ui.focus;
             ui.message[0] = 0;
@@ -162,11 +137,6 @@ bool shortcutPress(UiController &ui, Key key) {
 }
 
 bool shortcutRequest(const UiController &ui, int kind, Request &request) {
-    if (kind == R_MAIN_MENU) {
-        snprintf(request.command, sizeof(request.command), "SET manager main_menu %s",
-                 ui.mainMenuPick ? "on" : "off");
-        return true;
-    }
     if (kind == R_SHORTCUTS) {
         snprintf(request.command, sizeof(request.command), "SHORTCUTS");
         return true;
@@ -182,24 +152,6 @@ bool shortcutRequest(const UiController &ui, int kind, Request &request) {
 }
 
 int shortcutReply(UiController &ui, int kind, const char *reply) {
-    if (kind == R_MAIN_MENU) {
-        const bool saved = !strcmp(reply, "OK");
-        nbt_setting *s = mainMenuSetting(ui);
-        if (!s || (!saved && !ReplyParser::isError(reply))) {
-            ui.fail(1, text(T_WORKER_PROTOCOL_ERROR));
-            return -1;
-        }
-        ui.focus = kShortcutEntries;
-        if (!saved) {
-            ui.showToast(text(T_CANNOT_SAVE_SETTING));
-            return 0;
-        }
-        snprintf(s->value, sizeof(s->value), "%s", ui.mainMenuPick ? "on" : "off");
-        ui.mainMenuChanged = 1;
-        nbt_logf("App Manager in the main menu: %s (with the restart)",
-                 ui.mainMenuPick ? "on" : "off");
-        return 0;
-    }
     if (kind == R_SHORTCUTS) {
         if (ReplyParser::isError(reply)) {
             ui.go(SettingsSections);
@@ -252,7 +204,7 @@ int shortcutReply(UiController &ui, int kind, const char *reply) {
 
 size_t shortcutItemCount(const UiController &ui) {
     if (ui.screen == Shortcuts) {
-        return kShortcutEntries + (mainMenuSetting(ui) ? 1u : 0u);
+        return kShortcutEntries;
     }
     Row rows[kItems];
     return ui.screen == ShortcutPick ? pickRows(ui, rows) : 0;
@@ -265,8 +217,7 @@ void shortcutView(const UiController &ui, UiView &v) {
     }
     if (ui.screen == Shortcuts) {
         textf(v.title, sizeof(v.title), T_SHORTCUTS);
-        ViewBuilder::addWrapped(
-            &v, text(mainMenuOn(ui) ? T_SHORTCUTS_NOTE_MAIN_MENU : T_SHORTCUTS_NOTE));
+        ViewBuilder::addWrapped(&v, text(T_SHORTCUTS_NOTE));
         for (size_t i = 0; i < kShortcutEntries; ++i) {
             snprintf(number, sizeof(number), "%u", static_cast<unsigned>(i + 1));
             name(ui.shortcutApps[i], app, sizeof(app));
@@ -274,13 +225,6 @@ void shortcutView(const UiController &ui, UiView &v) {
             ViewBuilder::formatText(v.itemValue[v.itemCount], sizeof(v.itemValue[0]), "%s",
                                     app[0] ? app : text(T_SHORTCUT_EMPTY));
             v.itemFlags[v.itemCount] = ui::kItemNav | (app[0] ? ui::kItemOk : 0);
-            ++v.itemCount;
-        }
-        if (mainMenuSetting(ui) && v.itemCount < kItems) {
-            const bool on = mainMenuOn(ui);
-            textf(v.items[v.itemCount], sizeof(v.items[0]), T_SETTING_MAIN_MENU);
-            textf(v.itemValue[v.itemCount], sizeof(v.itemValue[0]), on ? T_VALUE_ON : T_VALUE_OFF);
-            v.itemFlags[v.itemCount] = on ? ui::kItemOk : 0;
             ++v.itemCount;
         }
         return;

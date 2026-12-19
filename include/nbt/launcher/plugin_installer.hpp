@@ -31,8 +31,7 @@ public:
         : verifier_(verifier), own_(), ownSize_(), ownSha_() {
     }
     /* A file to keep and install instead of the release's: NBT_HMI_TEXTS, the
-     * App shortcut entries' names (nbt/model/plugin_texts.hpp); NBT_HMI_XML,
-     * App Manager in the main menu (nbt/model/main_menu.hpp). The release's
+     * App shortcut entries' names (nbt/model/plugin_texts.hpp). The release's
      * when not set. `data` must outlive the installer's calls. */
     void setOwn(unsigned index, const unsigned char *data, size_t size);
 

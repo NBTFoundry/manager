@@ -3,7 +3,6 @@
 
 #include "entry_guard.hpp"
 #include "launcher_spawn.hpp"
-#include "main_menu_guard.hpp"
 #include "nbt/gui/shortcut_record.hpp"
 #include "nbt/log.h"
 
@@ -113,7 +112,6 @@ void addShortcutHandlers(bmw::PluginApp *app) {
 
 void pollShortcutEntries(bmw::PluginApp *app, uint64_t now) {
     entryGuardPoll(now);
-    mainMenuGuardPoll(now); // App Manager's own entry
     const unsigned assigned = assignedEntries();
     // Before the first change iDrive shows all three (NbtManager.xml).
     const unsigned shown = entriesShown < 0 ? 7u : static_cast<unsigned>(entriesShown);

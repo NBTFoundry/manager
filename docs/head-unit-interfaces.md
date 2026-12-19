@@ -332,7 +332,7 @@ proof.
 
 ### Where a plugin's entry goes
 
-Static findings in `HmiMain3D` (NBTevo_Y21432J, Ghidra on given addresses).
+Static findings in `HmiMain3D` (NBTevo_Y21432J, Ghidra and Hopper).
 Only state 20 is confirmed in cars.
 
 - **Named types.** `data/ro/app/hmigenengine/hmigen_generationrules.pbg`
@@ -360,28 +360,35 @@ Only state 20 is confirmed in cars.
   entries). Apple CarPlay's entry (focus id 9525, `CHmiCarPlayMainMenuEntry`,
   shown by `onCarPlayStateChanged`) is not in the spec: other modules' entries
   live in the same provider.
-- So `insertStateID="1"` with one of those anchors passes every check found.
-  Open: how the main menu draws an entry it did not make (ID6: tiles of
-  `LT_Button_Startmenu` with a live pad under the title; ID5: a list), the
-  stub's widget type (`LT_Button_1Row_1IconLeft` for states other than 20),
-  and whether iDrive starts cleanly with it. `replaceFocusID` would take a
-  native entry's place.
+- **The main menu takes no plugin entry.** Tried in a car (manager 0.47.0,
+  ID6 Light): iDrive starts cleanly with the entry at `insertStateID="1"`
+  after 1058, but draws nothing for it. Why, in `HmiMain3D`:
+  `getStartMainState()` (`0x3025f4`) picks the main menu from the coding
+  (0x5381 state 1, the ID5 list; 0x5382 state 5; 0x5383 state 3, ID6
+  Light), and every variant keeps its entries in the provider of state 1
+  (made at `0x30b224`). ID6 tiles are not drawn from that provider:
+  `CHmiActivityMainMenu::registerPlayer` (`0x305820`) makes one
+  `CHmiMainMenuEntry` per built-in player (types 1-17; `getEntryPadState`,
+  `0x3031a8`, asserts "invalid app added to main menu" for any other) and
+  takes its slot from a fixed focus-id table (`0x302f78`: 7306-7312, CarPlay
+  9525, CarLife 10877). `onMenuChangedDelegate` (`0x30bb80`) updates only
+  those. A plugin's `CAppStubMenuEntry` is a plain `CHmiMenuEntry` with no
+  player, so it never becomes a tile.
+- **`replaceFocusID` takes no place.** `CAppStubManager` reads
+  `lookupReplaceFocusId` (`0x10a71cc`) only for the position of that id in
+  the state's spec; the other entry stays, and the id is not passed on to
+  the entry it makes. Taking CarPlay's tile is not possible either: 9525 is
+  not in state 1's spec (so an `entryButtonFocusID` of 9525 is swapped for a
+  managed id) and belongs to CarPlay's entry already (`addMenuEntry`,
+  `0x251d160`, refuses a focus id twice). Its label, icon and visibility
+  come from the CarPlay player (`onCarPlayStateChanged`, `0x3055d4`).
+- The one other main-menu route BMW has is `padMenuEntry` (state 2291 after
+  50105, ID6 Light only): a choice of a tile's live content, not a tile.
 - **In NBT Manager** only `plugin/NbtManager.xml` names the state:
   `insertStateID`, `insertAfterFocusID` and model 40 (`NativeStateID`, where
   event 51 returns; `tests/test_plugin_resources.py` keeps it equal to
   `insertStateID`). Ours sits after 2270 (order 17 of state 20), as NBT-AAD's,
   NBTApps' and the EntryNav2 ports'.
-- **App Manager in the main menu** (setting `main_menu`, Settings › App
-  shortcuts, off by default; `nbt/model/main_menu.hpp`). Applied with the
-  restart the screen then asks for, as the App shortcut names: SETUP installs
-  the release's XML rewritten, App Manager at state 1 after 1058 with model
-  40 = 1, App shortcut 1 after 2270 in its old place. The plugin's
-  `create()` keeps a window on flash
-  (`state/manager/main-menu-guard`) for the first minute of each start; two
-  starts in a row that end inside it turn the setting off, and
-  `nbt-manager-launcher --entry-reset` puts the release's XML back for the
-  next start. A restart the manager asks for removes the window first. Not
-  yet run in a car.
 
 ### Actions from a plugin's entries
 

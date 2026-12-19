@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/launcher/plugin_files.hpp"
 
-#include "nbt/log.h"
 #include "nbt/manager_settings.h"
 #include "nbt/util.h"
 
@@ -56,33 +55,11 @@ bool liveFileMatches(const char *hmiRoot, unsigned index, const nbt_release_comp
     return ok && used == component.size && nbt_constant_equal(digest, component.sha256, 32);
 }
 
-/* NbtManager.xml with App Manager in iDrive's main menu when that is applied,
- * else the release's own (size 0). */
-void mainMenuXml(nbt_fs *fs, int releaseFd, const nbt_release &release, PluginFiles &files) {
-    files.xmlSize = 0;
-    if (!nbt_manager_main_menu_applied(fs)) {
-        return;
-    }
-    const uint64_t length = release.components[NBT_HMI_XML + 3].size;
-    if (length > sizeof(files.release) ||
-        nbt_release_read_component(releaseFd, &release, NBT_HMI_XML + 3, files.release, length)) {
-        nbt_logf("main menu entry: the release's NbtManager.xml could not be read; kept as is");
-        return;
-    }
-    files.xmlSize = model::pluginXmlMainMenu(
-        reinterpret_cast<const char *>(files.release), static_cast<size_t>(length),
-        reinterpret_cast<char *>(files.xml), sizeof(files.xml));
-    if (!files.xmlSize) {
-        nbt_logf("main menu entry: this release's NbtManager.xml has no place for it; kept as is");
-    }
-}
-
 } // namespace
 
-void pluginFilesRead(nbt_fs *fs, int releaseFd, const nbt_release &release, PluginFiles &files) {
+void pluginFilesRead(nbt_fs *fs, PluginFiles &files) {
     // The texts only once they passed their check (nbt/model/plugin_texts.hpp).
     files.textsSize = nbt_manager_shortcut_texts(fs, files.texts, sizeof(files.texts));
-    mainMenuXml(fs, releaseFd, release, files);
 }
 
 bool pluginFilesCurrent(const char *hmiRoot, const nbt_release &release, const PluginFiles &files) {
@@ -95,15 +72,9 @@ bool pluginFilesCurrent(const char *hmiRoot, const nbt_release &release, const P
     }
     for (unsigned i = 0; i < NBT_HMI_FILES; ++i) {
         nbt_release_component file = release.components[i + 3];
-        const unsigned char *own = i == NBT_HMI_TEXTS ? files.texts
-                                   : i == NBT_HMI_XML ? files.xml
-                                                      : NULL;
-        const size_t ownSize = i == NBT_HMI_TEXTS ? files.textsSize
-                               : i == NBT_HMI_XML ? files.xmlSize
-                                                  : 0;
-        if (ownSize) {
-            file.size = ownSize;
-            SHA256(own, ownSize, file.sha256);
+        if (i == NBT_HMI_TEXTS && files.textsSize) {
+            file.size = files.textsSize;
+            SHA256(files.texts, files.textsSize, file.sha256);
         }
         if (!liveFileMatches(hmiRoot, i, file)) {
             return false;
