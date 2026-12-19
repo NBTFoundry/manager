@@ -265,8 +265,14 @@ $(BUILD_DIR)/most-test: $(OBJ_DIR)/host/tests/test_most.o $(HOST_LIB)
 	$(HOST_LINK)
 $(BUILD_DIR)/target-test: $(OBJ_DIR)/host/tests/test_target.o $(HOST_LIB)
 	$(HOST_LINK)
-$(BUILD_DIR)/nbt-verify: $(OBJ_DIR)/host/tools/verify.o $(HOST_LIB)
-	$(HOST_LINK)
+# app-release.yml's verify job builds nbt-verify from a checkout without the
+# SDK: from our objects outside the GUI, none of which needs it.
+VERIFY_LIB = $(BUILD_DIR)/libnbt-verify.a
+$(VERIFY_LIB): $(filter-out $(OBJ_DIR)/host/src/gui/%,$(HOST_OBJ)) | $(BUILD_DIR)
+	rm -f $@
+	$(AR) rcs $@ $(filter %.o,$^)
+$(BUILD_DIR)/nbt-verify: $(OBJ_DIR)/host/tools/verify.o $(VERIFY_LIB)
+	$(CXX) $(LDFLAGS) -o $@ $^ $(filter-out $(SDK_KIT_LIBS),$(LDLIBS))
 $(BUILD_DIR)/nbt-verify-release: $(OBJ_DIR)/host/tools/verify_release.o $(HOST_CORE_LIB)
 	$(CXX) $(LDFLAGS) -o $@ $^ $(filter-out $(SDK_UI_LIB),$(LDLIBS))
 $(BUILD_DIR)/release-copy-probe: $(OBJ_DIR)/host/tests/release_copy_probe.o $(HOST_LIB)
