@@ -66,7 +66,7 @@ the SDK): one request, one reply, in order.
   ([engine-diagnostics.md](engine-diagnostics.md)), when the car has one.
   Replies say `via` 2. Requests of at most 64 bytes are attempted (16 known to be
   carried; longer ones, such as a 28-byte headlight routine start, are
-  the tunnel's to refuse); a longer one, or a unit the tunnel refuses,
+  the tunnel's to refuse); one over 64 bytes, or a unit the tunnel refuses,
   gets status 3 via 2 (each unit's refusal logged once).
   "Busy" (31 21: still waiting for a unit's answer the application gave up
   on) is asked again every 200 ms within the request's time, 2 s at least.
