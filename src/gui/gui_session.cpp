@@ -27,7 +27,8 @@ GuiSession::GuiSession()
       touchApp_(), touchTarget_(), touchConnectMs_(0), touchSinceMs_(0), touchSequence_(0),
       touchResetPending_(false), touchFrames_(), touchTracker_(60, 24, 320), nowMs_(0),
       deadlineMs_(0), heartbeatMs_(0), backHoldMs_(0), pacer_(), inputFd_(-1), hidden_(true),
-      updating_(false), readySent_(false), closing_(false), closed_(false), exitReason_("error") {
+      updating_(false), readySent_(false), closing_(false), closed_(false), exitReason_("error"),
+      failedAt_(NULL) {
 }
 
 GuiSession::~GuiSession() {
@@ -114,6 +115,7 @@ int GuiSession::start(bool &workerStarted) {
     if (!startMs.get() || !capture_.start(config_.capturePath, startMs.value()) ||
         !plugin_.start(config_.signalPath, config_.livenessPath, startMs.value())) {
         nbt_logf("liveness file %s: errno %d", config_.livenessPath, errno);
+        noteFailure("start.liveness");
         return -1;
     }
     // At least 640x240: the panel's size over the largest whole scale, drawn at
@@ -125,7 +127,11 @@ int GuiSession::start(bool &workerStarted) {
         // dev79, 33 s after a boot: LayerManager answered nothing for 28 s, and
         // each restart held iDrive frozen again. One attempt; the driver retries.
         exitReason_ = status.code() == ENODEV ? "LayerManager did not answer" : exitReason_;
-        return status.code() == ENODEV ? 1 : -1;
+        if (status.code() == ENODEV) {
+            return 1;
+        }
+        noteFailure("start.screen");
+        return -1;
     }
     nbt_logf("panel %ux%u, the menu drawn at %ux%u", static_cast<unsigned>(screen_.targetWidth()),
              static_cast<unsigned>(screen_.targetHeight()),
@@ -135,6 +141,7 @@ int GuiSession::start(bool &workerStarted) {
     UiRenderer::invalidate(); // a new frame: drawn whole
     if (drawUi(shown_)) {     // the first post makes LayerManager create the surface
         nbt_logf("first frame failed");
+        noteFailure("start.frame");
         return -1;
     }
     (void)volumeOsd_.start(static_cast<int>(screen_.targetWidth()),
@@ -147,6 +154,7 @@ int GuiSession::start(bool &workerStarted) {
     workerStarted = status.ok();
     if (!workerStarted) {
         nbt_logf("worker unavailable: %s (errno %d)", status.message(), status.code());
+        noteFailure("start.worker");
     }
     return workerStarted ? 0 : -1;
 }
@@ -154,6 +162,7 @@ int GuiSession::stepWorkerAndUi() {
     if (!channel_.connected() && !channel_.busy()) { // a failed reply is taken first
         nbt_logf("worker channel lost; closing so the launcher restarts both");
         exitReason_ = "worker channel lost";
+        noteFailure("run.worker");
         return -1;
     }
     const bool live = panel_.onPanel(display::kManagerSurface);
@@ -187,6 +196,7 @@ int GuiSession::stepWorkerAndUi() {
     }
     ui_.logChanges();
     if (!ui_.view(view_).ok()) {
+        noteFailure("run.view");
         return -1;
     }
     volumeOsd_.setTheme(view_.theme);
@@ -197,6 +207,7 @@ int GuiSession::stepWorkerAndUi() {
     }
     if ((!hidden_ || startShown()) && view_ != shown_ && pacer_.due(nowMs_)) {
         if (drawFrame(view_)) {
+            noteFailure("run.frame");
             return -1;
         }
         shown_ = view_;
@@ -210,7 +221,7 @@ int GuiSession::run(int inputFd, const volatile sig_atomic_t &stopping) {
     gamepad_.start(config_.root);
     const core::Result<uint64_t> startNow = core::monotonicMs();
     if (!startNow.get()) {
-        return 1;
+        return failRun("run.clock");
     }
     nowMs_ = heartbeatMs_ = startNow.value();
     display::setWaitHook(&GuiSession::beatWhileWaiting, this);
@@ -218,7 +229,7 @@ int GuiSession::run(int inputFd, const volatile sig_atomic_t &stopping) {
     deadlineMs_ =
         nowMs_ + (inputFd_ >= 0 ? kIdleMs : (config_.readyFd >= 0 ? kHealthCheckMs : kPreviewMs));
     if (showHandedOver()) {
-        return finishRun(1);
+        return failRun("run.show");
     }
     while (!stopping && !wantsExit()) {
         // Each way out on an error says which (car, 0.10.0: a bare "exit (error)").
@@ -227,18 +238,20 @@ int GuiSession::run(int inputFd, const volatile sig_atomic_t &stopping) {
         if (!now.get() || !plugin_.beat(now.value())) {
             nbt_logf("GUI loop: %s (errno %d)", now.get() ? "liveness not written" : "no clock",
                      errno);
-            return finishRun(1);
+            return failRun(now.get() ? "run.liveness" : "run.clock");
         }
         nowMs_ = now.value();
         bool shouldExit = false;
         errno = 0;
-        const char *failed = pollHoldSignal(shouldExit)                  ? "iDrive's signal"
-                             : (!shouldExit && servicePanel(shouldExit)) ? "the panel"
-                             : (!shouldExit && stepWorkerAndUi()) ? "the screen or the worker"
-                                                                  : NULL;
+        // The step names what failed in the crash record (closeSession()).
+        const char *failed = pollHoldSignal(shouldExit)                  ? "run.signal"
+                             : (!shouldExit && servicePanel(shouldExit)) ? "run.panel"
+                             : (!shouldExit && stepWorkerAndUi())
+                                 ? (failedAt_ ? failedAt_ : "run.screen")
+                                 : NULL;
         if (failed) {
             nbt_logf("GUI loop: %s failed (errno %d)", failed, errno);
-            return finishRun(1);
+            return failRun(failed);
         }
         if (shouldExit) {
             break;
@@ -257,11 +270,11 @@ int GuiSession::run(int inputFd, const volatile sig_atomic_t &stopping) {
         errno = 0;
         if (sendReadyHeartbeat()) {
             nbt_logf("GUI loop: heartbeat not written (errno %d)", errno);
-            return finishRun(1);
+            return failRun("run.ready");
         }
         if (waitInput()) {
             nbt_logf("GUI loop: wait failed (errno %d)", errno);
-            return finishRun(1);
+            return failRun("run.wait");
         }
     }
     exitReason_ = stopping ? "signal" : (ui_.wantsExit() ? "closed by the user" : exitReason_);
@@ -295,7 +308,14 @@ void GuiSession::closeSession() {
     setStage("closing.worker");
     channel_.stop();
     client_.close();
-    setStage("closing.done");
+    // A status-1 exit says which step failed (crash-intake #32: "closing.done"
+    // alone could be any of them; the phone's scrub keeps this line).
+    char done[40];
+    if (failedAt_ && snprintf(done, sizeof(done), "closing.done (%s)", failedAt_) > 0) {
+        setStage(done);
+    } else {
+        setStage("closing.done");
+    }
 }
 
 } // namespace gui

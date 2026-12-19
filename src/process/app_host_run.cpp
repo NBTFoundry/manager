@@ -13,9 +13,36 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
+#ifdef NBT_TESTING
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#endif
 
 namespace nbt {
 namespace process {
+namespace {
+
+#ifdef NBT_TESTING
+/* Holds the loop up once, as a slow fsync or call would: when the file
+ * NBT_TEST_HOST_STALL names appears, for the milliseconds it holds. */
+void stallForTests() {
+    const char *path = getenv("NBT_TEST_HOST_STALL");
+    FILE *file = path && path[0] ? fopen(path, "r") : NULL;
+    if (!file) {
+        return;
+    }
+    unsigned ms = 0;
+    const bool read = fscanf(file, "%u", &ms) == 1;
+    fclose(file);
+    (void)unlink(path);
+    if (read && ms <= 60000) {
+        (void)poll(NULL, 0, static_cast<int>(ms));
+    }
+}
+#endif
+
+} // namespace
 
 bool AppHostSupervisor::advertiseCapability(bool enabled, off_t byte, bool &advertised) {
     if (!enabled || !child_.ready || advertised) {
@@ -59,7 +86,7 @@ bool AppHostSupervisor::pauseFor(uint64_t ms) {
 }
 
 int AppHostSupervisor::superviseLoop() {
-    uint64_t now = 0;
+    uint64_t now = 0, checkedMs = 0;
     while (!hostStopping()) {
         // The microphone's two ends too, so that its sound goes on at once.
         struct pollfd ready[4] = {{channels_.wakeFd(), POLLIN, 0},
@@ -73,11 +100,29 @@ int AppHostSupervisor::superviseLoop() {
             output_.drain();
         }
         output_.log().syncDue();
+#ifdef NBT_TESTING
+        stallForTests();
+#endif
         channels_.poll(now, ready[0].revents);
         bridge_.poll(now, child_.ready != 0);
         mixerHold_.poll(now);
         heldTouch_.setOwned(bridge_.onScreen());
         channels_.setHeld(bridge_.onScreen());
+        // The heartbeat's clock, read after the steps above, which can block
+        // (a call to iDrive's MOST service, a slow disk): a heartbeat is dated
+        // when it is read, and an application its host left alone for more
+        // than kHostAwayMs has its 3 s again. Car, 0.40.4 to 0.44.0: bytes
+        // that came while the host was held up were dated before it, and
+        // applications were stopped as silent.
+        if (nbt_monotonic_ms(&now)) {
+            return 1;
+        }
+        if (checkedMs && now > checkedMs + kHostAwayMs && child_.ready) {
+            nbt_logf("host %s: away %llu ms; the heartbeat's 3 s start again", app_,
+                     static_cast<unsigned long long>(now - checkedMs));
+            child_.last_heartbeat_ms = now;
+        }
+        checkedMs = now;
         pause_.hold(child_, now);
         const int status = nbt_process_poll(&child_, now);
         if (status != 1) {

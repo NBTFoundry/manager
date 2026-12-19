@@ -26,6 +26,8 @@ AppLog::~AppLog() {
 }
 
 void AppLog::retarget(nbt_fs *fs, const char *app) {
+    syncer_.drain(); // its failures are this log's
+    reportSyncError();
     if (fd_ >= 0) {
         sync();
         close(fd_);
@@ -186,37 +188,20 @@ bool AppLog::acceptable(int fd) const {
 }
 
 bool AppLog::rotate() {
-    sync();
-    close(fd_);
+    // The full file is synced on the thread, then closed; here when it cannot.
+    reportSyncError();
+    if (!dirty_ || !syncer_.submit(fd_)) {
+        sync();
+        close(fd_);
+    }
     fd_ = -1;
+    dirty_ = false;
     const bool renamed = !nbt_fs_rename(fs_, kind_, oldKind_, app_, NULL);
     if (!renamed) {
         failed(Rotate, "rotate", errno);
     }
     const bool opened = open();
     return renamed && opened;
-}
-
-void AppLog::sync() {
-    uint64_t now = 0;
-    if (fd_ >= 0 && dirty_) {
-        if (fsync(fd_)) {
-            failed(Sync, "sync", errno);
-        } else {
-            dirty_ = false;
-        }
-    }
-    if (!nbt_monotonic_ms(&now)) {
-        syncedMs_ = now;
-    }
-}
-
-void AppLog::syncDue() {
-    uint64_t now = 0;
-    if (dirty_ && !nbt_monotonic_ms(&now) &&
-        (now < syncedMs_ || now - syncedMs_ >= kAppLogSyncMs)) {
-        sync();
-    }
 }
 
 void AppLog::write(const char *data, size_t size) {
@@ -278,7 +263,7 @@ void AppLog::note(const char *format, ...) {
                                                              : sizeof(line) - used - 2;
     line[used++] = '\n';
     write(line, used);
-    sync();
+    syncLater();
 }
 
 const char *signalName(int number) {

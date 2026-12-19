@@ -8,9 +8,10 @@
 namespace nbt {
 namespace gui {
 
-/* Writes the GUI's current phase (`1..32` chars in `[A-Za-z0-9_.()-]`) with its
- * PID to RAM (or `<root>/gui-stage` under NBT_TESTING) so the launcher can
- * record the last stage in a crash report when logs are off or scrubbed. */
+/* Writes the GUI's current phase (`1..32` chars in `[A-Za-z0-9_.()-]`, one
+ * space between two words) with its PID to RAM (or `<root>/gui-stage` under
+ * NBT_TESTING) so the launcher can record the last stage in a crash report
+ * when logs are off or scrubbed. */
 void guiStageWrite(const char *root, pid_t pid, const char *stage);
 bool guiStageRead(const char *root, pid_t pid, char *out, size_t size);
 

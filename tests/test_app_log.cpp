@@ -10,11 +10,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 namespace {
-enum Fault { None, Write, Stat, Sync, Seek };
-Fault fault;
+enum Fault { None, Write, Stat, Sync, Seek, SlowSync };
+volatile Fault fault;    // the sync thread reads it too
+volatile unsigned syncs; // fsyncs of the log
 unsigned statCountdown;
 ino_t logInode;
 char root[256], current[320], old[320], debug[320];
@@ -54,6 +56,7 @@ bool writerFailures(nbt_fs *fs) {
         fault = faults[i];
         log.note("failure probe");
         log.note("failure probe again");
+        log.flush(); // a sync fails on the log's thread: reported from here
         fault = None;
         TEST_CHECK(containsOnce(messages[i]));
         struct stat after;
@@ -80,6 +83,37 @@ bool rotationFailure(nbt_fs *fs) {
     TEST_CHECK(rmdir(old) == 0);
     log.write("after rotation", 14);
     TEST_CHECK(stat(current, &st) == 0 && st.st_size == 14);
+    return true;
+}
+
+/* An fsync of seconds (the head unit's disk) holds up the log's thread, never
+ * its writer: notes and output return at once and are synced after it. */
+bool slowSyncDoesNotHoldTheWriter(nbt_fs *fs) {
+    TEST_CHECK(unlink(current) == 0 || errno == ENOENT);
+    nbt::log::AppLog log(fs, "test");
+    log.note("opened");
+    log.flush();
+    struct stat st;
+    TEST_CHECK(stat(current, &st) == 0);
+    logInode = st.st_ino;
+    syncs = 0;
+    fault = SlowSync;
+    struct timespec before, after;
+    TEST_CHECK(clock_gettime(CLOCK_MONOTONIC, &before) == 0);
+    log.note("started"); // handed over: the thread sleeps in its fsync
+    for (unsigned i = 0; i < 20; ++i) {
+        log.write("output\n", 7);
+        log.syncDue();
+        log.note("a note"); // a sync under way: this one goes with the next
+    }
+    TEST_CHECK(clock_gettime(CLOCK_MONOTONIC, &after) == 0);
+    const long ms =
+        (after.tv_sec - before.tv_sec) * 1000L + (after.tv_nsec - before.tv_nsec) / 1000000L;
+    TEST_CHECK(ms < 500); // the fsync takes 1.5 s
+    log.flush();
+    fault = None;
+    TEST_CHECK(syncs >= 2); // the held-up one, then what came meanwhile
+    TEST_CHECK(stat(current, &st) == 0 && st.st_size > 20 * 7);
     return true;
 }
 
@@ -144,6 +178,11 @@ int __wrap_fsync(int fd) {
         errno = EIO;
         return -1;
     }
+    if (fault == SlowSync && isLog(fd)) {
+        ++syncs;
+        const struct timespec slow = {1, 500000000};
+        nanosleep(&slow, NULL);
+    }
     return __real_fsync(fd);
 }
 
@@ -175,6 +214,7 @@ static bool run() {
     TEST_CHECK(nbt_log_open(managed.legacy(), "test") == 1);
     TEST_CHECK(writerFailures(managed.legacy()));
     TEST_CHECK(rotationFailure(managed.legacy()));
+    TEST_CHECK(slowSyncDoesNotHoldTheWriter(managed.legacy()));
     TEST_CHECK(readerFailure(managed));
     nbt_log_close();
     TEST_CHECK(unlink(current) == 0 && unlink(debug) == 0 && unlink(path) == 0);

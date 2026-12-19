@@ -348,7 +348,7 @@ $(BUILD_DIR)/transaction-probe: $(OBJ_DIR)/testing/tests/transaction_probe.o $(T
 $(BUILD_DIR)/log-test: $(OBJ_DIR)/testing/tests/test_log.o $(TESTING_LIB)
 	$(HOST_LINK) -pthread
 $(BUILD_DIR)/app-log-test: $(OBJ_DIR)/testing/tests/test_app_log.o $(TESTING_LIB)
-	$(HOST_LINK) -Wl,--wrap=fstat,--wrap=write,--wrap=fsync,--wrap=lseek
+	$(HOST_LINK) -pthread -Wl,--wrap=fstat,--wrap=write,--wrap=fsync,--wrap=lseek
 $(BUILD_DIR)/crash-report-test: $(OBJ_DIR)/testing/tests/test_crash_report.o $(TESTING_LIB)
 	$(HOST_LINK)
 $(BUILD_DIR)/process-probe: $(OBJ_DIR)/testing/tests/process_probe.o $(TESTING_LIB)

@@ -422,6 +422,9 @@ open(root + "/stopped", "w").close()
         self.assertEqual(process.wait(timeout=10), 1)
         self.assertIn("post\n", self.log.read_text())
         self.assertIn("destroy-window\n", self.log.read_text())
+        # The crash record names the failed step (crash-intake #32)
+        self.assertEqual((self.root / "gui-stage").read_text(),
+                         f"{process.pid} closing.done (start.worker)\n")
 
     def test_lock_symlink_is_rejected(self):
         victim = Path(self.tmp.name) / "victim"
@@ -431,6 +434,8 @@ open(root + "/stopped", "w").close()
         self.assertNotEqual(process.wait(timeout=4), 0)
         self.assertEqual(victim.read_text(), "unchanged")
         self.assertFalse(self.log.exists())
+        self.assertEqual((self.root / "gui-stage").read_text(),
+                         f"{process.pid} closing.done (main.lock)\n")
 
     def test_launcher_arguments_and_missing_gui(self):
         self.assertEqual(subprocess.run([LAUNCHER]).returncode, 2)
@@ -673,6 +678,8 @@ os._exit(0)
         self.assertIn("worker channel lost; closing so the launcher restarts both", text)
         self.assertIn("exit (worker channel lost), status 1", text)
         self.assertEqual(len((self.root / "starts").read_text().splitlines()), 1)
+        self.assertEqual((self.root / "gui-stage").read_text(),
+                         f"{process.pid} closing.done (run.worker)\n")
 
     def test_gui_liveness_heartbeat_and_crash_recovery_notice(self):
         process = self.start()

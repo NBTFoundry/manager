@@ -14,9 +14,12 @@
  * The car's file system keeps writes in memory until its next snapshot, and
  * an iDrive restart (which a crashing application can cause) loses them. So
  * notes are synced at once, and output at most kAppLogSyncMs after it was
- * written. */
+ * written: on a thread of the log's own (nbt/log/file_syncer.hpp), never in
+ * the host's loop, which an fsync of seconds would hold up. */
 
 #include "nbt/fs.h"
+#include "nbt/log/file_syncer.hpp"
+
 #include <stddef.h>
 #include <stdint.h>
 
@@ -41,10 +44,13 @@ public:
     AppLog &operator=(const AppLog &) = delete;
 
     void write(const char *data, size_t size);
-    /* A note, synced before it returns. */
+    /* A note, handed to the sync thread at once. */
     void note(const char *format, ...) __attribute__((format(printf, 2, 3)));
-    /* Syncs output written since the last sync, once kAppLogSyncMs have passed. */
+    /* Hands output written since the last sync to the sync thread, once
+     * kAppLogSyncMs have passed. */
     void syncDue();
+    /* Waits until everything written is synced (tests, the end). */
+    void flush();
     /* Syncs and closes this log; later writes go to `app`'s (`app` must outlive them). */
     void retarget(nbt_fs *fs, const char *app);
     /* A run starts: from now on its newest kRunTailMax bytes (output and
@@ -62,7 +68,11 @@ private:
     int fallbackOpen(const char *path, int checkedError);
     bool acceptable(int fd) const;
     bool rotate();
+    /* Syncs here, waiting for it. */
     void sync();
+    /* Gives a copy of the descriptor to syncer_; sync() when it cannot. */
+    void syncLater();
+    void reportSyncError();
 
     nbt_fs *fs_;
     const char *app_;
@@ -74,6 +84,7 @@ private:
     unsigned failures_; // report each kind of failure once per host
     char *tail_;        // kRunTailMax bytes once a run began, a ring
     size_t tailHead_, tailUsed_;
+    FileSyncer syncer_;
 };
 
 /* "SIGSEGV" and the like for the signals an application dies of; NULL for

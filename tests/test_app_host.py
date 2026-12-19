@@ -3211,6 +3211,62 @@ event("exit")
         self.wait_for(lambda: command("RUNNING") == "RUNNING\t0")
         self.assertEqual(command("QUIT"), "OK")
 
+    def test_an_application_its_host_left_waiting_is_not_stopped_as_silent(self):
+        # Car, 0.40.4 to 0.44.0: a host held up in its loop (a slow fsync, a
+        # call to iDrive) dated the heartbeats read after it too early and
+        # stopped applications as silent. Away more than 1 s, the host gives
+        # the application its 3 s again; a silent one is still stopped.
+        stall = Path(self.tmp.name) / "stall"
+        previous = os.environ.get("NBT_TEST_HOST_STALL")
+        os.environ["NBT_TEST_HOST_STALL"] = str(stall)
+        self.addCleanup(lambda: os.environ.__setitem__("NBT_TEST_HOST_STALL", previous)
+                        if previous is not None else os.environ.pop("NBT_TEST_HOST_STALL", None))
+        debug = self.root / "manager/debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        self.script_app(
+            f"stall = {str(stall)!r}\n"
+            "for i in range(5):\n    os.write(3, b'R')\n    time.sleep(0.25)\n"
+            "with open(stall + '.next', 'w') as f:\n    f.write('3500')\n"
+            "os.write(3, b'R')\n"
+            "os.rename(stall + '.next', stall)\n"  # the host stalls 3.5 s within 0.2 s
+            "time.sleep(5.0)\n"                    # silent all along, and 1.5 s after
+            "for i in range(8):\n    os.write(3, b'R')\n    time.sleep(0.25)\n"
+            "print('still running', flush=True)\n"
+            "time.sleep(30)\n")                     # silent for good
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        self.wait_for(lambda: "still running" in self.app_log(), seconds=20)
+        self.assertFalse(stall.exists())
+        self.assertNotIn("stopped:", self.app_log())
+        self.assertRegex(debug.read_text(), r"host test: away (3[5-9]|4[0-9])[0-9]{2} ms")
+        self.wait_for(lambda: "stopped: no heartbeat ('R' on fd 3) for 3 s" in self.app_log(),
+                      seconds=10)
+        self.wait_for(lambda: command("RUNNING") == "RUNNING\t0")
+        self.assertEqual(command("QUIT"), "OK")
+
+    def test_the_time_to_signal_ready_counts_from_the_spawn(self):
+        # Car, 0.40.4: services restarted after a slow prepare were stopped as
+        # not ready 0.2 s after they started; the 5 s now count from the spawn.
+        previous = os.environ.get("NBT_TEST_HOST_PREPARE_MS")
+        os.environ["NBT_TEST_HOST_PREPARE_MS"] = "3000"
+        self.addCleanup(lambda: os.environ.__setitem__("NBT_TEST_HOST_PREPARE_MS", previous)
+                        if previous is not None else os.environ.pop("NBT_TEST_HOST_PREPARE_MS", None))
+        self.script_app("time.sleep(3.0)\n"
+                        "os.write(3, b'R')\n"
+                        "print('ready after 3 s', flush=True)\n"
+                        "while True:\n    time.sleep(0.5)\n    os.write(3, b'R')\n")
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        self.wait_for(lambda: "ready after 3 s" in self.app_log(), seconds=12)
+        time.sleep(1.0)
+        self.assertNotIn("stopped:", self.app_log())
+        self.assertTrue(app_holder(self.lease))
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: "stopped by the manager" in self.app_log())
+        self.wait_for(lambda: command("RUNNING") == "RUNNING\t0")
+        self.assertEqual(command("QUIT"), "OK")
+
     def test_a_broken_contract_and_a_stop_are_explained(self):
         self.script_app("print('starting, but never ready', flush=True)\ntime.sleep(30)\n")
         _, command = self.worker()

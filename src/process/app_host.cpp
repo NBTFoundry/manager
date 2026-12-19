@@ -16,12 +16,24 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
+#ifdef NBT_TESTING
+#include <poll.h>
+#include <stdlib.h>
+#endif
 
 namespace nbt {
 namespace process {
 namespace {
 // A service that ends on its own starts again after these (docs/service-bridge.md).
 const unsigned kRestartSeconds[kServiceRestarts] = {1, 5, 30};
+
+/* When the application starts: its 5 s to signal ready count from here, not
+ * from the host's preparations before (car, 0.40.4: a service restarted after
+ * a slow prepare had 0.2 s of them left). */
+uint64_t spawnClock() {
+    uint64_t now = 0;
+    return nbt_monotonic_ms(&now) ? 0 : now;
+}
 } // namespace
 
 void closeHostFd(int &fd) {
@@ -135,6 +147,13 @@ int AppHostSupervisor::spawnChild() {
                          service_)) {
         return failStart(txLock, reason, error);
     }
+#ifdef NBT_TESTING
+    // A slow prepare: the bridge channels, the mixer, a held-up disk.
+    const char *slow = getenv("NBT_TEST_HOST_PREPARE_MS");
+    if (slow && slow[0]) {
+        (void)poll(NULL, 0, atoi(slow));
+    }
+#endif
     canShow_ = start.canShow;
     // An application with its own surface and the focus hold comes back on a
     // show request too (the manager, App shortcut): SIGUSR1 (docs/app-bridge.md).
@@ -169,11 +188,15 @@ int AppHostSupervisor::spawnChild() {
         : panel && surfaceFd_ < 0 && nbt_app_panel_grant(fs_, app_, &start.environment, &panelFd_)
             ? "cannot start: environment full"
         : nbt_process_start_host_channels(fs_, app_, start.environment.list, &appChannels, &child_,
-                                          start.nowMs)
+                                          spawnClock())
             ? "cannot start the application"
             : NULL;
     if (failed) {
         return failStart(txLock, failed, errno);
+    }
+    uint64_t spawned = 0; // the spawn itself is the host's time too
+    if (!nbt_monotonic_ms(&spawned) && spawned > child_.started_ms) {
+        child_.started_ms = spawned;
     }
     // An application that holds iDrive for its own surface: touch (1.14) and
     // the controller (1.15) while held.

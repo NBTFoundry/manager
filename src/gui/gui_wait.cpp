@@ -49,6 +49,17 @@ void GuiSession::refreshShutdownHeartbeat() {
     heartbeatMs_ = nowMs_ + 1000u;
 }
 
+void GuiSession::noteFailure(const char *step) {
+    if (!failedAt_) {
+        failedAt_ = step; // the first: what failed after it followed from it
+    }
+}
+
+int GuiSession::failRun(const char *step) {
+    noteFailure(step);
+    return finishRun(1);
+}
+
 int GuiSession::finishRun(int result) {
     closing_ = true;
     setStage("closing.input");

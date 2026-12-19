@@ -24,7 +24,6 @@ struct HostStart {
     bool canShow;
     bool canStatus;
     char grantCaps[NBT_BRIDGE_CAPS_MAX + 1];
-    uint64_t nowMs;
 };
 
 /* Closes `lease` once recovery ran (-1: no recovery). 0, or -1 with `reason`

@@ -65,6 +65,10 @@ public:
     const char *exitReason() const {
         return exitReason_;
     }
+    /* The step a status-1 exit failed at (`start.worker`, `run.frame`,
+     * `main.lock`, ...): closeSession() writes `closing.done (<step>)` as the
+     * last stage, which a crash report keeps. The first one counts. */
+    void noteFailure(const char *step);
     /* The GUI ended for an approved manager update (NBT_MANAGER_GUI_EXIT_UPDATE). */
     bool updating() const {
         return updating_;
@@ -113,6 +117,8 @@ private:
     void setStage(const char *stage);
     void refreshShutdownHeartbeat();
     int finishRun(int result);
+    /* noteFailure(step), then finishRun(1). */
+    int failRun(const char *step);
     /* Both heartbeats while a LayerManagerControl call blocks the loop. */
     static void beatWhileWaiting(void *session);
     int waitInput();
@@ -154,6 +160,7 @@ private:
     bool closing_;
     bool closed_;
     const char *exitReason_;
+    const char *failedAt_; // a static step name, NULL while nothing failed
 };
 
 } // namespace gui

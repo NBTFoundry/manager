@@ -1034,12 +1034,15 @@ open(root + "/worker-stopped", "w").close()
             self.assertEqual(parents, [str(process.pid)] * 2)
             self.assertIsNone(process.poll())
             # The manager's own crash report (PROTOCOL.md, "Crash reports").
-            fields = (self.root / "state/manager/crash.0").read_text().partition("\n\n")[0].splitlines()
+            header, _, body = (self.root / "state/manager/crash.0").read_text().partition("\n\n")
+            fields = header.splitlines()
             self.assertEqual(fields[:5], ["NBT Manager crash report", "Application: manager",
                                           "Version: 0.0.1", "Sequence: 1", "Report: 1"])
             # The GUI saw its worker go first and closed (PROTOCOL.md, status 1).
             self.assertEqual(fields[-2], "Ended: manager GUI exited with status 1")
             self.assertRegex(fields[-1], r"^Car ID: [0-9a-f]{32}$")
+            # ... and named the step that failed (crash-intake #32)
+            self.assertRegex(body, r"\[manager\] stage: closing\.done \((start|run)\.worker\)\n")
         finally:
             process.send_signal(signal.SIGTERM)
             process.wait(timeout=10)
