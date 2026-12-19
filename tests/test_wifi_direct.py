@@ -250,7 +250,8 @@ class WifiDirectTests(unittest.TestCase):
                 self.assertNotIn("03000000020000", log)  # never off
                 self.assertIn("bringing the group up for phones", debug.read_text())
 
-    def door_run(self, script_lines, extra_env=None, wait_for="group for phones up", timeout=8):
+    def door_run(self, script_lines, extra_env=None, wait_for="group for phones up", timeout=8,
+                 during=None):
         script = Path(self.tmp.name) / "dsi.script"
         script.write_text("\n".join(script_lines) + "\n")
         log_file = Path(self.tmp.name) / "dsi.log"
@@ -269,6 +270,9 @@ class WifiDirectTests(unittest.TestCase):
         started = time.monotonic()
         try:
             while time.monotonic() - started < timeout and wait_for not in debug.read_text():
+                if during and time.monotonic() - started > 1:
+                    during()
+                    during = None
                 time.sleep(0.05)
         finally:
             door.terminate()
@@ -295,6 +299,34 @@ class WifiDirectTests(unittest.TestCase):
                 self.assertIn("03000000010001", log)
                 self.assertNotIn("03000000020000", log)  # never off
                 self.assertIn("group for phones up", debug)
+
+    def test_door_registers_no_most_client_under_usb_only_or_off(self):
+        # Connection USB only / Off at boot: the door's wfdboot MOST client is
+        # never registered; switching to Automatic registers it then.
+        reg = most_registry([(0x203F, 0xA003)])
+        cfg = wlan_config_payload("DIRECT-03-LIVE", "LiveWfdKey99", visible=1)
+        script = [
+            f"ON a003100c01 {most_rx_msg(0xC10, 0x0C, bytes([1]))}",
+            f"ON a003120c01 {most_rx_msg(0xC12, 0x0C, cfg)}",
+            f"ID c0000001 {reg}",
+        ]
+        mode = self.root / "state/manager/phone-connection"
+        for value in ("usb", "off"):
+            with self.subTest(value=value):
+                mode.write_text(value + "\n")
+                mode.chmod(0o600)
+                log, debug, _ = self.door_run(script, wait_for="never", timeout=2)
+                self.assertNotIn("NBTAPP_wfdboot".encode().hex(), log)
+                self.assertNotIn("bringing the group up", debug)
+        mode.write_text("usb\n")
+        mode.chmod(0o600)
+        def automatic():
+            mode.write_text("auto\n")
+            mode.chmod(0o600)
+        log, debug, _ = self.door_run(script, during=automatic)
+        self.assertIn("NBTAPP_wfdboot".encode().hex(), log)
+        self.assertIn("group for phones up", debug)
+        mode.unlink()
 
     def test_door_reads_a_group_already_on(self):
         # Miracast coded: Connectivity starts the group at boot; the door only

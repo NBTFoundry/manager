@@ -4,6 +4,7 @@
 #include "nbt/core/secure.hpp"
 #include "nbt/gui/app_icons.hpp"
 #include "nbt/gui/files_ui.hpp"
+#include "nbt/gui/phone_ui.hpp"
 #include "nbt/gui/settings_sections.hpp"
 #include "nbt/gui/shortcut_ui.hpp"
 #include "nbt/gui/view_builder.hpp"
@@ -162,7 +163,7 @@ size_t UiController::itemCount() const {
     case Review: // a batch's rows, Cancel, then Install all once listed
         return inBatch() ? batchRows() + (batch.count ? 2u : 1u) : 2u;
     case PairMethod:
-        return 3;
+        return pairMethodCount(*this);
     case Phones:
         return phoneCount;
     case SettingsSections:

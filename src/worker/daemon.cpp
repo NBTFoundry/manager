@@ -150,9 +150,11 @@ int Daemon::run() {
             }
         }
         phoneGroup_.poll(now.value(), "wfd0",
-                         !dispatcher_.replyPending() && worker_.state().state == State::Idle);
+                         web_.wifiAllowed(now.value()) && !dispatcher_.replyPending() &&
+                             worker_.state().state == State::Idle);
         // Not while SESSION waits for Wi-Fi Direct: it listens on its own interface after.
-        if (!web_.listeningOn("wfd0") && !dispatcher_.replyPending() && now.value() >= nextListen) {
+        if (web_.wifiAllowed(now.value()) && !web_.listeningOn("wfd0") &&
+            !dispatcher_.replyPending() && now.value() >= nextListen) {
             if (web_.listening()) {
                 (void)web_.listenAlso("wfd0", 8080);
             } else {
@@ -161,7 +163,8 @@ int Daemon::run() {
             nextListen = now.value() + 1000;
         }
         // The CarPlay hotspot too, once up: a phone wireless projection keeps on it.
-        if (!web_.listeningOn("uap0") && !dispatcher_.replyPending() && now.value() >= nextAlso) {
+        if (web_.wifiAllowed(now.value()) && !web_.listeningOn("uap0") &&
+            !dispatcher_.replyPending() && now.value() >= nextAlso) {
             (void)web_.listenAlso("uap0", 8080);
             nextAlso = now.value() + 1000;
         }

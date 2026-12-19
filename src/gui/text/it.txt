@@ -52,11 +52,14 @@ setting_native_audio = Audio nativo
 setting_theme = Tema
 setting_motion = Animazioni
 setting_phone_open = Apri dal telefono
+setting_connection = Connessione
 value_audio_interrupt = Interruzione (almeno 25)
 value_audio_media = Sorgente multimediale
 value_on = attivo
 value_off = disattivo
 value_automatic = Automatico
+value_wifi_only = Solo Wi-Fi
+value_usb_only = Solo USB
 
 # Files (files_ui.cpp)
 files = File
@@ -434,3 +437,4 @@ usb_phone_open = Apri NBT Manager sul telefono
 usb_phone_reconnect = Se necessario, scollega e ricollega
 usb_phone_busy = USB occupato o non disponibile
 usb_phone_release = Chiudi l’app accessorio, poi ricollega USB
+connection_mode_set = Connessione impostata su {1}
