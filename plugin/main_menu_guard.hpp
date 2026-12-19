@@ -17,7 +17,7 @@ namespace plugin {
 
 /* At the plugin's start, before iDrive builds its menus from the XML's. */
 void mainMenuGuardStart(uint64_t now);
-/* Closes the window once it has lasted kMainMenuGuardMs. */
+/* Closes the window once it has lasted kMainMenuGuardMs (from pollShortcutEntries). */
 void mainMenuGuardPoll(uint64_t now);
 
 } // namespace plugin

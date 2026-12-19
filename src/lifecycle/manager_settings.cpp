@@ -163,8 +163,7 @@ int controller(nbt_fs *fs, const char *key, int on) {
                    text, (size_t)n);
 }
 
-/* The screen's language (nbt/model/language.hpp): not a declared setting,
- * since it has more choices than a declaration allows. */
+/* The screen's language (nbt/model/language.hpp): more choices than a declaration allows. */
 int language(nbt_fs *fs, const char *value) {
     int choice = model::kLanguageAuto;
     char text[model::kLanguageFileMax + 1];

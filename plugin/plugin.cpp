@@ -11,10 +11,6 @@
 #include <stdint.h>
 #include <string.h>
 
-#ifndef RTLD_DEFAULT
-#define RTLD_DEFAULT ((void *)-2) // QNX value
-#endif
-
 #include "app_hold_poll.hpp"
 #include "app_return_poll.hpp"
 #include "capture_diag.hpp"
@@ -187,7 +183,6 @@ void runnablePoll(void *) {
                                        phoneRuntime.opening,
                                    hold->blank && hold->phase == nbt::gui::HoldIdle, &openToReturn);
         nbt::plugin::pollShortcutEntries(instance, now);
-        nbt::plugin::mainMenuGuardPoll(now);
         carLanguage.poll(now);
         carData.poll(now);
         if (!polling) {

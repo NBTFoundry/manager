@@ -96,30 +96,22 @@ core::Status RealReleaseVerifier::verify(int releaseFd, int keyFd, const char *c
     return core::Status();
 }
 
-void PluginInstaller::setTexts(const unsigned char *data, size_t size) {
-    texts_ = data;
-    textsSize_ = size;
-    SHA256(data, size, textsSha_);
-}
-
-void PluginInstaller::setXml(const unsigned char *data, size_t size) {
-    xml_ = data;
-    xmlSize_ = size;
-    SHA256(data, size, xmlSha_);
+void PluginInstaller::setOwn(unsigned index, const unsigned char *data, size_t size) {
+    if (index < NBT_HMI_FILES) {
+        own_[index] = data;
+        ownSize_[index] = size;
+        SHA256(data, size, ownSha_[index]);
+    }
 }
 
 void PluginInstaller::expected(const nbt_release &release,
                                nbt_release_component files[NBT_HMI_FILES]) const {
     for (unsigned i = 0; i < NBT_HMI_FILES; ++i) {
         files[i] = release.components[i + 3];
-    }
-    if (texts_) {
-        files[NBT_HMI_TEXTS].size = textsSize_;
-        memcpy(files[NBT_HMI_TEXTS].sha256, textsSha_, sizeof(textsSha_));
-    }
-    if (xml_) {
-        files[NBT_HMI_XML].size = xmlSize_;
-        memcpy(files[NBT_HMI_XML].sha256, xmlSha_, sizeof(xmlSha_));
+        if (own_[i]) {
+            files[i].size = ownSize_[i];
+            memcpy(files[i].sha256, ownSha_[i], sizeof(ownSha_[i]));
+        }
     }
 }
 
@@ -287,10 +279,8 @@ core::Status PluginInstaller::writeTemporary(nbt_hmi_fs &hmi, int releaseFd,
             return fail(error, errorSize, "cannot create HMI plugin file");
         }
         fault("created", i);
-        const unsigned char *own = i == NBT_HMI_TEXTS ? texts_ : i == NBT_HMI_XML ? xml_ : NULL;
-        const size_t ownSize = i == NBT_HMI_TEXTS ? textsSize_ : xmlSize_;
-        if ((own ? SlotFs::writeAll(fd, own, ownSize) != 0
-                 : nbt_release_copy_component(releaseFd, &release, i + 3, fd, NULL, 0) != 0) ||
+        if ((own_[i] ? SlotFs::writeAll(fd, own_[i], ownSize_[i]) != 0
+                     : nbt_release_copy_component(releaseFd, &release, i + 3, fd, NULL, 0) != 0) ||
             fchmod(fd, i ? 0644 : 0755)) {
             close(fd);
             return fail(error, errorSize, "cannot write HMI plugin file");

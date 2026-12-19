@@ -20,10 +20,6 @@
 #include <sys/procfs.h>
 #include <unistd.h>
 
-#ifndef RTLD_DEFAULT
-#define RTLD_DEFAULT ((void *)-2) // QNX value
-#endif
-
 namespace nbt {
 namespace plugin {
 
