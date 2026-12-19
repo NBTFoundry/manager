@@ -216,7 +216,7 @@ HOST_BINS = phone-test most-monitor core-test bridge-test most-test target-test 
 HOST_BINS += apple-mux-test touch-test app-log-test crash-report-test controller-feed-test gamepad-test usb-gamepad-test focus-test app-pause-test input-trace-test capture-test capture-shim-test capture-install-probe hmi-restart-test language-test theme-test redraw-test plugin-texts
 HOST_BINS += phone-usb-probe usb-ownership-probe phone-usb-lifecycle-probe apple-port-probe
 HOST_BINS += app-menu-test focus-order-test
-HOST_BINS += app-artwork-test presentation-probe spawn-started-probe
+HOST_BINS += app-artwork-test presentation-probe spawn-started-probe main-menu-test
 
 host: $(addprefix $(BUILD_DIR)/,$(HOST_BINS)) $(BUILD_DIR)/libfake_dsi.so $(BUILD_DIR)/libfake_dsi_services.so $(BUILD_DIR)/libfake_dsi_base.so $(BUILD_DIR)/libfake_usbdi.so $(BUILD_DIR)/libnbt-capture-observer.so $(BUILD_DIR)/libnbt-capture-active.so
 
@@ -392,6 +392,8 @@ $(BUILD_DIR)/capture-test: $(OBJ_DIR)/testing/tests/test_capture.o $(OBJ_DIR)/te
 	$(HOST_LINK)
 $(BUILD_DIR)/hmi-restart-test: $(OBJ_DIR)/testing/tests/test_hmi_restart.o $(TESTING_LIB)
 	$(HOST_LINK)
+$(BUILD_DIR)/main-menu-test: $(OBJ_DIR)/host/tests/test_main_menu.o $(HOST_LIB)
+	$(HOST_LINK)
 $(BUILD_DIR)/capture-shim-test: $(OBJ_DIR)/testing/tests/test_capture_shim.o $(BUILD_DIR)/libfake_dsi_base.so $(TESTING_LIB)
 	$(CC) $(LDFLAGS) -Wl,-rpath,$(abspath $(BUILD_DIR)) -o $@ $^ -pthread -ldl
 $(BUILD_DIR)/capture-install-probe: $(OBJ_DIR)/testing/tests/capture_install_probe.o $(TESTING_LIB)
@@ -412,6 +414,7 @@ test: host check-cxx
 	$(BUILD_DIR)/controller-feed-test
 	$(BUILD_DIR)/usb-gamepad-test
 	$(BUILD_DIR)/hmi-restart-test
+	$(BUILD_DIR)/main-menu-test
 	$(BUILD_DIR)/target-test
 	$(BUILD_DIR)/manager-state-test
 	$(BUILD_DIR)/frame-test
@@ -675,9 +678,10 @@ qnx-plugin: plugin-resources
 	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude -c src/sdk/bridge_hold.cpp -o $(BUILD_DIR)/bridge-hold-plugin.o
 	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude -c src/model/cds_policy.cpp -o $(BUILD_DIR)/cds-policy-plugin.o
 	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude -c src/model/net_policy.cpp -o $(BUILD_DIR)/net-policy-plugin.o
+	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude -c src/model/main_menu.cpp -o $(BUILD_DIR)/main-menu-plugin.o
 	$(QCC) -O2 -Vgcc_ntoarmv7le -D_QNX_SOURCE -Wc,-std=c99 -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude -c src/capture/control.c -o $(BUILD_DIR)/capture-control-plugin.o
 	$(QCC) -O2 -Vgcc_ntoarmv7le -D_QNX_SOURCE -Wc,-std=c99 -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude -c src/capture/diag.c -o $(BUILD_DIR)/capture-diag-plugin.o
-	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fno-exceptions -fno-rtti -shared -Iinclude -Wl,-soname,libNbtManager.so -o $(QNX_UNSTRIPPED)/libNbtManager.so plugin/plugin.cpp plugin/launcher_spawn.cpp plugin/phone_runtime.cpp plugin/phone_car_values.cpp plugin/phone_display.cpp plugin/focus_events.cpp plugin/hmi_threads.cpp plugin/car_language.cpp plugin/car_data.cpp plugin/shortcut.cpp plugin/entry_guard.cpp plugin/hmi_key.cpp plugin/app_hold_poll.cpp plugin/app_return_poll.cpp plugin/focus_loss_poll.cpp $(BUILD_DIR)/phone-wake-plugin.o $(BUILD_DIR)/phone-layer-plugin.o $(BUILD_DIR)/shortcut-record-plugin.o $(BUILD_DIR)/car-language-plugin.o $(BUILD_DIR)/car-data-relay-plugin.o $(BUILD_DIR)/bridge-hold-plugin.o $(BUILD_DIR)/cds-policy-plugin.o $(BUILD_DIR)/net-policy-plugin.o $(BUILD_DIR)/hmi-hold-plugin.o $(BUILD_DIR)/hmi-focus-plugin.o $(BUILD_DIR)/app-hold-plugin.o $(BUILD_DIR)/app-return-plugin.o $(BUILD_DIR)/focus-loss-plugin.o $(BUILD_DIR)/focus-sender-plugin.o $(BUILD_DIR)/log-plugin.o $(BUILD_DIR)/capture-control-plugin.o $(BUILD_DIR)/capture-diag-plugin.o $(RHMI_LIBDIR)/libAppFramework.A.so $(RHMI_LIBDIR)/libCoreFramework.A.so -Wl,--allow-shlib-undefined -Wl,-z,defs -Wl,--exclude-libs,ALL -lang-c++
+	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fno-exceptions -fno-rtti -shared -Iinclude -Wl,-soname,libNbtManager.so -o $(QNX_UNSTRIPPED)/libNbtManager.so plugin/plugin.cpp plugin/launcher_spawn.cpp plugin/phone_runtime.cpp plugin/phone_car_values.cpp plugin/phone_display.cpp plugin/focus_events.cpp plugin/hmi_threads.cpp plugin/car_language.cpp plugin/car_data.cpp plugin/shortcut.cpp plugin/entry_guard.cpp plugin/main_menu_guard.cpp plugin/hmi_key.cpp plugin/app_hold_poll.cpp plugin/app_return_poll.cpp plugin/focus_loss_poll.cpp $(BUILD_DIR)/phone-wake-plugin.o $(BUILD_DIR)/phone-layer-plugin.o $(BUILD_DIR)/shortcut-record-plugin.o $(BUILD_DIR)/car-language-plugin.o $(BUILD_DIR)/car-data-relay-plugin.o $(BUILD_DIR)/bridge-hold-plugin.o $(BUILD_DIR)/cds-policy-plugin.o $(BUILD_DIR)/net-policy-plugin.o $(BUILD_DIR)/main-menu-plugin.o $(BUILD_DIR)/hmi-hold-plugin.o $(BUILD_DIR)/hmi-focus-plugin.o $(BUILD_DIR)/app-hold-plugin.o $(BUILD_DIR)/app-return-plugin.o $(BUILD_DIR)/focus-loss-plugin.o $(BUILD_DIR)/focus-sender-plugin.o $(BUILD_DIR)/log-plugin.o $(BUILD_DIR)/capture-control-plugin.o $(BUILD_DIR)/capture-diag-plugin.o $(RHMI_LIBDIR)/libAppFramework.A.so $(RHMI_LIBDIR)/libCoreFramework.A.so -Wl,--allow-shlib-undefined -Wl,-z,defs -Wl,--exclude-libs,ALL -lang-c++
 	$(QNX_STRIP) -o $(BUILD_DIR)/NbtManager/libNbtManager.so $(QNX_UNSTRIPPED)/libNbtManager.so
 
 DEPS = $(shell find $(OBJ_DIR) -name '*.d' 2>/dev/null)

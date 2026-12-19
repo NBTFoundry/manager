@@ -16,10 +16,10 @@ int keySection(const char *key) {
     static const struct {
         const char *key;
         int section;
-    } kKeys[] = {{"theme", SectionDisplay},        {"motion", SectionDisplay},
-                 {"invert", SectionController},    {"release", SectionController},
-                 {"native_audio", SectionSound},   {"phone_open", SectionPhone},
-                 {"debug_log", SectionMaintenance}};
+    } kKeys[] = {{"theme", SectionDisplay},       {"motion", SectionDisplay},
+                 {"invert", SectionController},   {"release", SectionController},
+                 {"native_audio", SectionSound},  {"phone_open", SectionPhone},
+                 {"main_menu", SectionShortcuts}, {"debug_log", SectionMaintenance}};
     for (size_t i = 0; i < sizeof(kKeys) / sizeof(kKeys[0]); ++i) {
         if (!strcmp(key, kKeys[i].key)) {
             return kKeys[i].section;
@@ -116,6 +116,12 @@ void summary(const UiController &ui, int section, char *out, size_t size) {
                 append(out, size, appDisplayName(ui.shortcutApps[i]));
             }
         }
+        for (size_t i = 0; i < ui.settings.count; ++i) {
+            const nbt_setting &s = ui.settings.items[i];
+            if (keySection(s.key) == section && !strcmp(s.value, "on")) {
+                append(out, size, settingLabel(ui, s));
+            }
+        }
         if (!out[0]) {
             append(out, size, text(T_DEFAULT_VALUE));
         }
@@ -135,6 +141,7 @@ void openSection(UiController &ui, int section) {
     if (section == SectionShortcuts) {
         ui.go(Shortcuts);
         ui.shortcutsChanged = 0;
+        ui.mainMenuChanged = 0;
         ui.queued = R_SHORTCUTS;
         return;
     }

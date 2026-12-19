@@ -84,6 +84,7 @@ enum RequestKind {
     R_AUTOSTART,  // AUTOSTART <app> on|off: autostartReply (autostart_ui.hpp), after setupReply
     R_SHORTCUT,   // SHORTCUTS SET: shortcutReply (shortcut_ui.hpp), after setupReply
     R_SHORTCUTS,  // SHORTCUTS: the three entries' applications
+    R_MAIN_MENU,  // SET manager main_menu on|off: shortcutReply, App Manager's place in iDrive
     R_SELFTEST_PREPARE, // SELFTEST ...: selfTestReply (selftest_ui.hpp), after setupReply
     R_SELFTEST_REPORT,
     R_SELFTEST_LAST,
@@ -386,6 +387,8 @@ public:
     char shortcutNext[kShortcutEntries][kIdMax + 1] = {}; // ...as SHORTCUTS SET writes them
     size_t shortcutSlot = 0;                              // the entry whose page shows (0-based)
     int shortcutsChanged = 0;   // written during this visit: leaving asks to restart
+    int mainMenuChanged = 0;    // ...App Manager's place too (main_menu, shortcut_ui.hpp)
+    int mainMenuPick = 0;       // the choice being saved (R_MAIN_MENU)
     uint64_t resultSinceMs = 0; // the Result screen shows since, and a key said to keep it
     int resultStay = 0;         // (screen_motion.hpp)
     int resultKind = 0;         // the Tools request whose result the Result screen shows, else 0

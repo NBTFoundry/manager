@@ -172,7 +172,7 @@ class AppSettingsTests(unittest.TestCase):
         self.assertIn("key0000000000011=fghijklmnopq\n", values)
         self.assertEqual(values, (self.state / "settings").read_text())
         self.assertTrue(command("SETTINGS plain live").startswith("SETTINGS\t0\trestart"))
-        self.assertTrue(command("SETTINGS manager live").startswith("SETTINGS\t7\trestart"))
+        self.assertTrue(command("SETTINGS manager live").startswith("SETTINGS\t8\trestart"))
         for line in ("SETTINGS test unknown", "SETTINGS test live x"):
             self.assertEqual(command(line), "ERR invalid-command")
         # Exercise the largest environment: 12 values plus both paths,
@@ -292,12 +292,13 @@ class AppSettingsTests(unittest.TestCase):
         manager = self.root / "manager"
         log, old, conf = manager / "debug.log", manager / "debug.log.1", manager / "controller.conf"
         self.assertEqual(command("SETTINGS manager"),
-                         "SETTINGS\t7\tdebug_log|Debug log|off|off,on\tinvert|Invert knob|off|off,on"
+                         "SETTINGS\t8\tdebug_log|Debug log|off|off,on\tinvert|Invert knob|off|off,on"
                          "\trelease|Hand back controller|off|off,on"
                          "\tnative_audio|Native audio|interrupt|interrupt,media"
                          "\ttheme|Theme|auto|auto,bmw,mini,supra"
                          "\tmotion|Animations|on|off,on"
-                         "\tphone_open|Open from phone|on|off,on")
+                         "\tphone_open|Open from phone|on|off,on"
+                         "\tmain_menu|App Manager in main menu|off|off,on")
         # Open from phone: on unless switched off (state/manager/phone-open).
         self.assertEqual(command("SET manager phone_open off"), "OK")
         self.assertEqual((self.root / "state/manager/phone-open").read_text(), "off\n")
@@ -397,7 +398,7 @@ class AppSettingsTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(command("SET manager language " + value), "ERR settings")
         self.assertEqual(language.read_text(), "auto\n")
-        self.assertEqual(command("SETTINGS manager").count("\t"), 8)
+        self.assertEqual(command("SETTINGS manager").count("\t"), 9)
         self.assertNotIn("language", command("SETTINGS manager"))
         self.assertEqual(command("QUIT"), "OK")
 

@@ -371,6 +371,17 @@ Only state 20 is confirmed in cars.
   event 51 returns; `tests/test_plugin_resources.py` keeps it equal to
   `insertStateID`). Ours sits after 2270 (order 17 of state 20), as NBT-AAD's,
   NBTApps' and the EntryNav2 ports'.
+- **App Manager in the main menu** (setting `main_menu`, Settings › App
+  shortcuts, off by default; `nbt/model/main_menu.hpp`). Applied with the
+  restart the screen then asks for, as the App shortcut names: SETUP installs
+  the release's XML rewritten, App Manager at state 1 after 1058 with model
+  40 = 1, App shortcut 1 after 2270 in its old place. The plugin's
+  `create()` keeps a window on flash
+  (`state/manager/main-menu-guard`) for the first minute of each start; two
+  starts in a row that end inside it turn the setting off, and
+  `nbt-manager-launcher --entry-reset` puts the release's XML back for the
+  next start. A restart the manager asks for removes the window first. Not
+  yet run in a car.
 
 ### Actions from a plugin's entries
 

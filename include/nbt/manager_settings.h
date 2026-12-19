@@ -44,7 +44,13 @@
  *
  *   theme  auto|bmw|mini|supra  the colours of the manager's screen, in
  *          manager/theme ("mini\n"; absent or anything else is auto, the
- *          car's make: nbt/model/theme.hpp). */
+ *          car's make: nbt/model/theme.hpp).
+ *
+ *   main_menu  off|on  App Manager's entry in iDrive's main menu instead of
+ *              the Media list, in manager/main-menu ("on\n"; absent or
+ *              anything else is off). Applied as the App shortcut names are,
+ *              with the restart (manager/main-menu-applied): SETUP then
+ *              installs the rewritten NbtManager.xml (nbt/model/main_menu.hpp). */
 
 /* What a user launch gets with native_audio media: the connection, and the
  * io-amp input its source plays (the media player's), which the SDK's audio
@@ -68,15 +74,17 @@ int nbt_manager_shortcuts_load(nbt_fs *fs, char apps[NBT_SHORTCUTS][NBT_ID_MAX +
 /* The same for manager/shortcut-names: what iDrive's entries are named after
  * (none until the driver first applies names). */
 int nbt_manager_shortcut_names_load(nbt_fs *fs, char apps[NBT_SHORTCUTS][NBT_ID_MAX + 1]);
-/* Copies manager/shortcuts to manager/shortcut-names: the next SETUP names
- * iDrive's entries after them. 0, or -1. */
+/* Copies manager/shortcuts to manager/shortcut-names and manager/main-menu to
+ * manager/main-menu-applied: the next SETUP names iDrive's entries after them
+ * and puts App Manager where it says. 0, or -1. */
 int nbt_manager_shortcut_names_apply(nbt_fs *fs);
 /* Writes all three entries at once ("" for none): an application on one entry
  * only, never "manager". 0, or -1 (EINVAL when refused). */
 int nbt_manager_shortcuts_store(nbt_fs *fs, const char apps[NBT_SHORTCUTS][NBT_ID_MAX + 1]);
-/* 1 when manager/shortcuts differs from manager/shortcut-names: the entries'
- * names are not the assignments' yet (a restart from the manager applies
- * them); 0 otherwise or unreadable. */
+/* 1 when manager/shortcuts differs from manager/shortcut-names, or
+ * manager/main-menu from manager/main-menu-applied: iDrive's entries are not
+ * the settings' yet (a restart from the manager applies them); 0 otherwise or
+ * unreadable. */
 int nbt_manager_shortcut_names_pending(nbt_fs *fs);
 /* The plugin's text database for manager/shortcut-names
  * (nbt/model/plugin_texts.hpp) in `out`: its size, or 0 for the release's own
@@ -88,6 +96,10 @@ size_t nbt_manager_shortcut_texts(nbt_fs *fs, unsigned char *out, size_t size);
 int nbt_manager_native_audio(nbt_fs *fs);
 /* 0 when motion (Animations) is off, else 1 (also when unreadable). */
 int nbt_manager_motion(nbt_fs *fs);
+/* 1 when main_menu is on, else 0 (also when unreadable); _applied: the same
+ * for the copy the installed entry follows. */
+int nbt_manager_main_menu(nbt_fs *fs);
+int nbt_manager_main_menu_applied(nbt_fs *fs);
 
 /* Returns -1 when the debug log's state cannot be read. */
 int nbt_manager_settings_load(nbt_fs *fs, nbt_settings *settings);

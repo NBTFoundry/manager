@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 /* The one-word setting files, read: manager/native-audio, the audio
- * connection applications' sound uses, and manager/motion, the Animations
- * setting (nbt/manager_settings.h; written by SET manager <key>). */
+ * connection applications' sound uses, manager/motion, the Animations
+ * setting, and manager/main-menu with its applied copy (nbt/manager_settings.h;
+ * written by SET manager <key>). */
 #include "nbt/manager_settings.h"
 
 #include <errno.h>
@@ -38,6 +39,14 @@ int nbt_manager_native_audio(nbt_fs *fs) {
 
 int nbt_manager_motion(nbt_fs *fs) {
     return holds(fs, NBT_FS_MANAGER_MOTION, "off") ? 0 : 1;
+}
+
+int nbt_manager_main_menu(nbt_fs *fs) {
+    return holds(fs, NBT_FS_MANAGER_MAIN_MENU, "on") ? 1 : 0;
+}
+
+int nbt_manager_main_menu_applied(nbt_fs *fs) {
+    return holds(fs, NBT_FS_MANAGER_MAIN_MENU_APPLIED, "on") ? 1 : 0;
 }
 
 } // extern "C"

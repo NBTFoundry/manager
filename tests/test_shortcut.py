@@ -54,6 +54,20 @@ class ShortcutTests(unittest.TestCase):
             self.assertEqual(command(line), "ERR settings", line)
         self.assertEqual(command("QUIT"), "OK")
 
+    def test_main_menu_setting_waits_for_the_restart(self):
+        """App Manager in main menu (SET manager main_menu): written at once,
+        applied to iDrive only by SETUP NAMES right before a restart."""
+        _, command = self.worker()
+        self.assertIn("\tmain_menu|App Manager in main menu|off|off,on", command("SETTINGS manager live"))
+        self.assertEqual(command("SET manager main_menu on"), "OK")
+        self.assertEqual((self.root / "manager/main-menu").read_text(), "on\n")
+        self.assertIn("\tmain_menu|App Manager in main menu|on|off,on", command("SETTINGS manager live"))
+        self.assertFalse((self.root / "manager/main-menu-applied").exists())
+        self.assertEqual(command("SET manager main_menu maybe"), "ERR settings")
+        self.assertEqual(command("SET manager main_menu off"), "OK")
+        self.assertEqual((self.root / "manager/main-menu").read_text(), "off\n")
+        self.assertEqual(command("QUIT"), "OK")
+
     def test_all_three_entries_are_read_and_written_at_once(self):
         """Settings > App shortcuts (SHORTCUTS, SHORTCUTS SET; PROTOCOL.md)."""
         _, command = self.worker()

@@ -31,7 +31,12 @@ turns hiding off for that plugin build (`plugin/entry_guard.hpp`). A press spawn
 launcher with `--shortcut<n>`; its worker brings a running application back
 or writes `/dev/shmem/nbt-manager.shortcut` ("open", "start <app>"), and the
 plugin then opens the manager as for its own entry (`plugin/shortcut.cpp`,
-`src/worker/shortcut_dispatch.cpp`). The App Manager entry is the
+`src/worker/shortcut_dispatch.cpp`). With **App Manager in main menu** on
+(Settings › App shortcuts), the manager installs the XML rewritten with App
+Manager in iDrive's main menu (state 1) and App shortcut 1 in its old place;
+two starts in a row that end within a minute turn that off and put the
+release's XML back (`plugin/main_menu_guard.hpp`, `nbt/model/main_menu.hpp`).
+The App Manager entry is the
 only iDrive plugin NBT Manager needs: managed applications do not ship their
 own. The manager's main menu starts them. OPTION opens the selected
 application's settings, declared in its signed package. Holding OPTION stops it.

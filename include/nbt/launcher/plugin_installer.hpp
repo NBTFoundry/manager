@@ -27,12 +27,16 @@ public:
 
 class PluginInstaller {
 public:
-    explicit PluginInstaller(ReleaseVerifier &verifier) : verifier_(verifier), texts_(NULL) {
+    explicit PluginInstaller(ReleaseVerifier &verifier)
+        : verifier_(verifier), texts_(NULL), xml_(NULL) {
     }
     /* The text database to keep and install instead of the release's
      * (NBT_HMI_TEXTS: the App shortcut entries' names); the release's when
      * not set. `data` must outlive the installer's calls. */
     void setTexts(const unsigned char *data, size_t size);
+    /* The same for NbtManager.xml (NBT_HMI_XML: App Manager in the main menu,
+     * nbt/model/main_menu.hpp). */
+    void setXml(const unsigned char *data, size_t size);
 
     core::Status preflight(nbt_hmi_fs &hmi, int releaseFd, int keyFd, const char *compat,
                            const unsigned char digest[32], char *error, unsigned errorSize);
@@ -54,6 +58,9 @@ private:
     const unsigned char *texts_;
     size_t textsSize_;
     unsigned char textsSha_[32];
+    const unsigned char *xml_;
+    size_t xmlSize_;
+    unsigned char xmlSha_[32];
 };
 
 } // namespace launcher

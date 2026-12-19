@@ -9,8 +9,10 @@
 #include "nbt/launcher/plugin_installer.hpp"
 #include "nbt/launcher/slot_fs.hpp"
 #include "nbt/launcher/slot_verifier.hpp"
+#include "nbt/log.h"
 #include "nbt/manager_settings.h"
 #include "nbt/manager_store.h"
+#include "nbt/model/main_menu.hpp"
 #include "nbt/model/plugin_texts.hpp"
 #include "nbt/release.h"
 #include "nbt/storage/capture_install.hpp"
@@ -96,9 +98,37 @@ void shortcutTexts(nbt_fs *fs, Texts &texts) {
     texts.size = nbt_manager_shortcut_texts(fs, texts.data, sizeof(texts.data));
 }
 
+/* NbtManager.xml with App Manager in iDrive's main menu when that is applied
+ * (nbt/model/main_menu.hpp), else the release's own (size 0). */
+struct Xml {
+    unsigned char release[nbt::model::kPluginXmlMax];
+    unsigned char data[nbt::model::kPluginXmlMax];
+    size_t size;
+};
+
+void mainMenuXml(nbt_fs *fs, int releaseFd, const nbt_release &release, Xml &xml) {
+    xml.size = 0;
+    if (!nbt_manager_main_menu_applied(fs)) {
+        return;
+    }
+    const uint64_t length = release.components[NBT_HMI_XML + 3].size;
+    if (length > sizeof(xml.release) ||
+        nbt_release_read_component(releaseFd, &release, NBT_HMI_XML + 3, xml.release, length)) {
+        nbt_logf("main menu entry: the release's NbtManager.xml could not be read; kept as is");
+        return;
+    }
+    xml.size = nbt::model::pluginXmlMainMenu(reinterpret_cast<const char *>(xml.release),
+                                             static_cast<size_t>(length),
+                                             reinterpret_cast<char *>(xml.data), sizeof(xml.data));
+    if (!xml.size) {
+        nbt_logf("main menu entry: this release's NbtManager.xml has no place for it; kept as is");
+    }
+}
+
 /* Current: every live file matches (the texts as named) and no replaced
  * folder is left behind (iDrive could take a leftover for a second plugin). */
-bool pluginCurrent(const char *hmiRoot, const nbt_release &release, const Texts &texts) {
+bool pluginCurrent(const char *hmiRoot, const nbt_release &release, const Texts &texts,
+                   const Xml &xml) {
     char old[NBT_PATH_MAX];
     struct stat st;
     if (snprintf(old, sizeof(old), "%s/Plugins/.NbtManager.old", hmiRoot) >=
@@ -111,9 +141,16 @@ bool pluginCurrent(const char *hmiRoot, const nbt_release &release, const Texts 
         textsFile.size = texts.size;
         SHA256(texts.data, texts.size, textsFile.sha256);
     }
+    nbt_release_component xmlFile = release.components[NBT_HMI_XML + 3];
+    if (xml.size) {
+        xmlFile.size = xml.size;
+        SHA256(xml.data, xml.size, xmlFile.sha256);
+    }
     for (unsigned i = 0; i < NBT_HMI_FILES; ++i) {
         if (!liveFileMatches(hmiRoot, i,
-                             i == NBT_HMI_TEXTS ? textsFile : release.components[i + 3])) {
+                             i == NBT_HMI_TEXTS ? textsFile
+                             : i == NBT_HMI_XML ? xmlFile
+                                                : release.components[i + 3])) {
             return false;
         }
     }
@@ -156,8 +193,8 @@ int refreshLauncher(nbt_fs *fs, int releaseFd, const nbt_release &release) {
 
 /* Plugin replacement between the two remounts. */
 int refreshPlugin(const char *hmiRoot, int releaseFd, int keyFd, const char *compat,
-                  const nbt_release &release, const Texts &texts, bool &changed, char *error,
-                  unsigned errorSize) {
+                  const nbt_release &release, const Texts &texts, const Xml &xml, bool &changed,
+                  char *error, unsigned errorSize) {
     nbt_hmi_fs hmi;
     const char *reason = NULL;
     char text[96];
@@ -170,6 +207,9 @@ int refreshPlugin(const char *hmiRoot, int releaseFd, int keyFd, const char *com
     nbt::launcher::PluginInstaller installer(verifier);
     if (texts.size) {
         installer.setTexts(texts.data, texts.size);
+    }
+    if (xml.size) {
+        installer.setXml(xml.data, xml.size);
     }
     if (!installer.refresh(hmi, releaseFd, keyFd, compat, release.sha256, changed, error, errorSize)
              .ok()) {
@@ -216,14 +256,16 @@ int refreshLocked(nbt_fs *fs, const char *hmiRoot, nbt_remount_fn remount, bool 
         *changed |= launcherOld ? NBT_REFRESH_LAUNCHER : 0u;
         result = 0;
         static Texts texts; // 4 KiB: not on the stack
+        static Xml xml;     // 32 KiB
         shortcutTexts(fs, texts);
-        if (!pluginCurrent(hmiRoot, release, texts)) {
+        mainMenuXml(fs, file, release, xml);
+        if (!pluginCurrent(hmiRoot, release, texts, xml)) {
             if (remount && remount(1)) {
                 result = fail(error, errorSize, "cannot make the iDrive plugin folder writable");
             } else {
                 bool pluginChanged = false;
-                result = refreshPlugin(hmiRoot, file, key, compat, release, texts, pluginChanged,
-                                       error, errorSize);
+                result = refreshPlugin(hmiRoot, file, key, compat, release, texts, xml,
+                                       pluginChanged, error, errorSize);
                 if (remount && remount(0) && !result) {
                     result = fail(error, errorSize,
                                   "cannot make the iDrive plugin folder "

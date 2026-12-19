@@ -102,6 +102,12 @@ void PluginInstaller::setTexts(const unsigned char *data, size_t size) {
     SHA256(data, size, textsSha_);
 }
 
+void PluginInstaller::setXml(const unsigned char *data, size_t size) {
+    xml_ = data;
+    xmlSize_ = size;
+    SHA256(data, size, xmlSha_);
+}
+
 void PluginInstaller::expected(const nbt_release &release,
                                nbt_release_component files[NBT_HMI_FILES]) const {
     for (unsigned i = 0; i < NBT_HMI_FILES; ++i) {
@@ -110,6 +116,10 @@ void PluginInstaller::expected(const nbt_release &release,
     if (texts_) {
         files[NBT_HMI_TEXTS].size = textsSize_;
         memcpy(files[NBT_HMI_TEXTS].sha256, textsSha_, sizeof(textsSha_));
+    }
+    if (xml_) {
+        files[NBT_HMI_XML].size = xmlSize_;
+        memcpy(files[NBT_HMI_XML].sha256, xmlSha_, sizeof(xmlSha_));
     }
 }
 
@@ -137,9 +147,10 @@ core::Status PluginInstaller::preflight(nbt_hmi_fs &hmi, int releaseFd, int keyF
     if (final < 0 || temporary < 0) {
         return failEntries(error, errorSize, detail);
     }
-    if (final) { // ours: the texts may bear the App shortcut names, SETUP keeps them
+    if (final) { // ours: the texts may bear the App shortcut names and the XML App
+                 // Manager's place (main menu), which SETUP keeps
         for (unsigned i = 0; i < NBT_HMI_FILES; ++i) {
-            if (i != NBT_HMI_TEXTS && matches(hmi, 0, i, files[i])) {
+            if (i != NBT_HMI_TEXTS && i != NBT_HMI_XML && matches(hmi, 0, i, files[i])) {
                 return fail(error, errorSize, "existing HMI plugin conflicts with release");
             }
         }
@@ -276,9 +287,10 @@ core::Status PluginInstaller::writeTemporary(nbt_hmi_fs &hmi, int releaseFd,
             return fail(error, errorSize, "cannot create HMI plugin file");
         }
         fault("created", i);
-        const bool texts = i == NBT_HMI_TEXTS && texts_;
-        if ((texts ? SlotFs::writeAll(fd, texts_, textsSize_) != 0
-                   : nbt_release_copy_component(releaseFd, &release, i + 3, fd, NULL, 0) != 0) ||
+        const unsigned char *own = i == NBT_HMI_TEXTS ? texts_ : i == NBT_HMI_XML ? xml_ : NULL;
+        const size_t ownSize = i == NBT_HMI_TEXTS ? textsSize_ : xmlSize_;
+        if ((own ? SlotFs::writeAll(fd, own, ownSize) != 0
+                 : nbt_release_copy_component(releaseFd, &release, i + 3, fd, NULL, 0) != 0) ||
             fchmod(fd, i ? 0644 : 0755)) {
             close(fd);
             return fail(error, errorSize, "cannot write HMI plugin file");
