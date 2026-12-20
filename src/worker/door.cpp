@@ -19,6 +19,10 @@ volatile sig_atomic_t doorStopping = 0;
 void stopDoor(int) {
     doorStopping = 1;
 }
+int stopped(const char *why) {
+    nbt_logf("door: not started: %s", why);
+    return 1;
+}
 } // namespace
 int doorMain(const char *rootPath, int argc, char **argv) {
     const char *iface = "wfd0";
@@ -57,6 +61,8 @@ int doorMain(const char *rootPath, int argc, char **argv) {
     if (!root.initialize(rootPath).ok()) {
         return 1;
     }
+    // From here every early stop says why (the launcher only sees the exit status).
+    (void)nbt_log_open(root.legacy(), "door");
     char livePath[1024];
     snprintf(livePath, sizeof(livePath), "%s", gui::kDoorLivePath);
 #ifdef NBT_TESTING
@@ -68,37 +74,36 @@ int doorMain(const char *rootPath, int argc, char **argv) {
     core::UniqueFd lifetime(
         storage::SafePathOpen::lockNonBlocking(root.legacy(), NBT_FS_DOOR_LOCK, "manager"));
     if (!lifetime.valid()) {
-        return 1;
+        return stopped("another door holds the lock");
     }
     process::RealChildRunner children;
     process::RealHostControl hosts;
     Worker worker(root, children, hosts);
     WebServer web(worker);
     if (!web.initialize(true).ok()) {
-        return 1;
+        return stopped("web server setup failed");
     }
     gui::PhoneWake live;
     live.state = gui::WakeOpen;
     if (nbt_fs_random_tx(live.id)) {
-        return 1;
+        return stopped("no random id");
     }
     struct sigaction action;
     memset(&action, 0, sizeof(action));
     action.sa_handler = stopDoor;
     sigemptyset(&action.sa_mask);
     if (sigaction(SIGTERM, &action, NULL) || sigaction(SIGINT, &action, NULL)) {
-        return 1;
+        return stopped("signal setup failed");
     }
     action.sa_handler = SIG_IGN;
     if (sigaction(SIGPIPE, &action, NULL)) {
-        return 1;
+        return stopped("signal setup failed");
     }
     if (readyFd >= 0) {
         if (write(readyFd, "READY\n", 6) != 6 || close(readyFd)) {
-            return 1;
+            return stopped("ready pipe closed");
         }
     }
-    (void)nbt_log_open(root.legacy(), "door");
     // From boot, for phones and phone-started applications: its own MOST
     // client, open only until the group is up (the worker has "wfd"). Under
     // Connection USB only / Off it is never registered; switching back to

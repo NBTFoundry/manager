@@ -49,13 +49,21 @@ Status randomBytes(Span<uint8_t> output) {
         return Status::fromErrno("open random source failed");
     }
     size_t offset = 0;
+    // QNX's random service gives nothing for about a second after it starts, before its first
+    // seed: wait up to 2 s for it rather than fail an early start.
+    unsigned empty = 0;
     while (offset < output.size()) {
         const ssize_t count = read(fd.get(), output.data() + offset, output.size() - offset);
         if (count < 0 && errno == EINTR) {
             continue;
         }
+        if (count == 0 && ++empty <= 40) {
+            usleep(50000);
+            continue;
+        }
         if (count <= 0) {
-            return Status::fromErrno("read random source failed");
+            return count ? Status::fromErrno("read random source failed")
+                         : Status::error(EAGAIN, "random source empty");
         }
         offset += static_cast<size_t>(count);
     }

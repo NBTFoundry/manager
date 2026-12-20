@@ -714,14 +714,18 @@ PLUGIN_SHARED_C = src/capture/control.c src/capture/diag.c
 PLUGIN_CXXFLAGS = -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -Iinclude
 PLUGIN_CFLAGS = -O2 -D_QNX_SOURCE -Wc,-std=c99 -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude
 PLUGIN_OBJ_DIR = $(BUILD_DIR)/plugin-obj
+PLUGIN_OWN_FLAGS = -D_QNX_SOURCE -O2 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fno-exceptions -fno-rtti -Iinclude
 
 qnx-plugin: plugin-resources
 	test -f "$(RHMI_LIBDIR)/libAppFramework.A.so"
 	test -f "$(RHMI_LIBDIR)/libCoreFramework.A.so"
-	mkdir -p $(PLUGIN_OBJ_DIR) $(QNX_UNSTRIPPED)
+	mkdir -p $(PLUGIN_OBJ_DIR)/own $(QNX_UNSTRIPPED)
 	for src in $(PLUGIN_SHARED_CXX); do $(QCC) $(QNX_PLUGIN_VARIANT) $(PLUGIN_CXXFLAGS) -c $$src -o $(PLUGIN_OBJ_DIR)/$$(basename $$src .cpp).o || exit 1; done
+	# Its own sources as objects in own/ (qcc would leave temporary ones beside the sources,
+	# where two builds at once collide), with the flags they always had.
+	for src in $(PLUGIN_SOURCES); do $(QCC) $(QNX_PLUGIN_VARIANT) $(PLUGIN_OWN_FLAGS) -c $$src -o $(PLUGIN_OBJ_DIR)/own/$$(basename $$src .cpp).o || exit 1; done
 	for src in $(PLUGIN_SHARED_C); do $(QCC) $(QNX_C_VARIANT) $(PLUGIN_CFLAGS) -c $$src -o $(PLUGIN_OBJ_DIR)/$$(basename $$src .c).o || exit 1; done
-	$(QCC) $(QNX_PLUGIN_VARIANT) -D_QNX_SOURCE -O2 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fno-exceptions -fno-rtti -shared -Iinclude -Wl,-soname,libNbtManager.so -o $(QNX_UNSTRIPPED)/libNbtManager.so $(PLUGIN_SOURCES) $(foreach src,$(PLUGIN_SHARED_CXX) $(PLUGIN_SHARED_C),$(PLUGIN_OBJ_DIR)/$(basename $(notdir $(src))).o) $(RHMI_LIBDIR)/libAppFramework.A.so $(RHMI_LIBDIR)/libCoreFramework.A.so -Wl,--allow-shlib-undefined -Wl,-z,defs -Wl,--exclude-libs,ALL $(QNX_LDFLAGS) -lang-c++
+	$(QCC) $(QNX_PLUGIN_VARIANT) $(PLUGIN_OWN_FLAGS) -shared -Wl,-soname,libNbtManager.so -o $(QNX_UNSTRIPPED)/libNbtManager.so $(foreach src,$(PLUGIN_SOURCES),$(PLUGIN_OBJ_DIR)/own/$(basename $(notdir $(src))).o) $(foreach src,$(PLUGIN_SHARED_CXX) $(PLUGIN_SHARED_C),$(PLUGIN_OBJ_DIR)/$(basename $(notdir $(src))).o) $(RHMI_LIBDIR)/libAppFramework.A.so $(RHMI_LIBDIR)/libCoreFramework.A.so -Wl,--allow-shlib-undefined -Wl,-z,defs -Wl,--exclude-libs,ALL $(QNX_LDFLAGS) -lang-c++
 	$(QNX_STRIP) -o $(BUILD_DIR)/NbtManager/libNbtManager.so $(QNX_UNSTRIPPED)/libNbtManager.so
 
 DEPS = $(shell find $(OBJ_DIR) -name '*.d' 2>/dev/null)
