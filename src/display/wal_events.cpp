@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 /* WalControl info writes a whole table to the car's log. Use the server's own notices
  * to invalidate it instead of dumping that table on every placement check. A notice
- * can only request a fresh check, never authorize showing a window. */
+ * can only request a fresh check, never authorize showing a window. WalServer logs
+ * each change it makes ("visibility changed 1052=VIDEO: 0 => 1", "zorder changed 256:
+ * 5 => 2", "NEW WINDOW DATA: 1052@...", "Window 1052 == 0x41c destroyed."). */
 #include "wal_layer.hpp"
 
 #if NBT_WAL_DISPLAY
-#include <errno.h>
-#include <fcntl.h>
-#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
-#ifdef __QNX__
-#include <sys/slog.h>
-#endif
 
 namespace nbt {
 namespace display {
@@ -22,113 +17,84 @@ namespace {
 
 // One reader in the GUI, another in the application host's gamepad watcher.
 // Only those processes' respective display owner calls this interface.
-int events = -1;
-uint32_t records[4096];
+Slog events;
 
-bool relevant(const char *line, unsigned watched) {
+struct Notices {
+    unsigned watched;
+    int level; // the highest seen: 0, 1 (check again) or 2 (may cover: hide first)
+};
+
+bool video(unsigned long id) {
+    return id == kEarlyVideo || id == kVideo || id == kVideoRear;
+}
+
+// The level of one notice: a video window being shown may put it behind ours; any other
+// change to a window that matters only calls for a fresh table.
+int level(const char *line, unsigned watched) {
+    if (!line) {
+        return 2; // a record not read whole
+    }
     const char *event = strstr(line, "[wal::WalServerInterface::processEventChanged:");
-    const char *id = NULL;
+    const char *id = NULL, *key = NULL;
     if (event) {
         const char *keys[] = {"visibility changed ", "zorder changed ", "NEW WINDOW DATA: "};
-        for (unsigned i = 0; i < 3; ++i) {
-            const char *key = strstr(event, keys[i]);
-            if (key) {
-                id = key + strlen(keys[i]);
-                break;
-            }
+        for (unsigned i = 0; i < 3 && !id; ++i) {
+            const char *at = strstr(event, keys[i]);
+            key = keys[i];
+            id = at ? at + strlen(keys[i]) : NULL;
         }
-        if (!id && strstr(event, "wake up")) {
-            return true;
+        if (!id) {
+            return strstr(event, "wake up") ? 2 : 0;
         }
     } else {
-        const char *key = "[wal::WalServer] Window ";
-        const char *window = strstr(line, key);
-        if (window && strstr(window, "destroyed.")) {
-            id = window + strlen(key);
+        const char *prefix = "[wal::WalServer] Window ";
+        const char *window = strstr(line, prefix);
+        if (!window || !strstr(window, "destroyed.")) {
+            return 0;
         }
-    }
-    if (!id) {
-        return false;
+        id = window + strlen(prefix);
     }
     char *end = NULL;
     const unsigned long value = strtoul(id, &end, 10);
-    return end == id || value == kHmi || value == kEarlyVideo || value == kVideo ||
-           value == kVideoRear || (watched && value == watched);
+    if (end == id) {
+        return 2;
+    }
+    if (!video(value) && value != kHmi && !(watched && value == watched)) {
+        return 0;
+    }
+    if (video(value) && !strcmp(key, "visibility changed ")) {
+        const char *to = strstr(end, "=> ");
+        return !to || strtol(to + 3, NULL, 10) != 0 ? 2 : 1;
+    }
+    return 1;
 }
 
-bool changed(size_t bytes, unsigned watched) {
-    if (bytes % sizeof(uint32_t)) {
-        return true;
-    }
-    const size_t words = bytes / sizeof(uint32_t);
-    for (size_t pos = 0; pos < words;) {
-        const uint32_t first = records[pos];
-#ifdef __QNX__
-        const size_t header = _SLOG_HDRINTS, count = _SLOG_GETCOUNT(first);
-        const bool text = _SLOG_GETTEXT(first) != 0;
-#else
-        // QNX 6.5 records in the host tests.
-        const size_t header = 3, count = (first >> 16) & 255;
-        const bool text = (first & 8) != 0;
-#endif
-        if (header + count > words - pos) {
-            return true;
-        }
-        if (text) {
-            const char *line = reinterpret_cast<const char *>(records + pos + header);
-            if (!memchr(line, 0, count * sizeof(uint32_t)) || relevant(line, watched)) {
-                return true;
-            }
-        }
-        pos += header + count;
-    }
-    return false;
+void notice(void *context, const char *line) {
+    Notices &n = *static_cast<Notices *>(context);
+    const int seen = level(line, n.watched);
+    n.level = seen > n.level ? seen : n.level;
 }
 
 } // namespace
 
 void closeEvents() {
-    if (events >= 0) {
-        close(events);
-        events = -1;
-    }
+    events.close();
 }
 
 int eventsChanged(unsigned watched) {
-    bool dirty = events < 0;
-    if (dirty) {
-        const char *path = "/dev/slog";
-#ifdef NBT_TESTING
-        path = getenv("NBT_TEST_WAL_EVENTS");
-        if (!path) {
-            return -1;
-        }
-#endif
-        events = open(path, O_RDONLY | O_NONBLOCK);
-        if (events < 0 || fcntl(events, F_SETFD, FD_CLOEXEC)) {
-            closeEvents();
-            return -1;
-        }
+    const bool fresh = !events.isOpen;
+    if (fresh && !events.open()) {
+        return -1;
     }
-    // Bound a busy log. A gap, a short record or a lost reader invalidates the snapshot.
-    for (unsigned i = 0; i < 64; ++i) {
-        const ssize_t n = read(events, records, sizeof(records));
-        if (n > 0) {
-            dirty = dirty || changed(static_cast<size_t>(n), watched);
-        } else if (n < 0 && errno == EINTR) {
-            continue;
-        } else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-            return dirty;
-#ifdef NBT_TESTING
-        } else if (!n) {
-            return dirty; // regular file to which the test appends events
-#endif
-        } else {
-            closeEvents();
-            return -1;
-        }
+    // A new reader first goes through the log's history: nothing in it is news, but nothing is
+    // known since the last table either. Bound a busy log: what is left is read next time, and
+    // the table read meanwhile sees the screen as it is.
+    Notices n = {watched, 0};
+    const int read = events.read(notice, &n, fresh ? 1024u : 64u);
+    if (read < 0) {
+        return -1;
     }
-    return -1;
+    return fresh ? 1 : (read || n.level > 1 ? n.level : 1);
 }
 
 } // namespace wal

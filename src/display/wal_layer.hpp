@@ -10,6 +10,7 @@
 #if NBT_WAL_DISPLAY
 
 #include <stddef.h>
+#include <stdint.h>
 
 namespace nbt {
 namespace display {
@@ -29,8 +30,27 @@ struct Table {
     int count;
     const Window *find(unsigned id) const;
 };
-/* `WalControl info`, then its lines read back from sloginfo (those after its own start line,
- * which carries its pid); false, with why, when either tool failed or it wrote no window. */
+/* The car's system log read directly (wal_slog.cpp; NBT_TEST_WAL_EVENTS in host tests): each
+ * read() gives what was logged since the last one, the first the log's history. Trivial: zero
+ * is closed. */
+struct Slog {
+    typedef void (*Sink)(void *context, const char *text); // NULL: a record that is no text
+    bool isOpen;
+    int fd;
+    size_t used; // bytes of an event cut short by the last read (a file in tests)
+    uint32_t words[1024];
+    bool open();
+    void close();
+    /* Each text event logged since the last call (at most `reads` reads) to sink: 1 all read,
+     * 0 more left, -1 the log could not be read (closed). */
+    int read(Sink sink, void *context, unsigned reads);
+
+private:
+    void deliver(Sink sink, void *context);
+};
+
+/* `WalControl info`, then its lines from the system log (those after its own start line, which
+ * carries its pid); false, with why, when either failed or the dump is not whole. */
 bool readTable(Table &table, char *why, size_t size);
 /* The table's windows, one log line. */
 void logTable(const Table &table);
@@ -38,7 +58,9 @@ void logTable(const Table &table);
 /* `WalControl` with up to three arguments; its exit status, or -1. */
 int control(const char *a, const char *b = NULL, const char *c = NULL);
 
-// 1 for a relevant change, 0 for none, -1 to fall back to a table read.
+/* WalServer's notices since the last call (wal_events.cpp), for the windows that matter (iDrive's,
+ * the videos', `watched`): 0 none, 1 a change to check, 2 one that may put a video in front of a
+ * window of ours (a video shown, WalServer woken, a record not read whole), -1 the log failed. */
 int eventsChanged(unsigned watched);
 void closeEvents();
 bool covered();

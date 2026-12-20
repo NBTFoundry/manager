@@ -159,8 +159,9 @@ int holds(int surface) {
     }
     char window[16], order[24], why[160] = "";
     text(id, window, sizeof(window));
-    // Hide before a potentially slow table query on a camera or stacking change.
-    if (event > 0 && !hidden) {
+    // A video may be coming in front of ours: hide before the slower table query. Other
+    // changes (iDrive's z, a video hidden, a window made or closed) only call for the query.
+    if (event > 1 && !hidden) {
         if (control(window, "visible", "0")) {
             return 0;
         }
@@ -169,13 +170,17 @@ int holds(int surface) {
     Table table;
     long z, behind;
     refreshMs = at + kLookMs;
-    if (!readTable(table, why, sizeof(why)) || !position(table, z, behind).ok() ||
-        eventsChanged(0) > 0) {
+    const bool clear = readTable(table, why, sizeof(why)) && position(table, z, behind).ok();
+    const int during = eventsChanged(0);
+    if (!clear || during > 1) {
         if (!hidden && control(window, "visible", "0")) {
             return 0;
         }
         hidden = true;
         return 0;
+    }
+    if (during > 0) { // changed meanwhile: the table may be behind; asked at the next check
+        return hidden ? 0 : 1;
     }
     snprintf(order, sizeof(order), "%ld", z);
     if (control("zorder", window, order) || (hidden && control(window, "visible", "1"))) {
@@ -201,7 +206,8 @@ core::Status show(int surface, int *replaced, int overlay) {
     logTable(table);
     long z, behind;
     const core::Status place = position(table, z, behind);
-    if (eventsChanged(0) > 0) {
+    const int during = eventsChanged(0);
+    if (during > 1) {
         return core::Status::error(EBUSY, "the display changed during the window check");
     }
     if (!place.ok()) {
@@ -217,7 +223,7 @@ core::Status show(int surface, int *replaced, int overlay) {
     }
     shownSurface = surface;
     hidden = false;
-    refreshMs = now() + kRefreshMs;
+    refreshMs = during > 0 ? 0 : now() + kRefreshMs; // changed meanwhile: checked again soon
     if (control("zorder", idText, zText) != 0 || control(idText, "visible", "1") != 0) {
         (void)restore();
         return core::Status::error(EIO, "WalControl refused");

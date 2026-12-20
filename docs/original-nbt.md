@@ -151,16 +151,21 @@ On by default; not yet run on a unit. No QNX Screen there (its
 - Shown: `layer_manager.hpp`'s `show`, `holds`, `surfaceBound`, `restore`
   run WalControl instead (`src/display/wal_*.cpp`), driven by `Placement` as
   on Evo (plugin open, iDrive's focus back, reverse/call come-back).
-  - `show`: `WalControl info`, its window table read back from `sloginfo`
-    (the lines after its own start line, by pid). Refused while EARLYVIDEO
+  - `show`: `WalControl info`, its window table read back from the system
+    log, `/dev/slog` read directly (the lines after its own start line, by
+    pid; no `sloginfo`). Refused while EARLYVIDEO
     0x400, VIDEO 0x41c or 0x41d is visible, or when no z lies between them
     and iDrive's 0x100 (lower is in front): z = iDrive's - 1, which must be
     above every video window's. Then `zorder <id> <z>`, `<id> visible 1`.
     The table is logged (`WAL windows:`).
   - While shown, the GUI checks WalServer notices in `/dev/slog` once a second.
-    A camera, video or iDrive stacking change hides our window before reading
-    a fresh table. It stays hidden until that table permits a return. A lost
-    reader falls back to table queries. A 15 s refresh covers missed notices.
+    A camera or video window shown, WalServer woken or a record not read
+    whole hides our window first. Then a fresh table decides: hidden until it
+    permits a return. Other changes (iDrive's z, a video hidden, a window
+    made or destroyed) only read the table: ours follows iDrive's z without a
+    flicker. A change during the read hides, or waits for the next check. A
+    lost reader falls back to table queries. A 15 s refresh covers missed
+    notices.
     The gamepad relay checks the application's visible window and video order
     in its own process. It drops input when a query fails.
   - These checks are best effort. Notice delivery, timing and layer IDs still
@@ -184,22 +189,26 @@ On by default; not yet run on a unit. No QNX Screen there (its
   logged once `no window: this unit's screen (qnx6.5-x86) is not used; running
   without one`, and the reason before it (`car screen not used: ...` or `car
   screen: no window: ...`).
-- Tests: `tests/test_car_screen.py` (the SDK's fake stack, a fake WalControl and
-  sloginfo).
+- Tests: `tests/test_car_screen.py` (the SDK's fake stack, a fake WalControl
+  writing a fake system log's records).
 - For a unit: a lockable window config, `WalControl info`'s lines and z
-  values, a free z between the videos and iDrive, how long `sloginfo` takes.
+  values, a free z between the videos and iDrive, `/dev/slog` readable by the
+  manager and WalServer's notices in it.
 
 ### Limits of the display integration
 
-- **Open from phone** needs the plugin to confirm iDrive has the panel to
-  itself. Its probe uses Evo's LayerManagerControl and returns busy on the
-  original NBT. Open App Manager under Multimedia first to approve a request.
-  Pairing from the desktop installer does not need this probe.
-- The ordinary `show` surface uses WAL. Apps using `hold` with `panel`, such
-  as Android Auto, also need composition of separate picture, overlay and
-  favourites surfaces. PanelComposer has no WAL implementation. The volume
-  overlay also stays off. These surfaces need separate sizing, transparency
-  and focus tests before enabling them.
+- **Open from phone**: no LayerManager probe on the original NBT. Reverse
+  gear and park assist are refused at once. A visible camera or video
+  window is refused only by the manager's own `show`: the phone hears "the
+  manager did not get the screen" after the opening wait (20 s).
+- **Volume bar**: no WAL side for the volume window (alpha). While the
+  manager or an app is shown there is no volume bar, and iDrive's own
+  volume popup is behind our window.
+- **Several surfaces**: `hold` with `panel` (PanelComposer: picture, overlay,
+  favourites), the capture service's `panelBar`/`dumpHmi` and touch's panel
+  size use LayerManager only. Only Android Auto uses them, and it has no x86
+  build (it would also need the video decoder on EARLYVIDEO). Each needs a
+  WAL side with its own sizing, transparency and focus tests.
 
 ## Display probe
 

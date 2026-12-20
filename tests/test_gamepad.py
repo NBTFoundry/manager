@@ -165,24 +165,19 @@ class GamepadOwnershipTests(unittest.TestCase):
         self.assertFalse(self.state(old, 1, timeout=0.5, family=2))
 
     def test_original_nbt_relay_checks_the_app_window_and_camera(self):
-        from test_car_screen import TABLE, table_text
-        work = Path(self.tmp.name)
-        tool, slog = work / "WalControl", work / "sloginfo"
-        tool.write_text('#!/bin/sh\necho "[wal::libwal] version = 1, pid = $$" > "$TABLE_PID"\n')
-        slog.write_text('#!/bin/sh\ncat "$TABLE_PID" "$TABLE"\n')
-        for path in (tool, slog):
-            path.chmod(0o755)
-        table = work / "table"
-        env = dict(NBT_TEST_PLATFORM="qnx6.5-x86", NBT_TEST_WAL_CONTROL=str(tool),
-                   NBT_TEST_SLOGINFO=str(slog), TABLE_PID=str(work / "pid"), TABLE=str(table))
-        table.write_text(table_text(TABLE + [(0x1291, 4, False)]))
+        from test_car_screen import TABLE, fake_wal, notice, table_text
+        env = fake_wal(self.tmp.name, TABLE + [(0x1291, 4, False)])
+        env["NBT_TEST_PLATFORM"] = "qnx6.5-x86"
+        table = Path(env["NBT_FAKE_WAL_TABLE"])
         _, app = self.spawn(lambda fd: ["--relay", str(fd), str(self.shared), "1", "2"], env)
         _, owner = self.service()
         self.assertTrue(self.state(owner, 1, pad=2))
         self.assertTrue(self.state(app, 0, pad=2))
         table.write_text(table_text(TABLE + [(0x1291, 4, True)]))
         self.assertTrue(self.state(app, 1, family=2, pad=2, timeout=5))
+        # Held: the table is read again on WalServer's notices (or every 15 s).
         table.write_text(table_text([(0x100, 5, True), (0x400, 1, True), (0x1291, 4, True)]))
+        notice(env["NBT_TEST_WAL_EVENTS"], "visibility changed 1024=EARLYVIDEO: 0 => 1")
         self.assertTrue(self.state(app, 0, pad=2, timeout=5))
 
     def test_the_second_pad_reaches_only_bridge_1_23_applications(self):

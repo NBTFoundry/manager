@@ -2,32 +2,27 @@
 /* WalServer's window table (wal_layer.hpp): `WalControl info` writes it only to the system log,
  * a block per window ("[wal] Window id: 1052", "[wal] Z-Order: 3", "[wal] Is visible: yes"),
  * after the start line its library writes ("[wal::libwal] version = ..., pid = <pid>"). The
- * log keeps older dumps too: only the lines after this run's start line count. */
+ * log is read directly (Slog): its history first, left aside, then what WalControl wrote, which
+ * is all there once it has ended; of that, only the lines after its own start line count. */
 #include "wal_layer.hpp"
 
 #if NBT_WAL_DISPLAY
 
 #include "layer_tool.hpp"
-#include "nbt/core/system.hpp"
-#include "nbt/core/unique_fd.hpp"
 #include "nbt/log.h"
-#include "nbt/manager_refresh.h"
 
 #include <errno.h>
-#include <fcntl.h>
-#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
 namespace nbt {
 namespace display {
 namespace wal {
 namespace {
 
-const unsigned kLogMs = 8000; // sloginfo on a car can take seconds
+// Reads of the log at most: its history (a few hundred KB on a car), then WalControl's dump.
+const unsigned kHistoryReads = 4096, kDumpReads = 256;
 
 struct Reader {
     Table *table;
@@ -35,7 +30,6 @@ struct Reader {
     bool invalid, haveZ, haveVisibility;
     bool counting; // after that line
     char line[256];
-    size_t used;
 };
 
 const char *after(const char *line, const char *key) {
@@ -100,20 +94,25 @@ void parseLine(Reader &r) {
     }
 }
 
-void lines(void *context, const char *chunk, size_t size) {
+void skip(void *, const char *) {
+}
+
+// One event, one line; a record not read whole inside the dump spoils it.
+void line(void *context, const char *text) {
     Reader &r = *static_cast<Reader *>(context);
-    for (size_t i = 0; i < size; ++i) {
-        if (chunk[i] == '\n') {
-            while (r.used && (r.line[r.used - 1] == '\r' || r.line[r.used - 1] == ' ')) {
-                --r.used;
-            }
-            r.line[r.used] = 0;
-            parseLine(r);
-            r.used = 0;
-        } else if (r.used + 1 < sizeof(r.line)) {
-            r.line[r.used++] = chunk[i];
-        }
+    if (!text) {
+        r.invalid = r.invalid || r.counting;
+        return;
     }
+    size_t used = strlen(text);
+    used = used < sizeof(r.line) ? used : sizeof(r.line) - 1;
+    memcpy(r.line, text, used);
+    while (used &&
+           (r.line[used - 1] == '\r' || r.line[used - 1] == '\n' || r.line[used - 1] == ' ')) {
+        --used;
+    }
+    r.line[used] = 0;
+    parseLine(r);
 }
 
 const char *controlPath() {
@@ -145,47 +144,34 @@ int control(const char *a, const char *b, const char *c) {
 
 bool readTable(Table &table, char *why, size_t size) {
     table.count = 0;
+    // Not on the stack: the application host asks from a thread with the default one. One caller
+    // per process (wal_events.cpp), opened and closed at each read.
+    static Slog log;
+    if (!log.open() || log.read(skip, NULL, kHistoryReads) != 1) {
+        snprintf(why, size, "the system log could not be read (errno %d)", errno);
+        log.close();
+        return false;
+    }
     const char *const args[] = {"info", NULL};
     char output[128];
     pid_t walControl = 0;
     if (layer_tool::runTool(controlPath(), args, output, sizeof(output), &walControl) != 0) {
         snprintf(why, size, "WalControl info failed (errno %d)", errno);
+        log.close();
         return false;
     }
-    int ends[2];
-    if (pipe(ends)) {
-        snprintf(why, size, "no pipe for sloginfo");
-        return false;
-    }
-    core::UniqueFd reader(ends[0]), writer(ends[1]);
-    (void)fcntl(reader.get(), F_SETFD, FD_CLOEXEC);
-    pid_t child = -1;
-    if (nbt_system_log_start(writer.get(), &child)) {
-        snprintf(why, size, "sloginfo did not start (errno %d)", errno);
-        return false;
-    }
-    writer.reset();
     Reader r;
     memset(&r, 0, sizeof(r));
     r.table = &table;
     r.pid = static_cast<long>(walControl);
-    const core::Result<uint64_t> now = core::monotonicMs();
-    const bool whole =
-        now.get() && layer_tool::readTool(reader.get(), now.value() + kLogMs, lines, &r);
-    if (!whole) {
-        (void)kill(child, SIGKILL);
-    }
-    int status = 0;
-    pid_t waited;
-    do {
-        waited = waitpid(child, &status, 0);
-    } while (waited < 0 && errno == EINTR);
-    if (!whole) {
-        snprintf(why, size, "sloginfo took longer than %u ms", kLogMs);
+    const int read = log.read(line, &r, kDumpReads);
+    const int error = errno;
+    log.close();
+    if (read != 1) {
+        snprintf(why, size, "the system log could not be read after WalControl (errno %d)", error);
         return false;
     }
-    if (waited != child || r.invalid || (table.count && (!r.haveZ || !r.haveVisibility)) ||
-        !WIFEXITED(status) || WEXITSTATUS(status)) {
+    if (r.invalid || (table.count && (!r.haveZ || !r.haveVisibility))) {
         snprintf(why, size, "incomplete WalControl window table");
         return false;
     }

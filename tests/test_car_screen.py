@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 """The original NBT's car screen (nbt/display/wal.hpp): the GUI's KD window on the SDK's fake
-NVIDIA stack, shown and hidden through a fake WalControl whose window table a fake sloginfo
-gives back, manager/display, and the launcher's switches."""
+NVIDIA stack, shown and hidden through a fake WalControl whose window table goes to a fake
+system log (/dev/slog's records), WalServer's notices in that log, manager/display, and the
+launcher's switches."""
 import os
 from pathlib import Path
 import socket
@@ -23,11 +24,60 @@ CLEAN = "live windows=0 surfaces=0 contexts=0 displays=0 locked=0"
 TABLE = [(0x100, 5, True), (0x400, 1, False), (0x41c, 2, False), (0x41d, 3, False)]
 
 
+# WalControl's lines as it logs them, one system log event each.
 def table_text(windows):
-    return "".join(f"Dec 20 10:00:00.000 5 21 0 [wal] Window id: {id}\n"
-                   f"Dec 20 10:00:00.000 5 21 0 [wal] Z-Order:    {z}\n"
-                   f"Dec 20 10:00:00.000 5 21 0 [wal] Is visible: {'yes' if shown else 'no'}\n"
+    return "".join(f"[wal] Window id: {id}\n[wal] Z-Order:    {z}\n"
+                   f"[wal] Is visible: {'true' if shown else 'false'}\n"
                    for id, z, shown in windows)
+
+
+# A slogf() as /dev/slog gives it (sys/slog.h): three header words, the text ending in a NUL.
+def slog_event(text, severity=5):
+    data = text.encode() + b"\0"
+    words = (len(data) + 3) // 4
+    return struct.pack("<III", words << 16 | 8 | severity, 0x204e24, 0) + data.ljust(words * 4,
+                                                                                 b"\0")
+
+
+def notice(path, change):
+    """A WalServer notice, appended to the fake system log."""
+    with open(path, "ab") as out:
+        out.write(slog_event(f"[wal::WalServerInterface::processEventChanged:1735] {change}", 4))
+
+
+FAKE_WAL_CONTROL = f"""#!/usr/bin/env python3
+import os, struct, sys
+
+def slog_event(text, severity=5):
+    data = text.encode() + b"\\0"
+    words = (len(data) + 3) // 4
+    return struct.pack("<III", words << 16 | 8 | severity, 0x204e24, 0) + data.ljust(words * 4,
+                                                                                 b"\\0")
+with open(os.environ["NBT_FAKE_WAL_LOG"], "a") as log:
+    log.write(" ".join(sys.argv[1:]) + "\\n")
+if sys.argv[1:] == ["info"]:
+    lines = [f"[wal::libwal] version = 1004f, build date = Feb 26 2014 10:00:00, "
+             f"pid = {{os.getpid()}}"]
+    with open(os.environ["NBT_FAKE_WAL_TABLE"]) as table:
+        lines += table.read().splitlines()
+    with open(os.environ["NBT_TEST_WAL_EVENTS"], "ab") as out:
+        out.write(b"".join(slog_event(line) for line in lines))
+"""
+
+
+def fake_wal(work, windows):
+    """A fake WalControl whose `info` logs the table file's windows; the env to use it."""
+    work = Path(work)
+    tool, table, slog = work / "WalControl", work / "wal-table", work / "slog"
+    tool.write_text(FAKE_WAL_CONTROL)
+    tool.chmod(0o755)
+    table.write_text(table_text(windows))
+    # An older dump first: only WalControl's own counts.
+    slog.write_bytes(slog_event("[wal::libwal] version = 1004f, build date = x, pid = 1") +
+                     b"".join(slog_event(line) for line in
+                              table_text([(0x100, 9, True)]).splitlines()))
+    return dict(NBT_TEST_WAL_CONTROL=str(tool), NBT_TEST_WAL_EVENTS=str(slog),
+                NBT_FAKE_WAL_LOG=str(work / "wal.log"), NBT_FAKE_WAL_TABLE=str(table))
 
 
 class CarScreenTests(unittest.TestCase):
@@ -59,31 +109,16 @@ class CarScreenTests(unittest.TestCase):
         (self.root / "state").chmod(0o700)
         (work / "WAL").touch()
         self.kd = work / "kd.log"
-        self.wal = work / "wal.log"
-        self.slog = work / "slog"
-        self.table = work / "wal-table"
-        self.table.write_text(table_text(TABLE))
-        tool = work / "WalControl"
-        tool.write_text('#!/bin/sh\necho "$@" >> "$NBT_FAKE_WAL_LOG"\n'
-                        'if [ "$1" = info ]; then\n'
-                        '  { echo "Dec 20 10:00:00.000 5 21 0 [wal::libwal] version = 1004f, '
-                        'build date = Feb 26 2014 10:00:00, pid = $$"\n'
-                        '    cat "$NBT_FAKE_WAL_TABLE"; } >> "$NBT_FAKE_SLOG"\nfi\n')
-        sloginfo = work / "sloginfo"
-        sloginfo.write_text('#!/bin/sh\ncat "$NBT_FAKE_SLOG" 2>/dev/null\n')
-        for path in (tool, sloginfo):
-            path.chmod(0o755)
-        # An older dump first: only WalControl's own counts.
-        self.slog.write_text("Dec 20 09:00:00.000 5 21 0 [wal::libwal] version = 1004f, "
-                             "build date = x, pid = 1\n" + table_text([(0x100, 9, True)]))
+        wal = fake_wal(work, TABLE)
+        self.wal = Path(wal["NBT_FAKE_WAL_LOG"])
+        self.slog = Path(wal["NBT_TEST_WAL_EVENTS"])
+        self.table = Path(wal["NBT_FAKE_WAL_TABLE"])
         self.debug = self.root / "manager" / "debug.log"
         self.debug.write_text("")
         self.debug.chmod(0o600)
-        self.env.update(NBT_TEST_PLATFORM="qnx6.5-x86", NBT_TEST_DISPLAY_LIBS=str(self.libs),
-                        NBT_TEST_WAL_DEVICE=str(work / "WAL"), NBT_TEST_WAL_CONTROL=str(tool),
-                        NBT_TEST_SLOGINFO=str(sloginfo), NBT_FAKE_KD_LOG=str(self.kd),
-                        NBT_FAKE_WAL_LOG=str(self.wal), NBT_FAKE_SLOG=str(self.slog),
-                        NBT_FAKE_WAL_TABLE=str(self.table), NBT_TEST_MANAGER_ROOT=str(self.root))
+        self.env.update(wal, NBT_TEST_PLATFORM="qnx6.5-x86", NBT_TEST_DISPLAY_LIBS=str(self.libs),
+                        NBT_TEST_WAL_DEVICE=str(work / "WAL"), NBT_FAKE_KD_LOG=str(self.kd),
+                        NBT_TEST_MANAGER_ROOT=str(self.root))
 
     def tearDown(self):
         test_manager_gui.ManagerGuiTests.tearDown(self)
@@ -127,8 +162,8 @@ class CarScreenTests(unittest.TestCase):
                       text)
         self.assertIn("WAL: 0x1290 shown at z 4 (iDrive's 5, videos' at most 3)", text)
         self.assertIsNone(self.gate(), "a frame shown: nothing recorded")
-        time.sleep(2.5)  # its z put back while shown
-        self.assertIn("zorder 4752 4", self.lines(self.wal)[3:])
+        time.sleep(2.5)  # no change noticed: no table dumped again
+        self.assertEqual(self.lines(self.wal).count("info"), 1)
         process.terminate()
         self.assertEqual(process.wait(timeout=10), 0)
         wal = self.lines(self.wal)
@@ -138,38 +173,54 @@ class CarScreenTests(unittest.TestCase):
         self.assertEqual(self.lines(self.kd)[-1], CLEAN)
 
     def test_camera_changes_while_open_hide_then_recheck_before_return(self):
-        events = Path(self.tmp.name) / "events"
-        events.touch()
-
-        def notice(change):
-            line = f"[wal::WalServerInterface::processEventChanged:42] {change}".encode() + b"\0"
-            words = (len(line) + 3) // 4
-            with events.open("ab") as out:
-                out.write(struct.pack("<III", words << 16 | 8, 0, 0) + line.ljust(words * 4, b"\0"))
-
-        process = self.start(NBT_TEST_WAL_EVENTS=str(events))
+        process = self.start()
         self.wait_for(lambda: "4752 visible 1" in self.lines(self.wal))
-        notice("visibility changed 768=BROWSER: 0 => 1")
+
+        def notice_(change):
+            notice(self.slog, change)
+
+        notice_("visibility changed 768=BROWSER: 0 => 1")
         time.sleep(1.3)
         self.assertEqual(self.lines(self.wal).count("info"), 1)
         self.table.write_text(table_text([(0x100, 5, True), (0x41d, 6, True)]))
-        notice("visibility changed 1053=VIDEO: 0 => 1")
+        notice_("visibility changed 1053=VIDEO: 0 => 1")
         self.wait_for(lambda: "4752 visible 0" in self.lines(self.wal))
         self.wait_for(lambda: self.lines(self.wal).count("info") >= 2)
         self.assertLess(self.lines(self.wal).index("4752 visible 0"), self.lines(self.wal).index("info", 1))
         self.table.write_text(table_text([(0x100, 5, True), (0x41d, 6, False)]))
-        notice("visibility changed 1053=VIDEO: 1 => 0")
+        notice_("visibility changed 1053=VIDEO: 1 => 0")
         self.wait_for(lambda: self.lines(self.wal).count("info") >= 3)
         self.assertEqual(self.lines(self.wal).count("4752 visible 1"), 1)
         self.table.write_text(table_text([(0x100, 9, True), (0x41d, 6, False)]))
-        notice("zorder changed 256: 5 => 9")
+        notice_("zorder changed 256: 5 => 9")
         self.wait_for(lambda: self.lines(self.wal).count("4752 visible 1") == 2)
         self.assertEqual(self.lines(self.wal)[-2:], ["zorder 4752 8", "4752 visible 1"])
         process.terminate()
         self.assertEqual(process.wait(timeout=10), 0)
 
+    def test_idrive_renumbering_moves_the_menu_without_hiding_it(self):
+        process = self.start()
+        self.wait_for(lambda: "4752 visible 1" in self.lines(self.wal))
+        self.table.write_text(table_text([(0x100, 7, True), (0x400, 1, False), (0x41c, 2, False)]))
+        notice(self.slog, "zorder changed 256: 5 => 7")
+        self.wait_for(lambda: "zorder 4752 6" in self.lines(self.wal))
+        self.assertNotIn("4752 visible 0", self.lines(self.wal))
+        self.assertEqual(self.lines(self.wal).count("info"), 2)
+        process.terminate()
+        self.assertEqual(process.wait(timeout=10), 0)
+
+    def test_a_record_cut_short_hides_first(self):
+        process = self.start()
+        self.wait_for(lambda: "4752 visible 1" in self.lines(self.wal))
+        with open(self.slog, "ab") as out:  # a text record without its NUL: not read whole
+            out.write(struct.pack("<III", 1 << 16 | 8 | 4, 0x204e24, 0) + b"abcd")
+        self.wait_for(lambda: "4752 visible 0" in self.lines(self.wal))
+        self.wait_for(lambda: self.lines(self.wal).count("4752 visible 1") == 2)
+        process.terminate()
+        self.assertEqual(process.wait(timeout=10), 0)
+
     def test_partial_or_malformed_camera_table_cannot_authorize_display(self):
-        self.table.write_text(table_text(TABLE).replace("Is visible: no", "Is visible: unknown"))
+        self.table.write_text(table_text(TABLE).replace("Is visible: false", "Is visible: unknown"))
         process = self.start()
         self.wait_for(lambda: "incomplete WalControl" in self.debug.read_text())
         self.assertNotIn("4752 visible 1", self.lines(self.wal))

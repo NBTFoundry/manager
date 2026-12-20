@@ -198,6 +198,12 @@ PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool runnin
     // Another surface on the panel: Android Auto from elsewhere, a camera. One
     // of our applications holding iDrive is no obstacle: the manager opens
     // over it and gives it the panel back when it closes.
+#if defined(NBT_PLUGIN_ORIGINAL_NBT)
+    // No LayerManager on the original NBT: the manager's own show() reads WalServer's
+    // windows and refuses the screen over the camera or a video (then: "did not get the
+    // screen"); reverse gear and park assist were refused above.
+    const int alone = 1;
+#else
     if (!heldApp && display.fd < 0) {
         if (display.start(now)) {
             return PhoneNothing;
@@ -206,6 +212,7 @@ PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool runnin
         return PhoneNothing;
     }
     const int alone = heldApp ? 1 : display.poll(now);
+#endif
     if (alone < 0) {
         return PhoneNothing;
     }
