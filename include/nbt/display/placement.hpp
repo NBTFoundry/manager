@@ -42,22 +42,18 @@ public:
         return placedMs_;
     }
     bool active(int surface) const { // placed, on the panel or on its way
-        return surface_ == surface && (state_ == Waiting || placed());
+#if NBT_WAL_DISPLAY
+        if (state_ == Covered) {
+            return surface_ == surface;
+        }
+#endif
+        return surface_ == surface && (state_ == Waiting || state_ == OnPanel);
     }
     bool onPanel(int surface) const {
         return surface_ == surface && state_ == OnPanel;
     }
 
 private:
-    bool placed() const {
-#if NBT_WAL_DISPLAY
-        if (state_ == Covered) {
-            return true;
-        }
-#endif
-        return state_ == OnPanel;
-    }
-
     Placement(const Placement &);
     Placement &operator=(const Placement &);
 
