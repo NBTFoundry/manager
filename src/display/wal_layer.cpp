@@ -144,6 +144,18 @@ static int otherHolds(unsigned id, uint64_t at) {
     return owner == id ? 1 : 0;
 }
 
+// A held panel is in a separate host process. It may never replace the
+// Manager menu or a foreground application, even if a hold is still pending.
+static bool panelAvailable(const Table &table) {
+    for (unsigned i = 0; i < kOursCount; ++i) {
+        const Window *other = table.find(app::kd::wal_id(kOurs[i]));
+        if (other && other->visible) {
+            return false;
+        }
+    }
+    return table.find(app::kd::wal_id(kPanelPicture)) != NULL;
+}
+
 int holds(int surface) {
     const uint64_t at = now();
     const unsigned id = app::kd::wal_id(surface);
@@ -153,7 +165,7 @@ int holds(int surface) {
     if (surface != shownSurface) {
         return 0;
     }
-    const int event = eventsChanged(0);
+    const int event = eventsChanged(surface == kPanelPicture ? id : 0);
     if (!event && at && at < refreshMs) {
         return hidden ? 0 : 1;
     }
@@ -170,7 +182,8 @@ int holds(int surface) {
     Table table;
     long z, behind;
     refreshMs = at + kLookMs;
-    const bool clear = readTable(table, why, sizeof(why)) && position(table, z, behind).ok();
+    const bool clear = readTable(table, why, sizeof(why)) && position(table, z, behind).ok() &&
+                       (surface != kPanelPicture || panelAvailable(table));
     const int during = eventsChanged(0);
     if (!clear || during > 1) {
         if (!hidden && control(window, "visible", "0")) {
@@ -202,6 +215,9 @@ core::Status show(int surface, int *replaced, int overlay) {
     if (!id || !readTable(table, why, sizeof(why))) {
         nbt_logf("WAL: not shown: %s", id ? why : "no WAL id");
         return core::Status::error(EBUSY, "the screen's windows could not be read");
+    }
+    if (surface == kPanelPicture && !panelAvailable(table)) {
+        return core::Status::error(EBUSY, "the panel is unavailable");
     }
     logTable(table);
     long z, behind;
@@ -236,6 +252,20 @@ core::Status show(int surface, int *replaced, int overlay) {
 }
 
 bool restore() {
+    // The hold may end because another application just took focus. Only
+    // release our own window. Never hide the window taking over from us.
+    if (shownSurface == kPanelPicture) {
+        char id[16];
+        text(app::kd::wal_id(shownSurface), id, sizeof(id));
+        if (control(id, "visible", "0")) {
+            return false;
+        }
+        (void)control("zorder", id, id);
+        shownSurface = 0;
+        hidden = false;
+        closeEvents();
+        return true;
+    }
     // Every window of ours hidden, whoever showed it (the launcher after a GUI's end too); the z
     // this process changed put back (a window's own: the low 16 bits of its id).
     for (unsigned i = 0; i < kOursCount; ++i) {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "layer_tool.hpp"
+#include "wal_layer.hpp"
 #include "nbt/display/layer_manager.hpp"
 
 #include <stdio.h>
@@ -46,6 +47,26 @@ bool PanelComposer::known(int index, int surface) {
 }
 
 PanelComposer::Result PanelComposer::apply(View view) {
+#if NBT_WAL_DISPLAY
+    if (walScreen()) {
+        // A private KD picture, no overlay. Peek yields to iDrive.
+        if (view != kShown) {
+            if (composed_ && !wal::restore()) {
+                return kWaiting;
+            }
+            composed_ = false;
+            return kDone;
+        }
+        if (composed_ && wal::holds(kPanelPicture)) {
+            return kDone;
+        }
+        if (composed_ && !wal::restore()) {
+            return kWaiting;
+        }
+        composed_ = wal::show(kPanelPicture, NULL, 0).ok();
+        return composed_ ? kDone : kBusy;
+    }
+#endif
     long ids[8];
     const int count = renderOrder(ids, 8);
     if (count < 0 || count > 8) {

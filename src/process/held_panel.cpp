@@ -4,6 +4,7 @@
 #include "nbt/bridge_hold.h"
 #include "nbt/core/system.hpp"
 #include "nbt/display/layer_manager.hpp"
+#include "nbt/display/wal.hpp"
 #include "nbt/log.h"
 
 #include <errno.h>
@@ -125,6 +126,15 @@ void HeldPanel::run() {
             }
         }
         const uint64_t now = nowMs();
+#if NBT_WAL_DISPLAY
+        // WAL must monitor camera/video notices throughout the hold.
+        if (display::walScreen() && applied == display::PanelComposer::kShown &&
+            want == display::PanelComposer::kShown &&
+            composer.apply(want) != display::PanelComposer::kDone) {
+            applied = -1;
+            dueMs = now + kWaitingMs;
+        }
+#endif
         if (int(want) != applied && now >= dueMs) {
             if (want == display::PanelComposer::kHidden && !composer.composed()) {
                 applied = want; // nothing shown yet: iDrive has it already

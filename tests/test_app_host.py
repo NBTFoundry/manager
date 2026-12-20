@@ -2585,6 +2585,37 @@ event("exit")
                 "NBT_FAKE_LM_STATE": str(self.root / "lm.json"),
                 "NBT_FAKE_LM_LOG": str(self.root / "lm.log")}
 
+    def test_wal_projection_yields_to_camera_and_releases_only_its_window(self):
+        from test_car_screen import TABLE, fake_wal, notice, table_text
+        word = self.panel_app({})
+        picture = 0x1282
+        windows = TABLE + [(picture, picture, False)]
+        env = fake_wal(self.root, windows)
+        env["NBT_TEST_PLATFORM"] = "qnx6.5-x86"
+        log = Path(env["NBT_FAKE_WAL_LOG"])
+        table = Path(env["NBT_FAKE_WAL_TABLE"])
+        def count(action):
+            return log.read_text().splitlines().count(f"{picture} visible {action}") if log.exists() else 0
+        with mock.patch.dict(os.environ, env):
+            _, command = self.worker()
+            self.assertEqual(command("START test"), "OK")
+            self.wait_for(lambda: "panel=1282,0,0" in self.app_log())
+            word.write_text("hold")
+            self.wait_for(lambda: count(1) == 1)
+            table.write_text(table_text([(i, z, v or i == 0x400) for i, z, v in windows]))
+            notice(env["NBT_TEST_WAL_EVENTS"], "visibility changed 1024=EARLYVIDEO: 0 => 1")
+            self.wait_for(lambda: count(0) >= 1)
+            time.sleep(0.35)
+            self.assertEqual(count(1), 1)
+            table.write_text(table_text(windows))
+            notice(env["NBT_TEST_WAL_EVENTS"], "visibility changed 1024=EARLYVIDEO: 1 => 0")
+            self.wait_for(lambda: count(1) == 2)
+            before = count(0)
+            word.write_text("release")
+            self.wait_for(lambda: count(0) > before)
+            for other in (0x1290, 0x1291, 0x400, 0x41c):
+                self.assertNotIn(f"{other} visible", log.read_text())
+
     def test_bridge_117_panel_composed_as_the_hold_request_says(self):
         """Bridge 1.17: an application with `hold` and `panel` gets NBT_PANEL
         (byte 1 of the surface lock, for its host's life) and its host composes
