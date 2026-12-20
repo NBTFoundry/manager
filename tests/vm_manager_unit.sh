@@ -124,6 +124,23 @@ if [ "$QNX_CPU" = x86 ]; then
     say "display probe: exit $STATUS"
 fi
 
+# Pairing from the installer (docs/original-nbt.md): the slot's worker started
+# as --open starts it; no access point in the VM, so the session says so
+# (status 2). The answer verb writes its record.
+if [ "$QNX_CPU" = x86 ] && [ "$SOCKETS" != 0 ]; then
+    $L --pair-phone wifi --timeout 5 >$M/manager/pair.out 2>&1
+    STATUS=$?
+    SEEN=
+    while read -r LINE; do
+        say "pair: $LINE"
+        [ "$LINE" != "RESULT UNAVAILABLE network-unavailable" ] || SEEN=1
+    done <$M/manager/pair.out
+    [ "$STATUS" = 2 ] && [ -n "$SEEN" ] || fail "pair: exit $STATUS"
+    $L --pair-phone-answer 0123abcd yes >/dev/null || fail "pair: answer"
+    [ -f /dev/shmem/nbt-manager.pair-answer ] || fail "pair: no answer record"
+    rm -f /dev/shmem/nbt-manager.pair-answer
+fi
+
 # 4. Stopped as at shutdown: SIGTERM, the door ends.
 slay -s TERM worker >/dev/null 2>&1
 I=0

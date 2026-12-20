@@ -5,6 +5,7 @@
 #include "nbt/launcher/capture_selftest.hpp"
 #include "nbt/launcher/door.hpp"
 #include "nbt/launcher/hmi_restart.hpp"
+#include "nbt/launcher/phone_pair.hpp"
 #include "nbt/launcher/plugin_status.hpp"
 #include "nbt/launcher/shim_trial.hpp"
 #include "nbt/log.h"
@@ -93,6 +94,14 @@ int main(int argc, char **argv) {
      * Not in NBT Evo's launcher, which answers 2 as for any unknown verb. */
     if (argc >= 2 && !strcmp(argv[1], "--display-probe")) {
         return nbt::display::displayProbeMain(argc - 2, argv + 2, stdout);
+    }
+    /* --pair-phone usb|wifi [--timeout S], --pair-phone-answer <id> yes|no: pairing a phone
+     * with the installer showing what the car's screen would (src/launcher/phone_pair.cpp). */
+    if (argc >= 2 && !strcmp(argv[1], "--pair-phone")) {
+        return nbt::launcher::pairPhoneMain(argc - 2, argv + 2, stdout);
+    }
+    if (argc >= 2 && !strcmp(argv[1], "--pair-phone-answer")) {
+        return nbt::launcher::pairPhoneAnswer(argc - 2, argv + 2, stdout);
     }
 #endif
     /* --capture-selftest <shim> <dir>: the install's live test of the capture

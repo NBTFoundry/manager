@@ -119,8 +119,9 @@ make qnx qnx-plugin qnx-capture qnx-runner qnx-check QNX_CPU=x86 QNX_ENV="$QNX_E
   (`--bootstrap-manager`, qnx6 RAM disk), `--door` started, its worker asked
   over the GUI's channel (`HELLO`, `STATUS`, `LIST`, `QUIT`), `--open` run
   headless, stopped. On x86 the GUI runs without a window past the 10 s that
-  confirm a release, setup succeeds (no capture shim in the release), and
-  `--display-probe` answers 2. Key pair from `NBT_KEYS_DIR` (default
+  confirm a release, setup succeeds (no capture shim in the release),
+  `--display-probe` answers 2 and `--pair-phone wifi` `UNAVAILABLE` (no
+  access point). Key pair from `NBT_KEYS_DIR` (default
   `~/.local/share/nbt-manager/keys`), else a throwaway one. The ARM VM has no
   network stack (`io-pkt-v4`): the channel and `--open` steps are skipped
   there.
@@ -232,6 +233,45 @@ over Qnet (`mmipc0`).
   native module, a store build; no SPP on iPhones without MFi). Or PAN: the
   car as PANU on the phone's Bluetooth tethering (coded option), the phone app
   listening there. Neither done.
+
+## Pairing from the installer
+
+No car screen yet: the installer (SSH over ENET) shows what Pair a phone
+would and answers in the owner's place. x86 launcher only (ARM: status 2).
+
+```sh
+nbt-manager-launcher --pair-phone usb|wifi [--timeout S]   # 1-600, default 120
+nbt-manager-launcher --pair-phone-answer <id> yes|no        # a second SSH command
+```
+
+`--pair-phone` takes the manager operation lock, starts the verified slot's
+worker as `--open` does, keeps the pairing window open until the timeout and
+prints, one line each:
+
+```
+PAIR_PHONE 1 method=usb|wifi timeout=S
+LISTENING <address:port>          wifi: where the phone app connects
+QR WIFI:T:WPA;S:<name>;P:<key>;;  wifi: the Wi-Fi code, a secret (show, never log); QR none: unreadable
+WAITING <seconds left>            every 10 s
+USB connect | USB ready           usb: no phone on the cable yet / one is there
+PROPOSAL <id> <code|usb> <name>   a phone asks: its six digits must match the phone's
+EXPIRED <id>                      that request is gone (60 s unanswered, unplugged)
+RESULT PAIRED <name> | REFUSED <why> | TIMEOUT | STOPPED | FAILED <why> | UNAVAILABLE <why> | BUSY <why> | USAGE
+```
+
+`--pair-phone-answer` writes `<id> yes|no` to `/dev/shmem/nbt-manager.pair-answer`
+(private) and prints `ANSWERED` (0) or `RESULT USAGE` (64); the session then
+ends with its `RESULT`. SIGTERM, SIGINT, SIGHUP: `STOPPED`, window closed.
+
+| Exit | `RESULT` |
+| --- | --- |
+| 0 | `PAIRED` |
+| 1 | `REFUSED cancelled`, `TIMEOUT`, `STOPPED`, `FAILED` |
+| 2 | `UNAVAILABLE network-unavailable` (Wi-Fi off), `connection-usb`, `-wifi`, `-off` (the phone connection setting) |
+| 3 | `BUSY`: the manager in use, `usb-busy`, `phones` (an install under way) |
+| 64 | `USAGE` |
+
+Sources `src/launcher/phone_pair*.cpp`; tests `tests/test_phone_pair.py`.
 
 ## Not done
 
