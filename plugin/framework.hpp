@@ -75,5 +75,23 @@ public:
     bool onInit();
     void onFinalize();
 };
+// PluginApp's vtable: its entries, and the slots of onInit and onFinalize the plugin replaces.
+#if defined(NBT_PLUGIN_ORIGINAL_NBT)
+const unsigned kPluginAppEntries = 28; // no getVersion, getRhmiVersion or AppManager/SDS slots
+const unsigned kOnInitSlot = 20, kOnFinalizeSlot = 21;
+#else
+const unsigned kPluginAppEntries = 34;
+const unsigned kOnInitSlot = 22, kOnFinalizeSlot = 23;
+#endif
+// What a plugin exports as `pluginAppInfo`: 24 bytes on Evo, 20 on the original NBT.
+struct PluginAppInfo {
+    unsigned short major, minor;
+    const char *name, *vendor;
+#if !defined(NBT_PLUGIN_ORIGINAL_NBT)
+    unsigned interfaceVersion;
+#endif
+    PluginApp *(*create)(IDispatcher &, const char *, const Bundle &, const Bundle &);
+    void (*destroy)(void *);
+};
 } // namespace bmw
 #endif

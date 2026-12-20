@@ -36,16 +36,7 @@ const unsigned kParentState = 15;
 const unsigned kFocusHandler = 1;
 const size_t kObjectBytes = 0x200; // the constructor writes up to 0x15C on Evo, 0x130 on NBT
 uint64_t objectStorage[kObjectBytes / sizeof(uint64_t)];
-#if defined(NBT_PLUGIN_ORIGINAL_NBT)
-const size_t kVtableEntries = 28; // no getVersion, getRhmiVersion or the AppManager/SDS slots
-const size_t kOnInit = 20;
-const size_t kOnFinalize = 21;
-#else
-const size_t kVtableEntries = 34;
-const size_t kOnInit = 22;
-const size_t kOnFinalize = 23;
-#endif
-void *vtable[kVtableEntries + 2];
+void *vtable[bmw::kPluginAppEntries + 2];
 bmw::PluginApp *instance = NULL;
 uint64_t holdStorage[(sizeof(nbt::gui::HmiHold) + sizeof(uint64_t) - 1) / sizeof(uint64_t)];
 nbt::gui::HmiHold *hold = NULL;
@@ -304,8 +295,8 @@ bmw::PluginApp *create(bmw::IDispatcher &dispatcher, const char *name, const bmw
                        params, config);
     void **base = *reinterpret_cast<void ***>(app);
     memcpy(vtable, base - 2, sizeof(vtable));
-    vtable[2 + kOnInit] = reinterpret_cast<void *>(&onInit);
-    vtable[2 + kOnFinalize] = reinterpret_cast<void *>(&onFinalize);
+    vtable[2 + bmw::kOnInitSlot] = reinterpret_cast<void *>(&onInit);
+    vtable[2 + bmw::kOnFinalizeSlot] = reinterpret_cast<void *>(&onFinalize);
     *reinterpret_cast<void ***>(app) = vtable + 2;
     instance = app;
     return app;
@@ -322,17 +313,7 @@ void destroy(void *app) {
 } // namespace
 
 extern "C" {
-struct PluginAppInfo {
-    uint16_t major, minor;
-    const char *name, *vendor;
-#if !defined(NBT_PLUGIN_ORIGINAL_NBT) // 24 bytes on Evo, 20 on the original NBT
-    uint32_t interfaceVersion;
-#endif
-    bmw::PluginApp *(*create)(bmw::IDispatcher &, const char *, const bmw::Bundle &,
-                              const bmw::Bundle &);
-    void (*destroy)(void *);
-};
-__attribute__((visibility("default"))) PluginAppInfo pluginAppInfo = {
+__attribute__((visibility("default"))) bmw::PluginAppInfo pluginAppInfo = {
     1, // major
     0, // minor
     "App Manager",
