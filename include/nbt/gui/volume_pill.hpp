@@ -2,6 +2,7 @@
 #ifndef NBT_GUI_VOLUME_PILL_HPP
 #define NBT_GUI_VOLUME_PILL_HPP
 
+#include "nbt/display/wal.hpp"
 #include "nbt/gui/frame.hpp"
 #include "nbt/ui/surface.hpp"
 
@@ -35,6 +36,11 @@ public:
      * (x, y), `shown` (0..256) of it, colours multiplied by their alpha: it
      * fades whether the car blends them so or not. False when it does not fit. */
     bool put(Frame &frame, size_t x, size_t y, unsigned shown) const;
+#if NBT_WAL_DISPLAY
+    /* Over `frame`'s own pixels instead (the original NBT: drawn over the manager's frame, no
+     * overlay window), `shown` (0..256) of it; its fourth byte left as it is. */
+    bool blend(Frame &frame, size_t x, size_t y, unsigned shown) const;
+#endif
 
 private:
     VolumePill(const VolumePill &);

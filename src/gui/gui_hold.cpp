@@ -122,8 +122,15 @@ int GuiSession::firstFrame() {
         noteFailure("start.frame");
         return -1;
     }
-    (void)volumeOsd_.start(static_cast<int>(screen_.targetWidth()),
-                           static_cast<int>(screen_.targetHeight()));
+#if NBT_WAL_DISPLAY
+    if (display::walScreen()) { // no window of its own there: over the menu's frames
+        volumeOsd_.startOver(screen_);
+    } else
+#endif
+    {
+        (void)volumeOsd_.start(static_cast<int>(screen_.targetWidth()),
+                               static_cast<int>(screen_.targetHeight()));
+    }
     // Hidden, input ignored, until the plugin says iDrive is held on its
     // inert state: never over iDrive's menus, the camera or a warning.
     nbt_logf("window ready; shown once iDrive holds its focus");

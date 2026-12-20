@@ -108,6 +108,12 @@ void VolumeOsd::attachInput() {
 }
 
 void VolumeOsd::stop() {
+#if NBT_WAL_DISPLAY
+    if (menu_) {
+        hideOver(false);
+        menu_ = NULL;
+    }
+#endif
     if (started_ && shown_) {
         clearSurface();
     }
@@ -209,6 +215,12 @@ void VolumeOsd::service(uint64_t nowMs, display::Placement &panel) {
     if (volumeFd_ >= 0) {
         readVolume(nowMs);
     }
+#if NBT_WAL_DISPLAY
+    if (menu_) {
+        serviceOver(nowMs, panel);
+        return;
+    }
+#endif
     if (panel.state() != display::Placement::OnPanel) {
         pending_ = false;
         intent_.reset();

@@ -513,6 +513,33 @@ static void test_volume_intent(void) {
     CHECK(table.poll(v, 31000 + wait) == VolumeIntent::Show && table.percent() == 23);
 }
 
+#if NBT_WAL_DISPLAY
+/* The original NBT's bar, blended over the menu's own pixels (volume_osd_wal.cpp): nothing
+ * outside it changes, nothing at all when it does not show, the fourth byte kept. */
+static void test_pill_blend(void) {
+    VolumePill pill;
+    CHECK(pill.draw(40, 0, 2));
+    std::vector<unsigned char> pixels(640 * 200 * 4, 0x40);
+    Frame frame = {pixels.data(), pixels.size(), 640, 200, 640 * 4};
+    CHECK(pill.blend(frame, 20, 30, 0));
+    CHECK(std::vector<unsigned char>(pixels.size(), 0x40) == pixels);
+    CHECK(pill.blend(frame, 20, 30, 256));
+    size_t changed = 0, outside = 0;
+    for (size_t y = 0; y < frame.height; ++y) {
+        for (size_t x = 0; x < frame.width; ++x) {
+            const unsigned char *p = &pixels[y * frame.stride + x * 4];
+            const bool in = x >= 20 && x < 20 + pill.width() && y >= 30 && y < 30 + pill.height();
+            const bool differs = p[0] != 0x40 || p[1] != 0x40 || p[2] != 0x40;
+            changed += in && differs;
+            outside += !in && differs;
+            CHECK(p[3] == 0x40);
+        }
+    }
+    CHECK(changed > pill.width() * pill.height() / 2 && outside == 0);
+    CHECK(!pill.blend(frame, 640 - pill.width() + 1, 0, 256));
+}
+#endif
+
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "--digests")) {
         print_digests();
@@ -540,6 +567,9 @@ int main(int argc, char **argv) {
     CHECK(osd.level(1010) < 256u && osd.level(2410) > 0u);
 #endif
     test_volume_intent();
+#if NBT_WAL_DISPLAY
+    test_pill_blend();
+#endif
     puts("redraw-test: OK");
     return 0;
 }
