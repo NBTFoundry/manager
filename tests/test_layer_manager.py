@@ -552,6 +552,50 @@ class LayerManagerTests(unittest.TestCase):
         self.assertEqual(end_state["visible"].get("256"), 1)
         self.assertEqual(end_state["visible"].get("1292"), 0)
 
+    def test_volume_osd_skips_announcements_and_shows_the_driver_s_changes(self):
+        # crash-intake #38: iDrive sends the visible volume around a navigation
+        # announcement too; the bar shows only what the driver changes.
+        state = self.state()
+        state["bound_after"] = 1
+        state["windows"] = [1290, 1291, 1292]
+        self.put_state(state)
+        self.hold.start()
+
+        def message(fblock, inst, fkt, payload):
+            header = struct.pack("<IIIHHBBHB3xII", 0, 2, 0, 0x100, 0x5000, fblock, inst, fkt,
+                                 0xC, 0, len(payload))
+            return (header + bytes(payload)).hex()
+
+        level = lambda value, floor: message(0x20, 0, 0xC08, [0x01, 0x00, value, floor, 100])
+        table = lambda rows: message(0x03, 0, 0xC03, [0, 0] + rows)
+        vol_lines = [
+            "WAIT 3000",
+            level(40, 0),                         # the prompt's level (a source with floor 0)
+            "WAIT 70",
+            table([0x01, 0xC1, 0, 0x01, 0xD0, 0]),  # its connection, 70 ms after
+            "WAIT 1500",
+            level(30, 25),                        # another floor: another source's volume
+            "WAIT 1500",
+            level(40, 0),                         # back to the music's
+            "WAIT 1500",
+            message(0x15, 2, 0x401, [0, 0, 2, 1]),  # the steering wheel's volume up
+            "WAIT 6",
+            level(42, 0),
+        ]
+        worker, env = self.app_env(1500, vol_lines)
+        vol_log = Path(self.tmp.name) / "volume.log"
+        env["NBT_FAKE_VOLUME_SCREEN_LOG"] = str(vol_log)
+        self.start(worker, env)
+        self.wait_for(lambda: self.state()["order"] == [1292, 1291], timeout=10)
+        self.wait_for(lambda: self.debug.read_text().count(" not shown (") >= 3, timeout=15)
+        text = self.debug.read_text()
+        self.assertIn("volume OSD: 40% not shown (the audio sources changed)", text)
+        self.assertEqual(text.count("not shown (another source's volume)"), 2)
+        self.assertNotIn("drawn", vol_log.read_text() if vol_log.exists() else "")
+        self.wait_for(lambda: vol_log.exists() and "1292 drawn\n" in vol_log.read_text(), timeout=10)
+        self.process.send_signal(signal.SIGTERM)
+        self.assertEqual(self.process.wait(timeout=10), 0)
+
     def test_layer_manager_control_omits_ld_preload(self):
         self.hold.start()
         worker, env = self.app_env(500)

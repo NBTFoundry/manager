@@ -55,5 +55,10 @@ int nbt_most_input_volume(int *percent, uint32_t *sequence) {
     }
     return 1;
 }
+int nbt_most_input_volume_state(nbt_most_volume *volume) {
+    nbt::core::LockGuard lock(apiLock);
+    nbt::most::MostInput *input = nbt::most::MostInput::shared();
+    return volume && input && input->volumeState(*volume) ? 1 : 0;
+}
 
 } // extern "C"

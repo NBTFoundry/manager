@@ -38,6 +38,21 @@ int nbt_most_input_volume_fd(void);
  * once a volume message has arrived, 0 before any is seen. */
 int nbt_most_input_volume(int *percent, uint32_t *sequence);
 
+/* The latest volume level and what came with it, to tell a change the driver
+ * made from iDrive's own around an announcement (nbt/most/volume.hpp,
+ * VolumeWatch). Times are on the monotonic clock (core::monotonicMs). */
+typedef struct nbt_most_volume {
+    int percent;        /* 0..100 */
+    uint32_t sequence;  /* one more for each level received */
+    uint64_t level_ms;  /* when the latest level came */
+    uint64_t key_ms;    /* the last volume key pressed (steering wheel, console); 0: none */
+    uint64_t source_ms; /* the last change of ConnectionMaster's table; 0: none */
+    int other_source;   /* its floor differs from the level before: another source's volume */
+    int resend;         /* the same level, floor and maximum as the level before */
+} nbt_most_volume;
+/* Fills `volume`; returns 1 once a volume message has arrived, else 0. */
+int nbt_most_input_volume_state(nbt_most_volume *volume);
+
 #ifdef __cplusplus
 }
 #endif

@@ -877,7 +877,15 @@ Android Auto connecting gives runtime facts the dump cannot:
   (`src/display/layer_manager.cpp`). A companion `RGBA8888` overlay window
   on surface 1292 renders the AudioMaster (`0x20`/`0x0C08`) volume pill above
   both surface 1290 and 1291 while the manager or an application holds the
-  panel (`src/gui/volume_osd.cpp`). Like NBT-AAD's windows its window is
+  panel (`src/gui/volume_osd.cpp`). It shows the driver's changes only, not
+  iDrive's around a navigation prompt, a call or an application's sound
+  (crash-intake #38, `VolumeIntent`): a level right after a volume key
+  (MFL 0x15 fkt 0x401 or 0xC01 pressed) shows at once; one whose floor
+  differs from the level before, one repeating it, or one within 200 ms of a
+  change of ConnectionMaster's table (0x03, 0xC03) is left out, so a first
+  level waits up to 200 ms (the debug log says `volume OSD: N% not shown
+  (why)`). Inferred from the facts above, not yet watched over a whole
+  announcement in a car. Like NBT-AAD's windows its window is
   panel-sized (`LayerManagerControl get screen 0`), with equal source and
   destination regions: NBT-AAD never relies on LayerManager scaling (its volume
   pill is panel-sized because a smaller buffer "showed a grey wash"), so the GUI

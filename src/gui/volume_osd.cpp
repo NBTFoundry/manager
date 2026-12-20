@@ -21,11 +21,59 @@ const unsigned kMaxProbes = 10u;
 
 } // namespace
 
+VolumeIntent::Verdict VolumeIntent::level(const nbt_most_volume &v, bool shown) {
+    percent_ = v.percent;
+    if (v.key_ms && v.key_ms <= v.level_ms && v.level_ms - v.key_ms <= kKeyMs) {
+        pending_ = false; // a volume key just before: the driver's
+        return Show;
+    }
+    if (v.other_source) {
+        return ignore("another source's volume");
+    }
+    if (v.resend) {
+        return ignore("the same level again");
+    }
+    if (shown) { // the driver turning on: each step at once
+        pending_ = false;
+        return Show;
+    }
+    if (!pending_) {
+        pending_ = true;
+        sinceMs_ = v.level_ms;
+    }
+    return Wait;
+}
+
+VolumeIntent::Verdict VolumeIntent::poll(const nbt_most_volume &v, uint64_t nowMs) {
+    if (!pending_) {
+        return Wait;
+    }
+    if (v.key_ms && v.key_ms + kKeyMs >= sinceMs_) { // the key's status came after its level
+        pending_ = false;
+        return Show;
+    }
+    if (v.source_ms && v.source_ms + kSourceMs >= sinceMs_) {
+        return ignore("the audio sources changed");
+    }
+    if (nowMs < sinceMs_ + kSourceMs) {
+        return Wait;
+    }
+    pending_ = false;
+    return Show;
+}
+
+uint64_t VolumeIntent::wakeMs(uint64_t nowMs) const {
+    if (!pending_) {
+        return 0;
+    }
+    return nowMs < sinceMs_ + kSourceMs ? sinceMs_ + kSourceMs - nowMs : 1u;
+}
+
 VolumeOsd::VolumeOsd()
     : window_(), volumeFd_(-1), started_(false), overlayReady_(false), overlayFailed_(false),
       shown_(false), pending_(false), pct_(0), drawnPct_(-1), theme_(0), drawnTheme_(-1),
       drawnLevel_(0), lastSeq_(0), probeCount_(0), nextProbeMs_(0), shownAtMs_(0), hideAtMs_(0),
-      pill_() {
+      intent_(), pill_() {
 }
 
 VolumeOsd::~VolumeOsd() {
@@ -76,6 +124,7 @@ void VolumeOsd::stop() {
     probeCount_ = 0;
     nextProbeMs_ = 0;
     hideAtMs_ = 0;
+    intent_.reset();
 }
 
 void VolumeOsd::onVolume(int pct, uint64_t nowMs) {
@@ -131,23 +180,38 @@ void VolumeOsd::showPill(unsigned shown) {
     }
 }
 
+/* A new level, or the one waiting: shown when it is the driver's (VolumeIntent). */
+void VolumeOsd::readVolume(uint64_t nowMs) {
+    char drain[32];
+    while (read(volumeFd_, drain, sizeof(drain)) > 0) {
+    }
+    nbt_most_volume v;
+    if (!nbt_most_input_volume_state(&v)) {
+        return;
+    }
+    VolumeIntent::Verdict verdict =
+        v.sequence != lastSeq_ ? intent_.level(v, shown_) : VolumeIntent::Wait;
+    lastSeq_ = v.sequence;
+    if (verdict == VolumeIntent::Wait) {
+        verdict = intent_.poll(v, nowMs);
+    }
+    if (verdict == VolumeIntent::Show) {
+        onVolume(intent_.percent(), nowMs);
+    } else if (verdict == VolumeIntent::Ignore) {
+        nbt_logf("volume OSD: %d%% not shown (%s)", intent_.percent(), intent_.why());
+    }
+}
+
 void VolumeOsd::service(uint64_t nowMs, display::Placement &panel) {
     if (!started_) {
         return;
     }
     if (volumeFd_ >= 0) {
-        char drain[32];
-        while (read(volumeFd_, drain, sizeof(drain)) > 0) {
-        }
-        int pct = 0;
-        uint32_t seq = 0;
-        if (nbt_most_input_volume(&pct, &seq) && seq != lastSeq_) {
-            lastSeq_ = seq;
-            onVolume(pct, nowMs);
-        }
+        readVolume(nowMs);
     }
     if (panel.state() != display::Placement::OnPanel) {
         pending_ = false;
+        intent_.reset();
         if (shown_) {
             clearSurface();
         }
@@ -184,13 +248,15 @@ void VolumeOsd::service(uint64_t nowMs, display::Placement &panel) {
 }
 
 uint64_t VolumeOsd::nextWakeMs(uint64_t nowMs) const {
+    const uint64_t decide = started_ ? intent_.wakeMs(nowMs) : 0; // a level waiting
     if (!started_ || !shown_) {
-        return 0;
+        return decide;
     }
-    if (nowMs < shownAtMs_ + kFadeInMs || nowMs >= hideAtMs_) { // coming or fading: each frame
-        return kFrameMs;
+    uint64_t wait = kFrameMs; // coming or fading: each frame
+    if (nowMs >= shownAtMs_ + kFadeInMs && nowMs < hideAtMs_) {
+        wait = hideAtMs_ - nowMs < kWaitSliceMs ? hideAtMs_ - nowMs : kWaitSliceMs;
     }
-    return hideAtMs_ - nowMs < kWaitSliceMs ? hideAtMs_ - nowMs : kWaitSliceMs;
+    return decide && decide < wait ? decide : wait;
 }
 
 } // namespace gui

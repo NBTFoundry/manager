@@ -544,6 +544,46 @@ static void volume_level(void) {
     assert(vol.feed(0x20, 0xc08, 0x0c, scaled, 5, 200, pct) && pct == 50);
     vol.reset();
     assert(vol.feed(0x20, 0xc08, 0x0c, scaled, 5, 205, pct) && pct == 50);
+    assert(!vol.floorChanged() && !vol.resend());
+    /* Floors and repeats (crash-intake #38): `01 00 LEVEL MIN MAX`. */
+    const uint8_t radio[5] = {0x01, 0x00, 20, 0, 100};
+    const uint8_t prompt[5] = {0x01, 0x00, 30, 25, 100};
+    assert(vol.feed(0x20, 0xc08, 0x0c, radio, 5, 300, pct) && pct == 20 && !vol.floorChanged());
+    assert(vol.feed(0x20, 0xc08, 0x0c, prompt, 5, 400, pct) && pct == 30 && vol.floorChanged());
+    assert(vol.feed(0x20, 0xc08, 0x0c, radio, 5, 500, pct) && vol.floorChanged() && !vol.resend());
+    assert(!vol.feed(0x20, 0xc08, 0x0c, radio, 5, 520, pct)); /* within kDupMs: dropped */
+    assert(vol.feed(0x20, 0xc08, 0x0c, radio, 5, 600, pct) && vol.resend() && !vol.floorChanged());
+}
+
+/* What comes with a level: a volume key pressed, the audio connections changing. */
+static void volume_watch(void) {
+    nbt::most::VolumeWatch watch;
+    const uint8_t level20[5] = {0x01, 0x00, 20, 0, 100};
+    const uint8_t level22[5] = {0x01, 0x00, 22, 0, 100};
+    const uint8_t prompt[5] = {0x01, 0x00, 30, 25, 100};
+    const uint8_t idle[4] = {0x00, 0x00, 0x00, 0x01}; /* the MFL's routine status */
+    const uint8_t up[4] = {0x00, 0x00, 0x02, 0x01};   /* volume up pressed */
+    const uint8_t table1[8] = {0, 0, 0x01, 0xC1, 0, 0x01, 0xD0, 0};
+    const uint8_t table2[5] = {0, 0, 0x01, 0xC1, 0};
+    assert(!watch.feed(0x20, 0xc08, 0x0c, NULL, 5, 10));
+    assert(watch.feed(0x20, 0xc08, 0x0c, level20, 5, 100));
+    assert(watch.state().sequence == 1 && watch.state().percent == 20 &&
+           watch.state().level_ms == 100 && !watch.state().key_ms && !watch.state().source_ms);
+    assert(!watch.feed(0x15, 0x401, 0x0c, idle, 4, 150) && !watch.state().key_ms);
+    assert(!watch.feed(0x15, 0x401, 0x01, up, 4, 160) && !watch.state().key_ms); /* not Status */
+    assert(!watch.feed(0x15, 0x401, 0x0c, up, 4, 170) && watch.state().key_ms == 170);
+    assert(!watch.feed(0x15, 0xc01, 0x0c, up, 4, 180) && watch.state().key_ms == 180);
+    assert(watch.feed(0x20, 0xc08, 0x0c, level22, 5, 186) && watch.state().sequence == 2);
+    assert(!watch.state().other_source && !watch.state().resend);
+    /* An announcement: the prompt's level, its floor 25, the connections ~70 ms after. */
+    assert(watch.feed(0x20, 0xc08, 0x0c, prompt, 5, 1000) && watch.state().other_source);
+    assert(!watch.feed(0x03, 0xc03, 0x0c, table1, 8, 1070) && watch.state().source_ms == 1070);
+    assert(!watch.feed(0x03, 0xc03, 0x0c, table1, 8, 1071) && watch.state().source_ms == 1070);
+    assert(!watch.feed(0x03, 0xc03, 0x0c, table2, 5, 3000) && watch.state().source_ms == 3000);
+    assert(watch.feed(0x20, 0xc08, 0x0c, level22, 5, 3010) && watch.state().other_source);
+    watch.reset(); /* detached: the next level is compared with none */
+    assert(watch.feed(0x20, 0xc08, 0x0c, prompt, 5, 4000) && !watch.state().other_source &&
+           watch.state().key_ms == 180 && watch.state().sequence == 5);
 }
 
 static void tunnel(void) {
@@ -653,6 +693,7 @@ int main(void) {
     wifi_direct_most();
     dhcp_leases();
     volume_level();
+    volume_watch();
     tunnel();
     puts("most checks passed");
     return 0;

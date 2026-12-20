@@ -68,7 +68,7 @@ namespace most {
 MostInput::MostInput()
     : ccs_(), volume_(), writer_(), volumeWriter_(), volumeReader_(), releaseLock_(),
       registered_(false), started_(false), releaseWanted_(false), releaseDone_(false),
-      backHeld_(false), backKeyHeld_(false), volumeSeen_(false), volumePct_(0), volumeSeq_(0),
+      backHeld_(false), backKeyHeld_(false), volumeSeen_(false), volumeState_(),
       registeredClient_(0), registryHash_(0), registryLogged_(false) {
 }
 
@@ -207,15 +207,15 @@ void MostInput::onData(uint32_t id, const unsigned char *bytes, uint32_t length)
         const core::Result<uint64_t> now = core::monotonicMs();
         trace_.record(now.get() ? now.value() : 0, message.fblock, message.inst, message.fkt,
                       message.op, message.data, message.length, n);
-        int pct = 0;
-        if (now.get() && volume_.feed(message.fblock, message.fkt, message.op, message.data,
-                                      message.length, now.value(), pct)) {
-            {
-                core::LockGuard lock(releaseLock_);
-                volumeSeen_ = true;
-                volumePct_ = pct;
-                ++volumeSeq_;
-            }
+        // Volume keys and the audio connections as well (VolumeWatch); a level wakes the GUI.
+        const bool level = now.get() && volume_.feed(message.fblock, message.fkt, message.op,
+                                                     message.data, message.length, now.value());
+        {
+            core::LockGuard lock(releaseLock_);
+            volumeSeen_ = volumeSeen_ || level;
+            volumeState_ = volume_.state();
+        }
+        if (level) {
             const unsigned char wake = 'v';
             if (volumeWriter_.valid()) {
                 const ssize_t sent = write(volumeWriter_.get(), &wake, 1);
@@ -289,9 +289,14 @@ bool MostInput::latestVolume(int &percent, uint32_t &sequence) {
     if (!volumeSeen_) {
         return false;
     }
-    percent = volumePct_;
-    sequence = volumeSeq_;
+    percent = volumeState_.percent;
+    sequence = volumeState_.sequence;
     return true;
+}
+bool MostInput::volumeState(nbt_most_volume &state) {
+    core::LockGuard lock(releaseLock_);
+    state = volumeState_;
+    return volumeSeen_;
 }
 
 void MostInput::logTrace(const char *why) {

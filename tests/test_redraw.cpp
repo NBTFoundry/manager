@@ -441,6 +441,78 @@ void print_digests() {
     }
 }
 
+/* Which levels the volume bar shows (crash-intake #38: twice at every
+ * navigation announcement). */
+static nbt_most_volume volumeAt(uint32_t sequence, int percent, uint64_t ms) {
+    nbt_most_volume v;
+    memset(&v, 0, sizeof(v));
+    v.sequence = sequence;
+    v.percent = percent;
+    v.level_ms = ms;
+    return v;
+}
+
+static void test_volume_intent(void) {
+    const uint64_t wait = VolumeIntent::kSourceMs;
+    /* The knob: no key seen, nothing else changing: shown once the window is over. */
+    VolumeIntent knob;
+    nbt_most_volume v = volumeAt(1, 30, 1000);
+    CHECK(knob.level(v, false) == VolumeIntent::Wait && knob.waiting());
+    CHECK(knob.wakeMs(1000) == wait && knob.poll(v, 1000 + wait - 1) == VolumeIntent::Wait);
+    v = volumeAt(2, 31, 1080); /* a second step inside the window: the same deadline */
+    CHECK(knob.level(v, false) == VolumeIntent::Wait && knob.wakeMs(1080) == wait - 80);
+    CHECK(knob.poll(v, 1000 + wait) == VolumeIntent::Show && knob.percent() == 31);
+    CHECK(!knob.waiting() && !knob.wakeMs(2000));
+    v = volumeAt(3, 32, 1300); /* the bar up: the next steps at once */
+    CHECK(knob.level(v, true) == VolumeIntent::Show && knob.percent() == 32);
+
+    /* A steering-wheel key: at once, its status before or after the level. */
+    VolumeIntent key;
+    v = volumeAt(1, 40, 2006);
+    v.key_ms = 2000;
+    CHECK(key.level(v, false) == VolumeIntent::Show && !key.waiting());
+    v = volumeAt(2, 41, 5000);
+    v.key_ms = 2000; /* too long ago */
+    CHECK(key.level(v, false) == VolumeIntent::Wait);
+    v.key_ms = 5004;
+    CHECK(key.poll(v, 5010) == VolumeIntent::Show && key.percent() == 41);
+    v = volumeAt(3, 41, 5100);
+    v.key_ms = 5090;
+    v.resend = 1; /* at its maximum: the key, the bar */
+    CHECK(key.level(v, false) == VolumeIntent::Show);
+
+    /* An announcement: the prompt's floor (another source), then back. */
+    VolumeIntent prompt;
+    v = volumeAt(1, 25, 7000);
+    v.other_source = 1;
+    CHECK(prompt.level(v, false) == VolumeIntent::Ignore && !prompt.waiting());
+    v = volumeAt(2, 20, 12000);
+    v.other_source = 1;
+    CHECK(prompt.level(v, false) == VolumeIntent::Ignore);
+    v = volumeAt(3, 20, 13000);
+    v.resend = 1; /* the same level resent */
+    CHECK(prompt.level(v, false) == VolumeIntent::Ignore);
+    CHECK(prompt.level(v, true) == VolumeIntent::Ignore);
+
+    /* The same floor (an application's sound, a prompt): the audio connections
+     * change ~70 ms after the level, or just before it. */
+    VolumeIntent table;
+    v = volumeAt(1, 18, 20000);
+    CHECK(table.level(v, false) == VolumeIntent::Wait);
+    CHECK(table.poll(v, 20050) == VolumeIntent::Wait);
+    v.source_ms = 20070;
+    CHECK(table.poll(v, 20070) == VolumeIntent::Ignore && !table.waiting());
+    CHECK(table.poll(v, 20400) == VolumeIntent::Wait); /* nothing waits */
+    v = volumeAt(2, 22, 30000);
+    v.source_ms = 30000 - wait;
+    CHECK(table.level(v, false) == VolumeIntent::Wait);
+    CHECK(table.poll(v, 30000) == VolumeIntent::Ignore);
+    v = volumeAt(3, 23, 31000);
+    v.source_ms = 30000 - wait - 1; /* older than the window: the knob */
+    CHECK(table.level(v, false) == VolumeIntent::Wait);
+    CHECK(table.poll(v, 31000 + wait) == VolumeIntent::Show && table.percent() == 23);
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "--digests")) {
         print_digests();
@@ -467,6 +539,7 @@ int main(int argc, char **argv) {
     nbt::ui::set_motion(true);
     CHECK(osd.level(1010) < 256u && osd.level(2410) > 0u);
 #endif
+    test_volume_intent();
     puts("redraw-test: OK");
     return 0;
 }

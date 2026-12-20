@@ -23,6 +23,7 @@ public:
     bool backKeyHeld();
     int volumeFd() const;
     bool latestVolume(int &percent, uint32_t &sequence);
+    bool volumeState(nbt_most_volume &state);
     void logTrace(const char *why);
 
     static MostInput *shared();
@@ -38,7 +39,7 @@ private:
     void logRegistry(const unsigned char *data, uint32_t length);
 
     Ccs ccs_;
-    VolumeLevel volume_;
+    VolumeWatch volume_; // the DSI thread's only
     InputTrace trace_;
     core::UniqueFd writer_;
     core::UniqueFd volumeWriter_;
@@ -51,8 +52,7 @@ private:
     bool backHeld_;
     bool backKeyHeld_;
     bool volumeSeen_;
-    int volumePct_;
-    uint32_t volumeSeq_;
+    nbt_most_volume volumeState_; // under releaseLock_
     uint32_t registeredClient_;
     uint32_t registryHash_;
     bool registryLogged_;
