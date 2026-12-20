@@ -25,6 +25,11 @@
 # access to the private QNX image. An application whose build needs its Git LFS
 # files (game data it embeds) sets lfs: true (not with qnx: true).
 #
+# An application that also runs on the original NBT sets build-x86 (its build
+# with QNX_CPU=x86, toolchain only) and payload-x86: the release then carries
+# <app>-X.Y.Z-x86.nbt too (platform qnx6.5-x86), signed and verified as the
+# other, which the catalog lists for that unit.
+#
 # The caller's release/package.args describes the package (tools/package.py @FILE).
 # Next to it, notes/X.Y.Z.md (release/notes/X.Y.Z.md) says what changed for a car
 # owner: it tops the GitHub release, and a repository's own release fails without
@@ -71,6 +76,14 @@ on:
         description: The executable it produces, relative to the application's root
         type: string
         required: true
+      build-x86:
+        description: Command that builds the executable for the original NBT (QNX_CPU=x86, with qnx false), run in the application's root after build; empty for an NBT Evo package only
+        type: string
+        default: ""
+      payload-x86:
+        description: The original NBT's executable build-x86 produces, relative to the application's root; published as <app>-X.Y.Z-x86.nbt in the same release
+        type: string
+        default: ""
       package-args:
         description: The package description, one tools/package.py argument per line
         type: string
@@ -138,6 +151,7 @@ jobs:
       version: ${{ steps.meta.outputs.version }}
       sequence: ${{ steps.meta.outputs.sequence }}
       payload: ${{ steps.meta.outputs.payload }}
+      payload-x86: ${{ steps.meta.outputs.payload-x86 }}
       tag: ${{ steps.meta.outputs.tag }}
       notes: ${{ steps.meta.outputs.notes }}
     steps:
@@ -178,6 +192,9 @@ jobs:
         env:
           ARGS: app/${{ inputs.package-args }}
           PAYLOAD: ${{ inputs.payload }}
+          BUILD_X86: ${{ inputs.build-x86 }}
+          PAYLOAD_X86: ${{ inputs.payload-x86 }}
+          QNX: ${{ inputs.qnx }}
           VERSION: ${{ inputs.version }}
           EXPECTED_APP: ${{ inputs.app }}
           NOTES_DIR: ${{ inputs.package-args }}
@@ -204,6 +221,9 @@ jobs:
           notes="$(dirname "$NOTES_DIR")/notes/${tag#v}.md"
           [[ "$NOTES_NEEDED" != true || -s "app/$notes" ]] \
             || { echo "::error::$notes is missing or empty: the release's notes"; exit 1; }
+          # The original NBT's package: both inputs or neither, with the toolchain only.
+          [[ -z "$BUILD_X86" && -z "$PAYLOAD_X86" || -n "$BUILD_X86" && -n "$PAYLOAD_X86" && "$QNX" != true ]] \
+            || { echo "::error::build-x86 and payload-x86 go together, with qnx false"; exit 1; }
           {
             echo "notes=$notes"
             echo "app=$app"
@@ -212,6 +232,7 @@ jobs:
             echo "tag=${VERSION:+$app-}$tag"
             echo "sequence=$sequence"
             echo "payload=$(basename "$PAYLOAD")"
+            echo "payload-x86=${PAYLOAD_X86:+$(basename "$PAYLOAD_X86")}"
           } >>"$GITHUB_OUTPUT"
       - name: The SDK's toolchain (without the QNX SDP)
         if: ${{ !inputs.qnx }}
@@ -232,6 +253,20 @@ jobs:
           # A tar keeps the files' modes, which artifacts drop.
           [[ -z "$ASSETS" ]] || tar -C "$ASSETS" -cf ../out/assets.tar .
           sha256sum ../out/*
+      - name: Build for the original NBT (x86)
+        if: ${{ inputs.build-x86 != '' }}
+        working-directory: app
+        env:
+          BUILD: ${{ inputs.build-x86 }}
+          PAYLOAD: ${{ inputs.payload-x86 }}
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+          APP_SEQ: ${{ steps.meta.outputs.sequence }}
+          NBT_SDK_DIR: ../sdk
+        run: |
+          bash -eo pipefail -c "$BUILD"
+          mkdir -p ../out/x86
+          cp "$PAYLOAD" ../out/x86/
+          sha256sum ../out/x86/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned-${{ steps.meta.outputs.app }}
@@ -295,6 +330,19 @@ jobs:
           sequence: ${{ needs.build.outputs.sequence }}
           payload: unsigned/${{ needs.build.outputs.payload }}
           output: signed/${{ needs.build.outputs.app }}-${{ needs.build.outputs.version }}.nbt
+      - name: Sign for the original NBT (x86)
+        if: ${{ needs.build.outputs.payload-x86 != '' }}
+        uses: ./manager/.github/actions/sign-package
+        with:
+          assets: ${{ inputs.assets != '' && 'assets' || '' }}
+          signing-key: ${{ secrets.APPS_SIGNING_KEY }}
+          public-key: ${{ inputs.public-key && format('app/{0}', inputs.public-key) || '' }}
+          package-args: app/${{ inputs.package-args }}
+          version: ${{ needs.build.outputs.version }}
+          sequence: ${{ needs.build.outputs.sequence }}
+          payload: unsigned/x86/${{ needs.build.outputs.payload-x86 }}
+          platform: qnx6.5-x86
+          output: signed/${{ needs.build.outputs.app }}-${{ needs.build.outputs.version }}-x86.nbt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed-${{ needs.build.outputs.app }}
@@ -311,6 +359,7 @@ jobs:
       contents: read
     outputs:
       sha256: ${{ steps.verify.outputs.sha256 }}
+      sha256-x86: ${{ steps.verify.outputs.sha256-x86 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: ${{ inputs.public-key != '' }}
@@ -352,6 +401,14 @@ jobs:
           grep -qxF "version=$VERSION" <<<"$out" && grep -qxF "sequence=$SEQUENCE" <<<"$out" \
             || { echo "::error::the package does not carry version $VERSION, sequence $SEQUENCE"; exit 1; }
           echo "sha256=$(sha256sum "$package" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
+          # The original NBT's, when the release has one.
+          package="signed/$APP-$VERSION-x86.nbt"
+          [[ -f "$package" ]] || exit 0
+          out="$(manager/build/nbt-verify --platform qnx6.5-x86 "$package" "$PUBLIC_KEY" "$APP" "$COMPAT")"
+          echo "$out"
+          grep -qxF "version=$VERSION" <<<"$out" && grep -qxF "sequence=$SEQUENCE" <<<"$out" \
+            || { echo "::error::the x86 package does not carry version $VERSION, sequence $SEQUENCE"; exit 1; }
+          echo "sha256-x86=$(sha256sum "$package" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
 
   publish:
     needs: [build, sign, verify]
@@ -382,6 +439,7 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           SEQUENCE: ${{ needs.build.outputs.sequence }}
           VERIFIED: ${{ needs.verify.outputs.sha256 }}
+          VERIFIED_X86: ${{ needs.verify.outputs.sha256-x86 }}
           MANAGER: ${{ job.workflow_repository }}@${{ job.workflow_sha }}
           PUBLIC_KEY: ${{ inputs.public-key }}
           KEY_ID: ${{ needs.sign.outputs.key-id }}
@@ -393,7 +451,14 @@ jobs:
           package="dist/$APP-$VERSION.nbt"
           [[ "$(sha256sum "$package" | cut -d' ' -f1)" == "$VERIFIED" ]] \
             || { echo "::error::the package differs from the verified one"; exit 1; }
-          (cd dist && sha256sum "$APP-$VERSION.nbt" >SHA256SUMS)
+          packages=("$package")
+          x86="dist/$APP-$VERSION-x86.nbt"
+          if [[ -f "$x86" || -n "$VERIFIED_X86" ]]; then
+            [[ "$(sha256sum "$x86" | cut -d' ' -f1)" == "$VERIFIED_X86" ]] \
+              || { echo "::error::the x86 package differs from the verified one"; exit 1; }
+            packages+=("$x86")
+          fi
+          (cd dist && sha256sum "${packages[@]#dist/}" >SHA256SUMS)
           if [[ -n "$PUBLIC_KEY" ]]; then
             print="${KEY_ID:0:4} ${KEY_ID:4:4} ${KEY_ID:8:4} ${KEY_ID:12:4}"
             signed="Signed with the developer key \`$PUBLIC_KEY\` (fingerprint \`$print\`). Add that key on the car first, from the phone app (Developer keys)"
@@ -401,7 +466,7 @@ jobs:
             signed="Signed with the apps key that NBT Manager trusts ($MANAGER, \`release/apps-public.pem\`)"
           fi
           cat >built.md <<EOF
-          \`$APP\` $VERSION: package sequence $SEQUENCE, compatibility \`$COMPAT\`.
+          \`$APP\` $VERSION: package sequence $SEQUENCE, compatibility \`$COMPAT\`${VERIFIED_X86:+; \`$APP-$VERSION-x86.nbt\` for the original NBT}.
 
           $signed; built from $SOURCE by [this workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID).
           Install it from the phone app.
@@ -414,7 +479,7 @@ jobs:
           prerelease=()
           [[ "$VERSION" == 0.* ]] && prerelease=(--prerelease)
           gh release create "$TAG" "$TARGET" --title "$APP $VERSION" \
-            --notes-file notes.md "${prerelease[@]}" "$package" dist/SHA256SUMS
+            --notes-file notes.md "${prerelease[@]}" "${packages[@]}" dist/SHA256SUMS
 
   catalog:
     needs: publish
