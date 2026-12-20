@@ -28,7 +28,9 @@ static size_t payload_length;
 static volatile int seen_register, seen_controls;
 
 struct rule {
-    char match[128];
+    /* Hex of the payload to match: a 64-byte tunnel request frames to 73
+     * bytes, 146 hex characters, past the old 128. */
+    char match[512];
     unsigned id;
     unsigned char data[1024];
     uint32_t length;
