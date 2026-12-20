@@ -143,9 +143,9 @@ A missing report is `start fail` ("no report"). The worker adds
 `manager.plugin`, `manager.shim`, `unit.firmware`, `unit.wifi` and the
 answers `you.screen`, `you.sound`.
 
-`unit.firmware` is the head unit's build (`head-unit-builds.md`): an NBT Evo
-build passes, an original NBT's or an unknown one fails, none readable is
-skipped. `unit.wifi` passes when the unit has Wi-Fi Direct (the detail says
+`unit.firmware` is the head unit's build (`head-unit-builds.md`): a build of
+the manager's own unit passes (NBT Evo; the original NBT for the x86 manager),
+another or an unknown one fails, none readable is skipped. `unit.wifi` passes when the unit has Wi-Fi Direct (the detail says
 whether it has CarPlay too) and is skipped when it has none: the phone cannot
 join that car's Wi-Fi.
 
@@ -158,7 +158,8 @@ installer would give wrongly on this car: it fails.
 (`hmi-restart.md`): `loaded` passes; `not in this start; armed for the next`
 and `off after failed starts` fail (without it iDrive gets the controller's
 keys and takes the screen for media sound); `turned off` and `not installed`
-are skipped.
+are skipped, `not on this unit` too (the original NBT: no shim, and its release
+carries no test applications: their rows are `not in this release`).
 
 `manager.audio` is how the sound went while the three played, from the
 audio mixer's state file (`audio-mixer.md`): `media, level L, G gaps, Q

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/manager_setup.h"
+#include "nbt/platform/unit.hpp"
 #include <fcntl.h>
 #include <openssl/sha.h>
 #include <stdio.h>
@@ -12,7 +13,8 @@ int main(int argc, char **argv) {
     ssize_t n;
     unsigned char digest[32], bytes[8192];
     SHA256_CTX hash;
-    if (argc != 5 || nbt_fs_init(&fs, argv[1], error, sizeof(error))) {
+    if (!nbt::platform::selectUnitFromEnvironment() || argc != 5 ||
+        nbt_fs_init(&fs, argv[1], error, sizeof(error))) {
         return 2;
     }
     release_fd = open(argv[2], O_RDONLY);

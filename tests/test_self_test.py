@@ -30,8 +30,8 @@ BUNDLED = (('selftest_native', 'manager-selftest-native'),
 READY = 'SELFTEST\tready\tmanager-selftest-native,manager-selftest-guest,manager-selftest'
 
 
-def run(*args):
-    return subprocess.run([str(a) for a in args], capture_output=True, check=False)
+def run(*args, env=None):
+    return subprocess.run([str(a) for a in args], capture_output=True, check=False, env=env)
 
 
 def checked(*args):
@@ -40,10 +40,10 @@ def checked(*args):
         raise RuntimeError(result.stderr.decode())
 
 
-def elf(kind, tag):
+def elf(kind, tag, machine=0x28):
     data = bytearray(128)
     data[:7] = b'\x7fELF\x01\x01\x01'
-    data[16:20] = bytes((kind, 0, 0x28, 0))
+    data[16:20] = bytes((kind, 0, machine, 0))
     data[-1] = tag
     return bytes(data)
 
@@ -90,18 +90,29 @@ class SelfTestTests(unittest.TestCase):
                 cls.path / 'release-bundled', *common, *components)
         checked('python3', PACK, '--version', 'v2', '--sequence', 2, '--output',
                 cls.path / 'release-plain', *common)
+        # The original NBT's: i386 programs, no test applications.
+        x86 = cls.path / 'parts-x86'
+        shutil.copytree(plugin, x86 / 'plugin')
+        (x86 / 'plugin/libNbtManager.so').write_bytes(elf(3, 9, 3))
+        for index, name in enumerate(('launcher', 'gui', 'worker')):
+            (x86 / name).write_bytes(elf(2, index, 3))
+        checked('python3', PACK, '--version', 'v2', '--sequence', 2, '--output',
+                cls.path / 'release-x86', '--platform', 'qnx6.5-x86', '--compat', 'demo-1',
+                '--key', cls.path / 'manager.pem', '--launcher', x86 / 'launcher', '--gui',
+                x86 / 'gui', '--worker', x86 / 'worker', '--plugin-dir', x86 / 'plugin')
 
     @classmethod
     def tearDownClass(cls):
         cls.assets.cleanup()
 
-    def start(self, release):
+    def start(self, release, platform=None):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name) / 'managed'
         self.root.mkdir(mode=0o700)
         result = run(BUILD / 'manager-setup-probe', self.root, self.path / release,
-                     self.path / 'manager.pub', 'demo-1')
+                     self.path / 'manager.pub', 'demo-1',
+                     env=dict(os.environ, NBT_TEST_PLATFORM=platform or 'qnx6.5-armv7le'))
         self.assertEqual(result.returncode, 0, result.stderr)
         for part in ('trust/apps', 'apps', 'data'):
             (self.root / part).mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -116,6 +127,8 @@ class SelfTestTests(unittest.TestCase):
                    NBT_TEST_FILES_ROOT=str(files), NBT_TEST_MIXER_STATE=str(self.mixer_state),
                    NBT_TEST_MIXER_ROUTE=str(self.mixer_route), NBT_TEST_CAR_ROOT=str(self.car))
         env.pop('NBT_TEST_HMI_ROOT', None)
+        if platform:
+            env['NBT_TEST_PLATFORM'] = platform
         self.worker = subprocess.Popen([BUILD / 'managerd-test', '--control-fd', str(child.fileno()),
                                         '--root', self.root], pass_fds=[child.fileno()], env=env,
                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -272,6 +285,23 @@ class SelfTestTests(unittest.TestCase):
             self.assertIn(f'{group}.start|s|not in this release', rows)
         self.assertIn('you.screen|s|not asked', rows)
         self.assertIn('manager.audio|s|no mixer', rows)  # no mixer has run
+
+    def test_original_nbt_skips_what_it_has_not(self):
+        # An x86 release carries no test applications (their toolchain is ARM's), the unit
+        # no capture shim: skipped, nothing fails for them.
+        self.start('release-x86', 'qnx6.5-x86')
+        firmware = self.car / 'opt/sys/etc'
+        firmware.mkdir(parents=True)
+        (firmware / 'nbt_version.txt').write_text('NBT_O16255A\n')
+        self.assertEqual(self.command('SELFTEST PREPARE'), 'SELFTEST\tready\t')
+        rows = self.command('SELFTEST REPORT - -').split('\t')[4:]
+        for group in ('native', 'guest', 'module'):
+            self.assertIn(f'{group}.start|s|not in this release', rows)
+        self.assertIn('manager.shim|s|not on this unit', rows)
+        self.assertIn('you.screen|s|not asked', rows)
+        kept = (self.root / 'state/manager/selftest.txt').read_text()
+        self.assertIn('manager.shim\ts\tnot on this unit', kept)
+        self.assertIn('unit.firmware\tp\tNBT_O16255A', kept)
 
     def test_commands_are_checked(self):
         self.start('release-bundled')

@@ -107,17 +107,19 @@ void selfTestManagerChecks(nbt_fs *fs, const SelfTestPrepared &prepared, SelfTes
     // The piece inside iDrive that keeps the controller and the media sound
     // connection from it (docs/hmi-restart.md). Car, 0.10.0: missing after a
     // wake-up, and nothing in the report said so.
+    // None on a unit without it (no starter.cfg in its profile: the original NBT).
     const char *starterCfg = platform::unit().starterCfg;
 #ifdef NBT_TESTING
-    starterCfg = getenv("NBT_TEST_STARTER_CFG");
+    starterCfg = starterCfg ? getenv("NBT_TEST_STARTER_CFG") : NULL;
 #endif
     const launcher::ShimStatus shim = launcher::carShimStatus(fs, starterCfg);
     r.add("manager", "shim",
-          shim == launcher::ShimStatusLoaded      ? 'p'
+          !platform::unit().starterCfg            ? 's'
+          : shim == launcher::ShimStatusLoaded    ? 'p'
           : shim == launcher::ShimStatusNotLoaded ? 'f'
           : shim == launcher::ShimStatusFailed    ? 'f'
                                                   : 's',
-          launcher::shimStatusText(shim));
+          platform::unit().starterCfg ? launcher::shimStatusText(shim) : "not on this unit");
     // The head unit itself (docs/head-unit-builds.md): its build, the first
     // thing to know about a report from an unknown car, and whether it has
     // the Wi-Fi Direct the phone joins.
