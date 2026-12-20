@@ -2,6 +2,7 @@
 #include "nbt/app_host.h"
 
 #include "nbt/display/layer_manager.hpp"
+#include "nbt/display/wal.hpp"
 #include "nbt/log.h"
 #include "nbt/process/host_control.hpp"
 
@@ -96,8 +97,13 @@ int nbt_app_panel_grant(nbt_fs *fs, const char *app, nbt_app_environment *enviro
                  errno);
         return 0;
     }
+    bool extras = true;
+#if NBT_WAL_DISPLAY
+    extras = !nbt::display::walScreen();
+#endif
     snprintf(environment->panel, sizeof(environment->panel), "NBT_PANEL=%d,%d,%d",
-             nbt::display::kPanelPicture, nbt::display::kPanelOverlay, nbt::display::kPanelBar);
+             nbt::display::kPanelPicture, extras ? nbt::display::kPanelOverlay : 0,
+             extras ? nbt::display::kPanelBar : 0);
     environment->list[count] = environment->panel;
     environment->list[count + 1] = NULL;
     return 0;
