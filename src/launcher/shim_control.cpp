@@ -5,6 +5,7 @@
 #include "nbt/launcher/shim_trial.hpp"
 
 #include "nbt/log.h"
+#include "nbt/platform/unit.hpp"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -204,6 +205,12 @@ ShimStatus carShimStatus(nbt_fs *fs, const char *starterCfg) {
 }
 
 bool carRunsWithoutShim() {
+#if !defined(__QNX__) || defined(__X86__) // Evo's car build stays as it was
+    // A unit with no shim (the original NBT): iDrive never has one, no guess.
+    if (!platform::unit().starterCfg) {
+        return true;
+    }
+#endif
 #ifdef NBT_TESTING
     const char *mark = getenv("NBT_TEST_NO_SHIM");
     return mark && *mark && !access(mark, F_OK);

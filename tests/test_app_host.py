@@ -3287,6 +3287,30 @@ event("exit")
         self.wait_for(lambda: command("STATUS").split("\t")[7] == "Application stopped")
         self.assertEqual(command("QUIT"), "OK")
 
+    def test_native_audio_media_on_the_original_nbt_keeps_the_interrupt_input(self):
+        """The original NBT has no capture shim (docs/original-nbt.md): nothing
+        would hide the media connection from iDrive, so `media` gives a launch
+        the interrupt input there, without looking for iDrive's libraries."""
+        self.script_app("print('conn=' + os.environ.get('NBT_AUDIO_CONN', 'absent') + ' note=' + "
+                        "os.environ.get('NBT_AUDIO_ROUTE_NOTE', 'absent'), flush=True)\n"
+                        "os.write(3, b'R')\n"
+                        "while True:\n    time.sleep(0.5)\n    os.write(3, b'R')\n")
+        os.environ["NBT_TEST_PLATFORM"] = "qnx6.5-x86"
+        self.addCleanup(os.environ.pop, "NBT_TEST_PLATFORM", None)
+        os.environ["NBT_TEST_NO_SHIM"] = str(self.root / "no-shim")  # absent: Evo would build it
+        self.addCleanup(os.environ.pop, "NBT_TEST_NO_SHIM", None)
+        debug = self.root / "manager/debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        _, command = self.worker()
+        self.assertEqual(command("SET manager native_audio media"), "OK")
+        self.assertEqual(command("START test"), "OK")
+        self.wait_for(lambda: "conn=absent note=absent" in self.app_log())
+        self.wait_for(lambda: "native audio: no capture shim" in debug.read_text())
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: command("STATUS").split("\t")[7] == "Application stopped")
+        self.assertEqual(command("QUIT"), "OK")
+
     def test_output_and_a_crash_reach_the_application_log(self):
         self.script_app("print('hello from stdout', flush=True)\n"
                         "print('hello from stderr', file=sys.stderr)\n"

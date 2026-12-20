@@ -62,7 +62,8 @@ ShimStatus carShimStatus(nbt_fs *fs, const char *starterCfg);
 const char *shimStatusText(ShimStatus status);
 /* True only when iDrive is seen running with the plugin and without the shim
  * (never on a guess: an iDrive whose libraries cannot be read counts as
- * having it). Tests: while the file NBT_TEST_NO_SHIM names exists. */
+ * having it), and always on a unit with no shim (no starterCfg: the original
+ * NBT). Tests: while the file NBT_TEST_NO_SHIM names exists. */
 bool carRunsWithoutShim();
 
 /* One start of iDrive with the shim, while connected. */

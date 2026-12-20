@@ -39,10 +39,9 @@ builds are Evo; host tests (`NBT_TEST_PLATFORM=ID`) and
 - Install: QNX 6.5 and the build's CPU (ARMv7 flag on ARM; any x86).
 - Self test `unit.firmware` passes for the build's own unit; `manager.shim`
   is skipped, "not on this unit"; no test applications in an x86 release.
-- No capture shim on the original NBT: it hooks Evo's DSI library, and
-  HmiMain3D (x86) links its DSI code statically. The unit has starter files
-  of its own (`starter.cfg.0x10ee`, `.0x1c42`); the profile names none, so
-  nothing edits them. An x86 release carries no shim.
+- No capture shim on the original NBT (no `starter.cfg` in its profile): an
+  x86 release carries none ([Capture shim](#capture-shim)). The unit's own
+  starter files (`starter.cfg.0x10ee`, `.0x1c42`) are left untouched.
 - The GUI uses a KD window on WAL and can fall back to headless operation.
 - MOST through BMW's C DSI functions (`libsys_dsi_base.so.2`), to
   `MOSTSubSystemIntel.DSYSMOSTServer` 4.4: controller, car data and the rest
@@ -168,6 +167,28 @@ make qnx qnx-plugin qnx-capture qnx-runner qnx-check QNX_CPU=x86 QNX_ENV="$QNX_E
   `~/.local/share/nbt-manager/keys`), else a throwaway one. The ARM VM has no
   network stack (`io-pkt-v4`): the channel and `--open` steps are skipped
   there.
+
+## Capture shim
+
+None on this unit, by decision. Evo's shim replaces `DSIClientDataResponse`
+in iDrive through the dynamic loader. HmiMain3D here has its DSI client code
+built in: it imports no DSI function, so a preload replaces nothing. The only
+calls left to catch are libc's `MsgReceive`/`MsgRead`/`MsgReply`, every channel
+of iDrive's at once, with DSI's chunked messages. That is unsafe: HmiMain3D has
+no restarts, so a fault there stops iDrive.
+
+| Evo's shim does | Here |
+| --- | --- |
+| Keeps the knob, push and tilt from iDrive | The focus hold does: blank state 14 takes them (`controller-input.md`) |
+| Keeps BACK | The plugin takes 14 again after BACK pops it to 15; the manager acts on BACK itself |
+| Keeps MENU, OPTION, the other hard keys and the favourite buttons | Not kept: iDrive takes the screen and the manager steps aside |
+| Hides the media connection 0x1d0 (`native_audio` `media`) | Not hidden: `media` gives a launch the interrupt input, as when the shim is not loaded on Evo (`carRunsWithoutShim`) |
+| Presses MENU for iDrive's welcome screen when a phone opens the manager | No press: the plugin finds no `nbt_capture_press_key` |
+| Keeps BACK and OPTION while an application holds | BACK as above; OPTION goes to iDrive |
+| Escape, watchdog, diagnostic ring, the status line | Not needed: nothing is held |
+
+Not part of the shim, unchanged here: the volume bar, the cluster and HUD
+text, `panelBar`/`dumpHmi` (LayerManager, see the display limits).
 
 ## Display (static study, no unit yet)
 
@@ -467,8 +488,7 @@ car's display or network.
 - MOST/DSI, unchecked on a unit (emulator only): attach, controller
   messages, the hold, event 51 landing on the Multimedia list
   (`controller-input.md`, Original NBT).
-- Capture shim: builds; hooks Evo's `libsys_dsi_base.gpp.so.4` and its
-  layouts (`include/nbt/capture/protocol.h`); left out on the original NBT.
+- Capture shim: none, by decision ([Capture shim](#capture-shim)).
 - Paths: starter package ids (`src/launcher/hmi_restart.cpp`).
 - Installer Enable SSH: exercise the diagnostic-service unlock on a unit (ENET
   cable and Wi-Fi adapter), confirm ports 22/23/8000 and the connection to
