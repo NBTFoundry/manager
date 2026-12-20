@@ -42,8 +42,9 @@ builds are Evo; host tests (`NBT_TEST_PLATFORM=ID`) and
 - No capture shim on the original NBT (no `starter.cfg` in its profile): an
   x86 release carries none.
 - No QNX Screen: the GUI runs without a window (below).
-- No DSI library yet: MOST features off, logged once ("DSI: none on this
-  unit").
+- MOST through BMW's C DSI functions (`libsys_dsi_base.so.2`), to
+  `MOSTSubSystemIntel.DSYSMOSTServer` 4.4: controller, car data and the rest
+  as on Evo (`controller-input.md`, Original NBT).
 - `GET /v1/manager` adds a fifth field, `qnx6.5-x86` (`PROTOCOL.md`); Evo's
   line keeps four.
 - `tools/package.py`, `tools/package_release.py --platform qnx6.5-x86`;
@@ -212,9 +213,8 @@ menu's drawing in the x86 VM. Still Evo-only:
 - Display: no window (above); the unit needs a WAL layer and EGL
   lock-surface behind `ScreenWindow`, WAL placement behind
   `layer_manager.hpp` (`plugin/phone_display.cpp` too).
-- MOST/DSI: BMW's x86 DSI library (`libsys_dsi_colibry.so.3`, another ABI),
-  its symbols and layouts (`src/most/dsi_client.cpp`,
-  `include/nbt/platform/dsi_abi.hpp`): none in the unit profile yet.
+- MOST/DSI, unchecked on a unit: attach, controller messages, native state
+  20 behind the plugin's event 51 (`controller-input.md`, Original NBT).
 - Capture shim: builds; hooks Evo's `libsys_dsi_base.gpp.so.4` and its
   layouts (`include/nbt/capture/protocol.h`); left out on the original NBT.
 - Paths: starter package ids (`src/launcher/hmi_restart.cpp`), Connectivity

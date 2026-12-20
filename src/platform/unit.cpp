@@ -12,9 +12,8 @@ namespace {
 
 const char *const kEvoDsi[] = {"/opt/sys/lib/libsys_dsi_colibry.gpp.so.8",
                                "/fs/sda0/opt/sys/lib/libsys_dsi_colibry.gpp.so.8", NULL};
-/* The original NBT's DSI library (libsys_dsi_colibry.so.3, BMW's x86 build) has other
- * symbols and layouts: none is used until they are checked (docs/original-nbt.md). */
-const char *const kNoDsi[] = {NULL};
+/* The original NBT's: the C functions under its DSI classes (docs/controller-input.md). */
+const char *const kOriginalNbtDsi[] = {"/opt/sys/lib/libsys_dsi_base.so.2", NULL};
 
 } // namespace
 
@@ -25,12 +24,23 @@ const Unit kEvo = {"qnx6.5-armv7le",
                    "/fs/sda0",
                    "/opt/sys/etc/starter.cfg",
                    true, // QNX Screen
-                   kEvoDsi};
+                   kEvoDsi,
+                   false, // BMW's DSI classes
+                   "MOSTSubSystem",
+                   5};
 /* HmiMain3D reads BMW's /opt/hmi/data/ro/Plugins (read-only), then this
  * folder's Plugins, writable; the capture shim hooks Evo's DSI library only. */
-const Unit kOriginalNbt = {"qnx6.5-x86", 3, "NBT_", "/var/opt/hmi/data/rw", NULL, NULL,
+const Unit kOriginalNbt = {"qnx6.5-x86",
+                           3,
+                           "NBT_",
+                           "/var/opt/hmi/data/rw",
+                           NULL,
+                           NULL,
                            false, // no QNX Screen
-                           kNoDsi};
+                           kOriginalNbtDsi,
+                           true, // BMW's C DSI functions
+                           "MOSTSubSystemIntel",
+                           4};
 
 namespace {
 

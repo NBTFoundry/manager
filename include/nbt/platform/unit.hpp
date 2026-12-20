@@ -21,6 +21,14 @@ struct Unit {
     /* BMW's DSI client library (MOST: controller, car data, Wi-Fi Direct group), the paths
      * tried in order, NULL-terminated; empty: no MOST yet, every MOST feature off. */
     const char *const *dsiLibraries;
+    /* dsiLibraries is driven through BMW's C functions (DSIClientInit, libsys_dsi_base),
+     * not its C++ classes (CDSIClient), whose library needs another C++ runtime than ours
+     * (the original NBT); nbt/most/dsi_functions.hpp. */
+    bool dsiFunctions;
+    /* DSYSMOSTServer, the controller's way to the manager (docs/controller-input.md): the
+     * role it is reached by and the minor version asked for (major 4). */
+    const char *mostRole;
+    int mostMinor;
 };
 
 extern const Unit kEvo;

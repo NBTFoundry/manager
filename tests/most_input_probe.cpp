@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 /* Starts the MOST input client with a given library and prints received inputs
  * as letters (U, D, S, B, H, R, O, o) until `argv[2]` milliseconds pass without input.
- * With NBT_PROBE_LOG set to an existing file, the debug log goes there. */
+ * With NBT_PROBE_LOG set to an existing file, the debug log goes there; with
+ * NBT_TEST_PLATFORM, it acts as that unit (platform id). */
 #include "nbt/log.h"
 #include "nbt/most_input.h"
+#include "nbt/platform/unit.hpp"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,6 +19,13 @@ int main(int argc, char **argv) {
         return 2;
     }
     idle_ms = atoi(argv[2]);
+    if (getenv("NBT_TEST_PLATFORM")) {
+        const nbt::platform::Unit *unit = nbt::platform::unitOf(getenv("NBT_TEST_PLATFORM"));
+        if (!unit) {
+            return 2;
+        }
+        nbt::platform::selectUnit(*unit);
+    }
     if (getenv("NBT_PROBE_LOG") && nbt_log_open_path(getenv("NBT_PROBE_LOG"), "probe") != 1) {
         return 3;
     }

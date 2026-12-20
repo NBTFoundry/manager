@@ -3,6 +3,7 @@
 
 #include "nbt/log.h"
 #include "nbt/most.h"
+#include "nbt/most/dsi_functions.hpp"
 #include "nbt/platform/unit.hpp"
 
 #include <dlfcn.h>
@@ -14,23 +15,7 @@
 namespace {
 
 using nbt::most::DsiClient;
-using nbt::platform::dsi_abi::kClientBytes;
-using nbt::platform::dsi_abi::kClientChannel;
-using nbt::platform::dsi_abi::kClientIpcFd;
-using nbt::platform::dsi_abi::kClientParty;
-using nbt::platform::dsi_abi::kClientSocket;
-using nbt::platform::dsi_abi::kConnectionBytes;
-using nbt::platform::dsi_abi::kInputStreamId;
-using nbt::platform::dsi_abi::kInputStreamLength;
-using nbt::platform::dsi_abi::kInputStreamPayload;
-using nbt::platform::dsi_abi::kInputStreamSequence;
-using nbt::platform::dsi_abi::kInputStreamType;
-using nbt::platform::dsi_abi::kServerParty;
-using nbt::platform::dsi_abi::kSlotAttached;
-using nbt::platform::dsi_abi::kSlotData;
-using nbt::platform::dsi_abi::kSlotDetached;
-using nbt::platform::dsi_abi::kStreamBytes;
-using nbt::platform::dsi_abi::kVtableSlots;
+using namespace nbt::platform::dsi_abi; // the C++ classes' layouts
 
 const unsigned kRequestType = 0x100;
 const unsigned kRequestCommand = 7;
@@ -101,6 +86,9 @@ DsiClient *DsiClient::find(void *self) {
 }
 
 bool DsiClient::attached() {
+    if (dsi_functions::used()) {
+        return dsi_functions::attached(this);
+    }
     core::LockGuard lock(sendLock_);
     return attached_;
 }
@@ -139,11 +127,19 @@ bool DsiClient::resolveSymbols() {
 }
 
 int DsiClient::start(const char *path, const nbt_dsi_handlers *handlers) {
+    if (dsi_functions::used()) { // the unit's own way to DSYSMOSTServer
+        const platform::Unit &unit = platform::unit();
+        return start(path, NBT_MOST_INTERFACE, unit.mostRole, NBT_MOST_MAJOR, unit.mostMinor,
+                     handlers);
+    }
     return start(path, NBT_MOST_INTERFACE, NBT_MOST_ROLE, NBT_MOST_MAJOR, NBT_MOST_MINOR, handlers);
 }
 
 int DsiClient::start(const char *path, const char *interface, const char *role, int major,
                      int minor, const nbt_dsi_handlers *handlers) {
+    if (dsi_functions::used()) {
+        return dsi_functions::start(this, path, interface, role, major, minor, handlers);
+    }
     if (started_ || !handlers || !interface || !role) {
         return -1;
     }
@@ -218,6 +214,9 @@ int DsiClient::start(const char *path, const char *interface, const char *role, 
 int DsiClient::request(unsigned requestId, const unsigned char *payload, size_t length) {
     uint64_t storage[kStreamBytes / 8 + 1];
     int result = -1;
+    if (dsi_functions::used()) {
+        return dsi_functions::request(this, requestId, payload, length);
+    }
     if ((length && !payload) || length > NBT_DSI_PAYLOAD_MAX) {
         return -1;
     }
@@ -239,6 +238,9 @@ int DsiClient::request(unsigned requestId, const unsigned char *payload, size_t 
 }
 
 int DsiClient::notify(uint32_t attribute) {
+    if (dsi_functions::used()) {
+        return dsi_functions::notify(this, attribute);
+    }
     core::LockGuard lock(sendLock_);
     if (!attached_ || !client_) {
         return -1;

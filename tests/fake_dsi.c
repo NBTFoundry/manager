@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 /* Host stand-in for libsys_dsi_colibry: exports the mangled C++ symbols used
  * by src/most_input.c as C functions, records calls to NBT_FAKE_DSI_LOG and
- * replays the DSI payloads (hex, one per line) in NBT_FAKE_DSI_SCRIPT. */
+ * replays the DSI payloads (hex, one per line) in NBT_FAKE_DSI_SCRIPT. It also
+ * stands in for the original NBT's libsys_dsi_base (the C functions,
+ * src/most/dsi_functions.cpp): the same script, through that client's callbacks. */
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -21,7 +23,13 @@
  * the sanitizer build reports any read past the table. */
 void *_ZTV10CDSIClient[2 + 8];
 
+/* The original NBT's client struct: its callbacks (nbt/platform/dsi_abi.hpp, dsi_c_abi). */
+#define C_ON_ATTACHED 0xcc
+#define C_ON_DETACHED (C_ON_ATTACHED + sizeof(void *)) /* 0xd0 on the unit */
+#define C_ON_DATA (C_ON_ATTACHED + 2 * sizeof(void *))
+
 static unsigned char *client;
+static int functions; /* the client is the C functions' (DSIClientInit) */
 static unsigned request;
 static unsigned char payload[512];
 static size_t payload_length;
@@ -110,13 +118,11 @@ void _ZN11CDSIOStream5writeEPKvj(void *stream, const void *data, unsigned length
     }
 }
 
-int _ZN11CDSIOStream4sendEi(void *stream, int timeout) {
+static int sent(void) {
     char hex[2 * sizeof(payload) + 1];
     size_t i;
     const char *path = getenv("NBT_FAKE_DSI_LOG");
     FILE *log = path ? fopen(path, "a") : NULL;
-    (void)stream;
-    (void)timeout;
     for (i = 0; i < payload_length; ++i) {
         snprintf(hex + 2 * i, 3, "%02x", payload[i]);
     }
@@ -154,8 +160,40 @@ int _ZN11CDSIOStream4sendEi(void *stream, int timeout) {
     return 0;
 }
 
+int _ZN11CDSIOStream4sendEi(void *stream, int timeout) {
+    (void)stream;
+    (void)timeout;
+    return sent();
+}
+
 void _ZN11CDSIOStreamD1Ev(void *stream) {
     (void)stream;
+}
+
+/* The C functions' stream (DSIOpen): capacity, size (header included), read
+ * position at 0x0c, buffer at 0x10, then the error flag. */
+static void deliver_c(uint32_t id, const unsigned char *data, uint32_t length) {
+    static unsigned char buffer[16 + 4200];
+    unsigned char stream[0x40];
+    uint32_t header[4] = {0, 0x204, id, 0}, size = 16 + length, read = 16;
+    void (*on_data)(void *, void *, const void *, int);
+    unsigned char *pointer = buffer;
+    if (length > sizeof(buffer) - 16) {
+        return;
+    }
+    memset(stream, 0, sizeof(stream));
+    memcpy(buffer, header, sizeof(header));
+    if (data) {
+        memcpy(buffer + 16, data, length);
+    } else {
+        size = 16; /* no payload */
+    }
+    memcpy(stream, &size, sizeof(size));
+    memcpy(stream + 0x04, &size, sizeof(size));
+    memcpy(stream + 0x0c, &read, sizeof(read));
+    memcpy(stream + 0x10, &pointer, sizeof(pointer));
+    memcpy(&on_data, client + C_ON_DATA, sizeof(on_data));
+    on_data(client, stream, header, 0);
 }
 
 /* The client reads id, payload length and payload pointer at these offsets. */
@@ -163,6 +201,10 @@ static void deliver(uint32_t id, const unsigned char *data, uint32_t length) {
     unsigned char stream[0x60];
     void (*on_data)(void *, void *);
     void **vtable;
+    if (functions) {
+        deliver_c(id, data, length);
+        return;
+    }
     memset(stream, 0, sizeof(stream));
     memcpy(stream + 0x08, &length, sizeof(length));
     memcpy(stream + 0x10, &data, sizeof(data));
@@ -175,19 +217,23 @@ static void deliver(uint32_t id, const unsigned char *data, uint32_t length) {
 static void call_slot(unsigned slot) {
     void (*function)(void *);
     void **vtable;
+    if (functions) {
+        memcpy(&function, client + (slot == 3 ? C_ON_ATTACHED : C_ON_DETACHED), sizeof(function));
+        function(client);
+        return;
+    }
     memcpy(&vtable, client, sizeof(vtable));
     *(void **)&function = vtable[slot];
     function(client);
 }
 
-void _ZN14CDSIConnection5startEv(void *connection) {
+static void script(void) {
     const unsigned char refused[6] = {0xff, 0xff, 0xff, 0xff, 0, 0};
     const unsigned char accepted[6] = {7, 0, 0, 0, 0x34, 0x12};
     const char *script = getenv("NBT_FAKE_DSI_SCRIPT");
     char line[4200];
     FILE *in;
     int i;
-    (void)connection;
     call_slot(3);
     for (i = 0; i < 200 && !seen_register; ++i) {
         pause_ms(10);
@@ -285,4 +331,68 @@ void _ZN14CDSIConnection5startEv(void *connection) {
         deliver(0x80000002u, tick, sizeof(tick));
         pause_ms(10);
     }
+}
+
+void _ZN14CDSIConnection5startEv(void *connection) {
+    (void)connection;
+    script();
+}
+
+/* The C functions (libsys_dsi_base): the client runs the script from DSIClientRun. */
+int DSIInit(void) {
+    note("INIT", 0, 0);
+    return 0;
+}
+
+int DSIClientInit(void *c, const char *interface, const char *role, int major, int minor) {
+    memset(c, 0, C_ON_DATA + sizeof(void *));
+    client = c;
+    functions = 1;
+    note(!strcmp(interface, "DSYSMOSTServer") && !strcmp(role, "MOSTSubSystemIntel")
+             ? "CLIENT %lu.%lu"
+             : "CLIENT-BAD %lu.%lu",
+         (unsigned long)major, (unsigned long)minor);
+    return 0;
+}
+
+int DSIClientRun(void *c) {
+    note("RUN %lu", c == client, 0);
+    script();
+    return 0;
+}
+
+int DSIClientSetNotification(void *c, unsigned attribute) {
+    note(c == client ? "NOTIFY %lx" : "NOTIFY-BAD %lx", attribute, 0);
+    return 0;
+}
+
+void DSIOpen(void *stream) {
+    memset(stream, 0, 0x40);
+    payload_length = 0;
+}
+
+int DSIWrite(void *stream, const void *data, unsigned length, unsigned align) {
+    (void)stream;
+    if (align != 1 || length > sizeof(payload) - payload_length) {
+        return -1;
+    }
+    memcpy(payload + payload_length, data, length);
+    payload_length += length;
+    return (int)length;
+}
+
+void DSIClose(void *stream) {
+    memset(stream, 0, 0x40);
+}
+
+int DSICreateId(void) {
+    static int id;
+    return ++id;
+}
+
+int DSIClientSendRequest(void *c, unsigned id, int sequence, void *stream) {
+    (void)stream;
+    request = c == client && sequence > 0 ? id : 0xdead;
+    sent();
+    return sequence;
 }

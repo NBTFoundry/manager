@@ -41,7 +41,7 @@ def registry(entries, count=None):
 
 
 class MostInputTests(unittest.TestCase):
-    def run_script(self, lines, refuse=False, debug_log=False):
+    def run_script(self, lines, refuse=False, debug_log=False, platform=None):
         with tempfile.TemporaryDirectory() as directory:
             script = Path(directory) / "script"
             log = Path(directory) / "log"
@@ -50,6 +50,8 @@ class MostInputTests(unittest.TestCase):
             env = dict(os.environ, NBT_FAKE_DSI_SCRIPT=str(script), NBT_FAKE_DSI_LOG=str(log))
             if refuse:
                 env["NBT_FAKE_DSI_REFUSE"] = "1"
+            if platform:
+                env["NBT_TEST_PLATFORM"] = platform
             if debug_log:
                 debug.touch(mode=0o600)
                 env["NBT_PROBE_LOG"] = str(debug)
@@ -109,6 +111,32 @@ class MostInputTests(unittest.TestCase):
         output, log = self.run_script(lines)
         # Both controller formats deliver release for the push (R) and OPTION (o).
         self.assertEqual(output, "DDU" "SR" "D" "BU" "BH" "Oo" "DD" "UU" "D" "U" "SR" "B" "B" "Oo")
+        self.assertEqual(log[-1], "DONE")
+
+    def test_original_nbt_through_the_c_functions(self):
+        """The original NBT: libsys_dsi_base's C functions, MOSTSubSystemIntel 4.4, the same
+        requests and the older controller's messages (docs/original-nbt.md)."""
+        lines = [
+            ccs_rotary(0x10), ccs_rotary(0x11), ccs_rotary(0x0F),
+            ccs_button(1), ccs_button(0),
+            ccs_button(1, cluster=0, sensor=2), ccs_button(0, cluster=0, sensor=2),
+            ccs_button(1, cluster=0, sensor=4), ccs_button(0, cluster=0, sensor=4),
+            "DETACH",
+            ccs_rotary(0x40), ccs_rotary(0x41),
+        ]
+        output, log = self.run_script(lines, refuse=True, platform="qnx6.5-x86")
+        self.assertEqual(output, "DUU" "SR" "B" "Oo" "D")
+        self.assertEqual(log[:3], ["INIT", "CLIENT 4.4", "RUN 1"])
+        name = b"NBTMGR_INPUT\0"
+        register = struct.pack("<I", len(name)) + name + b"\0" * (-len(name) % 4)
+        self.assertIn("REQUEST f " + register.hex(), log)
+        notified = [line.split()[1] for line in log if line.startswith("NOTIFY")]
+        self.assertEqual(notified[0], "c0000002")
+        self.assertIn("c0000000", notified)
+        controls = struct.pack("<II7H2x", 7, 7, 0xE501, 0xE502, 0xE503, 0xE505, 0xE510, 0xE512, 0xE514)
+        self.assertEqual([line for line in log if line.startswith("REQUEST 1 ")], ["REQUEST 1 " + controls.hex()])
+        self.assertNotIn("REQUEST dead", " ".join(log))
+        self.assertFalse([line for line in log if "BAD" in line])
         self.assertEqual(log[-1], "DONE")
 
     def test_registry_is_logged_once_per_content(self):

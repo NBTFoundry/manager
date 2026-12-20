@@ -40,6 +40,7 @@ flowchart LR
 | `src/most/codec.cpp` | Bounded parsers for DSYSMOSTServer `MessageType` and Registry payloads; registration payload builders. | `tests/test_most_input.py` |
 | `src/most/ccs.cpp` | Controller decoder: MOST status messages to `nbt_input` (up, down, select, back, home). | `tests/test_most_input.py` |
 | `src/most/input.cpp` and `src/most/dsi_client.cpp` | Load the DSI library with `dlopen`, register the client, decode messages on the library's connection thread and write one byte per input to a non-blocking pipe. | Against `tests/fake_dsi.c`, a host library that exports the same symbol names. |
+| `src/most/dsi_functions.cpp` | The same client through BMW's C DSI functions (original NBT, below). | Against `tests/fake_dsi.c` too. |
 | `apps/manager/main.cpp` | Reads the pipe and applies input to the GUI controller. | `tests/test_manager_gui.py` |
 
 ## Sequence
@@ -60,6 +61,38 @@ flowchart LR
 6. Attribute `0xC0000001` (Registry, subscribed in step 3) lists the FBlocks
    present in the car. It does not affect input; with the debug log on it is
    logged as `MOST registry` lines (layout in `head-unit-interfaces.md`).
+
+## Original NBT (x86)
+
+Same client, same messages, through BMW's C functions instead of its C++
+classes (`src/most/dsi_functions.cpp`, unit profile `dsiFunctions`):
+
+- Library `/opt/sys/lib/libsys_dsi_base.so.2`: `DSIInit`, `DSIClientInit`,
+  `DSIClientRun` (one client's loop, on our detached thread),
+  `DSIClientSendRequest`, `DSIClientSetNotification`, `DSIOpen`, `DSIWrite`,
+  `DSIClose`, `DSICreateId`. Callbacks are three pointers in the client
+  object (attached, detached, data; `dsi_c_abi` in
+  `include/nbt/platform/dsi_abi.hpp`).
+- The C++ classes (`libsys_dsi_colibry.so.3`) need Dinkum's C++ runtime
+  (`libcpp-ne.so.4`), not ours. The C library still pulls it in: opened with
+  `RTLD_GROUP`, it binds within BMW's libraries. Without it, libcpp-ne took
+  our libstdc++'s same-named functions and the process crashed at exit (x86
+  VM).
+- Server `MOSTSubSystemIntel.DSYSMOSTServer` 4.4, as HmiMain3D asks for it
+  (`MOSTSubSystem` is an alias there). Requests, information ids, attributes
+  and the `MessageType` layout are Evo's.
+- Controller: the older `CentralControlSystem` on FBlock 0xE5 (0xC10, 0xC20),
+  which `src/most/ccs.cpp` already decodes; HmiMain3D has no 35up handler.
+- No capture shim: HmiMain3D links the DSI code statically. iDrive receives
+  every key as well. The focus hold keeps the knob, pushes and press inert
+  (blank state 14) and holds 14 again after BACK pops it to 15; the manager
+  handles that BACK itself. OPTION, MENU and the hard keys reach iDrive, which
+  takes the screen: the manager steps aside.
+- Checked: host fake (`test_original_nbt_through_the_c_functions`); x86 VM
+  with the unit's library: every offset in `dsi_c_abi`, client start, clean
+  exit. Needs a unit: attach to the server, controller messages, native
+  state 20 behind event 51 (Evo's list holding the entry; the original
+  NBT's numbering is unknown).
 
 ## Controller mapping
 
