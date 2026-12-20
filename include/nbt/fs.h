@@ -110,6 +110,8 @@ typedef enum {
     NBT_FS_PHONE_USB_APPLE_NEXT,
     NBT_FS_PHONE_USB_ONLY,
     NBT_FS_PHONE_USB_ONLY_NEXT,
+    NBT_FS_PHONE_CONNECTION, // phone connection mode: auto, wifi, usb or off
+    NBT_FS_PHONE_CONNECTION_NEXT,
     NBT_FS_PHONE_UPLOAD,
     NBT_FS_PHONE_WAKE,
     NBT_FS_PHONE_HEARD, // when a phone was last heard over Wi-Fi (worker/phone_link.hpp)

@@ -10,6 +10,9 @@
 namespace nbt {
 namespace lifecycle {
 
+/* SET manager phone_open / connection (manager_phone_settings.cpp). */
+int managerPhoneSettingSet(nbt_fs *fs, const char *key, const char *value);
+
 class ManagerSettings {
 public:
     static core::Result<sdk::SettingsList> load(const storage::ManagedRoot &root);

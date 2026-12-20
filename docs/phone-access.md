@@ -66,6 +66,11 @@ manager's opening.
 - Signed requests use uncompressed SEC1 keys and DER signatures in lowercase hex,
   bounded text replies and uint64 sequences, fixed in PROTOCOL.md and in the shared
   vectors (`tests/phone-signing-vectors.tsv`).
+- **Connection mode** (Settings → Pairing → Connection): Automatic,
+  Wi-Fi only, USB only or Off, persisted and applied live to the worker
+  and the door; see [USB phone access](usb-phone-access.md). Wi-Fi only
+  leaves USB entirely to a standalone wired Android Auto; Off disables
+  the phone agent's listeners without affecting installed applications.
 - **Opening the manager from the phone** (from 0.15.0, on unless Settings ›
   Open from phone is off): an action the phone starts while App Manager is
   closed asks the door for a wake; the plugin opens the manager when the car

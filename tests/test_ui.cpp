@@ -1522,6 +1522,47 @@ static void test_pairing_wifi(void) {
     exchange(&ui, "CANCEL", "OK");
 }
 
+/* Connection Wi-Fi only / USB only / Off: Add Phone hides the forbidden
+ * method (and Release USB without USB) and says which mode is set; a worker
+ * refusal names the mode instead of "USB busy" / "Wi-Fi unavailable". */
+static void test_pairing_connection_mode(void) {
+    const struct {
+        const char *value;
+        const char *items[4];
+        size_t count;
+        const char *line;
+    } modes[] = {{"wifi", {"Wi-Fi"}, 1, "Connection is set to Wi-Fi only"},
+                 {"usb", {"USB", "Release USB"}, 2, "Connection is set to USB only"},
+                 {"off", {"Back"}, 1, "Connection is set to off"}};
+    for (size_t m = 0; m < sizeof(modes) / sizeof(modes[0]); ++m) {
+        UiController ui;
+        loaded(&ui, "APPS\t1\ttest", "RUNNING\t0");
+        while (ui.focus < ui.appCount) {
+            press(&ui, nbt::gui::KeyDown, 1);
+        }
+        press(&ui, nbt::gui::KeySelect, 1);
+        char reply[256];
+        snprintf(reply, sizeof(reply),
+                 "SETTINGS\t1\trestart\tconnection|Connection|%s|auto,wifi,usb,off",
+                 modes[m].value);
+        exchange(&ui, "SETTINGS manager live", reply);
+        open_entry(&ui, nbt::gui::EntryPair);
+        press(&ui, nbt::gui::KeySelect, 1);
+        CHECK(ui.screen == nbt::gui::PairMethod);
+        UiView v = view(&ui);
+        CHECK(v.itemCount == modes[m].count);
+        for (size_t i = 0; i < modes[m].count; ++i) {
+            CHECK(!strcmp(v.items[i], modes[m].items[i]));
+        }
+        CHECK(view_contains(&ui, modes[m].line));
+    }
+    /* The worker's refusal, when the mode changed under the GUI. */
+    UiController ui;
+    loaded(&ui, "APPS\t1\ttest", "RUNNING\t0");
+    pair_from_settings(&ui, "ERR connection-usb");
+    CHECK(ui.screen == nbt::gui::Result && view_contains(&ui, "Connection is set to USB only"));
+}
+
 /* SETUP once the list shows; a replaced plugin asks to restart iDrive, Later focused. */
 static void test_setup_and_idrive_restart(void) {
     UiController ui;
@@ -3211,6 +3252,7 @@ int main(void) {
     test_review_after_a_hold_stop();
     test_settings_sections();
     test_pairing_wifi();
+    test_pairing_connection_mode();
     test_malformed_replies();
     test_errors_and_misuse();
     test_app_settings();

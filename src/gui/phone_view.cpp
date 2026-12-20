@@ -25,10 +25,23 @@ void phoneView(const UiController &ui, UiView &v) {
     } else if (ui.screen == PairMethod) {
         title(v, T_ADD_PHONE);
         textf(v.hint, sizeof(v.hint), T_PAIR_METHOD_HINT);
-        item(v, T_PAIR_USB, ItemEntry, ui::kItemNav);
-        item(v, T_PAIR_WIFI, ItemEntry, ui::kItemNav);
-        textf(v.itemValue[v.itemCount], sizeof(v.itemValue[0]), T_RELEASE_USB_HINT);
-        item(v, T_USB_PHONE_STOP, ItemAction);
+        // Only the methods Connection allows; when one is hidden, say why.
+        for (size_t i = 0; i < pairMethodCount(ui); ++i) {
+            const int action = pairMethodAction(ui, i);
+            if (action == 2) {
+                textf(v.itemValue[v.itemCount], sizeof(v.itemValue[0]), T_RELEASE_USB_HINT);
+            }
+            item(v,
+                 action == 0   ? T_PAIR_USB
+                 : action == 1 ? T_PAIR_WIFI
+                 : action == 2 ? T_USB_PHONE_STOP
+                               : T_BACK,
+                 action == 2 ? ItemAction : ItemEntry, action < 2 ? ui::kItemNav : 0);
+        }
+        char mode[128];
+        if (connectionModeLine(ui, mode, sizeof(mode))) {
+            ViewBuilder::formatText(v.lines[v.lineCount++], sizeof(v.lines[0]), "%s", mode);
+        }
     } else if (ui.screen == Pairing && ui.phoneUsb) {
         title(v, T_PAIR_PHONE);
         line(v, T_USB_PHONE_CONNECT);
