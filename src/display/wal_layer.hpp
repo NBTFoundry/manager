@@ -55,6 +55,10 @@ bool readTable(Table &table, char *why, size_t size);
 /* The table's windows, one log line. */
 void logTable(const Table &table);
 
+/* Where a window of ours may go: z just in front of iDrive's, behind every video window
+ * (`behind`: their largest z); EBUSY while one is visible or no such z is free. */
+core::Status position(const Table &table, long &z, long &behind);
+
 /* `WalControl` with up to three arguments; its exit status, or -1. */
 int control(const char *a, const char *b = NULL, const char *c = NULL);
 

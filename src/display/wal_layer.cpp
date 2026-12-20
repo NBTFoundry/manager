@@ -94,7 +94,7 @@ bool surfaceBound(int surface) {
     return id && lookedFound == id;
 }
 
-static core::Status position(const Table &table, long &z, long &behind) {
+core::Status position(const Table &table, long &z, long &behind) {
     const unsigned videos[] = {kEarlyVideo, kVideo, kVideoRear};
     behind = -1; // the largest z of a video window: ours must be larger (further back)
     for (unsigned i = 0; i < 3; ++i) {

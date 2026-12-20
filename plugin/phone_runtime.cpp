@@ -199,10 +199,18 @@ PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool runnin
     // of our applications holding iDrive is no obstacle: the manager opens
     // over it and gives it the panel back when it closes.
 #if defined(NBT_PLUGIN_ORIGINAL_NBT)
-    // No LayerManager on the original NBT: the manager's own show() reads WalServer's
-    // windows and refuses the screen over the camera or a video (then: "did not get the
-    // screen"); reverse gear and park assist were refused above.
-    const int alone = 1;
+    // No LayerManager on the original NBT: the launcher reads WalServer's windows
+    // (--screen-check), and over the camera or a video the phone hears busy at once, as on
+    // NBT Evo, iDrive never held. A table it could not read leaves it to the manager's own
+    // show(), which refuses the same windows. Reverse gear and park assist were refused above.
+    bool started = false;
+    if (display.fd < 0) {
+        started = display.start(now);
+    }
+    const int alone = started ? -1 : display.fd >= 0 ? display.poll(now) : 1;
+    if (alone > 0 && display.why) {
+        nbt_logf("phone wake: the screen's windows not checked: %s", display.why);
+    }
 #else
     if (!heldApp && display.fd < 0) {
         if (display.start(now)) {

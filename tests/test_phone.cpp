@@ -160,6 +160,24 @@ static bool run() {
     TEST_CHECK(!phoneSurfaceHidden("  - visibility:         1\n"));
     TEST_CHECK(!phoneSurfaceHidden("  - visibility:         10\n"));
     TEST_CHECK(!phoneSurfaceHidden("failed to get surface"));
+    {
+        // The original NBT's launcher --screen-check: free, busy with the window, else unknown.
+        unsigned window = 7;
+        TEST_CHECK(phoneScreenCheck("SCREEN free\n", &window) == 1 && window == 0);
+        TEST_CHECK(phoneScreenCheck("SCREEN busy 0x41c\n", &window) == 0 && window == 0x41c);
+        TEST_CHECK(phoneScreenCheck("SCREEN busy 0x0\n", &window) == 0 && window == 0);
+        const char *const unknown[] = {"SCREEN unknown no log\n",
+                                       "SCREEN free",
+                                       "SCREEN busy 0x\n",
+                                       "SCREEN busy 0x-1\n",
+                                       "SCREEN busy 0x41c junk\n",
+                                       "SCREEN busy 0x1ffffffff\n",
+                                       "",
+                                       NULL};
+        for (size_t i = 0; i < sizeof(unknown) / sizeof(unknown[0]); ++i) {
+            TEST_CHECK(phoneScreenCheck(unknown[i], &window) == -1 && window == 0);
+        }
+    }
     TEST_CHECK(!phoneParking(3, 3) && !phoneParking(-1, -1) && !phoneParking(4, 0));
     // A menu title in the car's language: read with '?' in place of the rest.
     const unsigned short title[] = {'M', 0xe9, 'd', 'i', 'a', 10, 0};

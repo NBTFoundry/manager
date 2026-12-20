@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/app_provision.h"
 #include "nbt/display/kd_probe.hpp"
+#include "nbt/display/screen_check.hpp"
 #include "nbt/fs.h"
 #include "nbt/launcher/capture_selftest.hpp"
 #include "nbt/launcher/display_gate.hpp"
@@ -95,6 +96,11 @@ int main(int argc, char **argv) {
      * Not in NBT Evo's launcher, which answers 2 as for any unknown verb. */
     if (argc >= 2 && !strcmp(argv[1], "--display-probe")) {
         return nbt::display::displayProbeMain(argc - 2, argv + 2, stdout);
+    }
+    /* --screen-check: whether a camera or a video is on the screen, for the plugin's
+     * open from the phone (src/display/wal_check.cpp). */
+    if (argc == 2 && !strcmp(argv[1], "--screen-check")) {
+        return nbt::display::screenCheckMain(stdout);
     }
     /* --display-status|--display-enable|--display-disable|--display-retry: whether the GUI
      * uses the car screen, the installer's switch (src/launcher/display_gate.cpp). */

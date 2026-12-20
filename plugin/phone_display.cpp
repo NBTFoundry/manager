@@ -48,8 +48,13 @@ bool PhoneDisplayProbe::start(uint64_t now) {
     otherCount = 0;
     otherNext = -1; // the layer first
     blocking = 0;
+#if defined(__X86__)
+    why = "the launcher did not start";
+    return spawnControl(now, "--screen-check", NULL);
+#else
     why = "no LayerManagerControl";
     return spawnControl(now, "layer", "0x80000000");
+#endif
 }
 bool PhoneDisplayProbe::spawnControl(uint64_t now, const char *what, const char *id) {
     int ends[2];
@@ -71,9 +76,15 @@ bool PhoneDisplayProbe::spawnControl(uint64_t now, const char *what, const char 
     inherit.flags = SPAWN_SETSIGDEF | SPAWN_SETSIGMASK;
     sigfillset(&inherit.sigdefault);
     sigemptyset(&inherit.sigmask);
+#if defined(__X86__)
+    const char path[] = "/var/opt/nbt-manager/manager/nbt-manager-launcher";
+    char *argv[] = {const_cast<char *>(path), const_cast<char *>(what), NULL};
+    (void)id;
+#else
     const char path[] = "/opt/sys/bin/LayerManagerControl";
     char *argv[] = {const_cast<char *>(path), const_cast<char *>("get"), const_cast<char *>(what),
                     const_cast<char *>(id), NULL};
+#endif
     char *env[process::kHmiEnvironmentMax];
     if (!process::hmiEnvironment(env, NULL, 0, false)) {
         close(nullfd);
@@ -96,6 +107,35 @@ bool PhoneDisplayProbe::spawnControl(uint64_t now, const char *what, const char 
     output[0] = 0;
     return true;
 }
+#if defined(__X86__)
+int PhoneDisplayProbe::poll(uint64_t now) {
+    if (fd < 0 || now < started || now - started > kAnswerMs) {
+        why = fd < 0 ? "the launcher did not start" : "the launcher did not answer in time";
+        reset();
+        return 1;
+    }
+    const int drained = gui::phoneDrain(fd, output, sizeof(output), used);
+    if (!drained) {
+        return -1;
+    }
+    unsigned window = 0;
+    const int free = drained > 0 ? gui::phoneScreenCheck(output, &window) : -1;
+    reset();
+    if (free < 0) {
+        const char unknown[] = "SCREEN unknown ";
+        const size_t length = sizeof(unknown) - 1;
+        why = "the launcher's answer unreadable";
+        if (drained > 0 && !strncmp(output, unknown, length) && output[length]) {
+            output[strcspn(output, "\n")] = 0;
+            why = output + length;
+        }
+        return 1;
+    }
+    blocking = static_cast<int>(window);
+    why = free || window ? NULL : "no place in front of iDrive behind the videos";
+    return free;
+}
+#else
 /* The render order read: 256 must be in it; any other surface is asked for
  * its visibility, one after the other. */
 int PhoneDisplayProbe::layerDone(uint64_t now) {
@@ -147,5 +187,6 @@ int PhoneDisplayProbe::poll(uint64_t now) {
     snprintf(id, sizeof(id), "%d", others[otherNext]);
     return spawnControl(now, "surface", id) ? -1 : 0;
 }
+#endif
 } // namespace plugin
 } // namespace nbt
