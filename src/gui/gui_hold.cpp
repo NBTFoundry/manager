@@ -140,13 +140,19 @@ int GuiSession::firstFrame() {
 // Shown with no window (the original NBT's screen off or failed): the plugin holds iDrive on the
 // entry's state, which takes BACK from iDrive, and nothing shows the driver a way out before
 // the idle time. BACK closes the manager, the plugin then returns iDrive to its list; not while
-// a phone or an application uses the manager.
-void GuiSession::closeBareOnBack() {
-    const bool back = ui_.ignoredBack;
-    ui_.ignoredBack = false;
-    if (back && shownBare_ && ui_.phoneLink != PhoneLinkWifi && ui_.phoneLink != PhoneLinkUsb &&
-        !ui_.phoneBusy && !ui_.updating() && !ui_.installing() &&
-        !panel_.active(display::kAppSurface)) {
+// a phone or an application uses the manager. MENU leaves it as with a window (home()): iDrive
+// on that state ignores MENU at times (the HU_NBT emulator: 2 presses of 6), and the manager
+// must not stay held when it does not.
+void GuiSession::closeBare() {
+    const bool back = ui_.ignoredBack, menu = ui_.ignoredMenu;
+    ui_.ignoredBack = ui_.ignoredMenu = false;
+    if (!shownBare_ || panel_.active(display::kAppSurface)) {
+        return;
+    }
+    if (menu && ui_.home()) {
+        nbt_logf("menu with no window: closing");
+    } else if (back && ui_.phoneLink != PhoneLinkWifi && ui_.phoneLink != PhoneLinkUsb &&
+               !ui_.phoneBusy && !ui_.updating() && !ui_.installing()) {
         nbt_logf("back with no window: closing");
         ui_.exitRequested = 1;
     }
