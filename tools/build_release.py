@@ -12,7 +12,7 @@ import sys
 import tempfile
 
 import bundled_apps
-from package import platform_of
+from package import PLATFORM, platform_of
 from package_release import TOKEN, VERSION
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -65,6 +65,16 @@ def configuration():
 def platform():
     """The head unit the QNX programs were built for (the Makefile's QNX_CPU)."""
     return platform_of(os.environ.get("QNX_CPU", "armle-v7"))
+
+
+def evo():
+    return platform() == PLATFORM
+
+
+def release_name():
+    """The signed release in DIST_DIR: manager.nbtr for NBT Evo, manager-x86.nbtr
+    for the original NBT, so that builds for both units can share DIST_DIR."""
+    return "manager.nbtr" if evo() else "manager-x86.nbtr"
 
 
 def check():
@@ -121,6 +131,9 @@ def package():
             ]
             capture = os.environ.get("MANAGER_CAPTURE_LIB", "")
             if capture:
+                # The capture shim hooks Evo's DSI library (docs/original-nbt.md).
+                if not evo():
+                    raise ValueError("the original NBT's release carries no capture shim")
                 arguments.extend(["--capture-lib", capture])
             return arguments
         # nbt-runner (make qnx-runner): an NBTRLS3 component, so that
@@ -129,19 +142,22 @@ def package():
         if not runner.is_file():
             raise ValueError(f"missing {runner}: make qnx-runner")
         # The self test's applications (make selftest-apps), signed with the
-        # manager key: named components too (docs/self-test.md).
-        programs = Path(os.environ.get("MANAGER_SELFTEST_DIR", build / "selftest"))
-        bundled = bundled_apps.package(programs, version, sequence,
-                                       Path(required("MANAGER_SIGNING_KEY")),
-                                       Path(temporary) / "bundled", platform())
+        # manager key: named components too (docs/self-test.md). None on the
+        # original NBT: the applications' toolchain builds for ARM only.
+        bundled = []
+        if evo():
+            programs = Path(os.environ.get("MANAGER_SELFTEST_DIR", build / "selftest"))
+            bundled = bundled_apps.package(programs, version, sequence,
+                                           Path(required("MANAGER_SIGNING_KEY")),
+                                           Path(temporary) / "bundled", platform())
         output = Path(temporary) / "manager.nbtr"
         components = ["--component", f"runner={runner}"]
         for argument in bundled:
             components += ["--component", argument]
         subprocess.run(command(output, version, sequence) + components, check=True)
         verify(output, public, compatibility, build, version, sequence)
-        publish(output, destination / "manager.nbtr")
-    print(f"Signed release: {destination / 'manager.nbtr'}", flush=True)
+        publish(output, destination / release_name())
+    print(f"Signed release: {destination / release_name()}", flush=True)
 
 
 def installer_dir():
@@ -154,6 +170,8 @@ def installer_dir():
 
 def installer():
     version, compatibility, sequence, public, build = configuration()
+    if not evo():
+        raise ValueError("the desktop installer embeds NBT Evo's release (make release without QNX_CPU)")
     release = dist_dir() / "manager.nbtr"
     verify(release, public, compatibility, build, version, sequence)
     environment = dict(os.environ, NBT_MANAGER_RELEASE=str(release),
