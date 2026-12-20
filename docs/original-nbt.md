@@ -67,8 +67,9 @@ builds are Evo; host tests (`NBT_TEST_PLATFORM=ID`) and
 | Manifest `<file>` | opened as written: `{pluginDir}/libNbtManager.so` | `lib` and `.so` added: `{pluginDir}/NbtManager` |
 
 `make_resources.py --original-nbt` writes the x86 `NbtManager.xml` (the Evo
-file with each `Custom` placement replaced by `Multimedia`) and
-`NbtManager.manifest` (the full library name).
+file with each `Custom` placement replaced by `Multimedia`, the list state
+617 and the hold states declared first) and `NbtManager.manifest` (the full
+library name).
 
 ## Loader
 
@@ -82,11 +83,43 @@ file with each `Custom` placement replaced by `Multimedia`) and
 
 ## Checked in an x86 emulator
 
-HmiMain3D of an NBT build loads the plugin about 110 s after boot (no
-acceleration): constructor, the four handlers, `onInit` answers 1. App Manager
-shows under Multimedia with its icon; shortcuts 1 to 3 stay hidden with
-nothing assigned, as on Evo. Pressing App Manager opens nothing (no manager
-processes installed); iDrive carries on.
+HmiMain3D of `NBT_M15392A` with BMW's own `most`, `mtp2most` and
+`servicebroker`, no acceleration; release 0.50.2, then this tree. The
+emulator has no WAL, USB, Wi-Fi, sshd or persistent disk, and cannot restart
+iDrive.
+
+- Install: the installer's commands (probe, tighten, upload,
+  `--bootstrap-manager`, cleanup) answer `INSTALLED`.
+- iDrive loads the plugin from `/var/opt/hmi/data/rw/Plugins/NbtManager`
+  about 110 s after boot: constructor, the four handlers, `onInit` answers
+  1. App Manager shows under Multimedia with its icon; shortcuts 1 to 3 stay
+  hidden with nothing assigned, as on Evo.
+- Start: `--door`, the door worker, `PLUGIN loaded`.
+- Press: `--open`, release verified, worker and GUI started, no window (no
+  WAL server there), `DISPLAY failed` recorded, iDrive responsive.
+- Hold: from the list holding the entry, this iDrive opens a pluginApp's first
+  declared state and that state's children only. With Evo's order (preview
+  state 10 first) events 52 and 50 returned and nothing moved; the x86 XML
+  declares 15 and 14 first (`make_resources.py`). Then 52 and 50 take the
+  screen, the knob and pushes do nothing in iDrive, BACK pops 14 to 15 and
+  the plugin holds 14 again.
+- Test events numbered 102 and 112, the ids of an action and of a model
+  elsewhere in the file, moved nothing: event ids stay unique among all ids.
+- Controller: MOST attached, client registered, FBlock 0xE5 rotation, push,
+  BACK and MENU decoded from iDrive's own controller service.
+- Closing: event 51 returns iDrive to the Multimedia list (native state 617),
+  the entry highlighted.
+- No window: BACK closes the manager (`back with no window: closing`), not
+  the two idle minutes on the held state.
+- Pairing: `--pair-phone wifi` answers `UNAVAILABLE network-unavailable`
+  without `uap0`; `usb` waits, then `TIMEOUT`, without a USB stack.
+- The plugin's programs take no `LD_PRELOAD` from iDrive on this unit
+  (`hmi_environment.hpp`). The unit's starter (`starter.cfg.0x10ee`,
+  `.0x1c42`) gives HmiMain3D none; the emulator's own preloads load only
+  inside HmiMain3D and ended the launcher at its start.
+- The emulator makes `/var/opt/hmi/data/rw` mode 0777, which the install
+  refuses (`plugin folder writable by other users`). A unit's mode is
+  unknown.
 
 ## Build
 
@@ -334,15 +367,16 @@ Sources `src/launcher/phone_pair*.cpp`; tests `tests/test_phone_pair.py`.
 
 ## Remaining work and hardware checks
 
-The plugin ran in an emulator. Manager and the menu drawing ran in the x86
-VM. Neither checks the car's display, input or network.
+Install, start, the hold, the controller and closing ran in an emulator
+(above). Manager and the menu drawing ran in the x86 VM. Neither checks the
+car's display or network.
 
 - Verify the display, camera transitions and gamepad focus on a parked unit.
   See [display limits](#limits-of-the-display-integration) for phone
   requests and apps that use multiple surfaces.
-- MOST/DSI, unchecked on a unit: attach, controller messages, event 51
-  landing on the Multimedia list, native state 617 (`controller-input.md`,
-  Original NBT).
+- MOST/DSI, unchecked on a unit (emulator only): attach, controller
+  messages, the hold, event 51 landing on the Multimedia list
+  (`controller-input.md`, Original NBT).
 - Capture shim: builds; hooks Evo's `libsys_dsi_base.gpp.so.4` and its
   layouts (`include/nbt/capture/protocol.h`); left out on the original NBT.
 - Paths: starter package ids (`src/launcher/hmi_restart.cpp`).

@@ -99,8 +99,9 @@ classes (`src/most/dsi_functions.cpp`, unit profile `dsiFunctions`):
   617 as the target of transitions from several Multimedia states.
 - Checked: host fake (`test_original_nbt_through_the_c_functions`); x86 VM
   with the unit's library: every offset in `dsi_c_abi`, client start, clean
-  exit. Needs a unit: attach to the server, controller messages, event 51
-  landing on the Multimedia list.
+  exit; an emulator running the unit's HmiMain3D and MOST services: attach,
+  registration, rotation, push, BACK and MENU, the hold, event 51 landing on
+  the Multimedia list (`original-nbt.md`). Needs a unit: the same in a car.
 
 ## Controller mapping
 
