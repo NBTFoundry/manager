@@ -3,14 +3,22 @@
 import os
 from pathlib import Path
 import re
+import struct
 import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / os.environ.get("BUILD_DIR", "build")
-READELF = os.environ.get("QNX_READELF", "ntoarmv7-readelf")
-NM = os.environ.get("QNX_NM", "ntoarmv7-nm")
-SIZE = os.environ.get("QNX_SIZE", "ntoarmv7-size")
+# The head unit's CPU (the Makefile's QNX_CPU): armle-v7 (NBT Evo) or x86 (the original NBT).
+CPU = os.environ.get("QNX_CPU", "armle-v7")
+TOOLS = "ntox86" if CPU == "x86" else "ntoarmv7"
+READELF = os.environ.get("QNX_READELF", TOOLS + "-readelf")
+NM = os.environ.get("QNX_NM", TOOLS + "-nm")
+SIZE = os.environ.get("QNX_SIZE", TOOLS + "-size")
+# The original NBT's own libraries, for linking only: its system's (QNX_SCREEN_LIBDIR) and its
+# iDrive framework's (RHMI_LIBDIR). Every import of what we ship there must resolve against them.
+UNIT_LIBDIRS = [Path(os.environ[name]) for name in ("QNX_SCREEN_LIBDIR", "RHMI_LIBDIR")
+                if os.environ.get(name)]
 EXECUTABLES = [
     "nbt-managerd-qnx",
     "nbt-manager-launcher",
@@ -62,6 +70,94 @@ def symbols(path, option):
     return result
 
 
+def imports(path):
+    """[(name, weak)] of the undefined dynamic symbols."""
+    result = []
+    for line in run(NM, "-D", "--undefined-only", str(path)).splitlines():
+        fields = line.split()
+        if fields:
+            result.append((fields[-1], len(fields) > 1 and fields[0] in ("w", "v")))
+    return result
+
+
+def dynamic_table(path):
+    """(NEEDED, defined dynamic symbols) of an ELF32 little-endian library, read through its
+    program headers and DT_HASH: the unit's libraries have no section headers, which binutils'
+    readelf and nm need."""
+    data = path.read_bytes()
+    phoff, = struct.unpack_from("<I", data, 28)
+    phentsize, phnum = struct.unpack_from("<HH", data, 42)
+    loads, dynamic = [], (0, 0)
+    for index in range(phnum):
+        kind, offset, vaddr, _, size = struct.unpack_from("<5I", data, phoff + index * phentsize)
+        if kind == 1:
+            loads.append((vaddr, offset, size))
+        elif kind == 2:
+            dynamic = (offset, size)
+
+    def at(vaddr):
+        return next(offset + vaddr - start for start, offset, size in loads
+                    if start <= vaddr < start + size)
+
+    tags, needed_names = {}, []
+    for index in range(dynamic[1] // 8):
+        tag, value = struct.unpack_from("<iI", data, dynamic[0] + 8 * index)
+        if tag == 0:
+            break
+        if tag == 1:
+            needed_names.append(value)
+        else:
+            tags[tag] = value
+    strtab, symtab = at(tags[5]), at(tags[6])
+    count, = struct.unpack_from("<I", data, at(tags[4]) + 4)
+
+    def text(offset):
+        return data[strtab + offset:data.index(b"\0", strtab + offset)].decode()
+
+    defined = set()
+    for index in range(1, count):
+        name, _, _, info, _, section = struct.unpack_from("<IIIBBH", data, symtab + 16 * index)
+        if section != 0 and info >> 4 in (1, 2):
+            defined.add(text(name))
+    return [text(item) for item in needed_names], defined
+
+
+def unit_import_errors(name, path):
+    """Imports the unit's libraries do not define (weak ones may stay), and libraries it lacks;
+    those its own libraries need beyond the folders (BMW's) are not ours to check."""
+    errors, exported, seen = [], set(), set()
+    queue = [(lib, True) for lib in needed(path)]
+    while queue:
+        lib, direct = queue.pop()
+        if lib in seen:
+            continue
+        seen.add(lib)
+        found = next((d / lib for d in UNIT_LIBDIRS if (d / lib).is_file()), None)
+        if not found:
+            if direct:
+                errors.append("%s: NEEDED %s is not among the unit's libraries" % (name, lib))
+            continue
+        libraries, defined = dynamic_table(found)
+        exported |= defined
+        queue += [(item, False) for item in libraries]
+    missing = sorted({item for item, weak in imports(path) if not weak and item not in exported})
+    if missing:
+        errors.append("%s: imports the unit's libraries lack: %s" % (name, ", ".join(missing)))
+    return errors
+
+
+def unit_checks(name, path):
+    """What every output needs on the unit: no text relocations, and on the original NBT,
+    DT_HASH (its loader is only known to read that) and imports its libraries define."""
+    dynamic = run(READELF, "-d", str(path))
+    errors = [name + ": has text relocations"] if "TEXTREL" in dynamic else []
+    if CPU == "x86":
+        if "(HASH)" not in dynamic:
+            errors.append(name + ": no DT_HASH")
+        errors += unit_import_errors(name, path)
+    return errors
+
+
 def baseline(name):
     path = ROOT / "tests" / "baseline" / name
     return path.read_text(encoding="utf-8")
@@ -87,8 +183,19 @@ def stale_objects():
     return problems
 
 
+def plugin_exports_and_heap(plugin, errors):
+    exports = symbols(plugin, "--defined-only") - TOOLCHAIN_EXPORTS
+    if exports != {"pluginAppInfo"}:
+        errors.append("plugin exports differ from {pluginAppInfo}: " + ", ".join(sorted(exports)))
+    heap = sorted(item for item in symbols(plugin, "--undefined-only") if HEAP_IMPORT.match(item))
+    if heap:
+        errors.append("plugin imports heap allocation: " + ", ".join(heap))
+
+
 def main():
     errors = stale_objects()
+    if CPU == "x86" and not any((d / "libc.so.3").is_file() for d in UNIT_LIBDIRS):
+        errors.append("QNX_SCREEN_LIBDIR must hold the original NBT's libc.so.3 and the rest")
     imported = set()
     for name in EXECUTABLES:
         path = BUILD / name
@@ -109,6 +216,7 @@ def main():
             errors.append(name + ": does not dynamically link libstdc++.so.6")
         if b"NBT_TEST_" in path.read_bytes():
             errors.append(name + ": contains NBT_TEST_ strings")
+        errors += unit_checks(name, path)
         imported |= symbols(path, "--undefined-only")
 
     runner = BUILD / "nbt-runner"
@@ -122,18 +230,21 @@ def main():
         unexpected = set(needed(runner)) - RUNNER_NEEDED
         if unexpected:
             errors.append("nbt-runner: unexpected NEEDED " + ", ".join(sorted(unexpected)))
+        errors += unit_checks("nbt-runner", runner)
         imported |= symbols(runner, "--undefined-only")
 
     plugin = BUILD / "NbtManager" / "libNbtManager.so"
     if not plugin.is_file():
         errors.append("missing " + str(plugin))
+    elif CPU == "x86":
+        # Its own unit's framework and Dinkum C++ library: the baselines below are Evo's.
+        errors += unit_checks("libNbtManager.so", plugin)
+        plugin_exports_and_heap(plugin, errors)
     else:
         expected_needed = set(re.findall(r"\(NEEDED\).*\[([^]]+)\]", baseline("plugin-needed.txt")))
         if set(needed(plugin)) != expected_needed:
             errors.append("plugin NEEDED list differs from tests/baseline/plugin-needed.txt")
-        exports = symbols(plugin, "--defined-only") - TOOLCHAIN_EXPORTS
-        if exports != {"pluginAppInfo"}:
-            errors.append("plugin exports differ from {pluginAppInfo}: " + ", ".join(sorted(exports)))
+        plugin_exports_and_heap(plugin, errors)
         expected_undefined = {line.split()[-1] for line in baseline("plugin-undefined.txt").splitlines() if line.split()}
         undefined = symbols(plugin, "--undefined-only")
         added = undefined - expected_undefined
@@ -141,9 +252,7 @@ def main():
         if added or removed - ALLOWED_REMOVED_PLUGIN_IMPORTS:
             errors.append("plugin imports changed; added=[%s], removed=[%s]" %
                           (", ".join(sorted(added)), ", ".join(sorted(removed))))
-        heap = sorted(item for item in undefined if HEAP_IMPORT.match(item))
-        if heap:
-            errors.append("plugin imports heap allocation: " + ", ".join(heap))
+        errors += unit_checks("libNbtManager.so", plugin)
         current_size = run(SIZE, str(plugin)).splitlines()[-1].split()
         old_size = baseline("plugin-size.txt").splitlines()[-1].split()
         print("plugin size text/data/bss: %s/%s/%s (baseline %s/%s/%s)" %
@@ -178,9 +287,10 @@ def main():
             errors.append("libnbt-capture.so imports heap allocation: " + ", ".join(cap_heap))
         if b"NBT_TEST_" in capture.read_bytes():
             errors.append("libnbt-capture.so contains NBT_TEST_ strings")
+        errors += unit_checks("libnbt-capture.so", capture)
 
     # QNX 6.5's C++ runtime, from the SDK the environment script sets up.
-    default_runtime = Path(os.environ.get("QNX_TARGET", "/nonexistent")) / "armle-v7/lib/libstdc++.so.6.0.13"
+    default_runtime = Path(os.environ.get("QNX_TARGET", "/nonexistent")) / CPU / "lib/libstdc++.so.6.0.13"
     old_runtime = Path(os.environ.get("QNX_OLD_LIBSTDCXX", str(default_runtime)))
     if old_runtime.is_file():
         available = symbols(old_runtime, "--defined-only")

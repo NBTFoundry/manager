@@ -32,6 +32,15 @@ SDK_UI_LIB = $(BUILD_DIR)/sdk/lib/libnbt-ui-host.a
 SDK_TEXT_LIB = $(BUILD_DIR)/sdk/lib/libnbt-ui-text-host.a
 SDK_KIT_LIBS = $(SDK_UI_LIB) $(SDK_TEXT_LIB)
 LDLIBS += $(SDK_KIT_LIBS)
+# The head unit's CPU for the QNX builds, as QNX names its target folders: armle-v7 (NBT Evo) or
+# x86 (the original NBT, docs/original-nbt.md), built in build/x86 by default.
+QNX_CPU ?= armle-v7
+ifeq ($(filter armle-v7 x86,$(QNX_CPU)),)
+$(error QNX_CPU=$(QNX_CPU): armle-v7 or x86)
+endif
+ifeq ($(QNX_CPU),x86)
+BUILD_DIR ?= build/x86
+endif
 BUILD_DIR ?= build
 # Always absolute: dependency files name their targets as built, and a
 # relative and an absolute spelling of one object never match (dev32's kit,
@@ -62,7 +71,7 @@ export BUILD_DIR DIST_DIR MANAGER_VERSION MANAGER_SEQUENCE MANAGER_COMPAT
 export MANAGER_SIGNING_KEY MANAGER_PUBLIC_KEY APPS_PUBLIC_KEY CARGO NBT_INSTALLER_DIR
 export INSTALLER_TARGET_DIR
 
-.PHONY: all host release installer-release test clean simulator run-simulator qnx qnx-plugin qnx-x86-plugin qnx-capture qnx-runner qnx-check vm-test test-apps selftest-apps selftest-host selftest-vm-test plugin-resources windows-kit kit check-cxx check-static-init stack-report pre-commit format fuzz FORCE tsan
+.PHONY: all host release installer-release test clean simulator run-simulator qnx qnx-plugin qnx-capture qnx-runner qnx-check vm-test test-apps selftest-apps selftest-host selftest-vm-test plugin-resources windows-kit kit check-cxx check-static-init stack-report pre-commit format fuzz FORCE tsan
 all: release
 
 # The whole kit procedure from a clean commit: QNX checks, kit, copy to the
@@ -183,7 +192,8 @@ $(LVGL_DIR)/lvgl.h:
 
 # LVGL itself, built by the SDK (libnbt-lvgl, its NEON blending on the car).
 SDK_LIB = $(BUILD_DIR)/sdk/lib
-SDK_MAKE = $(MAKE) --no-print-directory -C "$(NBT_SDK_DIR)" BUILD_DIR=$(BUILD_DIR)/sdk QNX_ENV="$(QNX_ENV)"
+SDK_MAKE = $(MAKE) --no-print-directory -C "$(NBT_SDK_DIR)" BUILD_DIR=$(BUILD_DIR)/sdk QNX_ENV="$(QNX_ENV)" \
+	QNX_CPU=$(QNX_CPU)
 $(SDK_LIB)/libnbt-lvgl-host.a: $(LVGL_DEPS) FORCE
 	+$(SDK_MAKE) $@
 $(SDK_LIB)/libnbt-lvgl-qnx-sdp.a: $(LVGL_DEPS) FORCE
@@ -485,17 +495,36 @@ QCC ?= qcc
 QNX_SCREEN_LIBDIR ?=
 RHMI_LIBDIR ?=
 export QCC QNX_SCREEN_LIBDIR RHMI_LIBDIR
-QNX_VARIANT = -Vgcc_ntoarmv7le_gpp
+# By QNX_CPU: qcc's variants, the binutils' prefix, the flags only ARM takes and the link flags.
+# The PluginApp library lives in HmiMain3D, so it takes that process's C++ library: libstdc++ on
+# Evo, Dinkum's libcpp-ne on the original NBT, whose loader is only known to read DT_HASH (its
+# libraries carry no other).
+ifeq ($(QNX_CPU),x86)
+QNX_C_VARIANT = -Vgcc_ntox86
+QNX_TOOLS = ntox86
+QNX_PLUGIN_VARIANT = $(QNX_C_VARIANT)_cpp-ne
+# (binutils 2.19 has no BMI2, nor has the Atom: zstd's run-time choice of it is left out.)
+QNX_ZSTD_CPU = -DDYNAMIC_BMI2=0
+QNX_LDFLAGS = -Wl,--hash-style=both
+PLUGIN_RESOURCE_FLAGS = --original-nbt
+else
+QNX_C_VARIANT = -Vgcc_ntoarmv7le
+QNX_TOOLS = ntoarmv7
+QNX_NEON = -Wc,-mfpu=neon
+QNX_ZSTD_CPU = $(QNX_NEON) -Wc,-mno-unaligned-access
+QNX_PLUGIN_VARIANT = $(QNX_VARIANT)
+endif
+QNX_VARIANT = $(QNX_C_VARIANT)_gpp
 # qcc passes gcc options it does not know only through -Wc. It pipes the
 # compiler's output, so -auxbase-strip puts each .su file beside its object
 # (stack-report) instead of in the current directory.
 QNX_LVGL_CPPFLAGS = -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE -I$(NBT_SDK_DIR)/ui/lvgl -Wc,-isystem,$(LVGL_DIR)
 QNX_CXXFLAGS = $(QNX_VARIANT) -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -fstack-protector-all -fstack-usage -Wc,-auxbase-strip,$@ -O2 -D_QNX_SOURCE -Wc,-Wall -Wc,-Wextra -Wc,-Werror -Iinclude -Wc,-idirafter,$(NBT_SDK_DIR)/include $(QNX_LVGL_CPPFLAGS) -Wc,-isystem,$(ZSTD_DIR)
-QNX_AR ?= ntoarmv7-ar
-QNX_READELF ?= ntoarmv7-readelf
-QNX_NM ?= ntoarmv7-nm
-QNX_SIZE ?= ntoarmv7-size
-QNX_STRIP ?= ntoarmv7-strip
+QNX_AR ?= $(QNX_TOOLS)-ar
+QNX_READELF ?= $(QNX_TOOLS)-readelf
+QNX_NM ?= $(QNX_TOOLS)-nm
+QNX_SIZE ?= $(QNX_TOOLS)-size
+QNX_STRIP ?= $(QNX_TOOLS)-strip
 # QNX binaries are linked here with their symbols, to read crash addresses;
 # the stripped copies in BUILD_DIR are the ones packaged and shipped.
 QNX_UNSTRIPPED = $(BUILD_DIR)/qnx-unstripped
@@ -514,14 +543,14 @@ $(OBJ_DIR)/qnx/%.o: %.cpp $(call stamp,qnx)
 	@mkdir -p $(dir $@)
 	$(QCC) $(QNX_CXXFLAGS) $(QNX_DEPFLAGS) -c $< -o $@
 
-QNX_C_COMPILE = $(QCC) -O2 -Vgcc_ntoarmv7le -D_QNX_SOURCE -Wc,-std=c99 -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fstack-protector-all -Iinclude
-# LVGL with NEON (lv_conf.h: its blending), the same calling convention as the
-# rest (softfp); gcc 4.8 does not vectorise on its own at -O2.
-QNX_LVGL_COMPILE = $(QCC) -O2 -Vgcc_ntoarmv7le -Wc,-mfpu=neon -D_QNX_SOURCE -Wc,-std=c99 -fstack-protector-all -w $(QNX_LVGL_CPPFLAGS)
+QNX_C_COMPILE = $(QCC) -O2 $(QNX_C_VARIANT) -D_QNX_SOURCE -Wc,-std=c99 -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fstack-protector-all -Iinclude
+# LVGL with NEON on ARM (lv_conf.h: its blending), the same calling convention as
+# the rest (softfp); gcc 4.8 does not vectorise on its own at -O2.
+QNX_LVGL_COMPILE = $(QCC) -O2 $(QNX_C_VARIANT) $(QNX_NEON) -D_QNX_SOURCE -Wc,-std=c99 -fstack-protector-all -w $(QNX_LVGL_CPPFLAGS)
 
-# zstd with NEON: its 8- and 16-byte copies are vld1/vst1 on bytes, which the
-# car's strict alignment allows (other unaligned reads stay byte loads).
-QNX_ZSTD_COMPILE = $(QCC) -O2 -Vgcc_ntoarmv7le -Wc,-mfpu=neon -Wc,-mno-unaligned-access -D_QNX_SOURCE -Wc,-std=c99 -fstack-protector-all -w $(ZSTD_DEFS)
+# zstd with NEON on ARM: its 8- and 16-byte copies are vld1/vst1 on bytes, which
+# the car's strict alignment allows (other unaligned reads stay byte loads).
+QNX_ZSTD_COMPILE = $(QCC) -O2 $(QNX_C_VARIANT) $(QNX_ZSTD_CPU) -D_QNX_SOURCE -Wc,-std=c99 -fstack-protector-all -w $(ZSTD_DEFS)
 
 $(OBJ_DIR)/qnx/zstd/%.o: $(ZSTD_DIR)/%.c $(ZSTD_DIR)/zstd.h $(call stamp,qnx)
 	@mkdir -p $(dir $@)
@@ -551,14 +580,14 @@ $(OBJ_DIR)/qnx/apps/manager/main-versioned.o: apps/manager/main.cpp $(BUILD_DIR)
 	@mkdir -p $(dir $@)
 	$(QCC) $(QNX_CXXFLAGS) $(if $(MANAGER_VERSION),'-DNBT_MANAGER_VERSION="$(MANAGER_VERSION)"') $(QNX_DEPFLAGS) -c $< -o $@
 
-qnx: $(QNX_LIBS) $(QNX_TARGET)/armle-v7/lib/libusbdi.a $(GUI_LVGL_QNX_LIBS) $(OBJ_DIR)/qnx/apps/managerd/main.o $(OBJ_DIR)/qnx/apps/manager/launcher.o $(OBJ_DIR)/qnx/apps/manager/main-versioned.o $(OBJ_DIR)/qnx/tools/verify_release.o $(OBJ_DIR)/qnx/apps/most-monitor/main.o | $(BUILD_DIR)
+qnx: $(QNX_LIBS) $(QNX_TARGET)/$(QNX_CPU)/lib/libusbdi.a $(GUI_LVGL_QNX_LIBS) $(OBJ_DIR)/qnx/apps/managerd/main.o $(OBJ_DIR)/qnx/apps/manager/launcher.o $(OBJ_DIR)/qnx/apps/manager/main-versioned.o $(OBJ_DIR)/qnx/tools/verify_release.o $(OBJ_DIR)/qnx/apps/most-monitor/main.o | $(BUILD_DIR)
 	test -n "$(QNX_SCREEN_LIBDIR)"
 	mkdir -p $(QNX_UNSTRIPPED)
-	$(QCC) $(QNX_VARIANT) -lang-c++ $(OBJ_DIR)/qnx/apps/managerd/main.o $(QNX_LIBS) $(QNX_TARGET)/armle-v7/lib/libusbdi.a -lcrypto -lz -lsocket -o $(QNX_UNSTRIPPED)/nbt-managerd-qnx
-	$(QCC) $(QNX_VARIANT) -lang-c++ $(OBJ_DIR)/qnx/apps/manager/launcher.o $(QNX_LIBS) -lcrypto -lz -o $(QNX_UNSTRIPPED)/nbt-manager-launcher
-	$(QCC) $(QNX_VARIANT) -lang-c++ $(OBJ_DIR)/qnx/apps/manager/main-versioned.o $(QNX_LIBS) $(QNX_TARGET)/armle-v7/lib/libusbdi.a $(GUI_LVGL_QNX_LIBS) -L$(QNX_SCREEN_LIBDIR) -lscreen -lcrypto -lsocket -lm -o $(QNX_UNSTRIPPED)/nbt-manager-gui
-	$(QCC) $(QNX_VARIANT) -lang-c++ $(OBJ_DIR)/qnx/tools/verify_release.o $(QNX_LIBS) -lcrypto -o $(QNX_UNSTRIPPED)/nbt-verify-release-qnx
-	$(QCC) $(QNX_VARIANT) -lang-c++ $(OBJ_DIR)/qnx/apps/most-monitor/main.o $(QNX_LIBS) -lsocket -lcrypto -o $(QNX_UNSTRIPPED)/most-monitor-qnx
+	$(QCC) $(QNX_VARIANT) $(QNX_LDFLAGS) -lang-c++ $(OBJ_DIR)/qnx/apps/managerd/main.o $(QNX_LIBS) $(QNX_TARGET)/$(QNX_CPU)/lib/libusbdi.a -lcrypto -lz -lsocket -o $(QNX_UNSTRIPPED)/nbt-managerd-qnx
+	$(QCC) $(QNX_VARIANT) $(QNX_LDFLAGS) -lang-c++ $(OBJ_DIR)/qnx/apps/manager/launcher.o $(QNX_LIBS) -lcrypto -lz -o $(QNX_UNSTRIPPED)/nbt-manager-launcher
+	$(QCC) $(QNX_VARIANT) $(QNX_LDFLAGS) -lang-c++ $(OBJ_DIR)/qnx/apps/manager/main-versioned.o $(QNX_LIBS) $(QNX_TARGET)/$(QNX_CPU)/lib/libusbdi.a $(GUI_LVGL_QNX_LIBS) -L$(QNX_SCREEN_LIBDIR) -lscreen -lcrypto -lsocket -lm -o $(QNX_UNSTRIPPED)/nbt-manager-gui
+	$(QCC) $(QNX_VARIANT) $(QNX_LDFLAGS) -lang-c++ $(OBJ_DIR)/qnx/tools/verify_release.o $(QNX_LIBS) -lcrypto -o $(QNX_UNSTRIPPED)/nbt-verify-release-qnx
+	$(QCC) $(QNX_VARIANT) $(QNX_LDFLAGS) -lang-c++ $(OBJ_DIR)/qnx/apps/most-monitor/main.o $(QNX_LIBS) -lsocket -lcrypto -o $(QNX_UNSTRIPPED)/most-monitor-qnx
 	for name in $(QNX_EXECUTABLES); do $(QNX_STRIP) -o $(BUILD_DIR)/$$name $(QNX_UNSTRIPPED)/$$name || exit 1; done
 	cp $(OBJ_DIR)/qnx/src/gui/worker_client.o $(BUILD_DIR)/client-qnx.o
 	cp $(OBJ_DIR)/qnx/src/launcher/slot_state.o $(BUILD_DIR)/manager-state-qnx.o
@@ -569,7 +598,7 @@ qnx: $(QNX_LIBS) $(QNX_TARGET)/armle-v7/lib/libusbdi.a $(GUI_LVGL_QNX_LIBS) $(OB
 
 qnx-capture: | $(BUILD_DIR)
 	mkdir -p $(QNX_UNSTRIPPED)
-	$(QCC) -O2 -Vgcc_ntoarmv7le -D_QNX_SOURCE -DNBT_CAPTURE_OBSERVER=0 -Wc,-std=c99 -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -shared -Iinclude -Wl,-soname,libnbt-capture.so -Wl,-z,defs -Wl,--exclude-libs,ALL -o $(QNX_UNSTRIPPED)/libnbt-capture.so src/capture/control.c src/capture/classifier.c src/capture/route.c src/capture/key.c src/capture/shim_env.c src/capture/shim_diag.c src/capture/back.c src/capture/shim_key.c src/capture/shim_back.c src/capture/shim.c
+	$(QCC) -O2 $(QNX_C_VARIANT) -D_QNX_SOURCE -DNBT_CAPTURE_OBSERVER=0 -Wc,-std=c99 -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -shared -Iinclude -Wl,-soname,libnbt-capture.so -Wl,-z,defs -Wl,--exclude-libs,ALL $(QNX_LDFLAGS) -o $(QNX_UNSTRIPPED)/libnbt-capture.so src/capture/control.c src/capture/classifier.c src/capture/route.c src/capture/key.c src/capture/shim_env.c src/capture/shim_diag.c src/capture/back.c src/capture/shim_key.c src/capture/shim_back.c src/capture/shim.c
 	$(QNX_STRIP) -o $(BUILD_DIR)/libnbt-capture.so $(QNX_UNSTRIPPED)/libnbt-capture.so
 
 # nbt-runner, the release's runner component (NBTRLS3, docs/manager-release.md),
@@ -597,7 +626,7 @@ selftest-vm-test: | $(BUILD_DIR)
 
 qnx-runner: | $(BUILD_DIR)
 	test -n "$(QNX_ENV)" -a -n "$(QNX_SCREEN_LIBDIR)"
-	$(MAKE) -C "$(NBT_SDK_DIR)" BUILD_DIR=$(BUILD_DIR)/sdk QNX_ENV="$(QNX_ENV)" \
+	$(MAKE) -C "$(NBT_SDK_DIR)" BUILD_DIR=$(BUILD_DIR)/sdk QNX_ENV="$(QNX_ENV)" QNX_CPU=$(QNX_CPU) \
 		QNX_SCREEN_LIBDIR="$(QNX_SCREEN_LIBDIR)" nbt-runner runner-check
 	mkdir -p $(QNX_UNSTRIPPED)
 	cp $(BUILD_DIR)/sdk/nbt-runner $(QNX_UNSTRIPPED)/nbt-runner
@@ -607,8 +636,10 @@ qnx-runner: | $(BUILD_DIR)
 # The renderer's partial redraws as the car runs them (NEON LVGL), in the QNX
 # 6.5 VM (the SDK's tools/qnx65-vm), which refuses misaligned accesses as the
 # head unit does.
+# (The volume bar it draws holds a Screen window: the VM's libscreen is a stub.)
 $(BUILD_DIR)/redraw-test-qnx: $(OBJ_DIR)/qnx/tests/test_redraw.o $(QNX_LIBS) $(GUI_LVGL_QNX_LIBS)
-	$(QCC) $(QNX_VARIANT) -lang-c++ $^ -lm -o $@
+	test -n "$(QNX_SCREEN_LIBDIR)"
+	$(QCC) $(QNX_VARIANT) $(QNX_LDFLAGS) -lang-c++ $^ -L$(QNX_SCREEN_LIBDIR) -lscreen -lm -o $@
 
 # Each digest the desktop prints, the car's build must print too: the same pixels.
 # Also an application host's start as the car runs it (spawn(): the start pipe
@@ -620,7 +651,7 @@ vm-test: $(BUILD_DIR)/redraw-test-qnx $(BUILD_DIR)/redraw-test $(BUILD_DIR)/spaw
 		-c "redraw-test-qnx" -c "pipe &" -c "waitfor /dev/pipe 4" \
 		-c "spawn-started-probe-qnx /proc/boot/spawn-started-probe-qnx" \
 		"$$@" -x 'redraw-test: OK' -x 'spawn started: OK' $< $(BUILD_DIR)/spawn-started-probe-qnx \
-		$(QNX_TARGET)/armle-v7/sbin/pipe
+		$(QNX_TARGET)/$(QNX_CPU)/sbin/pipe
 
 $(BUILD_DIR)/spawn-started-probe-qnx: $(OBJ_DIR)/qnx/tests/spawn_started_probe.o $(QNX_LIBS)
 	$(QCC) $(QNX_VARIANT) -lang-c++ $^ -lsocket -o $@
@@ -630,7 +661,7 @@ $(BUILD_DIR)/usb-ownership-probe-qnx: $(OBJ_DIR)/qnx/tests/usb_ownership_probe.o
 	$(QCC) $(QNX_VARIANT) -lang-c++ $^ -o $@
 
 $(BUILD_DIR)/phone-usb-lifecycle-probe-qnx: $(OBJ_DIR)/qnx/tests/phone_usb_lifecycle_probe.o $(QNX_LIBS)
-	$(QCC) $(QNX_VARIANT) -lang-c++ $^ $(QNX_TARGET)/armle-v7/lib/libusbdi.a -lsocket -o $@
+	$(QCC) $(QNX_VARIANT) -lang-c++ $^ $(QNX_TARGET)/$(QNX_CPU)/lib/libusbdi.a -lsocket -o $@
 
 .PHONY: vm-usb-test
 vm-usb-test: $(BUILD_DIR)/usb-ownership-probe-qnx $(BUILD_DIR)/phone-usb-lifecycle-probe-qnx
@@ -638,12 +669,15 @@ vm-usb-test: $(BUILD_DIR)/usb-ownership-probe-qnx $(BUILD_DIR)/phone-usb-lifecyc
 		-c "pipe &" -c "waitfor /dev/pipe 4" \
 		-c "usb-ownership-probe-qnx" -c "usb-ownership-probe-qnx" \
 		-c "phone-usb-lifecycle-probe-qnx" -x 'Manager USB lifecycle: PASS' \
-		-x 'USB ownership: PASS' $^ $(QNX_TARGET)/armle-v7/sbin/pipe
+		-x 'USB ownership: PASS' $^ $(QNX_TARGET)/$(QNX_CPU)/sbin/pipe
 
+# (The test applications are built for Evo only: the applications' toolchain is ARM's.)
 qnx-check: qnx qnx-plugin qnx-capture qnx-runner $(BUILD_DIR)/usb-ownership-probe-qnx $(BUILD_DIR)/phone-usb-lifecycle-probe-qnx
+ifneq ($(QNX_CPU),x86)
 	+$(MAKE) test-apps
 	+$(MAKE) selftest-apps
-	QNX_READELF="$(QNX_READELF)" QNX_NM="$(QNX_NM)" QNX_SIZE="$(QNX_SIZE)" python3 tools/check_qnx_artifacts.py
+endif
+	QNX_CPU=$(QNX_CPU) QNX_READELF="$(QNX_READELF)" QNX_NM="$(QNX_NM)" QNX_SIZE="$(QNX_SIZE)" python3 tools/check_qnx_artifacts.py
 
 # The text database the manager writes once App shortcut names are applied
 # (nbt/model/plugin_texts.hpp), for the tests: with none assigned it is the
@@ -651,43 +685,29 @@ qnx-check: qnx qnx-plugin qnx-capture qnx-runner $(BUILD_DIR)/usb-ownership-prob
 $(BUILD_DIR)/plugin-texts: $(OBJ_DIR)/host/tools/plugin_texts.o $(OBJ_DIR)/host/src/model/plugin_texts.o $(OBJ_DIR)/host/src/model/plugin_texts_name.o
 	$(CXX) $(CXXFLAGS) -o $@ $^ -lz
 
+# The original NBT's manifest and menu XML are Evo's, rewritten (make_resources.py --original-nbt).
 plugin-resources: | $(BUILD_DIR)
 	mkdir -p $(BUILD_DIR)/NbtManager
-	python3 plugin/make_resources.py $(BUILD_DIR)/NbtManager
 	cp plugin/NbtManager.manifest plugin/NbtManager.xml $(BUILD_DIR)/NbtManager/
+	python3 plugin/make_resources.py $(PLUGIN_RESOURCE_FLAGS) $(BUILD_DIR)/NbtManager
 
 # The PluginApp library (plugin/README.md): its own sources and the parts of src/ it shares with
-# the manager, in link order. Built for each head unit: NBT Evo (qnx-plugin, ARM) and the original
-# NBT (qnx-x86-plugin, x86: docs/original-nbt.md), against that unit's framework libraries.
+# the manager, in link order, against the unit's framework libraries (RHMI_LIBDIR).
 PLUGIN_SOURCES = plugin/plugin.cpp plugin/launcher_spawn.cpp plugin/phone_runtime.cpp plugin/phone_car_values.cpp plugin/phone_display.cpp plugin/focus_events.cpp plugin/hmi_threads.cpp plugin/car_language.cpp plugin/car_data.cpp plugin/shortcut.cpp plugin/entry_guard.cpp plugin/hmi_key.cpp plugin/app_hold_poll.cpp plugin/app_return_poll.cpp plugin/focus_loss_poll.cpp
 PLUGIN_SHARED_CXX = src/gui/phone_wake.cpp src/gui/phone_layer.cpp src/gui/shortcut_record.cpp src/gui/car_language.cpp src/gui/car_data_relay.cpp src/sdk/bridge_hold.cpp src/model/cds_policy.cpp src/model/net_policy.cpp src/gui/hmi_hold.cpp src/gui/hmi_focus.cpp src/gui/app_hold.cpp src/gui/app_return.cpp src/gui/focus_loss.cpp src/gui/focus_sender.cpp src/log/log.cpp
 PLUGIN_SHARED_C = src/capture/control.c src/capture/diag.c
 PLUGIN_CXXFLAGS = -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -Iinclude
 PLUGIN_CFLAGS = -O2 -D_QNX_SOURCE -Wc,-std=c99 -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude
-# The original NBT's loader is only known to read DT_HASH (BMW's own plugins carry no other).
-PLUGIN_X86_LDFLAGS = -Wl,--hash-style=both
-RHMI_X86_LIBDIR ?=
-QNX_X86_BUILD_DIR = $(BUILD_DIR)/x86
-
-# $(call plugin_build,C++ variant,C variant,framework libraries,objects,unstripped,strip,stripped,link flags)
-define plugin_build
-test -f "$(3)/libAppFramework.A.so"
-test -f "$(3)/libCoreFramework.A.so"
-mkdir -p $(4) $(dir $(5)) $(dir $(7))
-for src in $(PLUGIN_SHARED_CXX); do $(QCC) $(1) $(PLUGIN_CXXFLAGS) -c $$src -o $(4)/$$(basename $$src .cpp).o || exit 1; done
-for src in $(PLUGIN_SHARED_C); do $(QCC) $(2) $(PLUGIN_CFLAGS) -c $$src -o $(4)/$$(basename $$src .c).o || exit 1; done
-$(QCC) $(1) -D_QNX_SOURCE -O2 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fno-exceptions -fno-rtti -shared -Iinclude -Wl,-soname,libNbtManager.so -o $(5) $(PLUGIN_SOURCES) $(foreach src,$(PLUGIN_SHARED_CXX) $(PLUGIN_SHARED_C),$(4)/$(basename $(notdir $(src))).o) $(3)/libAppFramework.A.so $(3)/libCoreFramework.A.so -Wl,--allow-shlib-undefined -Wl,-z,defs -Wl,--exclude-libs,ALL $(8) -lang-c++
-$(6) -o $(7) $(5)
-endef
+PLUGIN_OBJ_DIR = $(BUILD_DIR)/plugin-obj
 
 qnx-plugin: plugin-resources
-	$(call plugin_build,$(QNX_VARIANT),-Vgcc_ntoarmv7le,$(RHMI_LIBDIR),$(BUILD_DIR)/plugin-obj,$(QNX_UNSTRIPPED)/libNbtManager.so,$(QNX_STRIP),$(BUILD_DIR)/NbtManager/libNbtManager.so,)
-
-# The original NBT has QNX's Dinkum C++ library (libcpp-ne), as BMW's plugins use, not libstdc++.
-qnx-x86-plugin:
-	mkdir -p $(QNX_X86_BUILD_DIR)/NbtManager
-	python3 plugin/make_resources.py --original-nbt $(QNX_X86_BUILD_DIR)/NbtManager
-	$(call plugin_build,-Vgcc_ntox86_cpp-ne,-Vgcc_ntox86,$(RHMI_X86_LIBDIR),$(QNX_X86_BUILD_DIR)/plugin-obj,$(QNX_X86_BUILD_DIR)/qnx-unstripped/libNbtManager.so,ntox86-strip,$(QNX_X86_BUILD_DIR)/NbtManager/libNbtManager.so,$(PLUGIN_X86_LDFLAGS))
+	test -f "$(RHMI_LIBDIR)/libAppFramework.A.so"
+	test -f "$(RHMI_LIBDIR)/libCoreFramework.A.so"
+	mkdir -p $(PLUGIN_OBJ_DIR) $(QNX_UNSTRIPPED)
+	for src in $(PLUGIN_SHARED_CXX); do $(QCC) $(QNX_PLUGIN_VARIANT) $(PLUGIN_CXXFLAGS) -c $$src -o $(PLUGIN_OBJ_DIR)/$$(basename $$src .cpp).o || exit 1; done
+	for src in $(PLUGIN_SHARED_C); do $(QCC) $(QNX_C_VARIANT) $(PLUGIN_CFLAGS) -c $$src -o $(PLUGIN_OBJ_DIR)/$$(basename $$src .c).o || exit 1; done
+	$(QCC) $(QNX_PLUGIN_VARIANT) -D_QNX_SOURCE -O2 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fno-exceptions -fno-rtti -shared -Iinclude -Wl,-soname,libNbtManager.so -o $(QNX_UNSTRIPPED)/libNbtManager.so $(PLUGIN_SOURCES) $(foreach src,$(PLUGIN_SHARED_CXX) $(PLUGIN_SHARED_C),$(PLUGIN_OBJ_DIR)/$(basename $(notdir $(src))).o) $(RHMI_LIBDIR)/libAppFramework.A.so $(RHMI_LIBDIR)/libCoreFramework.A.so -Wl,--allow-shlib-undefined -Wl,-z,defs -Wl,--exclude-libs,ALL $(QNX_LDFLAGS) -lang-c++
+	$(QNX_STRIP) -o $(BUILD_DIR)/NbtManager/libNbtManager.so $(QNX_UNSTRIPPED)/libNbtManager.so
 
 DEPS = $(shell find $(OBJ_DIR) -name '*.d' 2>/dev/null)
 -include $(DEPS)

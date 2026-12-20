@@ -218,7 +218,8 @@ This builds the worker, launcher, GUI, the iDrive plugin and its resources
 dynamic dependencies and that every imported C++ symbol exists in QNX 6.5's
 `libstdc++` (it uses `$QNX_TARGET`'s copy), and builds the kits' test
 application (`make test-apps`). Shipped binaries are stripped; the unstripped
-links stay in `build/qnx-unstripped/`.
+links stay in `build/qnx-unstripped/`. `QNX_CPU=x86` builds the same for the
+original NBT into `build/x86/` (`docs/original-nbt.md`).
 
 **Release.** A manager release is signed with the manager key:
 

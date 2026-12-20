@@ -2,7 +2,8 @@
 # Original NBT (x86)
 
 Work toward running NBT Manager on the original NBT (HU_NBT, builds `NBT_…`,
-`head-unit-builds.md`). Today only the PluginApp library builds for it.
+`head-unit-builds.md`). Its QNX programs, PluginApp library, capture shim
+and `nbt-runner` build for it; only the plugin runs there yet.
 
 ## Rule: one platform
 
@@ -56,25 +57,64 @@ HmiMain3D of an NBT build loads the plugin about 110 s after boot (no
 acceleration): constructor, the four handlers, `onInit` answers 1. App Manager
 shows under Multimedia with its icon; shortcuts 1 to 3 stay hidden with
 nothing assigned, as on Evo. Pressing App Manager opens nothing (no manager
-processes for x86 yet); iDrive carries on.
+processes installed); iDrive carries on.
 
 ## Build
 
 ```sh
 source "$QNX_ENV"
-make qnx-x86-plugin RHMI_X86_LIBDIR=/path/to/original-nbt/libraries
+make qnx qnx-plugin qnx-capture qnx-runner qnx-check QNX_CPU=x86 QNX_ENV="$QNX_ENV" \
+  QNX_SCREEN_LIBDIR=/path/to/unit/syslib RHMI_LIBDIR=/path/to/unit/lib
 ```
 
-- Output: `build/x86/NbtManager/` (library, manifest, XML, text and image
-  databases).
-- `RHMI_X86_LIBDIR`: the unit's `libAppFramework.A.so` and
-  `libCoreFramework.A.so`, for linking only.
-- Toolchain: QNX 6.5.0 SP1 with its x86 target (`qcc -Vgcc_ntox86`, binutils
-  `ntox86-*`). Links `libcpp-ne.so.4` and `libc.so.3`, with both DT_HASH and
-  DT_GNU_HASH.
+- `QNX_CPU=x86` (default `armle-v7`, Evo): same sources and rules, output
+  in `build/x86/` unless `BUILD_DIR` is given. Passed on to the SDK
+  (`libs-qnx-sdp`, `nbt-runner`).
+- `QNX_SCREEN_LIBDIR`: the unit's system libraries (`libc.so.3`,
+  `libstdc++.so.6`, `libcpp-ne.so.4`, `libscreen.so.1`, `libcrypto`, `libEGL`,
+  …); `RHMI_LIBDIR`: its `libAppFramework.A.so` and `libCoreFramework.A.so`.
+  Linking only.
+- x86 changes: `qcc -Vgcc_ntox86`, `ntox86-*` binutils, no NEON or alignment
+  flags, zstd without BMI2 (binutils 2.19), every link
+  `-Wl,--hash-style=both` (the loader is only known to read DT_HASH).
+- C++: programs `_gpp`, `libstdc++.so.6` (the unit's has no symbol versions:
+  imports match by name); the plugin `_cpp-ne`, HmiMain3D's `libcpp-ne.so.4`.
+- `qnx-check`: no text relocations, DT_HASH, every import defined by the
+  unit's libraries (`tools/check_qnx_artifacts.py`). The test applications
+  are skipped: the applications' toolchain is ARM only.
+
+- `make vm-test QNX_CPU=x86`: the menu's redraw digests match the desktop's
+  in the SDK's x86 QNX 6.5 VM (`tools/qnx65-vm`, `QNX_CPU=x86`).
+
+## Display (static study, no unit yet)
+
+- NVIDIA compositor `WalServer` (`/dev/WAL`), fixed window ids: HMI 0x100,
+  MAPVIEWER 0x201, BROWSER 0x300-0x331, EARLYVIDEO 0x400, VIDEO 0x41c.
+  Lower z is in front.
+- A client: `kdInitializeNV` (mandatory), EGL display and context,
+  `kdCreateWindow` captioned with its WAL id, `eglCreateWindowSurface`, then
+  visible. `/opt/sys/bin/WalControl` sets visibility, z, size (as
+  `LayerManagerControl` on Evo).
+- The GLES2 driver compiles no GLSL: only NVIDIA shader binaries. Pictures
+  drawn by the CPU (the manager, LVGL, most apps) go through EGL lock-surface.
+- Plan: a KD/EGL window on our own WAL id behind `ScreenWindow`'s seam, WAL
+  placement behind `layer_manager.hpp`; hidden at once for reverse gear and
+  cameras.
 
 ## Not done
 
-Everything past the plugin: the manager's processes for x86, the window (WAL
-layer and EGL in place of QNX Screen), MOST/DSI, the capture shim, the
-installer.
+Everything builds; the plugin ran in an emulator, the menu's drawing in the
+x86 VM. Still Evo-only:
+
+- Display: QNX Screen (`src/gui/screen_window.cpp`) and LayerManager
+  (`src/display/`, `plugin/phone_display.cpp`); the unit needs a WAL layer
+  and EGL.
+- MOST/DSI: BMW's x86 DSI library, its symbols and layouts
+  (`src/most/dsi_client.cpp`, `include/nbt/platform/dsi_abi.hpp`).
+- Capture shim: builds; hooks Evo's `libsys_dsi_base.gpp.so.4` and its
+  layouts (`include/nbt/capture/protocol.h`).
+- Platform checks: ARMv7 required (`src/launcher/bootstrap.cpp`),
+  `qnx6.5-armv7le` in packages and releases (`src/package/`).
+- Paths: `/opt/hmi/ID5`, starter package ids, Connectivity files.
+- Crash lines: no pc/lr on x86 (`src/core/crash.cpp`, SDK `src/log.cpp`).
+- Applications (NBT toolchain, ARM only), the installer.
