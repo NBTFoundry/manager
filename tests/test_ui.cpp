@@ -80,7 +80,7 @@ static int replyUi(UiController *ui, const char *reply, uint64_t now) {
             return -1;
         }
         if (ui->reply(!strcmp(background.command, "PHONE STATUS") ? "PHONE\tnone"
-                      : !strcmp(background.command, "SETUP") ? "SETUP\tcurrent"
+                      : !strcmp(background.command, "SETUP")      ? "SETUP\tcurrent"
                                                              : "STATUS\t0\t-\t-\t-\t0\t-\tIdle",
                       now)) {
             return -1;
