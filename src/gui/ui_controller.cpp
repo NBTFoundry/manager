@@ -290,6 +290,7 @@ int UiController::readInputFd(int fd, bool apply) {
         if (!apply) {
 #if NBT_WAL_DISPLAY
             ignoredBack = ignoredBack || byte == NBT_INPUT_BACK;
+            ignoredMenu = ignoredMenu || byte == NBT_INPUT_HOME;
 #endif
             continue;
         }

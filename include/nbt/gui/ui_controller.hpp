@@ -366,7 +366,8 @@ public:
     char phoneAction[33] = {};
     bool phoneBusy = false; // a phone's transfer or archive under way: no closing for idling
 #if NBT_WAL_DISPLAY
-    bool ignoredBack = false; // readInputFd() read a BACK it did not apply; the session clears it
+    // readInputFd() read a BACK or a MENU it did not apply; the session clears them
+    bool ignoredBack = false, ignoredMenu = false;
 #endif
     char phoneName[33] = {};
     char phoneCode[7] = {};

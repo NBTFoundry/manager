@@ -157,7 +157,7 @@ private:
     bool hidden_; // the manager's own screen is not wanted on the panel
 #if NBT_WAL_DISPLAY
     bool shownBare_ = false; // asked to show with no window to show (showManager())
-    void closeBareOnBack();
+    void closeBare();
 #endif
     char frontApp_[sizeof(UiController::target)] = {}; // the app the phone put the manager over
     bool updating_;

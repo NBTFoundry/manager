@@ -277,6 +277,19 @@ class CarScreenTests(unittest.TestCase):
         self.assertLess(text.index("input back"), text.index("back with no window: closing"))
         self.assertIn("exit (closed by the user), status 0", text)
 
+    def test_menu_closes_a_manager_shown_with_no_window(self):
+        # iDrive on the entry's state takes MENU only at times (the HU_NBT emulator: once in
+        # two): the manager leaves as with a window, iDrive then back on its list.
+        self.assertEqual(self.launcher("--display-disable"), (0, "DISPLAY off"))
+        process, _ = test_manager_gui.ManagerGuiTests.run_with_controller(
+            self, None, ([0, 0, 1, 0, 0, 0, 0], [0] * 7, [1, 0, 0, 0, 0, 0, 0]))
+        self.assertEqual(process.wait(timeout=10), 0)
+        text = self.debug.read_text()
+        self.assertIn("input menu (ignored: hidden)", text)
+        self.assertLess(text.index("input menu"), text.index("menu with no window: closing"))
+        self.assertNotIn("back with no window", text)
+        self.assertIn("exit (closed by the user), status 0", text)
+
     def test_the_screen_check_answers_the_phone_at_once(self):
         # The plugin's open from the phone (launcher --screen-check): a camera or a video
         # visible, or no z for the menu, is busy; an unreadable table is unknown.

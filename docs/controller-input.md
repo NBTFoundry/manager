@@ -87,7 +87,9 @@ classes (`src/most/dsi_functions.cpp`, unit profile `dsiFunctions`):
   every key as well. The focus hold keeps the knob, pushes and press inert
   (blank state 14) and holds 14 again after BACK pops it to 15; the manager
   handles that BACK itself. OPTION, MENU and the hard keys reach iDrive, which
-  takes the screen: the manager steps aside.
+  takes the screen: the manager steps aside. iDrive takes MENU on that state
+  only at times (emulator): the manager leaves on MENU itself, with or
+  without a window.
 - Closing: event 51 returns iDrive to native state 617, the Multimedia list
   holding the entry (`plugin/make_resources.py --original-nbt`; Evo's XML
   keeps 20). Each unit's HMI generation rules

@@ -172,7 +172,7 @@ int GuiSession::stepWorkerAndUi() {
             deadlineMs_ = nowMs_ + kIdleMs;
         }
 #if NBT_WAL_DISPLAY
-        closeBareOnBack();
+        closeBare();
 #endif
     }
     if (gamepad_.poll(ui_, nowMs_, live)) {
