@@ -5,6 +5,7 @@ gives back, manager/display, and the launcher's switches."""
 import os
 from pathlib import Path
 import socket
+import struct
 import subprocess
 import tempfile
 import time
@@ -135,6 +136,45 @@ class CarScreenTests(unittest.TestCase):
         self.assertLess(wal.index("4752 visible 1"), hidden)
         self.assertIn("zorder 4752 4752", wal[hidden:])
         self.assertEqual(self.lines(self.kd)[-1], CLEAN)
+
+    def test_camera_changes_while_open_hide_then_recheck_before_return(self):
+        events = Path(self.tmp.name) / "events"
+        events.touch()
+
+        def notice(change):
+            line = f"[wal::WalServerInterface::processEventChanged:42] {change}".encode() + b"\0"
+            words = (len(line) + 3) // 4
+            with events.open("ab") as out:
+                out.write(struct.pack("<III", words << 16 | 8, 0, 0) + line.ljust(words * 4, b"\0"))
+
+        process = self.start(NBT_TEST_WAL_EVENTS=str(events))
+        self.wait_for(lambda: "4752 visible 1" in self.lines(self.wal))
+        notice("visibility changed 768=BROWSER: 0 => 1")
+        time.sleep(1.3)
+        self.assertEqual(self.lines(self.wal).count("info"), 1)
+        self.table.write_text(table_text([(0x100, 5, True), (0x41d, 6, True)]))
+        notice("visibility changed 1053=VIDEO: 0 => 1")
+        self.wait_for(lambda: "4752 visible 0" in self.lines(self.wal))
+        self.wait_for(lambda: self.lines(self.wal).count("info") >= 2)
+        self.assertLess(self.lines(self.wal).index("4752 visible 0"), self.lines(self.wal).index("info", 1))
+        self.table.write_text(table_text([(0x100, 5, True), (0x41d, 6, False)]))
+        notice("visibility changed 1053=VIDEO: 1 => 0")
+        self.wait_for(lambda: self.lines(self.wal).count("info") >= 3)
+        self.assertEqual(self.lines(self.wal).count("4752 visible 1"), 1)
+        self.table.write_text(table_text([(0x100, 9, True), (0x41d, 6, False)]))
+        notice("zorder changed 256: 5 => 9")
+        self.wait_for(lambda: self.lines(self.wal).count("4752 visible 1") == 2)
+        self.assertEqual(self.lines(self.wal)[-2:], ["zorder 4752 8", "4752 visible 1"])
+        process.terminate()
+        self.assertEqual(process.wait(timeout=10), 0)
+
+    def test_partial_or_malformed_camera_table_cannot_authorize_display(self):
+        self.table.write_text(table_text(TABLE).replace("Is visible: no", "Is visible: unknown"))
+        process = self.start()
+        self.wait_for(lambda: "incomplete WalControl" in self.debug.read_text())
+        self.assertNotIn("4752 visible 1", self.lines(self.wal))
+        process.terminate()
+        process.wait(timeout=10)
 
     def test_a_visible_camera_keeps_the_menu_hidden(self):
         self.table.write_text(table_text([(0x100, 5, True), (0x41c, 2, True)]))

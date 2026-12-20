@@ -6,6 +6,7 @@
 #include "nbt/gamepad/service.hpp"
 #include "nbt/gamepad/shared_state.hpp"
 #include "nbt/gui/gamepad_input.hpp"
+#include "nbt/platform/unit.hpp"
 #include "nbt/util.h"
 #include <assert.h>
 #include <fcntl.h>
@@ -749,6 +750,9 @@ static int relay(const char *descriptor, const char *shared, const char *family,
     return 0;
 }
 int main(int argc, char **argv) {
+    if (!nbt::platform::selectUnitFromEnvironment()) {
+        return 2;
+    }
     if (argc == 5 && !strcmp(argv[1], "--serve")) {
         return serve(argv[2], argv[3], argv[4]);
     }

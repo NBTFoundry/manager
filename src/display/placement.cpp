@@ -3,6 +3,7 @@
 
 #include "nbt/display/layer_manager.hpp"
 #include "nbt/log.h"
+#include "wal_layer.hpp"
 
 #include <errno.h>
 
@@ -36,10 +37,10 @@ void Placement::place(int surface, uint64_t nowMs) {
 }
 
 Placement::State Placement::service(uint64_t nowMs) {
-    if ((state_ != Waiting && state_ != OnPanel) || nowMs < nextMs_) {
+    if ((state_ != Waiting && !placed()) || nowMs < nextMs_) {
         return state_;
     }
-    if (state_ == OnPanel) {
+    if (placed()) {
         // Android Auto can take the layer without iDrive's focus moving, and a
         // closed window takes its surface with it: input must stop either way.
         // A crashed application's surface stays in the render order after its
@@ -47,7 +48,17 @@ Placement::State Placement::service(uint64_t nowMs) {
         // is checked too: twice in a row, as one failed query must not count.
         nextMs_ = nowMs + kCheckMs;
         unbound_ = surfaceBound(surface_) ? 0 : unbound_ + 1;
-        if (holds(surface_) == 0 || unbound_ >= 2) {
+        const int held = holds(surface_);
+#if NBT_WAL_DISPLAY
+        if (walScreen() && wal::covered() && unbound_ < 2) {
+            state_ = Covered;
+            return state_;
+        }
+        if (state_ == Covered && held == 1) {
+            state_ = OnPanel;
+        }
+#endif
+        if (held == 0 || unbound_ >= 2) {
             state_ = Lost;
             nbt_logf("surface %d: %s", surface_,
                      unbound_ >= 2 ? "its window is gone" : "no longer on the panel");

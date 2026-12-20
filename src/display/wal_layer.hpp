@@ -38,6 +38,10 @@ void logTable(const Table &table);
 /* `WalControl` with up to three arguments; its exit status, or -1. */
 int control(const char *a, const char *b = NULL, const char *c = NULL);
 
+// 1 for a relevant change, 0 for none, -1 to fall back to a table read.
+int eventsChanged(unsigned watched);
+void closeEvents();
+bool covered();
 bool surfaceBound(int surface);
 int holds(int surface);
 core::Status show(int surface, int *replaced, int overlay);

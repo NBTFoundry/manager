@@ -102,7 +102,9 @@ else
     $L --open >/dev/null 2>&1 &
     OPEN=$!
     I=0
-    while [ -n "$(slay -p nbt-manager-launcher 2>/dev/null)" ]; do
+    # The child may still be between fork and exec. Looking up its program
+    # name here can miss it and skip the timed shutdown altogether.
+    while kill -0 "$OPEN" 2>/dev/null; do
         I=$((I + 1))
         [ $I -le 40 ] || fail "open: still running after 40 s"
         [ $I != 15 ] || slay -s TERM gui >/dev/null 2>&1

@@ -2,6 +2,8 @@
 #ifndef NBT_DISPLAY_PLACEMENT_HPP
 #define NBT_DISPLAY_PLACEMENT_HPP
 
+#include "nbt/display/wal.hpp"
+
 #include <stdint.h>
 
 namespace nbt {
@@ -11,12 +13,13 @@ namespace display {
  * once LayerManager has made it (within 10 s), then checked once a second.
  * The caller places only while the plugin holds iDrive on its inert state.
  *
+ * Covered: temporarily hidden on WAL. Keep checking while iDrive holds focus.
  * Failed: never made, or show() refused (Android Auto has the panel).
  * Lost: it was on the panel and no longer is (another surface took the
  * layer, or its window closed). Both are final until the next place(). */
 class Placement {
 public:
-    enum State { Off, Waiting, OnPanel, Failed, Lost };
+    enum State { Off, Waiting, OnPanel, Failed, Lost, Covered };
 
     Placement();
     ~Placement();
@@ -39,13 +42,22 @@ public:
         return placedMs_;
     }
     bool active(int surface) const { // placed, on the panel or on its way
-        return surface_ == surface && (state_ == Waiting || state_ == OnPanel);
+        return surface_ == surface && (state_ == Waiting || placed());
     }
     bool onPanel(int surface) const {
         return surface_ == surface && state_ == OnPanel;
     }
 
 private:
+    bool placed() const {
+#if NBT_WAL_DISPLAY
+        if (state_ == Covered) {
+            return true;
+        }
+#endif
+        return state_ == OnPanel;
+    }
+
     Placement(const Placement &);
     Placement &operator=(const Placement &);
 

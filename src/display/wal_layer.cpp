@@ -3,8 +3,7 @@
  * (nbt/display/wal.hpp). A window of ours is shown only when WalServer's table, read at that
  * moment, shows neither the camera's nor a video's window and leaves a z between them and
  * iDrive's (a lower z is in front): just in front of iDrive, behind every video window. While
- * shown, its z is put back every few seconds (iDrive renumbers its own); the camera taking the
- * screen later reaches the manager as iDrive's focus leaving it, which hides it (restore()). */
+ * shown, WalServer notices trigger a new check, including when iDrive retains focus. */
 #include "wal_layer.hpp"
 
 #if NBT_WAL_DISPLAY
@@ -25,12 +24,12 @@ namespace {
 
 const int kOurs[] = {kManagerSurface, kAppSurface, kVolumeSurface};
 const unsigned kOursCount = sizeof(kOurs) / sizeof(kOurs[0]);
-const uint64_t kZAgainMs = 2000, kLookMs = 1000;
+const uint64_t kRefreshMs = 15000, kLookMs = 1000;
 
 int opened[kOursCount]; // windows of this process, by surface number (0: none)
 int shownSurface = 0;   // shown by this process, until restore()
-long shownZ = -1;       // the z it was given
-uint64_t zAgainMs = 0;  // when its z is put back next
+bool hidden = false;    // yielded to a video until a fresh table allows a return
+uint64_t refreshMs = 0; // backstop for lost notices
 uint64_t lookedMs = 0;  // the last table read for another process's window
 unsigned lookedFor = 0, lookedFound = 0;
 
@@ -70,6 +69,10 @@ void walClosed(int surface) {
 namespace wal {
 
 bool surfaceBound(int surface) {
+    // The alpha overlay is memory-only on WAL. Never query WalServer for it.
+    if (surface == kVolumeSurface) {
+        return false;
+    }
     for (unsigned i = 0; i < kOursCount; ++i) {
         if (opened[i] == surface) {
             return true;
@@ -91,36 +94,9 @@ bool surfaceBound(int surface) {
     return id && lookedFound == id;
 }
 
-int holds(int surface) {
-    if (!shownSurface) {
-        return -1; // this process showed nothing: no answer
-    }
-    if (surface != shownSurface) {
-        return 0;
-    }
-    const uint64_t at = now();
-    if (at >= zAgainMs) { // iDrive renumbers its windows' z: ours again just in front of it
-        char id[16], z[24];
-        text(app::kd::wal_id(surface), id, sizeof(id));
-        snprintf(z, sizeof(z), "%ld", shownZ);
-        (void)control("zorder", id, z);
-        zAgainMs = at + kZAgainMs;
-    }
-    return 1;
-}
-
-core::Status show(int surface, int *replaced, int overlay) {
-    (void)overlay; // no overlay window on this unit
-    const unsigned id = app::kd::wal_id(surface);
-    Table table;
-    char why[160] = "";
-    if (!id || !readTable(table, why, sizeof(why))) {
-        nbt_logf("WAL: not shown: %s", id ? why : "no WAL id");
-        return core::Status::error(EBUSY, "the screen's windows could not be read");
-    }
-    logTable(table);
+static core::Status position(const Table &table, long &z, long &behind) {
     const unsigned videos[] = {kEarlyVideo, kVideo, kVideoRear};
-    long behind = -1; // the largest z of a video window: ours must be larger (further back)
+    behind = -1; // the largest z of a video window: ours must be larger (further back)
     for (unsigned i = 0; i < 3; ++i) {
         const Window *video = table.find(videos[i]);
         if (video && video->visible) {
@@ -129,11 +105,107 @@ core::Status show(int surface, int *replaced, int overlay) {
         behind = video && video->z > behind ? video->z : behind;
     }
     const Window *hmi = table.find(kHmi);
-    const long z = hmi && hmi->z > 0 ? hmi->z - 1 : -1;
+    z = hmi && hmi->z > 0 ? hmi->z - 1 : -1;
     if (z < 0 || z <= behind) {
         nbt_logf("WAL: no z behind the videos (z %ld or more) and in front of iDrive (z %ld)",
                  behind + 1, hmi ? hmi->z : -1L);
         return core::Status::error(EBUSY, "no place behind the camera and in front of iDrive");
+    }
+    return core::Status();
+}
+
+bool covered() {
+    return hidden;
+}
+
+// The gamepad watcher runs in another process. Its answer comes from the actual
+// visible window, never from this process's last show(). A failed read drops focus.
+static int otherHolds(unsigned id, uint64_t at) {
+    static unsigned owner = 0;
+    static uint64_t until = 0;
+    if (!id) {
+        return 0;
+    }
+    if (eventsChanged(id) || !at || at >= until) {
+        Table table;
+        char why[160] = "";
+        long z, behind;
+        owner = 0;
+        until = at + kLookMs;
+        if (readTable(table, why, sizeof(why)) && position(table, z, behind).ok() &&
+            eventsChanged(id) <= 0) {
+            const Window *w = table.find(id);
+            if (w && w->visible && w->z > behind && w->z <= z) {
+                owner = id;
+                until = at + kRefreshMs;
+            }
+        }
+    }
+    return owner == id ? 1 : 0;
+}
+
+int holds(int surface) {
+    const uint64_t at = now();
+    const unsigned id = app::kd::wal_id(surface);
+    if (!shownSurface) {
+        return otherHolds(id, at);
+    }
+    if (surface != shownSurface) {
+        return 0;
+    }
+    const int event = eventsChanged(0);
+    if (!event && at && at < refreshMs) {
+        return hidden ? 0 : 1;
+    }
+    char window[16], order[24], why[160] = "";
+    text(id, window, sizeof(window));
+    // Hide before a potentially slow table query on a camera or stacking change.
+    if (event > 0 && !hidden) {
+        if (control(window, "visible", "0")) {
+            return 0;
+        }
+        hidden = true;
+    }
+    Table table;
+    long z, behind;
+    refreshMs = at + kLookMs;
+    if (!readTable(table, why, sizeof(why)) || !position(table, z, behind).ok() ||
+        eventsChanged(0) > 0) {
+        if (!hidden && control(window, "visible", "0")) {
+            return 0;
+        }
+        hidden = true;
+        return 0;
+    }
+    snprintf(order, sizeof(order), "%ld", z);
+    if (control("zorder", window, order) || (hidden && control(window, "visible", "1"))) {
+        (void)control(window, "visible", "0");
+        hidden = false; // Lost: the caller restores iDrive
+        return 0;
+    }
+    hidden = false;
+    refreshMs = at + kRefreshMs;
+    return 1;
+}
+
+core::Status show(int surface, int *replaced, int overlay) {
+    (void)overlay; // no overlay window on this unit
+    const unsigned id = app::kd::wal_id(surface);
+    (void)eventsChanged(0); // follow changes from before the initial snapshot
+    Table table;
+    char why[160] = "";
+    if (!id || !readTable(table, why, sizeof(why))) {
+        nbt_logf("WAL: not shown: %s", id ? why : "no WAL id");
+        return core::Status::error(EBUSY, "the screen's windows could not be read");
+    }
+    logTable(table);
+    long z, behind;
+    const core::Status place = position(table, z, behind);
+    if (eventsChanged(0) > 0) {
+        return core::Status::error(EBUSY, "the display changed during the window check");
+    }
+    if (!place.ok()) {
+        return place;
     }
     char idText[16], zText[24];
     text(id, idText, sizeof(idText));
@@ -144,13 +216,13 @@ core::Status show(int surface, int *replaced, int overlay) {
         (void)control(other, "visible", "0");
     }
     shownSurface = surface;
-    shownZ = z;
-    zAgainMs = now() + kZAgainMs;
+    hidden = false;
+    refreshMs = now() + kRefreshMs;
     if (control("zorder", idText, zText) != 0 || control(idText, "visible", "1") != 0) {
         (void)restore();
         return core::Status::error(EIO, "WalControl refused");
     }
-    nbt_logf("WAL: 0x%x shown at z %ld (iDrive's %ld, videos' at most %ld)", id, z, hmi->z, behind);
+    nbt_logf("WAL: 0x%x shown at z %ld (iDrive's %ld, videos' at most %ld)", id, z, z + 1, behind);
     if (replaced) {
         *replaced = 256;
     }
@@ -173,7 +245,8 @@ bool restore() {
     }
     const bool had = shownSurface != 0;
     shownSurface = 0;
-    shownZ = -1;
+    hidden = false;
+    closeEvents();
     return had;
 }
 

@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # Original NBT (x86)
 
-Work toward running NBT Manager on the original NBT (HU_NBT, builds `NBT_…`,
+NBT Manager on the original NBT (HU_NBT, builds `NBT_…`,
 `head-unit-builds.md`). Its QNX programs, PluginApp library, capture shim
-and `nbt-runner` build for it; the manager runs there without a window yet.
+and `nbt-runner` build for it. The car-screen menu uses WAL.
 
 ## Rule: one platform
 
@@ -41,7 +41,7 @@ builds are Evo; host tests (`NBT_TEST_PLATFORM=ID`) and
   is skipped, "not on this unit"; no test applications in an x86 release.
 - No capture shim on the original NBT (no `starter.cfg` in its profile): an
   x86 release carries none.
-- No QNX Screen: the GUI runs without a window (below).
+- The GUI uses a KD window on WAL and can fall back to headless operation.
 - MOST through BMW's C DSI functions (`libsys_dsi_base.so.2`), to
   `MOSTSubSystemIntel.DSYSMOSTServer` 4.4: controller, car data and the rest
   as on Evo (`controller-input.md`, Original NBT).
@@ -109,8 +109,8 @@ make qnx qnx-plugin qnx-capture qnx-runner qnx-check QNX_CPU=x86 QNX_ENV="$QNX_E
 - C++: programs `_gpp`, `libstdc++.so.6` (the unit's has no symbol versions:
   imports match by name); the plugin `_cpp-ne`, HmiMain3D's `libcpp-ne.so.4`.
 - `qnx-check`: no text relocations, DT_HASH, every import defined by the
-  unit's libraries (`tools/check_qnx_artifacts.py`). The test applications
-  are skipped: the applications' toolchain is ARM only.
+  unit's libraries (`tools/check_qnx_artifacts.py`). The bundled test applications
+  are skipped on x86.
 
 - `make vm-test QNX_CPU=x86`: the menu's redraw digests match the desktop's
   in the SDK's x86 QNX 6.5 VM (`tools/qnx65-vm`, `QNX_CPU=x86`).
@@ -157,8 +157,14 @@ On by default; not yet run on a unit. No QNX Screen there (its
     and iDrive's 0x100 (lower is in front): z = iDrive's - 1, which must be
     above every video window's. Then `zorder <id> <z>`, `<id> visible 1`.
     The table is logged (`WAL windows:`).
-  - While shown: z put back every 2 s (`holds`). The camera starting later
-    reaches the manager as iDrive's focus leaving it: hidden then.
+  - While shown, the GUI checks WalServer notices in `/dev/slog` once a second.
+    A camera, video or iDrive stacking change hides our window before reading
+    a fresh table. It stays hidden until that table permits a return. A lost
+    reader falls back to table queries. A 15 s refresh covers missed notices.
+    The gamepad relay checks the application's visible window and video order
+    in its own process. It drops input when a query fails.
+  - These checks are best effort. Notice delivery, timing and layer IDs still
+    need verification on a head unit. Test with the car parked.
   - `restore`: `<id> visible 0` for 0x1290, 0x1291, 0x1292, z put back; the
     launcher runs it after every GUI end. 0x100 is never touched.
 - Safety, automatic: every KD/EGL call under a deadline (open 4 s, each frame
@@ -182,6 +188,18 @@ On by default; not yet run on a unit. No QNX Screen there (its
   sloginfo).
 - For a unit: a lockable window config, `WalControl info`'s lines and z
   values, a free z between the videos and iDrive, how long `sloginfo` takes.
+
+### Limits of the display integration
+
+- **Open from phone** needs the plugin to confirm iDrive has the panel to
+  itself. Its probe uses Evo's LayerManagerControl and returns busy on the
+  original NBT. Open App Manager under Multimedia first to approve a request.
+  Pairing from the desktop installer does not need this probe.
+- The ordinary `show` surface uses WAL. Apps using `hold` with `panel`, such
+  as Android Auto, also need composition of separate picture, overlay and
+  favourites surfaces. PanelComposer has no WAL implementation. The volume
+  overlay also stays off. These surfaces need separate sizing, transparency
+  and focus tests before enabling them.
 
 ## Display probe
 

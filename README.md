@@ -29,8 +29,8 @@ written with the [SDK](https://github.com/NBTFoundry/sdk) and added from a
 paired phone or the desktop installer; every install is confirmed by the driver
 on the car.
 
-**Supported head units:** BMW NBT Evo (iDrive 6, QNX 6.5 on ARMv7). Support for
-the earlier NBT may come later.
+**Supported head units:** BMW NBT Evo (iDrive 6, QNX 6.5 on ARMv7). The earlier
+[original NBT](docs/original-nbt.md) (x86) is in beta testing.
 
 Part of [NBTFoundry](https://github.com/NBTFoundry):
 [mobile-app](https://github.com/NBTFoundry/mobile-app) (phone app) ·

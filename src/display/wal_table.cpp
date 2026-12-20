@@ -31,7 +31,8 @@ const unsigned kLogMs = 8000; // sloginfo on a car can take seconds
 
 struct Reader {
     Table *table;
-    long pid;      // WalControl's: its start line opens the block that counts
+    long pid; // WalControl's: its start line opens the block that counts
+    bool invalid, haveZ, haveVisibility;
     bool counting; // after that line
     char line[256];
     size_t used;
@@ -42,12 +43,22 @@ const char *after(const char *line, const char *key) {
     return at ? at + strlen(key) : NULL;
 }
 
-bool yes(const char *value) {
+bool number(const char *value, long &out) {
+    char *end = NULL;
+    errno = 0;
+    out = strtol(value, &end, 0);
+    return end != value && !errno && out >= 0 && out <= 0x7fffffffL &&
+           end[strspn(end, " \t\r")] == 0;
+}
+
+bool visibility(const char *value, bool &visible) {
     while (*value == ' ') {
         ++value;
     }
-    return !strncmp(value, "yes", 3) || !strncmp(value, "true", 4) || !strncmp(value, "1", 1) ||
-           !strncmp(value, "on", 2);
+    visible = !strcmp(value, "yes") || !strcmp(value, "true") || !strcmp(value, "1") ||
+              !strcmp(value, "on");
+    return visible || !strcmp(value, "no") || !strcmp(value, "false") || !strcmp(value, "0") ||
+           !strcmp(value, "off");
 }
 
 void parseLine(Reader &r) {
@@ -57,6 +68,7 @@ void parseLine(Reader &r) {
         const bool ours = pid && strtol(pid, NULL, 10) == r.pid;
         if (ours) {
             r.table->count = 0;
+            r.invalid = r.haveVisibility = r.haveZ = false;
         }
         r.counting = ours || (r.counting && !pid);
         return;
@@ -67,16 +79,24 @@ void parseLine(Reader &r) {
     Table &t = *r.table;
     Window *last = t.count ? &t.windows[t.count - 1] : NULL;
     if ((value = after(r.line, "[wal] Window id:")) != NULL) {
-        if (t.count < static_cast<int>(sizeof(t.windows) / sizeof(t.windows[0]))) {
-            Window &w = t.windows[t.count++];
-            w.id = static_cast<unsigned>(strtoul(value, NULL, 0));
-            w.z = -1;
-            w.visible = false;
+        long id;
+        if ((last && (!r.haveZ || !r.haveVisibility)) ||
+            t.count >= static_cast<int>(sizeof(t.windows) / sizeof(t.windows[0])) ||
+            !number(value, id) || t.find(static_cast<unsigned>(id))) {
+            r.invalid = true;
+            return;
         }
+        Window &w = t.windows[t.count++];
+        w.id = static_cast<unsigned>(id);
+        w.z = -1;
+        w.visible = false;
+        r.haveZ = r.haveVisibility = false;
     } else if (last && (value = after(r.line, "[wal] Z-Order:")) != NULL) {
-        last->z = strtol(value, NULL, 0);
+        r.invalid = r.invalid || r.haveZ || !number(value, last->z);
+        r.haveZ = true;
     } else if (last && (value = after(r.line, "[wal] Is visible:")) != NULL) {
-        last->visible = yes(value);
+        r.invalid = r.invalid || r.haveVisibility || !visibility(value, last->visible);
+        r.haveVisibility = true;
     }
 }
 
@@ -84,6 +104,9 @@ void lines(void *context, const char *chunk, size_t size) {
     Reader &r = *static_cast<Reader *>(context);
     for (size_t i = 0; i < size; ++i) {
         if (chunk[i] == '\n') {
+            while (r.used && (r.line[r.used - 1] == '\r' || r.line[r.used - 1] == ' ')) {
+                --r.used;
+            }
             r.line[r.used] = 0;
             parseLine(r);
             r.used = 0;
@@ -153,10 +176,17 @@ bool readTable(Table &table, char *why, size_t size) {
         (void)kill(child, SIGKILL);
     }
     int status = 0;
-    while (waitpid(child, &status, 0) < 0 && errno == EINTR) {
-    }
+    pid_t waited;
+    do {
+        waited = waitpid(child, &status, 0);
+    } while (waited < 0 && errno == EINTR);
     if (!whole) {
         snprintf(why, size, "sloginfo took longer than %u ms", kLogMs);
+        return false;
+    }
+    if (waited != child || r.invalid || (table.count && (!r.haveZ || !r.haveVisibility)) ||
+        !WIFEXITED(status) || WEXITSTATUS(status)) {
+        snprintf(why, size, "incomplete WalControl window table");
         return false;
     }
     if (!table.count) {
