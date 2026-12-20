@@ -43,6 +43,13 @@ int UiController::reply(const char *replyText, uint64_t nowMs) {
         }
         appMenu.reconcile(*this);
         queued = R_RUNNING;
+        if (startAfterList && !strcmp(launching, target)) { // Open on an install's result
+            const size_t i = appIndex(target);
+            queued = i < appCount ? R_START : R_RUNNING; // on the list now: started
+            focus = i < appCount ? appMenu.positionOf(i, appCount) : focus;
+            launching[0] = i < appCount ? launching[0] : 0;
+        }
+        startAfterList = false;
         return 0;
     case R_RUNNING:
         if (ReplyParser::isError(replyText)) {
@@ -61,6 +68,10 @@ int UiController::reply(const char *replyText, uint64_t nowMs) {
         }
         if (focus >= itemCount()) {
             focus = itemCount() - 1;
+        }
+        if (listStale && !queued && nowMs >= listReloadMs) { // installed since the last LIST
+            listReloadMs = nowMs <= UINT64_MAX - kStaleListMs ? nowMs + kStaleListMs : nowMs;
+            queued = R_LIST;
         }
         if (screen == Apps && !queued && !holding) {
             // SETUP first, so a manager on trial shows its check at once, the
@@ -269,7 +280,8 @@ void UiController::pump(WorkerChannel &channel) {
                 return;
             }
         }
-        nbt_logf("worker request %.*s failed", static_cast<int>(strcspn(command, " ")), command);
+        nbt_logf("worker request %.*s failed%s", static_cast<int>(strcspn(command, " ")), command,
+                 ok ? ": its reply not understood" : "");
         channel.stop(); // a failed or garbled reply ends the channel, as it did the client
         requestFailed();
         return;

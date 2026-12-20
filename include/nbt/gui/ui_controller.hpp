@@ -35,6 +35,7 @@ static const unsigned kLaunchShowMs = 250; // a start from the list shows its wa
 static const unsigned kPairingUsbMs = 300000;
 static const unsigned kResultCloseMs = 8000; // an install's result closes by itself
 static const unsigned kToastMs = 2600;
+static const unsigned kStaleListMs = 5000; // LIST again for an unlisted application
 static const size_t kVersionMax = 23;
 static const size_t kShortcutEntries = 3; // iDrive's App shortcut entries (NBT_SHORTCUTS)
 /* An installed candidate counts as healthy after NBT_HEALTHY_MS ready. */
@@ -332,6 +333,11 @@ public:
     int handover;
     int appRun = 0;             // the handed-over application: 1 started, 2 seen running, 3 ended
     bool targetRunning = false; // the last RUNNING listed `target`
+    // The last RUNNING named an application the last LIST did not have (installed
+    // since): not a protocol error, the list is read again (crash-intake #36).
+    bool listStale = false;
+    uint64_t listReloadMs = 0;   // ...not again before
+    bool startAfterList = false; // Open on an install's result: LIST, then START `target`
     // This application starts, from the list or by an App shortcut the manager
     // opened for: its icon, "Starting <app>..." and a spinner instead of the
     // list, until it starts (shortcut_ui.hpp).

@@ -13,6 +13,10 @@ public:
     static bool samePackage(const WorkerStatus &a, const WorkerStatus &b);
     static int parseStatus(const char *reply, WorkerStatus &status);
     static int parseApps(UiController &ui, const char *reply);
+    /* RUNNING. An application the last LIST lacks is left out, not an error: the
+     * self test's (bundled), or one installed since, which sets ui.listStale so
+     * the list is read again (crash-intake #36: Open on an install's result, the
+     * GUI ended as the new application ran). Same for SERVICES, without the flag. */
     static int parseRunning(UiController &ui, const char *reply);
     /* SERVICES: the applications whose service runs (docs/service-bridge.md). */
     static int parseServices(UiController &ui, const char *reply);

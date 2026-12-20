@@ -631,7 +631,8 @@ static void test_service_rows(void) {
     exchange(&ui, "RUNNING status", "RUNNING\t0");
     CHECK(!strcmp(view(&ui).items[0], "demo") &&
           !strcmp(view(&ui).items[1], "test  (service running)"));
-    CHECK(nbt::gui::ReplyParser::parseServices(ui, "SERVICES\t1\tother") == -1);
+    /* One the last LIST lacks (installed since) is left out, the others kept. */
+    CHECK(nbt::gui::ReplyParser::parseServices(ui, "SERVICES\t2\tother\ttest") == 0);
     CHECK(nbt::gui::ReplyParser::parseServices(ui, "SERVICES\t1\ttest|x") == -1);
     CHECK(nbt::gui::ReplyParser::parseServices(ui, "SERVICES\t2\ttest\ttest") == -1);
     CHECK(ui.service[1] && !ui.service[0]);
@@ -773,6 +774,64 @@ static void test_application_on_the_panel_ends(void) {
     now += nbt::gui::kPollMs;
     exchange(&ui, "RUNNING status", "RUNNING\t0");
     CHECK(!ui.takeAppEnded());
+}
+
+/* crash-intake #36: Open on an install's result started the new application
+ * before the list had it. The next RUNNING named it, the GUI took that for a
+ * protocol error, stopped its worker channel and ended (status 1, stage
+ * closing.done (run.worker)). Open now reads the list first, as OK does, and a
+ * RUNNING naming an application the last LIST lacks reads it again. */
+static void test_open_after_install(void) {
+    UiController ui;
+    loaded(&ui, "APPS\t1\tother", "RUNNING\t0");
+    open_session(&ui, "SESSION lo 0", "SESSION\t127.0.0.1:4567");
+    exchange(&ui, "STATUS", "STATUS\t1\t-\t-\t-\t0\t-\tReady for upload");
+    poll_status(&ui,
+                "STATUS\t2\tfresh\t-\tv1\t1\t" DIGEST_A "\tPackage verified; approve in iDrive");
+    press(&ui, nbt::gui::KeyUp, 1);
+    press(&ui, nbt::gui::KeySelect, 1);
+    exchange(&ui, "APPROVE " DIGEST_A " normal", "OK installing");
+    poll_status(&ui, "STATUS\t4\tfresh\tv1\t-\t0\t-\tApplication installed");
+    CHECK(ui.screen == nbt::gui::Result && ui.resultCanLaunch());
+    press(&ui, nbt::gui::KeyUp, 1);
+    press(&ui, nbt::gui::KeySelect, 1); // Open
+    CHECK(ui.screen == nbt::gui::Apps && !strcmp(ui.launching, "fresh"));
+    exchange(&ui, "LIST", "APPS\t2\tother\tfresh");
+    CHECK(ui.queued == nbt::gui::R_START && !strcmp(ui.launching, "fresh") &&
+          !strcmp(ui.apps[ui.appMenu.appAt(ui.focus, ui.appCount)], "fresh"));
+    exchange(&ui, "START fresh", "OK screen");
+    CHECK(ui.takeHandover());
+    now += nbt::gui::kPollMs;
+    exchange(&ui, "RUNNING status", "RUNNING\t1\tfresh");
+    CHECK(!ui.fatal && ui.screen == nbt::gui::Apps && ui.running[1] && !ui.listStale);
+
+    /* The car's sequence before the fix: started from the result, the list
+     * without it. RUNNING naming it is no error: the list is read again, at
+     * most once in kStaleListMs while it stays unlisted. */
+    UiController car;
+    loaded(&car, "APPS\t1\tother", "RUNNING\t0");
+    car.queued = nbt::gui::R_START;
+    strcpy(car.target, "fresh");
+    exchange(&car, "START fresh", "OK screen");
+    CHECK(car.takeHandover());
+    now += nbt::gui::kPollMs;
+    exchange(&car, "RUNNING status", "RUNNING\t1\tfresh");
+    CHECK(!car.fatal && car.screen == nbt::gui::Apps && car.listStale && car.targetRunning &&
+          car.queued == nbt::gui::R_LIST);
+    exchange(&car, "LIST", "APPS\t1\tother"); // still without it
+    exchange(&car, "RUNNING status", "RUNNING\t2\tfresh\tother");
+    CHECK(!car.fatal && car.listStale && car.running[0] && car.queued != nbt::gui::R_LIST);
+    now += nbt::gui::kStaleListMs;
+    exchange(&car, "RUNNING status", "RUNNING\t1\tfresh");
+    CHECK(!car.fatal && car.queued == nbt::gui::R_LIST);
+    exchange(&car, "LIST", "APPS\t2\tother\tfresh");
+    exchange(&car, "RUNNING status", "RUNNING\t1\tfresh");
+    CHECK(!car.fatal && !car.listStale && car.running[1] && car.queued != nbt::gui::R_LIST);
+    /* Malformed is still fatal: a listed application twice, a bad name. */
+    now += nbt::gui::kPollMs;
+    Request request;
+    CHECK(car.nextRequest(now, request) == 1 && !strcmp(request.command, "RUNNING status"));
+    CHECK(car.reply("RUNNING\t3\tfresh\tnew\tfresh", now) == -1 && car.fatal);
 }
 
 /* An App shortcut's application starting (shortcut_ui.hpp): "Starting
@@ -2373,12 +2432,12 @@ static void test_malformed_replies(void) {
                                   "ERR Bad",
                                   "APPS\t99999999999999999999",
                                   "APPS\t1\ttest\t"};
-    static const char *runnings[] = {"RUNNING\t1\tother",
-                                     "RUNNING\t2\ttest\ttest",
+    // An application the last LIST lacks is no error (test_open_after_install).
+    static const char *runnings[] = {"RUNNING\t2\ttest\ttest",
                                      "RUNNING\t1",
                                      "RUNNING\t0\ttest",
                                      "RUNNING",
-                                     "RUNNING\t3\tdemo\ttest\tx",
+                                     "RUNNING\t3\tdemo\ttest\tdemo",
                                      "RUNNING\t1\tTest",
                                      "APPS\t0",
                                      "OK",
@@ -3210,9 +3269,10 @@ static void test_polish_behaviors(void) {
           !strcmp(v.hint, "Closes automatically \xC2\xB7 Turn to keep open"));
     press(&installUi, nbt::gui::KeyUp, 1);
     CHECK(installUi.focus == 1);
-    press(&installUi, nbt::gui::KeySelect, 1);
-    CHECK(installUi.screen == nbt::gui::Apps && installUi.queued == nbt::gui::R_START &&
-          !strcmp(installUi.target, "fresh") && !strcmp(installUi.launching, "fresh"));
+    press(&installUi, nbt::gui::KeySelect, 1); // the list first (test_open_after_install)
+    CHECK(installUi.screen == nbt::gui::Apps && installUi.queued == nbt::gui::R_LIST &&
+          installUi.startAfterList && !strcmp(installUi.target, "fresh") &&
+          !strcmp(installUi.launching, "fresh"));
 }
 
 int main(void) {
@@ -3229,6 +3289,7 @@ int main(void) {
     test_uninstall();
     test_new_application();
     test_application_on_the_panel_ends();
+    test_open_after_install();
     test_shortcut_launch_screen();
     test_install_flow();
     test_upload_progress();

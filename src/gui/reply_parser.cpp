@@ -141,11 +141,9 @@ bool ReplyParser::samePackage(const WorkerStatus &a, const WorkerStatus &b) {
 
 int ReplyParser::parseStatus(const char *reply, WorkerStatus &s) {
     char copy[kReplyMax], *f[11];
-    // The ninth field, the developer key's name, came with developer keys; the
-    // tenth, `perm:<hex>:<hex>`, with permissions (docs/permissions.md); the
-    // eleventh, `run:<index>:<total>`, with update runs, or `batch:<count>`
-    // (a batch's review) and `batch:<count>:<installed>` (its end) with update
-    // batches (PROTOCOL.md), or `recv:<received>:<count>` while a batch arrives.
+    // Field 9, the developer key's name, came with developer keys; 10, `perm:<hex>:<hex>`, with
+    // permissions (docs/permissions.md); 11 with update runs (`run:<index>:<total>`), batches
+    // (`batch:<count>`, `batch:<count>:<installed>`: PROTOCOL.md) or `recv:<received>:<count>`.
     const bool eleven = reply && !split(copy, reply, f, 11);
     unsigned runIndex = 0, runTotal = 0, batchTotal = 0, batchInstalled = 0, recvDone = 0,
              recvTotal = 0;
@@ -273,7 +271,7 @@ int ReplyParser::parseApps(UiController &ui, const char *reply) {
 
 // RUNNING ("<app>|<status>" or "<app>") or SERVICES (`status` NULL): each app once.
 static int parseAppSet(UiController &ui, const char *reply, const char *head, unsigned char *flags,
-                       char (*status)[kAppStatusMax + 1]) {
+                       char (*status)[kAppStatusMax + 1], bool *unlisted) {
     char copy[kReplyMax], *f[kFieldsMax];
     unsigned char set[kAppsMax] = {};
     char text[kAppsMax][kAppStatusMax + 1] = {};
@@ -281,12 +279,13 @@ static int parseAppSet(UiController &ui, const char *reply, const char *head, un
     if (parseNames(reply, head, copy, f, &count)) {
         return -1;
     }
-    bool target = false; // RUNNING also lists the self test's applications, never listed
+    bool target = false, other = false; // one the last LIST lacks: left out (reply_parser.hpp)
     for (size_t i = 0; i < count; ++i) {
         const char *value = entry(f[i + 2], status ? kAppStatusMax : 0);
         target = target || (value && !strcmp(f[i + 2], ui.target));
         const size_t j = value ? ui.appIndex(f[i + 2]) : ui.appCount;
-        if (j == ui.appCount && value && nbt_app_bundled(f[i + 2])) {
+        if (j == ui.appCount && value) {
+            other = other || !nbt_app_bundled(f[i + 2]);
             continue;
         }
         if (j == ui.appCount || set[j]) {
@@ -299,14 +298,15 @@ static int parseAppSet(UiController &ui, const char *reply, const char *head, un
     if (status) { // RUNNING
         memcpy(status, text, sizeof(text));
         ui.targetRunning = target;
+        *unlisted = other;
     }
     return 0;
 }
 int ReplyParser::parseRunning(UiController &ui, const char *reply) {
-    return parseAppSet(ui, reply, "RUNNING", ui.running, ui.appStatus);
+    return parseAppSet(ui, reply, "RUNNING", ui.running, ui.appStatus, &ui.listStale);
 }
 int ReplyParser::parseServices(UiController &ui, const char *reply) {
-    return parseAppSet(ui, reply, "SERVICES", ui.service, NULL);
+    return parseAppSet(ui, reply, "SERVICES", ui.service, NULL, NULL);
 }
 
 // No credential in the session reply: the QR contains Wi-Fi details only.

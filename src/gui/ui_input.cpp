@@ -209,7 +209,8 @@ int UiController::press(Key key) {
             strcpy(launching, openApp);
             launchMs = clockMs;
             launchSinceMs = clockMs + kLaunchShowMs;
-            queued = R_START;
+            queued = R_LIST; // the list with it first, as after OK (crash-intake #36)
+            startAfterList = true;
             message[0] = 0;
             return 1;
         }
