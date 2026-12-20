@@ -15,6 +15,12 @@ struct Unit {
     const char *hmiRoot;        // iDrive's folder whose Plugins/NbtManager is the plugin
     const char *hmiPartition;   // remounted writable around a plugin write; NULL: writable
     const char *starterCfg;     // iDrive's start-up file the capture shim edits; NULL: no shim
+    /* The manager's window: a QNX Screen window that LayerManager places. False: none yet
+     * (NVIDIA OpenKODE/WAL, docs/original-nbt.md): the GUI runs without one. */
+    bool qnxScreen;
+    /* BMW's DSI client library (MOST: controller, car data, Wi-Fi Direct group), the paths
+     * tried in order, NULL-terminated; empty: no MOST yet, every MOST feature off. */
+    const char *const *dsiLibraries;
 };
 
 extern const Unit kEvo;
@@ -30,6 +36,11 @@ void selectUnit(const Unit &unit);
 /* Host tools (nbt-verify, nbt-verify-release): a leading `--platform ID`
  * selects that unit and leaves argv; false when ID is no unit's. */
 bool selectUnitOption(int &argc, char **&argv);
+#endif
+#ifdef NBT_TESTING
+/* Test builds of the manager's programs: NBT_TEST_PLATFORM=ID acts as that unit;
+ * false when ID is no unit's. */
+bool selectUnitFromEnvironment();
 #endif
 
 } // namespace platform

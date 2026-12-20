@@ -28,6 +28,72 @@ enum {
     NBT_SCREEN_FORMAT_RGBX8888 = 9
 };
 
+#if defined(__QNX__) && defined(__X86__)
+/* The original NBT has no QNX Screen (NVIDIA OpenKODE/WAL, docs/original-nbt.md): its
+ * programs link no libscreen. ScreenWindow opens no window there (platform::Unit::qnxScreen);
+ * these fail as a missing Screen would, should anything call them. */
+static inline int nbt_screen_none(const void *unused) {
+    (void)unused;
+    return -1;
+}
+static inline int screen_create_context(nbt_screen_context *context, int flags) {
+    (void)flags;
+    return nbt_screen_none(context);
+}
+static inline int screen_destroy_context(nbt_screen_context context) {
+    return nbt_screen_none(context);
+}
+static inline int screen_create_window(nbt_screen_window *window, nbt_screen_context context) {
+    (void)context;
+    return nbt_screen_none(window);
+}
+static inline int screen_destroy_window(nbt_screen_window window) {
+    return nbt_screen_none(window);
+}
+static inline int screen_set_window_property_iv(nbt_screen_window window, int property,
+                                                const int *value) {
+    (void)property;
+    (void)value;
+    return nbt_screen_none(window);
+}
+static inline int screen_set_window_property_cv(nbt_screen_window window, int property, int length,
+                                                const char *value) {
+    (void)property;
+    (void)length;
+    (void)value;
+    return nbt_screen_none(window);
+}
+static inline int screen_create_window_buffers(nbt_screen_window window, int count) {
+    (void)count;
+    return nbt_screen_none(window);
+}
+static inline int screen_get_window_property_pv(nbt_screen_window window, int property,
+                                                void **value) {
+    (void)property;
+    (void)value;
+    return nbt_screen_none(window);
+}
+static inline int screen_get_buffer_property_pv(nbt_screen_buffer buffer, int property,
+                                                void **value) {
+    (void)property;
+    (void)value;
+    return nbt_screen_none(buffer);
+}
+static inline int screen_get_buffer_property_iv(nbt_screen_buffer buffer, int property,
+                                                int *value) {
+    (void)property;
+    (void)value;
+    return nbt_screen_none(buffer);
+}
+static inline int screen_post_window(nbt_screen_window window, nbt_screen_buffer buffer, int count,
+                                     const int *rectangles, int flags) {
+    (void)buffer;
+    (void)count;
+    (void)rectangles;
+    (void)flags;
+    return nbt_screen_none(window);
+}
+#else
 int screen_create_context(nbt_screen_context *context, int flags);
 int screen_destroy_context(nbt_screen_context context);
 int screen_create_window(nbt_screen_window *window, nbt_screen_context context);
@@ -41,6 +107,7 @@ int screen_get_buffer_property_pv(nbt_screen_buffer buffer, int property, void *
 int screen_get_buffer_property_iv(nbt_screen_buffer buffer, int property, int *value);
 int screen_post_window(nbt_screen_window window, nbt_screen_buffer buffer, int count,
                        const int *rectangles, int flags);
+#endif
 
 #ifdef __cplusplus
 }

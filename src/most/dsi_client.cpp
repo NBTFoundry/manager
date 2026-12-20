@@ -3,6 +3,7 @@
 
 #include "nbt/log.h"
 #include "nbt/most.h"
+#include "nbt/platform/unit.hpp"
 
 #include <dlfcn.h>
 #include <new>
@@ -33,8 +34,6 @@ using nbt::platform::dsi_abi::kVtableSlots;
 
 const unsigned kRequestType = 0x100;
 const unsigned kRequestCommand = 7;
-const char *const kDefaultLibraries[] = {"/opt/sys/lib/libsys_dsi_colibry.gpp.so.8",
-                                         "/fs/sda0/opt/sys/lib/libsys_dsi_colibry.gpp.so.8", NULL};
 
 nbt::core::StaticMutex startLock = NBT_STATIC_MUTEX_INITIALIZER;
 std::aligned_storage<sizeof(DsiClient), alignof(DsiClient)>::type clientStorage;
@@ -107,14 +106,16 @@ bool DsiClient::attached() {
 }
 
 bool DsiClient::load(const char *path) {
-    for (size_t i = 0; !library_ && (path ? i == 0 : kDefaultLibraries[i] != NULL); ++i) {
-        library_ = dlopen(path ? path : kDefaultLibraries[i], RTLD_NOW | RTLD_LOCAL);
+    const char *const *libraries = platform::unit().dsiLibraries; // empty: no MOST on this unit
+    for (size_t i = 0; !library_ && (path ? i == 0 : libraries[i] != NULL); ++i) {
+        library_ = dlopen(path ? path : libraries[i], RTLD_NOW | RTLD_LOCAL);
     }
-    if (!library_) {
-        nbt_logf("DSI library not loaded");
-        return false;
+    static volatile int toldNone = 0; // a unit without one: said once, not once per client
+    if (!library_ && (path || libraries[0] || !__sync_lock_test_and_set(&toldNone, 1))) {
+        nbt_logf(path || libraries[0] ? "DSI library not loaded"
+                                      : "DSI: none on this unit; MOST features off");
     }
-    return true;
+    return library_ != NULL;
 }
 
 bool DsiClient::resolveSymbols() {

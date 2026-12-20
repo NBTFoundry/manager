@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/core/system.hpp"
+#include "nbt/platform/unit.hpp"
 #include "nbt/process/sandbox_limits.hpp"
 #include "nbt/worker/daemon.hpp"
 #include "nbt/worker/shortcut_dispatch.hpp"
@@ -32,6 +33,11 @@ static int finishWorker(int status) {
 
 int main(int argc, char **argv) {
     const char *root = "/var/opt/nbt-manager";
+#ifdef NBT_TESTING
+    if (!nbt::platform::selectUnitFromEnvironment()) {
+        return 2;
+    }
+#endif
     // Before any setup: what this process changes, the application inherits.
     if (argc >= 2 && !strcmp(argv[1], "--app-exec")) {
         return nbt::process::appExecMain(argc, argv);

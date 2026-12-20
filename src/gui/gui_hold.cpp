@@ -8,6 +8,7 @@
 #include "nbt/gui/ui_renderer.hpp"
 #include "nbt/log.h"
 #include "nbt/most_input.h"
+#include "nbt/platform/unit.hpp"
 #include "nbt/process/touch_channel.hpp"
 
 #include <errno.h>
@@ -98,7 +99,38 @@ bool GuiSession::startShown() const {
     return hidden_ && ui_.launching[0] && panel_.surface() == display::kAppSurface &&
            panel_.active(display::kAppSurface) && !panel_.onPanel(display::kAppSurface);
 }
+// The window's first frame; none on a unit whose screen the manager cannot use yet (the
+// original NBT's): the GUI runs on for the worker, the phone and the update's health check.
+int GuiSession::firstFrame() {
+    if (screen_.headless()) {
+        nbt_logf("no window: this unit's screen (%s) is not supported yet; running without one",
+                 platform::unit().platform);
+        return 0;
+    }
+    nbt_logf("panel %ux%u, the menu drawn at %ux%u", static_cast<unsigned>(screen_.targetWidth()),
+             static_cast<unsigned>(screen_.targetHeight()),
+             static_cast<unsigned>(screen_.frame().width),
+             static_cast<unsigned>(screen_.frame().height));
+    shown_.setLoadingMessage(text(T_STARTING));
+    UiRenderer::invalidate(); // a new frame: drawn whole
+    if (drawUi(shown_)) {     // the first post makes LayerManager create the surface
+        nbt_logf("first frame failed");
+        noteFailure("start.frame");
+        return -1;
+    }
+    (void)volumeOsd_.start(static_cast<int>(screen_.targetWidth()),
+                           static_cast<int>(screen_.targetHeight()));
+    // Hidden, input ignored, until the plugin says iDrive is held on its
+    // inert state: never over iDrive's menus, the camera or a warning.
+    nbt_logf("window ready; shown once iDrive holds its focus");
+    return 0;
+}
 int GuiSession::showManager() {
+    if (screen_.headless()) { // nothing to show: open for the phone as a shown manager is
+        nbt_logf("iDrive shows the manager; no window on this unit yet");
+        deadlineMs_ = deadlineMs_ < nowMs_ + kIdleMs ? nowMs_ + kIdleMs : deadlineMs_;
+        return 0;
+    }
     endTouch();
     ui_.launching[0] = 0; // the list, not a start's wait
     if (ui_.view(view_).ok()) {

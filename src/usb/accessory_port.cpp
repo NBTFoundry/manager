@@ -25,6 +25,7 @@ const uint16_t kGoogle = 0x18d1, kFirstAccessory = 0x2d00, kLastAccessory = 0x2d
 const uint64_t kPresentAtStartMs = 1000;
 
 AccessoryPort *g_port = NULL; // libusbdi's callbacks carry no user pointer
+int g_connectError = 0;       // the last usbd_connect failure logged
 
 void onInsert(usbd_connection *, usbd_device_instance_t *instance) {
     if (g_port) {
@@ -102,10 +103,14 @@ bool AccessoryPort::start(const char *app, int wake, bool phones) {
     usbd_connection *connection = NULL;
     const int r = u->connect(&parm, &connection);
     if (r) {
-        nbt_logf("host %s: accessory: usbd_connect failed (%d)", app_, r);
+        if (r != g_connectError) { // each failure once, not each retry (no USB stack: every 2 s)
+            nbt_logf("host %s: accessory: usbd_connect failed (%d)", app_, r);
+        }
+        g_connectError = r;
         g_port = NULL;
         return false;
     }
+    g_connectError = 0;
     pthread_mutex_lock(&mutex_);
     connection_ = connection;
     connectedMs_ = nowMs();

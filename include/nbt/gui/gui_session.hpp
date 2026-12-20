@@ -91,6 +91,7 @@ private:
      * application the phone brought it in front of (front()). */
     bool wantsExit();
     int showManager();
+    int firstFrame();
     bool startShown() const;
     int showHandedOver();
     bool endForUpdate();

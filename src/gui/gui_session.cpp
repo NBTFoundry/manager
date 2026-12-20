@@ -133,22 +133,9 @@ int GuiSession::start(bool &workerStarted) {
         noteFailure("start.screen");
         return -1;
     }
-    nbt_logf("panel %ux%u, the menu drawn at %ux%u", static_cast<unsigned>(screen_.targetWidth()),
-             static_cast<unsigned>(screen_.targetHeight()),
-             static_cast<unsigned>(screen_.frame().width),
-             static_cast<unsigned>(screen_.frame().height));
-    shown_.setLoadingMessage(text(T_STARTING));
-    UiRenderer::invalidate(); // a new frame: drawn whole
-    if (drawUi(shown_)) {     // the first post makes LayerManager create the surface
-        nbt_logf("first frame failed");
-        noteFailure("start.frame");
+    if (firstFrame()) {
         return -1;
     }
-    (void)volumeOsd_.start(static_cast<int>(screen_.targetWidth()),
-                           static_cast<int>(screen_.targetHeight()));
-    // Hidden, input ignored, until the plugin says iDrive is held on its
-    // inert state: never over iDrive's menus, the camera or a warning.
-    nbt_logf("window ready; shown once iDrive holds its focus");
     setStage("start.worker");
     status = startWorker();
     workerStarted = status.ok();

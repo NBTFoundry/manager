@@ -2,6 +2,7 @@
 #include "nbt/gui/screen_window.hpp"
 
 #include "nbt/display/layer_manager.hpp"
+#include "nbt/platform/unit.hpp"
 
 #include <errno.h>
 #include <new>
@@ -13,7 +14,8 @@ namespace gui {
 
 ScreenWindow::ScreenWindow()
     : context_(NULL), window_(NULL), buffers_(), pixels_(), stale_(), bufferCount_(0), canvas_(),
-      frame_(), target_(), scale_(1), offsetX_(0), offsetY_(0), visible_(false), surface_(0) {
+      frame_(), target_(), scale_(1), offsetX_(0), offsetY_(0), visible_(false), headless_(false),
+      surface_(0) {
 }
 
 ScreenWindow::~ScreenWindow() {
@@ -29,6 +31,9 @@ core::Status ScreenWindow::open(int width, int height, int surface, bool alpha, 
     }
     if (width <= 0 || height <= 0 || width > 4096 || height > 4096 || surface < 0) {
         return core::Status::error(EINVAL, "invalid window size");
+    }
+    if (!platform::unit().qnxScreen) {
+        return openHeadless(width, height);
     }
     // A surface window fills the panel, its source and destination regions
     // equal, as NBT-AAD's windows do: LayerManager scaling is unproven on the
@@ -105,6 +110,24 @@ core::Status ScreenWindow::open(int width, int height, int surface, bool alpha, 
     return core::Status();
 }
 
+core::Status ScreenWindow::openHeadless(int width, int height) {
+    frame_.width = static_cast<size_t>(width);
+    frame_.height = static_cast<size_t>(height);
+    frame_.stride = frame_.width * 4;
+    frame_.bytes = frame_.stride * frame_.height;
+    canvas_.reset(new (std::nothrow) unsigned char[frame_.bytes]);
+    if (!canvas_) {
+        frame_ = Frame();
+        return core::Status::error(ENOMEM, "no memory for the window's frame");
+    }
+    memset(canvas_.get(), 0, frame_.bytes);
+    frame_.pixels = canvas_.get();
+    target_.width = frame_.width;
+    target_.height = frame_.height;
+    headless_ = true;
+    return core::Status();
+}
+
 core::Status ScreenWindow::openBuffers(int count) {
     nbt_screen_buffer buffers[2] = {NULL, NULL};
     if (screen_create_window_buffers(window_, count) ||
@@ -163,6 +186,9 @@ void ScreenWindow::copy(const Area &area, unsigned char *pixels) {
 }
 
 core::Status ScreenWindow::post(const Area *changed) {
+    if (headless_ && canvas_) {
+        return core::Status();
+    }
     if (!window_ || !bufferCount_ || !canvas_) {
         return core::Status::error(EBADF, "screen window is closed");
     }
@@ -212,6 +238,10 @@ core::Status ScreenWindow::post(const Area *changed) {
 }
 
 core::Status ScreenWindow::setVisible(bool visible) {
+    if (headless_) {
+        visible_ = visible;
+        return core::Status();
+    }
     if (!window_) {
         return core::Status::error(EBADF, "screen window is closed");
     }
@@ -227,6 +257,7 @@ void ScreenWindow::close() {
     if (window_ && visible_) {
         (void)setVisible(false);
     }
+    headless_ = false;
     surface_ = 0;
     if (window_) {
         (void)screen_destroy_window(window_);

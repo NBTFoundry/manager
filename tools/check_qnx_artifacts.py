@@ -208,6 +208,9 @@ def main():
             errors.append(name + ": expected ET_EXEC")
         libraries = set(needed(path))
         unexpected = libraries - ALLOWED_NEEDED
+        # The original NBT's libscreen lies outside the loader's path (/lib/graphics/tunnelcreek).
+        if CPU == "x86" and "libscreen.so.1" in libraries:
+            unexpected.add("libscreen.so.1 (not on the original NBT's library path)")
         if unexpected:
             errors.append(name + ": unexpected NEEDED " + ", ".join(sorted(unexpected)))
         if any(item.startswith("libcpp") for item in libraries):

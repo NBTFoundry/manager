@@ -803,5 +803,35 @@ while True:
                     os.close(fd)
 
 
+    def test_original_nbt_runs_without_a_window(self):
+        try:
+            left, right = socket.socketpair()
+        except PermissionError:
+            self.skipTest("sandbox blocks local socket traffic")
+        left.close()
+        right.close()
+        debug = self.root / "manager" / "debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        env = dict(self.env, NBT_TEST_PLATFORM="qnx6.5-x86")
+        process = subprocess.Popen([GUI, "--test-root", self.root, "--test-worker", self.worker],
+                                   env=env)
+        self.processes.append(process)
+        # No Screen on that unit: no window, yet up, told to show and still up.
+        self.wait_for(lambda: (self.root / "started").exists() and
+                      "no window on this unit yet" in debug.read_text())
+        time.sleep(0.5)
+        self.assertIsNone(process.poll())
+        text = debug.read_text()
+        self.assertEqual(text.count("no window: this unit's screen (qnx6.5-x86) is not supported"), 1)
+        self.assertLessEqual(text.count("DSI: none on this unit"), 1)
+        self.assertFalse(self.log.exists(), "no Screen call")
+        lm_log = Path(env["NBT_FAKE_LM_LOG"])
+        self.assertFalse(lm_log.exists() and lm_log.read_text().strip(), "no LayerManager call")
+        process.terminate()
+        self.assertEqual(process.wait(timeout=10), 0)
+        self.assertTrue((self.root / "stopped").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

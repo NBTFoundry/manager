@@ -12,6 +12,7 @@
 #include "nbt/log.h"
 #include "nbt/manager_supervisor.h"
 #include "nbt/most_input.h"
+#include "nbt/platform/unit.hpp"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -112,6 +113,11 @@ static int install_signals() {
 int main(int argc, char **argv) {
     const char *root = NULL, *testWorker = NULL;
     int readyFd = -1, leaseFd = -1, slot = -1, workerFd = -1;
+#ifdef NBT_TESTING
+    if (!nbt::platform::selectUnitFromEnvironment()) {
+        return 2;
+    }
+#endif
     if (parse_args(argc, argv, &root, &testWorker, &slot, &readyFd, &leaseFd, &workerFd)) {
         fprintf(stderr, "nbt-manager-gui: invalid arguments\n");
         return 2;

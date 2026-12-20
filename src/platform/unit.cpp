@@ -2,16 +2,35 @@
 #include "nbt/platform/unit.hpp"
 
 #include <stddef.h>
+#include <stdlib.h>
 #include <string.h>
 
 namespace nbt {
 namespace platform {
 
-const Unit kEvo = {"qnx6.5-armv7le",       40,         "NBTevo_",
-                   "/opt/hmi/ID5/data/ro", "/fs/sda0", "/opt/sys/etc/starter.cfg"};
+namespace {
+
+const char *const kEvoDsi[] = {"/opt/sys/lib/libsys_dsi_colibry.gpp.so.8",
+                               "/fs/sda0/opt/sys/lib/libsys_dsi_colibry.gpp.so.8", NULL};
+/* The original NBT's DSI library (libsys_dsi_colibry.so.3, BMW's x86 build) has other
+ * symbols and layouts: none is used until they are checked (docs/original-nbt.md). */
+const char *const kNoDsi[] = {NULL};
+
+} // namespace
+
+const Unit kEvo = {"qnx6.5-armv7le",
+                   40,
+                   "NBTevo_",
+                   "/opt/hmi/ID5/data/ro",
+                   "/fs/sda0",
+                   "/opt/sys/etc/starter.cfg",
+                   true, // QNX Screen
+                   kEvoDsi};
 /* HmiMain3D reads BMW's /opt/hmi/data/ro/Plugins (read-only), then this
  * folder's Plugins, writable; the capture shim hooks Evo's DSI library only. */
-const Unit kOriginalNbt = {"qnx6.5-x86", 3, "NBT_", "/var/opt/hmi/data/rw", NULL, NULL};
+const Unit kOriginalNbt = {"qnx6.5-x86", 3, "NBT_", "/var/opt/hmi/data/rw", NULL, NULL,
+                           false, // no QNX Screen
+                           kNoDsi};
 
 namespace {
 
@@ -60,6 +79,17 @@ bool selectUnitOption(int &argc, char **&argv) {
     argc -= 2;
     argv += 2;
     return true;
+}
+#endif
+
+#ifdef NBT_TESTING
+bool selectUnitFromEnvironment() {
+    const char *platform = getenv("NBT_TEST_PLATFORM");
+    const Unit *chosen = platform ? unitOf(platform) : &unit();
+    if (chosen) {
+        selectUnit(*chosen);
+    }
+    return chosen != NULL;
 }
 #endif
 

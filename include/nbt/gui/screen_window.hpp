@@ -31,7 +31,10 @@ public:
      * shows, and only the manager GUI puts a surface on the panel
      * (display::Placement): setVisible() leaves its Screen visibility alone.
      * `buffers` 2: drawn into one while Screen shows the other (one when
-     * Screen refuses two). */
+     * Screen refuses two).
+     * On a unit without QNX Screen (platform::Unit::qnxScreen) it opens no
+     * window: frame() is width x height, post() and setVisible() show nothing
+     * and succeed (headless()). */
     core::Status open(int width, int height, int surface = 0, bool alpha = false,
                       int panelWidth = 0, int panelHeight = 0, int density = 1, int buffers = 1);
     /* Shows the frame; `changed`, when given, is the part of it that differs
@@ -49,10 +52,15 @@ public:
         return target_.height;
     }
     bool opened() const {
-        return context_ != NULL;
+        return context_ != NULL || headless_;
+    }
+    /* Open without a window: this unit has no QNX Screen. */
+    bool headless() const {
+        return headless_;
     }
 
 private:
+    core::Status openHeadless(int width, int height);
     core::Status openBuffers(int count);
     void copy(const Area &area, unsigned char *pixels);
 
@@ -67,6 +75,7 @@ private:
     Frame target_; // the window's buffers: their size and stride
     size_t scale_, offsetX_, offsetY_;
     bool visible_;
+    bool headless_;
     int surface_;
 };
 
