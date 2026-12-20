@@ -7,9 +7,9 @@ and `nbt-runner` build for it. The car-screen menu uses WAL.
 
 ## Rule: one platform
 
-- Applications see the same platform on both units: one SDK release builds
-  them for either, and an app that hardly touches the car (Doom, emulators)
-  needs no source change.
+- One SDK builds applications for both units. Each CPU needs its own
+  package. On the original NBT, applications draw frames on the CPU and
+  submit them with `present_pixels()`.
 - Unit differences stay in a few seams chosen at build time (CPU, `__X86__`),
   never in copies of a file or of a build rule.
 
@@ -285,8 +285,9 @@ over Qnet (`mmipc0`).
 
 ## Pairing from the installer
 
-No car screen yet: the installer (SSH over ENET) shows what Pair a phone
-would and answers in the owner's place. x86 launcher only (ARM: status 2).
+The desktop installer (SSH over ENET) can show the pairing request and
+accept the owner's answer even when the car screen is off.
+x86 launcher only (ARM: status 2).
 
 ```sh
 nbt-manager-launcher --pair-phone usb|wifi [--timeout S]   # 1-600, default 120
@@ -322,14 +323,14 @@ ends with its `RESULT`. SIGTERM, SIGINT, SIGHUP: `STOPPED`, window closed.
 
 Sources `src/launcher/phone_pair*.cpp`; tests `tests/test_phone_pair.py`.
 
-## Not done
+## Remaining work and hardware checks
 
-Everything builds; the plugin ran in an emulator, the manager and the
-menu's drawing in the x86 VM. Still Evo-only:
+The plugin ran in an emulator. Manager and the menu drawing ran in the x86
+VM. Neither checks the car's display, input or network.
 
-- Car screen: built and host-tested, not run on a unit ("Car screen");
-  `plugin/phone_display.cpp`, the panel's surfaces (`PanelComposer`, capture)
-  and gamepad focus (`holds` in another process) have no WAL side yet.
+- Verify the display, camera transitions and gamepad focus on a parked unit.
+  See [display limits](#limits-of-the-display-integration) for phone
+  requests and apps that use multiple surfaces.
 - MOST/DSI, unchecked on a unit: attach, controller messages, event 51
   landing on the Multimedia list, native state 617 (`controller-input.md`,
   Original NBT).
@@ -341,5 +342,6 @@ menu's drawing in the x86 VM. Still Evo-only:
   unit's `aoap-switch`; no Bluetooth link.
 - Unchecked on a unit: `/var/opt/hmi/data/rw` owned by root, not
   world-writable, on `qnx6`, not `noexec` (`nbt_hmi_check` refuses otherwise).
-- Self-test applications and other applications (NBT toolchain, ARM only), the
-  installer and the phone app (`qnx6.5-x86`).
+- The x86 Manager package omits the bundled self-test apps. Test a separately
+  signed x86 app through the phone and verify launch, controls, sound and
+  return to iDrive on the unit.
