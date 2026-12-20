@@ -74,6 +74,14 @@ public:
     bool headless() const {
         return headless_;
     }
+#if NBT_WAL_DISPLAY
+    /* The original NBT's volume bar, which has no window of its own there (volume_osd.cpp):
+     * `draw` puts it over each frame the KD window presents, inside `area`, whose pixels are put
+     * back after; frame() never holds it. NULL: none. False without a KD window, or when the
+     * area is not in the frame or finds no memory. */
+    typedef bool (*Overlay)(void *context, Frame &frame);
+    bool setOverlay(Overlay draw, void *context, const Area &area);
+#endif
 
 private:
     core::Status openHeadless(int width, int height);
@@ -102,6 +110,12 @@ private:
     std::unique_ptr<app::KdWindow> kd_;
     std::unique_ptr<app::KdDeadline> deadline_;
     bool kdShown_; // a frame shown: manager/display's `trying` removed
+    Overlay overlay_ = NULL;
+    void *overlayContext_ = NULL;
+    Area overlayArea_ = Area();
+    std::unique_ptr<unsigned char[]> overlaySaved_; // the frame's pixels under it
+    size_t overlayBytes_ = 0;
+    void overlayRows(bool save);
 #endif
 };
 

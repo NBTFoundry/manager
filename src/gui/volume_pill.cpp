@@ -187,5 +187,27 @@ bool VolumePill::put(Frame &frame, size_t x, size_t y, unsigned shown) const {
     return true;
 }
 
+#if NBT_WAL_DISPLAY
+bool VolumePill::blend(Frame &frame, size_t x, size_t y, unsigned shown) const {
+    if (!pixels_ || !frame.valid() || x > frame.width || y > frame.height ||
+        width_ > frame.width - x || height_ > frame.height - y) {
+        return false;
+    }
+    const unsigned scale = shown > 256 ? 256 : shown;
+    for (size_t row = 0; row < height_; ++row) {
+        const unsigned char *from = pixels_.get() + row * width_ * 4;
+        unsigned char *to = frame.pixels + (y + row) * frame.stride + x * 4;
+        for (size_t i = 0; i < width_ * 4; i += 4) {
+            const unsigned alpha = from[i + 3] * scale / 256;
+            for (size_t c = 0; c < 3; ++c) {
+                to[i + c] = static_cast<unsigned char>(
+                    (from[i + c] * alpha + to[i + c] * (255u - alpha) + 127u) / 255u);
+            }
+        }
+    }
+    return true;
+}
+#endif
+
 } // namespace gui
 } // namespace nbt

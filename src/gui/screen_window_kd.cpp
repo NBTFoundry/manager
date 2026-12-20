@@ -105,14 +105,59 @@ core::Status ScreenWindow::openKd(int width, int height, int surface, int densit
     return core::Status();
 }
 
+bool ScreenWindow::setOverlay(Overlay draw, void *context, const Area &area) {
+    overlay_ = NULL;
+    overlayContext_ = NULL;
+    if (!draw) {
+        return true;
+    }
+    const size_t bytes = area.width * area.height * 4;
+    if (!kd_ || area.empty() || area.x > frame_.width || area.y > frame_.height ||
+        area.width > frame_.width - area.x || area.height > frame_.height - area.y) {
+        return false;
+    }
+    if (bytes > overlayBytes_) {
+        overlaySaved_.reset(new (std::nothrow) unsigned char[bytes]);
+        overlayBytes_ = overlaySaved_ ? bytes : 0;
+        if (!overlaySaved_) {
+            return false;
+        }
+    }
+    overlay_ = draw;
+    overlayContext_ = context;
+    overlayArea_ = area;
+    return true;
+}
+
+void ScreenWindow::overlayRows(bool save) {
+    const size_t rowBytes = overlayArea_.width * 4;
+    for (size_t row = 0; row < overlayArea_.height; ++row) {
+        unsigned char *pixels =
+            frame_.pixels + (overlayArea_.y + row) * frame_.stride + overlayArea_.x * 4;
+        unsigned char *saved = overlaySaved_.get() + row * rowBytes;
+        memcpy(save ? saved : pixels, save ? pixels : saved, rowBytes);
+    }
+}
+
 core::Status ScreenWindow::postKd(const Area *changed) {
     if (changed && changed->empty()) {
         return core::Status();
     }
+    // Over a copy: what lies under the overlay goes back once presented.
+    const bool over = overlay_ != NULL;
+    if (over) {
+        overlayRows(true);
+        (void)overlay_(overlayContext_, frame_);
+    }
     // A locked surface's pixels are undefined: the whole frame each time.
     char why[160] = "";
-    if (kd_->present(frame_.pixels, app::kd::kXrgb8888, static_cast<int>(frame_.width),
-                     static_cast<int>(frame_.height), frame_.stride, why, sizeof(why))) {
+    const bool presented =
+        kd_->present(frame_.pixels, app::kd::kXrgb8888, static_cast<int>(frame_.width),
+                     static_cast<int>(frame_.height), frame_.stride, why, sizeof(why));
+    if (over) {
+        overlayRows(false);
+    }
+    if (presented) {
         if (!kdShown_) {
             kdShown_ = true;
             display::gateShown();
@@ -125,6 +170,8 @@ core::Status ScreenWindow::postKd(const Area *changed) {
 }
 
 void ScreenWindow::closeKd() {
+    overlay_ = NULL;
+    overlayContext_ = NULL;
     if (kd_) {
         kd_->close();
         kd_.reset();

@@ -293,6 +293,29 @@ class CarScreenTests(unittest.TestCase):
         self.assertEqual(self.lines(self.wal).count("info"), 5)
         self.assertEqual([line for line in self.lines(self.wal) if line != "info"], [])
 
+    def test_the_volume_bar_is_drawn_over_the_menu(self):
+        # No window of ours carries transparency here: the bar is put over the menu's frames
+        # as they are presented, then the menu alone again, its window never hidden.
+        header = struct.pack("<IIIHHBBHB3xII", 0, 2, 0, 0x100, 0x5000, 0x20, 0, 0xC08, 0xC, 0, 5)
+        script = Path(self.tmp.name) / "volume"
+        script.write_text("WAIT 2500\n" + (header + bytes([1, 0, 40, 0, 100])).hex() + "\n")
+        process = self.start(NBT_TEST_INPUT_LIBRARY=str(test_manager_gui.BUILD / "libfake_dsi.so"),
+                             NBT_FAKE_DSI_SCRIPT=str(script),
+                             NBT_FAKE_DSI_LOG=str(Path(self.tmp.name) / "dsi.log"))
+        self.wait_for(lambda: "4752 visible 1" in self.lines(self.wal))
+        self.assertIn("volume OSD: over the menu's frames", self.debug.read_text())
+
+        # It comes in, stays 1.4 s after the step and fades, then the menu alone again.
+        self.wait_for(lambda: "volume OSD: gone from the menu" in self.debug.read_text())
+        text = self.debug.read_text()
+        self.assertLess(text.index("volume OSD: 40% over the menu"),
+                        text.index("volume OSD: gone from the menu"))
+        self.assertNotIn("4752 visible 0", self.lines(self.wal))
+        self.assertNotIn("surface 1292", self.debug.read_text())
+        process.terminate()
+        self.assertEqual(process.wait(timeout=10), 0)
+        self.assertEqual(self.lines(self.kd)[-1], CLEAN)
+
     def test_a_call_that_never_returns_ends_the_gui_and_is_recorded(self):
         started = time.monotonic()
         process = self.start(NBT_FAKE_KD_HANG="swap")

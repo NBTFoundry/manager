@@ -64,13 +64,18 @@ private:
  * 1292 (above both the manager GUI 1290 and any foreground app 1291), driven
  * by MOST AudioMaster 0x20 / 0x0C08 notifications. The bar is the kit's
  * (volume_pill.hpp), in the theme shown; it comes in, and fades after the
- * last volume step. */
+ * last volume step. On the original NBT no window of ours carries
+ * transparency: startOver() draws it over the manager's own frames instead
+ * (volume_osd_wal.cpp), while its menu is on the screen. */
 class VolumeOsd {
 public:
     VolumeOsd();
     ~VolumeOsd();
 
     bool start(int panelWidth, int panelHeight);
+#if NBT_WAL_DISPLAY
+    void startOver(ScreenWindow &menu);
+#endif
     void attachInput();
     void stop();
 
@@ -94,6 +99,14 @@ private:
     void clearSurface();
     void showPill(unsigned shown);
     void readVolume(uint64_t nowMs);
+#if NBT_WAL_DISPLAY
+    void serviceOver(uint64_t nowMs, display::Placement &panel);
+    void showOver(unsigned shown);
+    void hideOver(bool post);
+    static bool drawOver(void *self, Frame &frame);
+    ScreenWindow *menu_ = NULL; // startOver()'s
+    size_t overX_ = 0, overY_ = 0;
+#endif
 
     ScreenWindow window_;
     int volumeFd_;
