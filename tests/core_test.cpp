@@ -313,6 +313,9 @@ static bool testStringRefAndStatusLifetime() {
                withPreload[3] == envTz && !withPreload[4]);
     TEST_CHECK(withoutPreload[0] == withPreload[0] && withoutPreload[1] == envLib &&
                withoutPreload[2] == envTz && !withoutPreload[3]);
+    // Host builds follow NBT Evo's rule: iDrive's preloads go to what the plugin starts. The
+    // original NBT's build hands none on, the case above (hmi_environment.hpp).
+    TEST_CHECK(nbt::process::kHmiPreloadInherited);
 
     /* Capture shim stripping: only exact path stripped, order preserved, overflow fails. */
     char envPreloadMixed[] =

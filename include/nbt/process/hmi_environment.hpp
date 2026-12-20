@@ -137,9 +137,21 @@ inline bool hmiEnvironmentFrom(char *const *source, char *out[kHmiEnvironmentMax
     return true;
 }
 
+/* Whether iDrive's LD_PRELOAD goes to what the plugin starts. NBT Evo: its programs draw
+ * through iDrive's EGL forwarders (starter.cfg). The original NBT's starter gives HmiMain3D no
+ * LD_PRELOAD and our programs there use none (docs/original-nbt.md): what is preloaded into
+ * iDrive stays with it, since a library that only loads inside HmiMain3D ends our launcher at
+ * its start (ldd: unresolved symbols), entry and applications with it. */
+#if defined(__QNX__) && defined(__X86__)
+static const bool kHmiPreloadInherited = false;
+#else
+static const bool kHmiPreloadInherited = true;
+#endif
+
 inline bool hmiEnvironment(char *out[kHmiEnvironmentMax], char *preloadOut, size_t preloadSize,
                            bool includePreload = true) {
-    return hmiEnvironmentFrom(environ, out, preloadOut, preloadSize, includePreload);
+    return hmiEnvironmentFrom(environ, out, preloadOut, preloadSize,
+                              includePreload && kHmiPreloadInherited);
 }
 
 static const size_t kHmiRuntimeMax = 5;
