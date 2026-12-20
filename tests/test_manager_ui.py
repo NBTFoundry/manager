@@ -176,9 +176,8 @@ class ManagerUiTests(unittest.TestCase):
                 return view
         self.fail(f"Expected screen {screen}: {view.text()}")
 
-    def pair_phone(self):
-        # Settings is the main menu's last item; Settings > Phone holds Open from
-        # phone, Pair a phone and Paired phones.
+    def open_wifi_pairing(self):
+        # Settings > Pairing > Add phone > Wi-Fi.
         view = self.send("down", "down", "down", "select")
         self.assertEqual((view.screen, view.items), (SECTIONS, SECTION_NAMES), view.text())
         view = self.send("down", "down", "down", "select")
@@ -191,6 +190,9 @@ class ManagerUiTests(unittest.TestCase):
         self.assertEqual(view.screen, PAIRING, view.text())
         self.assertTrue(self.link.startswith("WIFI:T:WPA;"))
         self.assertNotIn("http", self.link)
+
+    def pair_phone(self):
+        self.open_wifi_pairing()
         self.assertEqual(self.phone.pair_request(self.host)[0], 202)
         view = self.until(PHONE_CONFIRM)
         self.assertEqual(view.focus, 0)
@@ -461,7 +463,7 @@ class ManagerUiTests(unittest.TestCase):
             from PIL import Image
         except ImportError:
             self.skipTest("zxing-cpp or Pillow not installed")
-        self.send("down", "select", "select", "link")
+        self.open_wifi_pairing()
         snapshot = Path(self.tmp.name) / "screen.pgm"
         self.send("snapshot " + str(snapshot))
         results = zxingcpp.read_barcodes(Image.open(snapshot))

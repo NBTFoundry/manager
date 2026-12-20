@@ -78,7 +78,9 @@ static void queue(struct client *c, uint32_t type, uint32_t id, const unsigned c
         m->type = type;
         m->id = id;
         m->length = (uint32_t)length;
-        memcpy(m->data, data, length);
+        if (length) {
+            memcpy(m->data, data, length);
+        }
     }
 }
 

@@ -172,15 +172,17 @@ The tests generate temporary signing keys. Optional QR tests use `segno`,
 are not allowed. Sanitizers and fuzzing:
 
 ```sh
-NBT_TEST_ASAN=1 ASAN_OPTIONS=detect_leaks=0 nice make -j"$(nproc)" BUILD_DIR=build/asan \
+NBT_TEST_ASAN=1 ASAN_OPTIONS=detect_leaks=0:verify_asan_link_order=0 nice make -j"$(nproc)" BUILD_DIR=build/asan \
   CFLAGS='-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie' \
   CXXFLAGS='-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie' \
   LDFLAGS='-fsanitize=address,undefined -no-pie' test
 make fuzz FUZZ_SECONDS=5
 ```
 
-Instrumented builds omit the child data limit so ASan can reserve its shadow
-mapping; ordinary builds keep and verify the 256 MiB limit. `make pre-commit`
+The capture tests preload their shim before ASan, so the test command permits
+that library order. Instrumented builds omit the child data limit so ASan can
+reserve its shadow mapping. Ordinary builds keep and verify the 256 MiB limit.
+`make pre-commit`
 runs the format, line-limit, C++ rule and static-initializer checks.
 
 **Simulator.** `make run-simulator` (`SCALE=3` to enlarge) opens an X11 preview

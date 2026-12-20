@@ -140,7 +140,7 @@ static void carId(nbt_fs *fs) {
     CHECK(strlen(after) == 33 && strspn(after, "0123456789abcdef") == 32 && strcmp(before, after));
     snprintf(path, sizeof(path), "state/test/crash.%d", slot);
     slurp(path, text, sizeof(text));
-    char line[64];
+    char line[sizeof(after) + sizeof("\nCar ID: ") - 1];
     snprintf(line, sizeof(line), "\nCar ID: %s", after);
     CHECK(strstr(text, line));
     CHECK(!exists("state/manager/car-id.next"));

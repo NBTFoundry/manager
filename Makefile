@@ -711,7 +711,7 @@ endif
 # (nbt/model/plugin_texts.hpp), for the tests: with none assigned it is the
 # release's file, byte for byte (tests/test_plugin_resources.py).
 $(BUILD_DIR)/plugin-texts: $(OBJ_DIR)/host/tools/plugin_texts.o $(OBJ_DIR)/host/src/model/plugin_texts.o $(OBJ_DIR)/host/src/model/plugin_texts_name.o
-	$(CXX) $(CXXFLAGS) -o $@ $^ -lz
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $^ -lz
 
 # The original NBT's manifest and menu XML are Evo's, rewritten (make_resources.py --original-nbt).
 plugin-resources: | $(BUILD_DIR)
