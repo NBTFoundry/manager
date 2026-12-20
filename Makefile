@@ -509,7 +509,10 @@ QNX_PLUGIN_VARIANT = $(QNX_C_VARIANT)_cpp-ne
 QNX_ZSTD_CPU = -DDYNAMIC_BMI2=0
 QNX_LDFLAGS = -Wl,--hash-style=both
 PLUGIN_RESOURCE_FLAGS = --original-nbt
+# No QNX Screen on the original NBT (its libscreen is off the loader's path): the GUI links none.
+QNX_GUI_SCREEN =
 else
+QNX_GUI_SCREEN = -L$(QNX_SCREEN_LIBDIR) -lscreen
 QNX_C_VARIANT = -Vgcc_ntoarmv7le
 QNX_TOOLS = ntoarmv7
 QNX_NEON = -Wc,-mfpu=neon
@@ -587,7 +590,7 @@ qnx: $(QNX_LIBS) $(QNX_TARGET)/$(QNX_CPU)/lib/libusbdi.a $(GUI_LVGL_QNX_LIBS) $(
 	mkdir -p $(QNX_UNSTRIPPED)
 	$(QCC) $(QNX_VARIANT) $(QNX_LDFLAGS) -lang-c++ $(OBJ_DIR)/qnx/apps/managerd/main.o $(QNX_LIBS) $(QNX_TARGET)/$(QNX_CPU)/lib/libusbdi.a -lcrypto -lz -lsocket -o $(QNX_UNSTRIPPED)/nbt-managerd-qnx
 	$(QCC) $(QNX_VARIANT) $(QNX_LDFLAGS) -lang-c++ $(OBJ_DIR)/qnx/apps/manager/launcher.o $(QNX_LIBS) -lcrypto -lz -o $(QNX_UNSTRIPPED)/nbt-manager-launcher
-	$(QCC) $(QNX_VARIANT) $(QNX_LDFLAGS) -lang-c++ $(OBJ_DIR)/qnx/apps/manager/main-versioned.o $(QNX_LIBS) $(QNX_TARGET)/$(QNX_CPU)/lib/libusbdi.a $(GUI_LVGL_QNX_LIBS) -L$(QNX_SCREEN_LIBDIR) -lscreen -lcrypto -lsocket -lm -o $(QNX_UNSTRIPPED)/nbt-manager-gui
+	$(QCC) $(QNX_VARIANT) $(QNX_LDFLAGS) -lang-c++ $(OBJ_DIR)/qnx/apps/manager/main-versioned.o $(QNX_LIBS) $(QNX_TARGET)/$(QNX_CPU)/lib/libusbdi.a $(GUI_LVGL_QNX_LIBS) $(QNX_GUI_SCREEN) -lcrypto -lsocket -lm -o $(QNX_UNSTRIPPED)/nbt-manager-gui
 	$(QCC) $(QNX_VARIANT) $(QNX_LDFLAGS) -lang-c++ $(OBJ_DIR)/qnx/tools/verify_release.o $(QNX_LIBS) -lcrypto -o $(QNX_UNSTRIPPED)/nbt-verify-release-qnx
 	$(QCC) $(QNX_VARIANT) $(QNX_LDFLAGS) -lang-c++ $(OBJ_DIR)/qnx/apps/most-monitor/main.o $(QNX_LIBS) -lsocket -lcrypto -o $(QNX_UNSTRIPPED)/most-monitor-qnx
 	for name in $(QNX_EXECUTABLES); do $(QNX_STRIP) -o $(BUILD_DIR)/$$name $(QNX_UNSTRIPPED)/$$name || exit 1; done
