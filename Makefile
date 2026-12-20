@@ -290,7 +290,7 @@ $(VERIFY_LIB): $(filter-out $(OBJ_DIR)/host/src/gui/%,$(HOST_OBJ)) | $(BUILD_DIR
 $(BUILD_DIR)/nbt-verify: $(OBJ_DIR)/host/tools/verify.o $(VERIFY_LIB)
 	$(CXX) $(LDFLAGS) -o $@ $^ $(filter-out $(SDK_KIT_LIBS),$(LDLIBS))
 $(BUILD_DIR)/nbt-verify-release: $(OBJ_DIR)/host/tools/verify_release.o $(HOST_CORE_LIB)
-	$(CXX) $(LDFLAGS) -o $@ $^ $(filter-out $(SDK_UI_LIB),$(LDLIBS))
+	$(CXX) $(LDFLAGS) -o $@ $^ $(filter-out $(SDK_UI_LIB) $(SDK_KD_LIB),$(LDLIBS))
 $(BUILD_DIR)/release-copy-probe: $(OBJ_DIR)/host/tests/release_copy_probe.o $(HOST_LIB)
 	$(HOST_LINK)
 $(BUILD_DIR)/manager-state-test: $(OBJ_DIR)/host/tests/test_manager_state.o $(HOST_LIB)
