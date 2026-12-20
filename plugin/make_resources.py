@@ -51,9 +51,22 @@ EVO_LIST_STATE = "20"
 ORIGINAL_NBT_LIST_STATE = "617"
 
 
+def hold_states_first(text):
+    """The App Manager's hold states 15 and 14 before its preview state 10. From the list holding
+    the entry, the original NBT's iDrive opens a pluginApp's first declared state and that state's
+    children only: with state 10 first, events 52 and 50 returned and iDrive stayed on the list,
+    its knob with it (HU_NBT_M15392A in the emulator, docs/original-nbt.md)."""
+    preview = re.search(r'^ *<hmiState id="10" .*?</hmiState>\n', text, re.S | re.M)
+    after = re.search(r'^ *<hmiState id="14" .*?</hmiState>\n', text, re.S | re.M)
+    if not preview or not after or after.start() < preview.end():
+        raise SystemExit("NbtManager.xml: expected the preview state 10 before the hold states")
+    return (text[:preview.start()] + text[preview.end():after.end()] + preview.group(0) +
+            text[after.end():])
+
+
 def original_nbt_xml(text):
-    """NbtManager.xml for the original NBT: each pluginApp's Custom placement replaced, and
-    the list iDrive returns to."""
+    """NbtManager.xml for the original NBT: each pluginApp's Custom placement replaced, the
+    list iDrive returns to, and the hold states first."""
     def entry(match):
         tag = match.group(0).replace('applicationType="Custom"',
                                      f'applicationType="{ORIGINAL_NBT_TYPE}"')
@@ -64,7 +77,7 @@ def original_nbt_xml(text):
     if text.count(native) != 1:
         raise SystemExit("NbtManager.xml: expected one NativeStateID model of the entry's list")
     text = text.replace(native, f'modelType="NativeStateID" value="{ORIGINAL_NBT_LIST_STATE}"')
-    return re.sub(r"<pluginApp [^>]*>", entry, text)
+    return re.sub(r"<pluginApp [^>]*>", entry, hold_states_first(text))
 
 
 def original_nbt_manifest(text):

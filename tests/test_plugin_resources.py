@@ -221,11 +221,28 @@ class PluginResourcesTest(unittest.TestCase):
             model = menu.find("models/raIntModel[@id='%s']" % release)
             self.assertEqual(model.get("modelType"), "NativeStateID")
             self.assertEqual(model.get("value"), "617")
-            # Only the pluginApp start tags and that value differ.
+            # The hold's states come first: from the list, this iDrive opens a pluginApp's
+            # first declared state and its children only (docs/original-nbt.md). Evo keeps
+            # the preview state first.
+            def states(root):
+                return [(state.tag, state.get("id"), state.get("parentId"))
+                        for state in root.find("pluginApp/hmiStates")]
+            self.assertEqual(states(ET.fromstring(nbt)),
+                             [("hmiState", "15", None), ("hmiState", "14", "15"),
+                              ("hmiState", "10", None), ("popupHmiState", "18", None)])
+            self.assertEqual([ident for _, ident, _ in states(ET.fromstring(evo))],
+                             ["10", "15", "14", "18"])
+            hold = {e.get("id"): e.get("target") for e in menu.findall("events/focusEvent")}
+            self.assertEqual((hold["52"], hold["50"]), ("15", "14"))
+            # Only the pluginApp start tags, that value and that order differ.
             def strip(text):
                 text = re.sub(r'modelType="NativeStateID" value="\d+"', "NativeStateID", text)
                 return re.sub(r"<pluginApp [^>]*>", "<pluginApp>", text)
-            self.assertEqual(strip(nbt), strip(evo))
+            preview = re.search(r'^ *<hmiState id="10" .*?</hmiState>\n', evo, re.S | re.M).group(0)
+            self.assertEqual(nbt.count(preview), 1)
+            self.assertEqual(strip(nbt).replace(preview, ""), strip(evo).replace(preview, ""))
+            self.assertLess(nbt.index('<hmiState id="14"'), nbt.index(preview))
+            self.assertLess(nbt.index(preview), nbt.index("<popupHmiState"))
             self.assertEqual(evo.count('modelType="NativeStateID" value="20"'), 1)
             manifest = ET.parse(output / "NbtManager.manifest").getroot()
             self.assertEqual(manifest.findtext("file"), "{pluginDir}/libNbtManager.so")
