@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/display/layer_manager.hpp"
 
+#include "layer_tool.hpp"
 #include "nbt/core/system.hpp"
 #include "nbt/core/unique_fd.hpp"
 #include "nbt/process/child_spawn.hpp"
@@ -36,9 +37,25 @@ const char *controlPath() {
     return "/opt/sys/bin/LayerManagerControl";
 }
 
-// Reads the child's output until it closes it or the deadline passes.
-bool readOutput(int fd, uint64_t deadline, char *output, size_t size) {
-    size_t used = 0;
+struct Kept {
+    char *output;
+    size_t size, used;
+};
+
+void keep(void *context, const char *chunk, size_t count) {
+    Kept &kept = *static_cast<Kept *>(context);
+    const size_t room = kept.size - 1 - kept.used;
+    const size_t taken = count < room ? count : room;
+    memcpy(kept.output + kept.used, chunk, taken);
+    kept.used += taken;
+    kept.output[kept.used] = 0;
+}
+
+} // namespace
+
+namespace layer_tool {
+
+bool readTool(int fd, uint64_t deadline, ToolSink sink, void *context) {
     for (;;) {
         if (waitHook) {
             waitHook(waitContext);
@@ -70,16 +87,11 @@ bool readOutput(int fd, uint64_t deadline, char *output, size_t size) {
         if (count <= 0) {
             return count == 0;
         }
-        const size_t keep = static_cast<size_t>(count) < size - 1 - used
-                                ? static_cast<size_t>(count)
-                                : size - 1 - used;
-        memcpy(output + used, chunk, keep);
-        used += keep;
-        output[used] = 0;
+        sink(context, chunk, static_cast<size_t>(count));
     }
 }
 
-} // namespace
+} // namespace layer_tool
 
 void setWaitHook(WaitHook hook, void *context) {
     waitHook = hook;
@@ -87,9 +99,14 @@ void setWaitHook(WaitHook hook, void *context) {
 }
 
 int control(const char *const args[], char *output, size_t size) {
+    return layer_tool::runTool(controlPath(), args, output, size);
+}
+
+int layer_tool::runTool(const char *path, const char *const args[], char *output, size_t size,
+                        pid_t *spawned) {
     char *argv[kArgumentsMax + 2];
     unsigned count = 0;
-    argv[count++] = const_cast<char *>(controlPath());
+    argv[count++] = const_cast<char *>(path);
     for (; args && args[count - 1] && count <= kArgumentsMax; ++count) {
         argv[count] = const_cast<char *>(args[count - 1]);
     }
@@ -141,7 +158,11 @@ int control(const char *const args[], char *output, size_t size) {
         errno = error;
         return -1;
     }
-    if (!readOutput(reader.get(), start.value() + kControlMs, output, size)) {
+    if (spawned) {
+        *spawned = pid;
+    }
+    Kept kept = {output, size, 0};
+    if (!readTool(reader.get(), start.value() + kControlMs, keep, &kept)) {
         (void)kill(pid, SIGKILL);
     }
     int status = 0;

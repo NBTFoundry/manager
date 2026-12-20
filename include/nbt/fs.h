@@ -235,7 +235,12 @@ typedef enum {
     /* manager/app-hints: how many times the application list opened, a
      * number; its hint line shows the first few times only (app_hint.cpp). */
     NBT_FS_MANAGER_APP_HINTS,
-    NBT_FS_MANAGER_APP_HINTS_NEXT
+    NBT_FS_MANAGER_APP_HINTS_NEXT,
+    /* manager/display: whether the GUI uses the original NBT's car screen
+     * (nbt/display/wal.hpp), replaced through its .next; only in the builds
+     * that can run there (NBT_WAL_DISPLAY). */
+    NBT_FS_MANAGER_DISPLAY,
+    NBT_FS_MANAGER_DISPLAY_NEXT
 } nbt_fs_path_kind;
 
 /* NBT_FS_APPEND opens an existing debug log (NBT_FS_MANAGER_LOG) for

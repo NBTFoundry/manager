@@ -4,6 +4,7 @@
 #include "nbt/worker/self_test_rows.hpp"
 
 #include "nbt/core/unique_fd.hpp"
+#include "nbt/display/wal.hpp"
 #include "nbt/launcher/plugin_status.hpp"
 #include "nbt/launcher/shim_trial.hpp"
 #include "nbt/log/crash_report.hpp"
@@ -53,6 +54,22 @@ void selfTestManagerChecks(nbt_fs *fs, const SelfTestPrepared &prepared, SelfTes
     const char *runner = process::runnerPath();
     const bool runs = runner && !access(runner, X_OK);
     r.add("manager", "runner", runs ? 'p' : 'f', runs ? "present" : "missing");
+#if NBT_WAL_DISPLAY
+    // The original NBT's car screen (nbt/display/wal.hpp): in use, turned off by the owner, or
+    // failed in this version, and why.
+    if (display::walScreen()) {
+        const display::Gate gate = display::readGate(fs);
+        snprintf(text, sizeof(text), "failed: %.48s", gate.reason); // the row keeps 40
+        r.add("manager", "screen",
+              gate.state == display::kGateFailed ? 'f'
+              : gate.state == display::kGateOn   ? 'p'
+                                                 : 's',
+              gate.state == display::kGateOff      ? "turned off"
+              : gate.state == display::kGateTrying ? "being opened"
+              : gate.state == display::kGateFailed ? text
+                                                   : "car screen in use");
+    }
+#endif
     storage::FilesRoot files;
     const core::Result<uint64_t> disk =
         files.open(storage::FilesRoot::location()).ok()

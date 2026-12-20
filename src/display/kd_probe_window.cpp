@@ -73,8 +73,8 @@ const char *Probe::window(char *why, size_t size) {
         snprintf(why, size, "no WAL server (/dev/WAL)");
         return "window";
     }
-    EGLConfig config =
-        chooseConfig(api_, display_, static_cast<EGLint>(o_.config), o_.gradientS > 0, config_);
+    EGLConfig config = choose_config(api_, display_, static_cast<EGLint>(o_.config),
+                                     o_.gradientS > 0, true, config_);
     if (!config) {
         snprintf(why, size, "no window config%s", o_.gradientS ? " with lock surface" : "");
         return "config";
@@ -181,19 +181,11 @@ void Probe::gradient(char *why, size_t size, const char *&failed) {
 
 const char *Probe::run(char *why, size_t size) {
     // kdInitializeNV before any other call: EGL without it faulted in NVIDIA's library.
-    fprintf(out_, "KD init %d\n", static_cast<int>(api_.kdInitializeNV()));
-    void *desktop = api_.kdGetDesktopNV("kddefaultdesktopnv", NULL);
-    KDint desk[2] = {0, 0};
-    if (desktop && !api_.kdGetDesktopPropertyivNV(desktop, kKdDesktopSize, desk) && desk[0] > 0 &&
-        desk[1] > 0 && desk[0] <= 4096 && desk[1] <= 4096) {
-        width_ = desk[0];
-        height_ = desk[1];
+    fprintf(out_, "KD init %d\n", static_cast<int>(initialize(api_)));
+    if (desktop_size(api_, &width_, &height_)) {
         fprintf(out_, "DESKTOP %dx%d\n", width_, height_);
     } else {
         fprintf(out_, "DESKTOP unknown; %dx%d assumed\n", width_, height_);
-    }
-    if (desktop) {
-        (void)api_.kdReleaseDesktopNV(desktop);
     }
     EGLint major = 0, minor = 0;
     display_ = api_.eglGetDisplay(NULL);

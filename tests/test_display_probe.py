@@ -11,7 +11,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = Path(os.environ.get("NBT_BUILD_DIR", ROOT / "build"))
 LAUNCHER = BUILD / "launcher-host"
-FAKE = ROOT / "tests/fake_kd.c"
+# The SDK's fake NVIDIA stack, the one its own display tests use.
+FAKE = Path(os.environ.get("NBT_SDK_DIR", ROOT.parent / "sdk")) / "tests/fake_kd.c"
 CLEAN = "live windows=0 surfaces=0 contexts=0 displays=0 locked=0"
 
 

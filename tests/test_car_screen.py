@@ -1,0 +1,201 @@
+# SPDX-License-Identifier: MPL-2.0
+"""The original NBT's car screen (nbt/display/wal.hpp): the GUI's KD window on the SDK's fake
+NVIDIA stack, shown and hidden through a fake WalControl whose window table a fake sloginfo
+gives back, manager/display, and the launcher's switches."""
+import os
+from pathlib import Path
+import socket
+import subprocess
+import tempfile
+import time
+import unittest
+
+import test_manager_gui
+
+GUI = test_manager_gui.GUI
+LAUNCHER = test_manager_gui.LAUNCHER
+
+FAKE = Path(os.environ.get("NBT_SDK_DIR", Path(__file__).resolve().parents[2] / "sdk")) / \
+    "tests/fake_kd.c"
+CLEAN = "live windows=0 surfaces=0 contexts=0 displays=0 locked=0"
+# iDrive at z 5, the camera's and the videos' windows hidden at 1 to 3: ours goes to 4.
+TABLE = [(0x100, 5, True), (0x400, 1, False), (0x41c, 2, False), (0x41d, 3, False)]
+
+
+def table_text(windows):
+    return "".join(f"Dec 20 10:00:00.000 5 21 0 [wal] Window id: {id}\n"
+                   f"Dec 20 10:00:00.000 5 21 0 [wal] Z-Order:    {z}\n"
+                   f"Dec 20 10:00:00.000 5 21 0 [wal] Is visible: {'yes' if shown else 'no'}\n"
+                   for id, z, shown in windows)
+
+
+class CarScreenTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.libs_dir = tempfile.TemporaryDirectory()
+        cls.libs = Path(cls.libs_dir.name)
+        built = subprocess.run(["cc", "-shared", "-fPIC", "-O1", "-o", str(cls.libs / "libKD.so"),
+                                str(FAKE)], capture_output=True, text=True, check=False)
+        if built.returncode:
+            raise RuntimeError(built.stderr)
+        for name in ("libEGL.so", "libGLESv2_CM.so"):
+            (cls.libs / name).symlink_to("libKD.so")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.libs_dir.cleanup()
+
+    def setUp(self):
+        try:
+            left, right = socket.socketpair()
+        except PermissionError:
+            self.skipTest("sandbox blocks local socket traffic")
+        left.close()
+        right.close()
+        test_manager_gui.ManagerGuiTests.setUp(self)
+        work = Path(self.tmp.name)
+        (self.root / "state" / "manager").mkdir(parents=True, mode=0o700)  # as installed
+        (self.root / "state").chmod(0o700)
+        (work / "WAL").touch()
+        self.kd = work / "kd.log"
+        self.wal = work / "wal.log"
+        self.slog = work / "slog"
+        self.table = work / "wal-table"
+        self.table.write_text(table_text(TABLE))
+        tool = work / "WalControl"
+        tool.write_text('#!/bin/sh\necho "$@" >> "$NBT_FAKE_WAL_LOG"\n'
+                        'if [ "$1" = info ]; then\n'
+                        '  { echo "Dec 20 10:00:00.000 5 21 0 [wal::libwal] version = 1004f, '
+                        'build date = Feb 26 2014 10:00:00, pid = $$"\n'
+                        '    cat "$NBT_FAKE_WAL_TABLE"; } >> "$NBT_FAKE_SLOG"\nfi\n')
+        sloginfo = work / "sloginfo"
+        sloginfo.write_text('#!/bin/sh\ncat "$NBT_FAKE_SLOG" 2>/dev/null\n')
+        for path in (tool, sloginfo):
+            path.chmod(0o755)
+        # An older dump first: only WalControl's own counts.
+        self.slog.write_text("Dec 20 09:00:00.000 5 21 0 [wal::libwal] version = 1004f, "
+                             "build date = x, pid = 1\n" + table_text([(0x100, 9, True)]))
+        self.debug = self.root / "manager" / "debug.log"
+        self.debug.write_text("")
+        self.debug.chmod(0o600)
+        self.env.update(NBT_TEST_PLATFORM="qnx6.5-x86", NBT_TEST_DISPLAY_LIBS=str(self.libs),
+                        NBT_TEST_WAL_DEVICE=str(work / "WAL"), NBT_TEST_WAL_CONTROL=str(tool),
+                        NBT_TEST_SLOGINFO=str(sloginfo), NBT_FAKE_KD_LOG=str(self.kd),
+                        NBT_FAKE_WAL_LOG=str(self.wal), NBT_FAKE_SLOG=str(self.slog),
+                        NBT_FAKE_WAL_TABLE=str(self.table), NBT_TEST_MANAGER_ROOT=str(self.root))
+
+    def tearDown(self):
+        test_manager_gui.ManagerGuiTests.tearDown(self)
+
+    def wait_for(self, predicate, seconds=8):
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            if predicate():
+                return
+            time.sleep(0.02)
+        self.fail("timed out; log:\n" + self.debug.read_text()[-3000:])
+
+    def start(self, **env):
+        process = subprocess.Popen([GUI, "--test-root", self.root, "--test-worker", self.worker],
+                                   env=dict(self.env, **env))
+        self.processes.append(process)
+        return process
+
+    def lines(self, path):
+        return path.read_text().splitlines() if path.exists() else []
+
+    def gate(self):
+        path = self.root / "manager" / "display"
+        return path.read_text() if path.exists() else None
+
+    def launcher(self, verb):
+        run = subprocess.run([LAUNCHER, verb], env=self.env, capture_output=True, text=True,
+                             timeout=10, check=False)
+        return run.returncode, run.stdout.strip()
+
+    def test_the_menu_is_shown_behind_the_videos_and_hidden_on_exit(self):
+        process = self.start()
+        self.wait_for(lambda: "4752 visible 1" in self.lines(self.wal))
+        calls = self.lines(self.kd)
+        self.assertEqual(calls[0], "kdInitializeNV")
+        self.assertIn("kdSetWindowPropertycv 69 4752", calls)
+        self.assertTrue([c for c in calls if c.startswith("unlock pixel")], calls)
+        self.assertEqual(self.lines(self.wal)[:3], ["info", "zorder 4752 4", "4752 visible 1"])
+        text = self.debug.read_text()
+        self.assertIn("car screen: WAL id 0x1290 (config 1, 16-bit, 1280x480), the frame 1280x480",
+                      text)
+        self.assertIn("WAL: 0x1290 shown at z 4 (iDrive's 5, videos' at most 3)", text)
+        self.assertIsNone(self.gate(), "a frame shown: nothing recorded")
+        time.sleep(2.5)  # its z put back while shown
+        self.assertIn("zorder 4752 4", self.lines(self.wal)[3:])
+        process.terminate()
+        self.assertEqual(process.wait(timeout=10), 0)
+        wal = self.lines(self.wal)
+        hidden = len(wal) - 1 - wal[::-1].index("4752 visible 0")
+        self.assertLess(wal.index("4752 visible 1"), hidden)
+        self.assertIn("zorder 4752 4752", wal[hidden:])
+        self.assertEqual(self.lines(self.kd)[-1], CLEAN)
+
+    def test_a_visible_camera_keeps_the_menu_hidden(self):
+        self.table.write_text(table_text([(0x100, 5, True), (0x41c, 2, True)]))
+        process = self.start()
+        self.wait_for(lambda: "the camera or a video is on the screen" in self.debug.read_text())
+        self.assertNotIn("4752 visible 1", self.lines(self.wal))
+        process.terminate()
+        process.wait(timeout=10)
+        self.assertNotIn("4752 visible 1", self.lines(self.wal))
+
+    def test_no_place_in_front_of_idrive_keeps_it_hidden(self):
+        self.table.write_text(table_text([(0x100, 2, True), (0x41c, 1, False), (0x400, 3, False)]))
+        process = self.start()
+        self.wait_for(lambda: "no z behind the videos" in self.debug.read_text())
+        self.assertNotIn("4752 visible 1", self.lines(self.wal))
+        process.terminate()
+        process.wait(timeout=10)
+
+    def test_a_failed_window_is_recorded_and_the_next_start_stays_headless(self):
+        process = self.start(NBT_FAKE_KD_FAIL="surface")
+        self.wait_for(lambda: "no window on this unit yet" in self.debug.read_text())
+        self.assertTrue(self.gate().startswith("failed dev "), self.gate())
+        self.assertNotIn("4752 visible 1", self.lines(self.wal))
+        process.terminate()
+        self.assertEqual(process.wait(timeout=10), 0)
+        self.assertEqual(self.lines(self.kd)[-1], CLEAN)
+        self.kd.unlink()
+        process = self.start()
+        self.wait_for(lambda: self.debug.read_text().count("no window on this unit yet") == 2)
+        self.assertFalse(self.kd.exists(), "not tried again in this version")
+        self.assertIn("car screen not used: failed in this version:", self.debug.read_text())
+        process.terminate()
+        process.wait(timeout=10)
+        self.assertEqual(self.launcher("--display-retry"), (0, "DISPLAY on"))
+
+    def test_a_call_that_never_returns_ends_the_gui_and_is_recorded(self):
+        started = time.monotonic()
+        process = self.start(NBT_FAKE_KD_HANG="swap")
+        self.assertEqual(process.wait(timeout=15), 1)
+        self.assertLess(time.monotonic() - started, 12)
+        self.assertEqual(self.gate(),
+                         "failed dev presenting a frame did not return within 2000 ms\n")
+        status, line = self.launcher("--display-status")
+        self.assertEqual((status, line),
+                         (0, "DISPLAY failed dev: presenting a frame did not return within 2000 ms"))
+
+    def test_the_owner_turns_it_off_and_on(self):
+        self.assertEqual(self.launcher("--display-status"), (0, "DISPLAY on"))
+        self.assertEqual(self.launcher("--display-disable"), (0, "DISPLAY off"))
+        self.assertEqual(self.gate(), "off\n")
+        process = self.start()
+        self.wait_for(lambda: "no window on this unit yet" in self.debug.read_text())
+        self.assertFalse(self.kd.exists(), "no display call while off")
+        self.assertIn("car screen not used: turned off", self.debug.read_text())
+        process.terminate()
+        process.wait(timeout=10)
+        self.assertEqual(self.launcher("--display-retry"), (0, "DISPLAY off"))
+        self.assertEqual(self.launcher("--display-enable"), (0, "DISPLAY on"))
+        self.assertIsNone(self.gate())
+        self.assertEqual(self.launcher("--display-bogus")[0], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

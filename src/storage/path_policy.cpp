@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/storage/path_policy.hpp"
 
+#include "nbt/display/wal.hpp"
 #include "nbt/package.h"
 #include "nbt/util.h"
 
@@ -84,6 +85,10 @@ const KindPath kManagerPaths[] = {
     {NBT_FS_MANAGER_APP_MENU_NEXT, "manager/app-menu.next"},
     {NBT_FS_MANAGER_APP_HINTS, "manager/app-hints"},
     {NBT_FS_MANAGER_APP_HINTS_NEXT, "manager/app-hints.next"},
+#if NBT_WAL_DISPLAY
+    {NBT_FS_MANAGER_DISPLAY, "manager/display"},
+    {NBT_FS_MANAGER_DISPLAY_NEXT, "manager/display.next"},
+#endif
     {NBT_FS_MANAGER_LOG, "manager/debug.log"},
     {NBT_FS_MANAGER_LOG_OLD, "manager/debug.log.1"},
     {NBT_FS_MANAGER_CRASH, "manager/crash.gui"},

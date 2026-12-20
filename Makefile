@@ -30,7 +30,9 @@ LDLIBS += -lcrypto -lz
 # (nbt/ui/text.hpp, behind src/gui/text.cpp): a program takes what it uses.
 SDK_UI_LIB = $(BUILD_DIR)/sdk/lib/libnbt-ui-host.a
 SDK_TEXT_LIB = $(BUILD_DIR)/sdk/lib/libnbt-ui-text-host.a
-SDK_KIT_LIBS = $(SDK_UI_LIB) $(SDK_TEXT_LIB)
+# The original NBT's display (nbt/app/video_kd.hpp): the GUI's screen and the display probe.
+SDK_KD_LIB = $(BUILD_DIR)/sdk/lib/libnbt-kd-host.a
+SDK_KIT_LIBS = $(SDK_UI_LIB) $(SDK_TEXT_LIB) $(SDK_KD_LIB)
 LDLIBS += $(SDK_KIT_LIBS)
 # The head unit's CPU for the QNX builds, as QNX names its target folders: armle-v7 (NBT Evo) or
 # x86 (the original NBT, docs/original-nbt.md), built in build/x86 by default.
@@ -205,6 +207,8 @@ $(SDK_LIB)/libnbt-ui-text-host.a $(SDK_LIB)/libnbt-ui-text-qnx-sdp.a: FORCE
 # The kit's pages (nbt/ui/renderer.hpp) the GUI draws with; its fonts are the
 # GUI's own (nbt_font, also the kit's set: no libnbt-ui-fonts).
 $(SDK_LIB)/libnbt-ui-host.a $(SDK_LIB)/libnbt-ui-qnx-sdp.a: $(LVGL_DEPS) FORCE
+	+$(SDK_MAKE) $@
+$(SDK_LIB)/libnbt-kd-host.a $(SDK_LIB)/libnbt-kd-qnx-sdp.a: FORCE
 	+$(SDK_MAKE) $@
 
 # The GUI's fonts in its languages (tools/make_fonts.py), built as LVGL is;
@@ -543,6 +547,10 @@ QNX_OBJ = $(patsubst %.cpp,$(OBJ_DIR)/qnx/%.o,$(NBT_SRC)) $(patsubst %.c,$(OBJ_D
 QNX_LIB = $(BUILD_DIR)/libnbt-qnx.a
 # What QNX programs link: our library, then the SDK's kit and text core.
 QNX_LIBS = $(QNX_LIB) $(SDK_LIB)/libnbt-ui-qnx-sdp.a $(SDK_LIB)/libnbt-ui-text-qnx-sdp.a
+# The original NBT's display; NBT Evo's programs link nothing of it.
+ifeq ($(QNX_CPU),x86)
+QNX_LIBS += $(SDK_LIB)/libnbt-kd-qnx-sdp.a
+endif
 
 $(OBJ_DIR)/qnx/%.o: %.cpp $(call stamp,qnx)
 	@mkdir -p $(dir $@)

@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: MPL-2.0
+/* ScreenWindow on the original NBT (screen_window.hpp): a KD window of the desktop's size on
+ * the surface's WAL id, drawn by the CPU (the SDK's nbt/app/video_kd.hpp), every call that can
+ * hang under a deadline that records the failure and ends the GUI; shown and hidden by
+ * display::show() and restore(), as a LayerManager surface on NBT Evo. Whether it opens at all
+ * is manager/display's (nbt/display/wal.hpp): any failure there leaves this start headless and
+ * the next ones of this version too. */
+#include "nbt/gui/screen_window.hpp"
+
+#if NBT_WAL_DISPLAY
+
+#include "nbt/app/video_kd.hpp"
+#include "nbt/log.h"
+
+#include <errno.h>
+#include <new>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace nbt {
+namespace gui {
+namespace {
+
+/* On the deadline's thread; the process ends after it (status 1), the launcher hides the
+ * windows (display::restore()) and starts the GUI again, headless. */
+void onDeadline(void *, const char *call, unsigned ms) {
+    char reason[96];
+    snprintf(reason, sizeof(reason), "%s did not return within %u ms", call, ms);
+    nbt_logf("car screen: %s; the GUI ends", reason);
+    display::gateFailed(reason);
+}
+
+const char *testPath(const char *name) {
+#ifdef NBT_TESTING
+    return getenv(name);
+#else
+    (void)name;
+    return NULL;
+#endif
+}
+
+} // namespace
+
+core::Status ScreenWindow::openKd(int width, int height, int surface, int density) {
+    char why[200] = "";
+    if (!display::gateAllows(why, sizeof(why))) {
+        nbt_logf("car screen not used: %s", why);
+        return core::Status::error(ENODEV, "car screen not used");
+    }
+    deadline_.reset(new (std::nothrow) app::KdDeadline());
+    kd_.reset(new (std::nothrow) app::KdWindow());
+    if (!deadline_ || !kd_ || !deadline_->start(onDeadline, NULL, 1)) {
+        closeKd();
+        return core::Status::error(ENOMEM, "no memory or thread for the car screen");
+    }
+    display::gateTrying();
+    const app::KdWindowConfig config = {app::kd::wal_id(surface),
+                                        testPath("NBT_TEST_DISPLAY_LIBS"),
+                                        testPath("NBT_TEST_WAL_DEVICE"),
+                                        deadline_.get(),
+                                        0,
+                                        0,
+                                        0};
+    if (!kd_->open(config, why, sizeof(why))) {
+        nbt_logf("car screen: no window: %s", why);
+        display::gateFailed(why);
+        closeKd();
+        return core::Status::error(ENODEV, "car screen window failed");
+    }
+    const int windowWidth = kd_->width(), windowHeight = kd_->height();
+    if (windowWidth < width || windowHeight < height) {
+        snprintf(why, sizeof(why), "desktop %dx%d smaller than %dx%d", windowWidth, windowHeight,
+                 width, height);
+        nbt_logf("car screen: %s", why);
+        display::gateFailed(why);
+        closeKd();
+        return core::Status::error(ENODEV, "car screen too small");
+    }
+    // As a surface window on NBT Evo: the largest whole scale that keeps the frame at least
+    // width x height, halved at density 2 (640x240 -> 1280x480 on a 1280x480 desktop).
+    const int scale =
+        windowWidth / width < windowHeight / height ? windowWidth / width : windowHeight / height;
+    const int upscale = density >= 2 && scale % 2 == 0 ? scale / 2 : scale;
+    frame_.width = static_cast<size_t>(windowWidth / upscale);
+    frame_.height = static_cast<size_t>(windowHeight / upscale);
+    frame_.stride = frame_.width * 4;
+    frame_.bytes = frame_.stride * frame_.height;
+    canvas_.reset(new (std::nothrow) unsigned char[frame_.bytes]);
+    if (!canvas_) {
+        closeKd();
+        return core::Status::error(ENOMEM, "no memory for the window's frame");
+    }
+    memset(canvas_.get(), 0, frame_.bytes);
+    frame_.pixels = canvas_.get();
+    target_.width = static_cast<size_t>(windowWidth);
+    target_.height = static_cast<size_t>(windowHeight);
+    surface_ = surface;
+    kdShown_ = false;
+    display::walOpened(surface);
+    char what[64];
+    kd_->describe(what, sizeof(what));
+    nbt_logf("car screen: WAL id 0x%x (%s), the frame %ux%u", kd_->wal_id(), what,
+             static_cast<unsigned>(frame_.width), static_cast<unsigned>(frame_.height));
+    return core::Status();
+}
+
+core::Status ScreenWindow::postKd(const Area *changed) {
+    if (changed && changed->empty()) {
+        return core::Status();
+    }
+    // A locked surface's pixels are undefined: the whole frame each time.
+    char why[160] = "";
+    if (kd_->present(frame_.pixels, app::kd::kXrgb8888, static_cast<int>(frame_.width),
+                     static_cast<int>(frame_.height), frame_.stride, why, sizeof(why))) {
+        if (!kdShown_) {
+            kdShown_ = true;
+            display::gateShown();
+        }
+        return core::Status();
+    }
+    nbt_logf("car screen: frame not shown: %s", why);
+    display::gateFailed(why);
+    return core::Status::error(EIO, "car screen frame not shown");
+}
+
+void ScreenWindow::closeKd() {
+    if (kd_) {
+        kd_->close();
+        kd_.reset();
+        display::walClosed(surface_);
+    }
+    if (deadline_) {
+        deadline_->stop();
+        deadline_.reset();
+    }
+    kdShown_ = false;
+}
+
+} // namespace gui
+} // namespace nbt
+
+#endif // NBT_WAL_DISPLAY

@@ -3,6 +3,9 @@
 
 #include "nbt/display/layer_manager.hpp"
 #include "nbt/platform/unit.hpp"
+#if NBT_WAL_DISPLAY
+#include "nbt/app/video_kd.hpp"
+#endif
 
 #include <errno.h>
 #include <new>
@@ -15,7 +18,12 @@ namespace gui {
 ScreenWindow::ScreenWindow()
     : context_(NULL), window_(NULL), buffers_(), pixels_(), stale_(), bufferCount_(0), canvas_(),
       frame_(), target_(), scale_(1), offsetX_(0), offsetY_(0), visible_(false), headless_(false),
-      surface_(0) {
+      surface_(0)
+#if NBT_WAL_DISPLAY
+      ,
+      kd_(), deadline_(), kdShown_(false)
+#endif
+{
 }
 
 ScreenWindow::~ScreenWindow() {
@@ -33,6 +41,11 @@ core::Status ScreenWindow::open(int width, int height, int surface, bool alpha, 
         return core::Status::error(EINVAL, "invalid window size");
     }
     if (!platform::unit().qnxScreen) {
+#if NBT_WAL_DISPLAY
+        if (surface && !alpha && openKd(width, height, surface, density).ok()) {
+            return core::Status();
+        }
+#endif
         return openHeadless(width, height);
     }
     // A surface window fills the panel, its source and destination regions
@@ -186,6 +199,11 @@ void ScreenWindow::copy(const Area &area, unsigned char *pixels) {
 }
 
 core::Status ScreenWindow::post(const Area *changed) {
+#if NBT_WAL_DISPLAY
+    if (kd_) {
+        return postKd(changed);
+    }
+#endif
     if (headless_ && canvas_) {
         return core::Status();
     }
@@ -238,7 +256,12 @@ core::Status ScreenWindow::post(const Area *changed) {
 }
 
 core::Status ScreenWindow::setVisible(bool visible) {
-    if (headless_) {
+#if NBT_WAL_DISPLAY
+    const bool walWindow = kd_.get() != NULL; // shown by display::show(), as a surface window
+#else
+    const bool walWindow = false;
+#endif
+    if (headless_ || walWindow) {
         visible_ = visible;
         return core::Status();
     }
@@ -257,6 +280,9 @@ void ScreenWindow::close() {
     if (window_ && visible_) {
         (void)setVisible(false);
     }
+#if NBT_WAL_DISPLAY
+    closeKd();
+#endif
     headless_ = false;
     surface_ = 0;
     if (window_) {

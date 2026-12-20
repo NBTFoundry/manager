@@ -140,8 +140,13 @@ guest since bridge 1.11, so all three check it.
 A missing report is `start fail` ("no report"). The worker adds
 `manager.release` (verified, version), `manager.runner`, `manager.files`
 (the hard disk's files root), `manager.space` (free space), `manager.audio`,
-`manager.plugin`, `manager.shim`, `unit.firmware`, `unit.wifi` and the
-answers `you.screen`, `you.sound`.
+`manager.plugin`, `manager.shim`, on the original NBT `manager.screen`,
+`unit.firmware`, `unit.wifi` and the answers `you.screen`, `you.sound`.
+
+`manager.screen` (original NBT only, `original-nbt.md`, "Car screen"): `car
+screen in use` passes; `failed: <reason>` fails (this version stays headless
+until `--display-retry` or another version); `turned off` (`--display-disable`)
+is skipped.
 
 `unit.firmware` is the head unit's build (`head-unit-builds.md`): a build of
 the manager's own unit passes (NBT Evo; the original NBT for the x86 manager),

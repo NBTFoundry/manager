@@ -2,6 +2,8 @@
 // What PathPolicy lets the managed root do with each kind of path.
 #include "nbt/storage/path_policy.hpp"
 
+#include "nbt/display/wal.hpp"
+
 #include <string.h>
 
 namespace nbt {
@@ -33,6 +35,9 @@ bool PathPolicy::canCreate(PathKind kind) {
            kind == NBT_FS_MANAGER_BUNDLED || kind == NBT_FS_MANAGER_THEME_NEXT ||
            kind == NBT_FS_DIAG_GATEWAY_NEXT || kind == NBT_FS_CAR_ID_NEXT ||
            kind == NBT_FS_MANAGER_APP_MENU_NEXT || kind == NBT_FS_REVIEW_PRESENTATION_NEXT ||
+#if NBT_WAL_DISPLAY
+           kind == NBT_FS_MANAGER_DISPLAY_NEXT ||
+#endif
            kind == NBT_FS_MANAGER_MOTION_NEXT || kind == NBT_FS_MANAGER_APP_HINTS_NEXT;
 }
 
@@ -52,6 +57,9 @@ bool PathPolicy::canUnlink(PathKind kind) {
            kind == NBT_FS_HMI_ENV || kind == NBT_FS_SHIM_STATE || kind == NBT_FS_CAPTURE_SHIM ||
            kind == NBT_FS_CRASH_REPORT || kind == NBT_FS_DATA_SELFTEST || kind == NBT_FS_BACKUP ||
            kind == NBT_FS_ENTRIES_GUARD || kind == NBT_FS_BATCH_RELEASE ||
+#if NBT_WAL_DISPLAY
+           kind == NBT_FS_MANAGER_DISPLAY ||
+#endif
            (canCreate(kind) && kind != NBT_FS_MANAGER_LOG);
 }
 
@@ -93,6 +101,9 @@ bool PathPolicy::canReplace(PathKind from, PathKind to) {
            (from == NBT_FS_MANAGER_SELFTEST_NEXT && to == NBT_FS_MANAGER_SELFTEST) ||
            (from == NBT_FS_MANAGER_THEME_NEXT && to == NBT_FS_MANAGER_THEME) ||
            (from == NBT_FS_MANAGER_MOTION_NEXT && to == NBT_FS_MANAGER_MOTION) ||
+#if NBT_WAL_DISPLAY
+           (from == NBT_FS_MANAGER_DISPLAY_NEXT && to == NBT_FS_MANAGER_DISPLAY) ||
+#endif
            (from == NBT_FS_MANAGER_APP_MENU_NEXT && to == NBT_FS_MANAGER_APP_MENU) ||
            (from == NBT_FS_MANAGER_APP_HINTS_NEXT && to == NBT_FS_MANAGER_APP_HINTS) ||
            (from == NBT_FS_DIAG_GATEWAY_NEXT && to == NBT_FS_DIAG_GATEWAY) ||

@@ -64,7 +64,8 @@ if [ "$QNX_CPU" = x86 ]; then
         -x 'vm-manager: open: ended 0 after 1[5-9] s$' \
         -x 'vm-manager: log: .* launcher\[[0-9]+\] GUI started' \
         -x 'vm-manager: log: .* launcher\[[0-9]+\] GUI ready after' \
-        -x "vm-manager: log: .* no window: this unit's screen \\(qnx6.5-x86\\) is not supported yet" \
+        -x 'vm-manager: log: .* gui\[[0-9]+\] car screen: no window: no WAL server' \
+        -x "vm-manager: log: .* no window: this unit's screen \\(qnx6.5-x86\\) is not used" \
         -x 'vm-manager: log: .* launcher\[[0-9]+\] GUI closed$' \
         -x 'vm-manager: log: .* launcher\[[0-9]+\] manager closed' \
         -x 'vm-manager: display probe: RESULT UNAVAILABLE /lib/libKD.so absent' \

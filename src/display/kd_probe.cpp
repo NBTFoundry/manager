@@ -4,7 +4,8 @@
  * filled red, and a moving gradient drawn by the CPU through EGL_KHR_lock_surface. Careful
  * with a stack that third-party clients have crashed: the libraries opened at run time, never
  * linked; kdInitializeNV first; nothing changed in WAL without --show; everything made or
- * changed undone on every way out; a soft deadline, and a hard one should a call never return. */
+ * changed undone on every way out; a soft deadline, and a hard one should a call never return
+ * (the SDK's KdDeadline, as the GUI's screen). */
 #include "nbt/display/kd_probe.hpp"
 
 #include "kd_probe_api.hpp"
@@ -30,11 +31,11 @@ void onStop(int) {
     stopFlag = 1;
 }
 
-void onHardDeadline(int) {
+/* On the deadline's thread, before it ends the probe with kTimeout: `context` is the output. */
+void onHardDeadline(void *context, const char *, unsigned) {
     static const char line[] = "RESULT TIMEOUT a display call did not return\n";
-    ssize_t ignored = write(1, line, sizeof(line) - 1);
+    ssize_t ignored = write(fileno(static_cast<FILE *>(context)), line, sizeof(line) - 1);
     (void)ignored;
-    _exit(kTimeout);
 }
 
 bool number(const char *text, long low, long high, unsigned &out) {
@@ -114,19 +115,22 @@ int displayProbeMain(int count, char **args, FILE *out) {
     (void)sigaction(SIGTERM, &action, NULL);
     (void)sigaction(SIGINT, &action, NULL);
     (void)sigaction(SIGHUP, &action, NULL);
-    action.sa_handler = onHardDeadline;
-    (void)sigaction(SIGALRM, &action, NULL);
     action.sa_handler = SIG_IGN;
     (void)sigaction(SIGPIPE, &action, NULL);
     fprintf(out, "DISPLAY_PROBE 1 window=%d show=%d id=%u gradient=%u timeout=%u\n", o.window,
             o.show, o.id, o.gradientS, o.timeoutS);
     // From here a call that never returns ends the probe (onHardDeadline): the libraries'
     // own start-up too.
-    (void)alarm(static_cast<unsigned>(o.timeoutS) + kGraceS);
+    app::KdDeadline deadline;
+    if (!deadline.start(onHardDeadline, out, kTimeout)) {
+        fprintf(out, "RESULT FAILED deadline: no thread\n");
+        return kFailed;
+    }
+    deadline.arm("the display probe", (o.timeoutS + kGraceS) * 1000u);
     Api api;
     char why[160] = "";
     if (!load(api, NBT_KD_PATH("NBT_TEST_DISPLAY_LIBS", "/lib"), why, sizeof(why))) {
-        (void)alarm(0);
+        deadline.stop();
         fprintf(out, "RESULT UNAVAILABLE %s\n", why);
         return kUnavailable;
     }
@@ -142,7 +146,7 @@ int displayProbeMain(int count, char **args, FILE *out) {
             fprintf(out, "RESULT %s\n", kd::stopAsked() ? "STOPPED" : "OK");
         }
     }
-    (void)alarm(0);
+    deadline.stop();
     unload(api);
     return status;
 }

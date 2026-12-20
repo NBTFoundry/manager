@@ -99,11 +99,12 @@ bool GuiSession::startShown() const {
     return hidden_ && ui_.launching[0] && panel_.surface() == display::kAppSurface &&
            panel_.active(display::kAppSurface) && !panel_.onPanel(display::kAppSurface);
 }
-// The window's first frame; none on a unit whose screen the manager cannot use yet (the
-// original NBT's): the GUI runs on for the worker, the phone and the update's health check.
+// The window's first frame; none when the original NBT's car screen is not used (turned off,
+// or it failed: the log says why): the GUI runs on for the worker, the phone and the update's
+// health check.
 int GuiSession::firstFrame() {
     if (screen_.headless()) {
-        nbt_logf("no window: this unit's screen (%s) is not supported yet; running without one",
+        nbt_logf("no window: this unit's screen (%s) is not used; running without one",
                  platform::unit().platform);
         return 0;
     }

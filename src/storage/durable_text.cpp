@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/storage/durable_text.hpp"
 
+#include "nbt/display/wal.hpp"
 #include "nbt/settings.h"
 #include "nbt/storage/path_open.hpp"
 
@@ -29,6 +30,9 @@ void textFault(nbt_fs_path_kind kind, const char *step) {
 
 int textBarrier(nbt_fs *fs, nbt_fs_path_kind kind, const char *app) {
     if (kind != NBT_FS_MANAGER_APP_MENU && kind != NBT_FS_MANAGER_APP_HINTS &&
+#if NBT_WAL_DISPLAY
+        kind != NBT_FS_MANAGER_DISPLAY &&
+#endif
         kind != NBT_FS_REVIEW_PRESENTATION) {
         return nbt_fs_barrier(fs, app, NULL);
     }
@@ -148,6 +152,9 @@ int nbt_fs_replace_text(nbt_fs *fs, nbt_fs_path_kind next, nbt_fs_path_kind kind
           (next == NBT_FS_MANAGER_APP_MENU_NEXT && kind == NBT_FS_MANAGER_APP_MENU) ||
           (next == NBT_FS_MANAGER_APP_HINTS_NEXT && kind == NBT_FS_MANAGER_APP_HINTS) ||
           (next == NBT_FS_DIAG_GATEWAY_NEXT && kind == NBT_FS_DIAG_GATEWAY) ||
+#if NBT_WAL_DISPLAY
+          (next == NBT_FS_MANAGER_DISPLAY_NEXT && kind == NBT_FS_MANAGER_DISPLAY) ||
+#endif
           (next == NBT_FS_CAR_ID_NEXT && kind == NBT_FS_CAR_ID))) {
         errno = EINVAL;
         return -1;

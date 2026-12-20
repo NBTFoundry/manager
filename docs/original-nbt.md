@@ -137,21 +137,51 @@ make qnx qnx-plugin qnx-capture qnx-runner qnx-check QNX_CPU=x86 QNX_ENV="$QNX_E
   `LayerManagerControl` on Evo).
 - The GLES2 driver compiles no GLSL: only NVIDIA shader binaries. Pictures
   drawn by the CPU (the manager, LVGL, most apps) go through EGL lock-surface.
-- Plan: a KD/EGL window on our own WAL id behind `ScreenWindow`'s seam, WAL
-  placement behind `layer_manager.hpp`; hidden at once for reverse gear and
-  cameras.
 
-## Without a screen
+## Car screen
 
-No QNX Screen on the unit (its `libscreen.so.1` lies in
-`/lib/graphics/tunnelcreek`, off the loader's path): the x86 GUI links none
-(`include/nbt/qnx_screen.h`) and `ScreenWindow` draws into memory only.
+On by default; not yet run on a unit. No QNX Screen there (its
+`libscreen.so.1` lies off the loader's path): the x86 GUI links none.
 
-- The GUI, worker, phone routes and installs run; nothing shows on the car.
-- Logged once: `no window: this unit's screen (qnx6.5-x86) is not supported
-  yet; running without one`; when iDrive shows the manager: `no window on
-  this unit yet`. It then stays up as if idle (120 s).
-- No LayerManager call.
+- Window: `ScreenWindow` opens a KD window on the surface's WAL id (1290 ->
+  0x1290), the desktop's size, drawn by the CPU through EGL lock-surface: the
+  SDK's `nbt/app/video_kd.hpp` (also `VideoEgl` for x86 applications).
+  640x240 at density 2 is 1280x480 on a 1280x480 desktop; the whole frame is
+  written at each post. The volume window (alpha) stays in memory.
+- Shown: `layer_manager.hpp`'s `show`, `holds`, `surfaceBound`, `restore`
+  run WalControl instead (`src/display/wal_*.cpp`), driven by `Placement` as
+  on Evo (plugin open, iDrive's focus back, reverse/call come-back).
+  - `show`: `WalControl info`, its window table read back from `sloginfo`
+    (the lines after its own start line, by pid). Refused while EARLYVIDEO
+    0x400, VIDEO 0x41c or 0x41d is visible, or when no z lies between them
+    and iDrive's 0x100 (lower is in front): z = iDrive's - 1, which must be
+    above every video window's. Then `zorder <id> <z>`, `<id> visible 1`.
+    The table is logged (`WAL windows:`).
+  - While shown: z put back every 2 s (`holds`). The camera starting later
+    reaches the manager as iDrive's focus leaving it: hidden then.
+  - `restore`: `<id> visible 0` for 0x1290, 0x1291, 0x1292, z put back; the
+    launcher runs it after every GUI end. 0x100 is never touched.
+- Safety, automatic: every KD/EGL call under a deadline (open 4 s, each frame
+  and close 2 s). A failure leaves this start headless; a call that never
+  returns ends the GUI (status 1), which the launcher restarts headless.
+- `manager/display`, one line: none (used), `off`, `trying <version>`,
+  `failed <version> <reason>`. `failed` holds for that version only; a
+  `trying` left behind becomes `failed` at the next start.
+- Launcher verbs for the installer, one line each (`DISPLAY on`, `DISPLAY
+  off`, `DISPLAY trying <v>`, `DISPLAY failed <v>: <reason>`; exit 1 and `DISPLAY
+  error <errno>` when the folder cannot be written):
+  `--display-status`; `--display-enable` (removes the file); `--display-disable`
+  (`off`, wins over everything, from the GUI's next start); `--display-retry`
+  (removes a failure; `off` stays).
+- Self test: `manager.screen` (`self-test.md`).
+- Headless (off or failed): the GUI, worker, phone routes and installs run;
+  logged once `no window: this unit's screen (qnx6.5-x86) is not used; running
+  without one`, and the reason before it (`car screen not used: ...` or `car
+  screen: no window: ...`).
+- Tests: `tests/test_car_screen.py` (the SDK's fake stack, a fake WalControl and
+  sloginfo).
+- For a unit: a lockable window config, `WalControl info`'s lines and z
+  values, a free z between the videos and iDrive, how long `sloginfo` takes.
 
 ## Display probe
 
@@ -159,8 +189,9 @@ The x86 launcher's `--display-probe`: what the unit's NVIDIA stack offers,
 and on request a window of ours. Libraries opened at run time
 (`/lib/libKD.so`, `/lib/libEGL.so`, `/lib/libGLESv2_CM.so`), never linked;
 `kdInitializeNV` first; every object made is destroyed on every way out.
-Sources `src/display/kd_probe*.cpp`; tests `tests/test_display_probe.py`
-(fake stack `tests/fake_kd.c`).
+Sources `src/display/kd_probe*.cpp` on the SDK's `nbt/app/video_kd.hpp`
+(libraries, configs, lock, deadline); tests `tests/test_display_probe.py`
+(the SDK's fake stack `tests/fake_kd.c`).
 
 ```sh
 /var/opt/nbt-manager/manager/nbt-manager-launcher --display-probe \
@@ -278,9 +309,9 @@ Sources `src/launcher/phone_pair*.cpp`; tests `tests/test_phone_pair.py`.
 Everything builds; the plugin ran in an emulator, the manager and the
 menu's drawing in the x86 VM. Still Evo-only:
 
-- Display: no window (above); the unit needs a WAL layer and EGL
-  lock-surface behind `ScreenWindow`, WAL placement behind
-  `layer_manager.hpp` (`plugin/phone_display.cpp` too).
+- Car screen: built and host-tested, not run on a unit ("Car screen");
+  `plugin/phone_display.cpp`, the panel's surfaces (`PanelComposer`, capture)
+  and gamepad focus (`holds` in another process) have no WAL side yet.
 - MOST/DSI, unchecked on a unit: attach, controller messages, event 51
   landing on the Multimedia list, native state 617 (`controller-input.md`,
   Original NBT).

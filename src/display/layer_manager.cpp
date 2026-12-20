@@ -1,11 +1,22 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/display/layer_manager.hpp"
 #include "layer_tool.hpp"
+#include "wal_layer.hpp"
 
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+// On the original NBT, WalServer's calls instead (wal_layer.cpp); NBT Evo's builds have none.
+#if NBT_WAL_DISPLAY
+#define NBT_ON_WAL(call)                                                                           \
+    if (walScreen()) {                                                                             \
+        return wal::call;                                                                          \
+    }
+#else
+#define NBT_ON_WAL(call)
+#endif
 
 namespace nbt {
 namespace display {
@@ -107,6 +118,7 @@ long long nativeSurface(int surface) {
 }
 
 bool surfaceBound(int surface) {
+    NBT_ON_WAL(surfaceBound(surface))
     return nativeSurface(surface) > 0;
 }
 
@@ -126,6 +138,7 @@ bool panelSize(int &width, int &height) {
 }
 
 int holds(int surface) {
+    NBT_ON_WAL(holds(surface))
     long ids[8];
     const int count = hmiLayer(ids, 8);
     if (count < 0) {
@@ -140,6 +153,7 @@ int holds(int surface) {
 }
 
 core::Status show(int surface, int *replaced, int overlay) {
+    NBT_ON_WAL(show(surface, replaced, overlay))
     // Only iDrive, or our own surfaces, are ever replaced: with Android Auto
     // (or anything else) on the layer, its owner has the panel.
     long ids[8];
@@ -216,6 +230,7 @@ bool attachOverlay(int overlay, int mainSurface) {
 }
 
 bool restore() {
+    NBT_ON_WAL(restore())
     long ids[8];
     const int count = hmiLayer(ids, 8);
     if (count < 0 || count > 8) {

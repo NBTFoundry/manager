@@ -3,6 +3,7 @@
 #include "nbt/display/kd_probe.hpp"
 #include "nbt/fs.h"
 #include "nbt/launcher/capture_selftest.hpp"
+#include "nbt/launcher/display_gate.hpp"
 #include "nbt/launcher/door.hpp"
 #include "nbt/launcher/hmi_restart.hpp"
 #include "nbt/launcher/phone_pair.hpp"
@@ -94,6 +95,11 @@ int main(int argc, char **argv) {
      * Not in NBT Evo's launcher, which answers 2 as for any unknown verb. */
     if (argc >= 2 && !strcmp(argv[1], "--display-probe")) {
         return nbt::display::displayProbeMain(argc - 2, argv + 2, stdout);
+    }
+    /* --display-status|--display-enable|--display-disable|--display-retry: whether the GUI
+     * uses the car screen, the installer's switch (src/launcher/display_gate.cpp). */
+    if (argc == 2 && nbt::launcher::isDisplayVerb(argv[1])) {
+        return nbt::launcher::displayVerb(argv[1], root, stdout);
     }
     /* --pair-phone usb|wifi [--timeout S], --pair-phone-answer <id> yes|no: pairing a phone
      * with the installer showing what the car's screen would (src/launcher/phone_pair.cpp). */

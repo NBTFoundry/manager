@@ -3,6 +3,7 @@
 #define NBT_GUI_SCREEN_WINDOW_HPP
 
 #include "nbt/core/status.hpp"
+#include "nbt/display/wal.hpp"
 #include "nbt/gui/frame.hpp"
 #include "nbt/qnx_screen.h"
 
@@ -11,6 +12,12 @@
 #include <stdint.h>
 
 namespace nbt {
+#if NBT_WAL_DISPLAY
+namespace app {
+class KdDeadline;
+class KdWindow;
+} // namespace app
+#endif
 namespace gui {
 
 class ScreenWindow {
@@ -34,7 +41,11 @@ public:
      * Screen refuses two).
      * On a unit without QNX Screen (platform::Unit::qnxScreen) it opens no
      * window: frame() is width x height, post() and setVisible() show nothing
-     * and succeed (headless()). */
+     * and succeed (headless()). There, on the original NBT, a surface window
+     * without alpha is a KD window on the surface's WAL id instead, the size
+     * of the desktop, scaled as above (screen_window_kd.cpp), unless
+     * manager/display says otherwise (nbt/display/wal.hpp); headless when it
+     * cannot open. */
     core::Status open(int width, int height, int surface = 0, bool alpha = false,
                       int panelWidth = 0, int panelHeight = 0, int density = 1, int buffers = 1);
     /* Shows the frame; `changed`, when given, is the part of it that differs
@@ -52,6 +63,11 @@ public:
         return target_.height;
     }
     bool opened() const {
+#if NBT_WAL_DISPLAY
+        if (kd_) {
+            return true;
+        }
+#endif
         return context_ != NULL || headless_;
     }
     /* Open without a window: this unit has no QNX Screen. */
@@ -61,6 +77,11 @@ public:
 
 private:
     core::Status openHeadless(int width, int height);
+#if NBT_WAL_DISPLAY
+    core::Status openKd(int width, int height, int surface, int density);
+    core::Status postKd(const Area *changed);
+    void closeKd();
+#endif
     core::Status openBuffers(int count);
     void copy(const Area &area, unsigned char *pixels);
 
@@ -77,6 +98,11 @@ private:
     bool visible_;
     bool headless_;
     int surface_;
+#if NBT_WAL_DISPLAY
+    std::unique_ptr<app::KdWindow> kd_;
+    std::unique_ptr<app::KdDeadline> deadline_;
+    bool kdShown_; // a frame shown: manager/display's `trying` removed
+#endif
 };
 
 } // namespace gui

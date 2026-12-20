@@ -222,6 +222,7 @@ class SelfTestTests(unittest.TestCase):
         self.assertIn('you.sound|f|no', rows)
         self.assertIn('native.diag|s|no gateway', rows)
         self.assertIn('manager.runner|f|missing', rows)  # no nbt-runner beside the test worker
+        self.assertFalse([row for row in rows if row.startswith('manager.screen|')], rows)
         self.assertIn('unit.firmware|s|build unknown', rows)  # no head unit files here
         self.assertIn('unit.wifi|s|no Wi-Fi Direct', rows)
         failures = [row for row in rows if row.split('|')[1] == 'f']
@@ -302,6 +303,16 @@ class SelfTestTests(unittest.TestCase):
         kept = (self.root / 'state/manager/selftest.txt').read_text()
         self.assertIn('manager.shim\ts\tnot on this unit', kept)
         self.assertIn('unit.firmware\tp\tNBT_O16255A', kept)
+        # Its car screen (manager/display): in use, failed in this version, or turned off.
+        self.assertIn('manager.screen\tp\tcar screen in use', kept)  # passed: not in the reply
+        gate = self.root / 'manager/display'
+        for text, row in (('failed dev lock (EGL error 0x3002)\n',
+                           'manager.screen|f|failed: lock (EGL error 0x3002)'),
+                          ('off\n', 'manager.screen|s|turned off')):
+            gate.write_text(text)
+            gate.chmod(0o600)
+            self.assertEqual(self.command('SELFTEST PREPARE'), 'SELFTEST\tready\t')
+            self.assertIn(row, self.command('SELFTEST REPORT - -').split('\t')[4:])
 
     def test_commands_are_checked(self):
         self.start('release-bundled')
