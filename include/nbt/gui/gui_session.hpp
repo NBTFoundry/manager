@@ -155,6 +155,10 @@ private:
     FramePacer pacer_; // 30 fps
     int inputFd_;
     bool hidden_; // the manager's own screen is not wanted on the panel
+#if NBT_WAL_DISPLAY
+    bool shownBare_ = false; // asked to show with no window to show (showManager())
+    void closeBareOnBack();
+#endif
     char frontApp_[sizeof(UiController::target)] = {}; // the app the phone put the manager over
     bool updating_;
     bool readySent_;

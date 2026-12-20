@@ -288,6 +288,9 @@ int UiController::readInputFd(int fd, bool apply) {
         ++count;
         nbt_logf("input %s%s", name, apply ? "" : " (ignored: hidden)");
         if (!apply) {
+#if NBT_WAL_DISPLAY
+            ignoredBack = ignoredBack || byte == NBT_INPUT_BACK;
+#endif
             continue;
         }
         if (byte == NBT_INPUT_UP || byte == NBT_INPUT_DOWN || byte == NBT_INPUT_SELECT ||

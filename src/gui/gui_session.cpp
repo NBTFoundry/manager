@@ -171,6 +171,9 @@ int GuiSession::stepWorkerAndUi() {
         } else if (inputs > 0 && live) {
             deadlineMs_ = nowMs_ + kIdleMs;
         }
+#if NBT_WAL_DISPLAY
+        closeBareOnBack();
+#endif
     }
     if (gamepad_.poll(ui_, nowMs_, live)) {
         deadlineMs_ = nowMs_ + kIdleMs;

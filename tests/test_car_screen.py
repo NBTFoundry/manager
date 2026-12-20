@@ -261,6 +261,22 @@ class CarScreenTests(unittest.TestCase):
         process.wait(timeout=10)
         self.assertEqual(self.launcher("--display-retry"), (0, "DISPLAY on"))
 
+    def test_back_closes_a_manager_shown_with_no_window(self):
+        # iDrive is held on the entry's state and nothing covers it: BACK is the way out,
+        # not the two minutes of idling. Other input stays ignored.
+        self.assertEqual(self.launcher("--display-disable"), (0, "DISPLAY off"))
+        process, _ = test_manager_gui.ManagerGuiTests.run_with_controller(
+            self, None, ([0, 0, 1, 0, 0, 0, 0], [0] * 7, [0, 1, 0, 0, 0, 0, 0]))
+        self.assertEqual(process.wait(timeout=10), 0)
+        text = self.debug.read_text()
+        self.assertIn("no window on this unit yet", text)
+        inputs = [line for line in text.splitlines() if "] input " in line]
+        self.assertEqual(len(inputs), 3, inputs)
+        self.assertTrue(all(line.endswith("(ignored: hidden)") for line in inputs), inputs)
+        self.assertIn("input back (ignored: hidden)", text)
+        self.assertLess(text.index("input back"), text.index("back with no window: closing"))
+        self.assertIn("exit (closed by the user), status 0", text)
+
     def test_a_call_that_never_returns_ends_the_gui_and_is_recorded(self):
         started = time.monotonic()
         process = self.start(NBT_FAKE_KD_HANG="swap")

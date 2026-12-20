@@ -5,6 +5,7 @@
 #include "nbt/core/secure.hpp"
 #include "nbt/core/span.hpp"
 #include "nbt/core/status.hpp"
+#include "nbt/display/wal.hpp"
 #include "nbt/gui/app_menu.hpp"
 #include "nbt/gui/files_state.hpp"
 #include "nbt/gui/restart_ui.hpp"
@@ -364,6 +365,9 @@ public:
     char wifiSsid[33];
     char phoneAction[33] = {};
     bool phoneBusy = false; // a phone's transfer or archive under way: no closing for idling
+#if NBT_WAL_DISPLAY
+    bool ignoredBack = false; // readInputFd() read a BACK it did not apply; the session clears it
+#endif
     char phoneName[33] = {};
     char phoneCode[7] = {};
     char phoneApp[49] = {};
