@@ -1,0 +1,17 @@
+rhmi/libAppFramework.A.so
+rhmi/libCoreFramework.A.so
+screen/libEGL.so
+screen/libEGL.so.1
+screen/libGLESv2.so
+screen/libGLESv2.so.1
+screen/libc.so.3
+screen/libcpp-ne.so.4
+screen/libcrypto.so
+screen/libcrypto.so.1
+screen/libcrypto.so.2
+screen/libm.so.2
+screen/libscreen.so
+screen/libscreen.so.1
+screen/libsocket.so.3
+screen/libstdc++.so.6
+screen/libz.so.2

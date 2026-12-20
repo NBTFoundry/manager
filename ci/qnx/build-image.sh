@@ -3,14 +3,16 @@
 # Builds the private QNX build image of the release workflow, and with --push
 # publishes it to ghcr.io and prints the digest to pin in
 # .github/workflows/release.yml. Its context holds only the files listed in
-# ci/qnx/files.txt, from a local QNX 6.5 SP1 toolchain, and four head-unit
-# libraries; none of them is ever committed. See ci/qnx/README.md.
+# ci/qnx/files.txt, from a local QNX 6.5 SP1 toolchain, four NBT Evo libraries
+# and the original NBT's libraries ci/qnx/car-x86.txt names; none of them is ever
+# committed. See ci/qnx/README.md.
 #
 #   ci/qnx/build-image.sh [--push]
 #
 # QNX65_TOOLS (default ~/src/tools/qnx-6.5sp1-tools), QNX_SCREEN_LIBDIR (libscreen.so,
 # libcrypto.so) and RHMI_LIBDIR (libAppFramework.A.so, libCoreFramework.A.so) name
-# the inputs. NBT_QNX_IMAGE overrides the image name.
+# the inputs, QNX_SCREEN_LIBDIR_X86 and RHMI_LIBDIR_X86 the original NBT's (its
+# system and framework libraries). NBT_QNX_IMAGE overrides the image name.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -27,14 +29,24 @@ done
 for f in libAppFramework.A.so libCoreFramework.A.so; do
   [[ -f "${RHMI_LIBDIR:?set RHMI_LIBDIR}/$f" ]] || fail "missing $f in RHMI_LIBDIR"
 done
+# The original NBT's: car-x86.txt's screen/ lines from QNX_SCREEN_LIBDIR_X86, rhmi/ from RHMI_LIBDIR_X86.
+x86_files() { sed -n "s|^$1/||p" "$here/car-x86.txt"; }
+for f in $(x86_files screen); do
+  [[ -e "${QNX_SCREEN_LIBDIR_X86:?set QNX_SCREEN_LIBDIR_X86}/$f" ]] || fail "missing $f in QNX_SCREEN_LIBDIR_X86"
+done
+for f in $(x86_files rhmi); do
+  [[ -e "${RHMI_LIBDIR_X86:?set RHMI_LIBDIR_X86}/$f" ]] || fail "missing $f in RHMI_LIBDIR_X86"
+done
 
 context="$(mktemp -d)"
 trap 'rm -rf "$context"' EXIT
-mkdir -p "$context/qnx" "$context/car/screen" "$context/car/rhmi"
+mkdir -p "$context/qnx" "$context/car/screen" "$context/car/rhmi" "$context/car/x86/screen" "$context/car/x86/rhmi"
 # tar keeps the toolchain's symlinks (files.txt lists their targets too).
 tar -C "$tools" -cf - -T "$here/files.txt" | tar -C "$context/qnx" -xf -
 cp -L "$QNX_SCREEN_LIBDIR"/{libscreen.so,libcrypto.so} "$context/car/screen/"
 cp -L "$RHMI_LIBDIR"/{libAppFramework.A.so,libCoreFramework.A.so} "$context/car/rhmi/"
+x86_files screen | tar -C "$QNX_SCREEN_LIBDIR_X86" -cf - -T - | tar -C "$context/car/x86/screen" -xf -
+x86_files rhmi | tar -C "$RHMI_LIBDIR_X86" -cf - -T - | tar -C "$context/car/x86/rhmi" -xf -
 cp "$here/Dockerfile" "$context/"
 
 # The tag names the content: the Dockerfile and every input file.
