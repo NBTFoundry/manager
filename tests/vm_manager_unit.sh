@@ -4,8 +4,8 @@
 # unit, started headless as iDrive's plugin starts it at boot (--door), its
 # worker asked over the GUI's channel (vm-manager-probe), then stopped.
 # vm-manager.env: KEY_SIZE, RELEASE_SIZE, SHA256, COMPAT (the release),
-# SOCKETS (0: the VM cannot start the network stack). Every line it prints
-# starts with "vm-manager".
+# SOCKETS (0: the VM cannot start the network stack), QNX_CPU. Every line it
+# prints starts with "vm-manager".
 B=/proc/boot
 . $B/vm-manager.env
 say() { echo "vm-manager: $*"; }
@@ -91,9 +91,9 @@ DOOR=$(slay -p worker 2>/dev/null)
 say "door: worker $DOOR running"
 
 # 3. The worker asked over its channel, as the GUI does after --open; then
-# --open itself (the iDrive menu entry): worker and GUI started, the GUI ends
-# cleanly without a display (no Screen here), the launcher with it. Both need
-# local sockets.
+# --open itself (the iDrive menu entry): worker and GUI started. The original
+# NBT's GUI runs without a window: past the 10 s that confirm a new release,
+# then closed (SIGTERM), the launcher with it. Both need local sockets.
 if [ "$SOCKETS" = 0 ]; then
     say "probe: skipped, no local sockets in this VM"
     say "open: skipped, no local sockets in this VM"
@@ -104,12 +104,24 @@ else
     I=0
     while [ -n "$(slay -p nbt-manager-launcher 2>/dev/null)" ]; do
         I=$((I + 1))
-        [ $I -le 20 ] || fail "open: still running after 20 s"
+        [ $I -le 40 ] || fail "open: still running after 40 s"
+        [ $I != 15 ] || slay -s TERM gui >/dev/null 2>&1
         sleep 1
     done
     wait $OPEN
-    say "open: ended $?"
+    say "open: ended $? after $I s"
     [ "$(slay -p worker 2>/dev/null)" = "$DOOR" ] || fail "open: the door's worker is not alone"
+fi
+
+# The original NBT's display probe (docs/original-nbt.md): no NVIDIA libraries
+# in the VM, so it says so (status 2).
+if [ "$QNX_CPU" = x86 ]; then
+    $L --display-probe --window >$M/manager/probe.out 2>&1
+    STATUS=$?
+    while read -r LINE; do
+        say "display probe: $LINE"
+    done <$M/manager/probe.out
+    say "display probe: exit $STATUS"
 fi
 
 # 4. Stopped as at shutdown: SIGTERM, the door ends.
@@ -121,7 +133,12 @@ while [ -n "$(slay -p worker 2>/dev/null)" ]; do
     sleep 1
 done
 say "door: stopped"
+BAD=
 while read -r LINE; do
     say "log: $LINE"
+    case $LINE in
+    *"could not be updated"*) BAD=$LINE ;; # the GUI's setup, as a user would see it
+    esac
 done <$M/manager/debug.log
+[ -z "$BAD" ] || fail "setup: $BAD"
 say "PASS"

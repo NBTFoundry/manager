@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/app_provision.h"
+#include "nbt/display/kd_probe.hpp"
 #include "nbt/fs.h"
 #include "nbt/launcher/capture_selftest.hpp"
 #include "nbt/launcher/door.hpp"
@@ -43,6 +44,11 @@ int capturePaths(const char **hmi, const char **starterCfg) {
 
 int main(int argc, char **argv) {
     const char *root = "/var/opt/nbt-manager";
+#ifdef NBT_TESTING
+    if (!nbt::platform::selectUnitFromEnvironment()) {
+        return 2;
+    }
+#endif
     nbt_fs fs;
     char error[160];
     int bootstrap = argc == 6 && !strcmp(argv[1], "--bootstrap-manager");
@@ -81,6 +87,14 @@ int main(int argc, char **argv) {
         }
         return nbt::launcher::pluginStatusReport(hmi, stdout);
     }
+#if !defined(__QNX__) || defined(__X86__)
+    /* --display-probe [options]: the original NBT's display stack, read-only unless asked
+     * (src/display/kd_probe.cpp, docs/original-nbt.md); the installer's Display test runs it.
+     * Not in NBT Evo's launcher, which answers 2 as for any unknown verb. */
+    if (argc >= 2 && !strcmp(argv[1], "--display-probe")) {
+        return nbt::display::displayProbeMain(argc - 2, argv + 2, stdout);
+    }
+#endif
     /* --capture-selftest <shim> <dir>: the install's live test of the capture
      * shim (src/launcher/capture_selftest.cpp), run in a child process. */
     if (argc == 4 && !strcmp(argv[1], "--capture-selftest")) {

@@ -41,10 +41,13 @@ if python3 "$ROOT/tools/package_release.py" --help | grep -q -- --platform; then
 fi
 COMPAT=nbt-vm-test
 SEQUENCE=1
+# The capture shim hooks Evo's iDrive: the original NBT's release carries none (build_release.py).
+CAPTURE="--capture-lib $B/libnbt-capture.so"
+[ "$QNX_CPU" != x86 ] || CAPTURE=
 # shellcheck disable=SC2086 # option lists
 python3 "$ROOT/tools/package_release.py" --launcher "$B/nbt-manager-launcher" \
     --gui "$B/nbt-manager-gui" --worker "$B/nbt-managerd-qnx" --plugin-dir "$B/NbtManager" \
-    --capture-lib "$B/libnbt-capture.so" --component "runner=$B/nbt-runner" \
+    $CAPTURE --component "runner=$B/nbt-runner" \
     --key "$KEY" --output "$W/manager.nbtr" --version vm-test --sequence "$SEQUENCE" \
     --compat "$COMPAT" $PLATFORM ${VM_MANAGER_RELEASE_ARGS:-}
 SHA256=$(sha256sum "$W/manager.nbtr" | cut -d' ' -f1)
@@ -58,9 +61,14 @@ if [ "$QNX_CPU" = x86 ]; then
     set -- -x "vm-manager-probe: slot 0 verified, sequence $SEQUENCE, release $SHA256\$" \
         -x 'vm-manager-probe: STATUS -> STATUS 0 ' -x 'vm-manager-probe: LIST -> APPS 0$' \
         -x 'vm-manager-probe: worker exited with status 0' -x 'vm-manager-probe: PASS' \
-        -x 'vm-manager: open: ended 0$' -x 'vm-manager: log: .* launcher\[[0-9]+\] GUI started' \
-        -x 'vm-manager: log: .* launcher\[[0-9]+\] GUI closed before it was ready' \
-        -x 'vm-manager: log: .* launcher\[[0-9]+\] manager closed'
+        -x 'vm-manager: open: ended 0 after 1[5-9] s$' \
+        -x 'vm-manager: log: .* launcher\[[0-9]+\] GUI started' \
+        -x 'vm-manager: log: .* launcher\[[0-9]+\] GUI ready after' \
+        -x "vm-manager: log: .* no window: this unit's screen \\(qnx6.5-x86\\) is not supported yet" \
+        -x 'vm-manager: log: .* launcher\[[0-9]+\] GUI closed$' \
+        -x 'vm-manager: log: .* launcher\[[0-9]+\] manager closed' \
+        -x 'vm-manager: display probe: RESULT UNAVAILABLE /lib/libKD.so absent' \
+        -x 'vm-manager: display probe: exit 2$'
 else
     SOCKETS=0 VM=$B/vm-cache-nop.so
     set -- -x 'vm-manager: probe: skipped' -x 'vm-manager: open: skipped'
@@ -71,6 +79,7 @@ fi
     echo "SHA256=$SHA256"
     echo "COMPAT=$COMPAT"
     echo "SOCKETS=$SOCKETS"
+    echo "QNX_CPU=$QNX_CPU"
 } > "$W/vm-manager.env"
 # A stock starter.cfg (the capture shim's tests' copy), where the unit has it.
 cp "$ROOT/tests/corpus/starter-config/stock.cfg" "$W/starter.cfg"

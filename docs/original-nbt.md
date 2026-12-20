@@ -3,7 +3,7 @@
 
 Work toward running NBT Manager on the original NBT (HU_NBT, builds `NBT_…`,
 `head-unit-builds.md`). Its QNX programs, PluginApp library, capture shim
-and `nbt-runner` build for it; only the plugin runs there yet.
+and `nbt-runner` build for it; the manager runs there without a window yet.
 
 ## Rule: one platform
 
@@ -30,15 +30,22 @@ and `nbt-runner` build for it; only the plugin runs there yet.
 
 `include/nbt/platform/unit.hpp`: what differs, one entry per unit
 (platform id, ELF machine, build prefix, plugin folder, partition to remount,
-`starter.cfg`), chosen by CPU (`__X86__`). Host builds are Evo; host tests and
+`starter.cfg`, QNX Screen, DSI libraries), chosen by CPU (`__X86__`). Host
+builds are Evo; host tests (`NBT_TEST_PLATFORM=ID`) and
 `nbt-verify`/`nbt-verify-release --platform ID` select the other.
 
 - A manager takes only releases and packages of its own platform, whose
   programs are its CPU's ELF (EM_ARM, EM_386).
 - Install: QNX 6.5 and the build's CPU (ARMv7 flag on ARM; any x86).
-- Self test `unit.firmware` passes for the build's own unit.
+- Self test `unit.firmware` passes for the build's own unit; `manager.shim`
+  is skipped, "not on this unit"; no test applications in an x86 release.
 - No capture shim on the original NBT (no `starter.cfg` in its profile): an
   x86 release carries none.
+- No QNX Screen: the GUI runs without a window (below).
+- No DSI library yet: MOST features off, logged once ("DSI: none on this
+  unit").
+- `GET /v1/manager` adds a fifth field, `qnx6.5-x86` (`PROTOCOL.md`); Evo's
+  line keeps four.
 - `tools/package.py`, `tools/package_release.py --platform qnx6.5-x86`;
   `make release QNX_CPU=x86` passes it (`tools/build_release.py`).
 
@@ -108,7 +115,9 @@ make qnx qnx-plugin qnx-capture qnx-runner qnx-check QNX_CPU=x86 QNX_ENV="$QNX_E
   units: a signed release installed as the installer installs it
   (`--bootstrap-manager`, qnx6 RAM disk), `--door` started, its worker asked
   over the GUI's channel (`HELLO`, `STATUS`, `LIST`, `QUIT`), `--open` run
-  headless, stopped. Key pair from `NBT_KEYS_DIR` (default
+  headless, stopped. On x86 the GUI runs without a window past the 10 s that
+  confirm a release, setup succeeds (no capture shim in the release), and
+  `--display-probe` answers 2. Key pair from `NBT_KEYS_DIR` (default
   `~/.local/share/nbt-manager/keys`), else a throwaway one. The ARM VM has no
   network stack (`io-pkt-v4`): the channel and `--open` steps are skipped
   there.
@@ -128,16 +137,84 @@ make qnx qnx-plugin qnx-capture qnx-runner qnx-check QNX_CPU=x86 QNX_ENV="$QNX_E
   placement behind `layer_manager.hpp`; hidden at once for reverse gear and
   cameras.
 
+## Without a screen
+
+No QNX Screen on the unit (its `libscreen.so.1` lies in
+`/lib/graphics/tunnelcreek`, off the loader's path): the x86 GUI links none
+(`include/nbt/qnx_screen.h`) and `ScreenWindow` draws into memory only.
+
+- The GUI, worker, phone routes and installs run; nothing shows on the car.
+- Logged once: `no window: this unit's screen (qnx6.5-x86) is not supported
+  yet; running without one`; when iDrive shows the manager: `no window on
+  this unit yet`. It then stays up as if idle (120 s).
+- No LayerManager call.
+
+## Display probe
+
+The x86 launcher's `--display-probe`: what the unit's NVIDIA stack offers,
+and on request a window of ours. Libraries opened at run time
+(`/lib/libKD.so`, `/lib/libEGL.so`, `/lib/libGLESv2_CM.so`), never linked;
+`kdInitializeNV` first; every object made is destroyed on every way out.
+Sources `src/display/kd_probe*.cpp`; tests `tests/test_display_probe.py`
+(fake stack `tests/fake_kd.c`).
+
+```sh
+/var/opt/nbt-manager/manager/nbt-manager-launcher --display-probe \
+  [--window] [--show] [--id N] [--config N] [--hold S] [--gradient S] [--timeout S]
+```
+
+| Option | |
+| --- | --- |
+| none | EGL strings and configs only, no window |
+| `--window` | KD window captioned `N` (WAL id, default 4752, 0x1000-0x7ffffff), desktop size, filled red (`glClear`, else lock surface), held `--hold S` (default 3, 0-60) |
+| `--show` | also `WalControl N visible 1`, `WalControl zorder N 0`; put back at the end (`visible 0`, `zorder N N&0xffff`) |
+| `--config N` | that EGL config id |
+| `--gradient S` | instead of the hold, S seconds (1-60) of a moving gradient through `eglLockSurfaceKHR` at 30 fps |
+| `--timeout S` | soft deadline (default 10, 1-120); a call stuck past S+5 s ends the probe |
+
+Without `--show` nothing changes in WAL: a window is invisible by default.
+
+Output, stdout, one line each, in this order (absent when not reached):
+
+```
+DISPLAY_PROBE 1 window=0|1 show=0|1 id=N gradient=S timeout=S
+KD init <ret>
+DESKTOP WxH | DESKTOP unknown; 1280x480 assumed
+EGL init M.m
+EGL vendor|version|apis|extensions <text>
+EGL lock_surface yes|no
+CONFIG <id> rgba=RGBA buffer= depth= stencil= samples= surface=0x renderable=0x caveat=0x visual= window=0|1 lock=0|1 es2=0|1
+CONFIGS <n> window=<n> lock=<n>
+WINDOW <id> config=<id> size=WxH surface=WxH
+RED glclear|lock <ms> ms
+WAL <args> -> <status>|not run
+HOLD <s> s
+GRADIENT <n> frames in <ms> ms, <fps> fps; frame <avg> ms avg, <max> ms max; CPU <pct>% (<bits>-bit pixels)
+CLEANUP surface|context|window|display ok|failed
+RESULT OK | STOPPED | FAILED <step>: <why> | UNAVAILABLE <why> | TIMEOUT <why> | USAGE <why>
+```
+
+| Exit | `RESULT` |
+| --- | --- |
+| 0 | `OK`, `STOPPED` (SIGTERM, SIGINT, SIGHUP: cleaned up) |
+| 1 | `FAILED` (step `egl`, `config`, `window`, `surface`, `red`, `gradient`) |
+| 2 | `UNAVAILABLE`: the libraries are absent (the x86 VM, any non-NVIDIA unit) |
+| 3 | `TIMEOUT`: a call never returned; nothing cleaned up |
+| 64 | `USAGE` |
+
+Not in the ARM launcher (an unknown verb there: status 2).
+
 ## Not done
 
-Everything builds; the plugin ran in an emulator, the menu's drawing in the
-x86 VM. Still Evo-only:
+Everything builds; the plugin ran in an emulator, the manager and the
+menu's drawing in the x86 VM. Still Evo-only:
 
-- Display: QNX Screen (`src/gui/screen_window.cpp`) and LayerManager
-  (`src/display/`, `plugin/phone_display.cpp`); the unit needs a WAL layer
-  and EGL.
-- MOST/DSI: BMW's x86 DSI library, its symbols and layouts
-  (`src/most/dsi_client.cpp`, `include/nbt/platform/dsi_abi.hpp`).
+- Display: no window (above); the unit needs a WAL layer and EGL
+  lock-surface behind `ScreenWindow`, WAL placement behind
+  `layer_manager.hpp` (`plugin/phone_display.cpp` too).
+- MOST/DSI: BMW's x86 DSI library (`libsys_dsi_colibry.so.3`, another ABI),
+  its symbols and layouts (`src/most/dsi_client.cpp`,
+  `include/nbt/platform/dsi_abi.hpp`): none in the unit profile yet.
 - Capture shim: builds; hooks Evo's `libsys_dsi_base.gpp.so.4` and its
   layouts (`include/nbt/capture/protocol.h`); left out on the original NBT.
 - Paths: starter package ids (`src/launcher/hmi_restart.cpp`), Connectivity
