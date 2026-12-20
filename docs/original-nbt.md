@@ -30,7 +30,7 @@ and `nbt-runner` build for it. The car-screen menu uses WAL.
 
 `include/nbt/platform/unit.hpp`: what differs, one entry per unit
 (platform id, ELF machine, build prefix, plugin folder, partition to remount,
-`starter.cfg`, QNX Screen, DSI libraries), chosen by CPU (`__X86__`). Host
+the starter file the capture shim edits, QNX Screen, DSI libraries), chosen by CPU (`__X86__`). Host
 builds are Evo; host tests (`NBT_TEST_PLATFORM=ID`) and
 `nbt-verify`/`nbt-verify-release --platform ID` select the other.
 
@@ -39,8 +39,10 @@ builds are Evo; host tests (`NBT_TEST_PLATFORM=ID`) and
 - Install: QNX 6.5 and the build's CPU (ARMv7 flag on ARM; any x86).
 - Self test `unit.firmware` passes for the build's own unit; `manager.shim`
   is skipped, "not on this unit"; no test applications in an x86 release.
-- No capture shim on the original NBT (no `starter.cfg` in its profile): an
-  x86 release carries none.
+- No capture shim on the original NBT: it hooks Evo's DSI library, and
+  HmiMain3D (x86) links its DSI code statically. The unit has starter files
+  of its own (`starter.cfg.0x10ee`, `.0x1c42`); the profile names none, so
+  nothing edits them. An x86 release carries no shim.
 - The GUI uses a KD window on WAL and can fall back to headless operation.
 - MOST through BMW's C DSI functions (`libsys_dsi_base.so.2`), to
   `MOSTSubSystemIntel.DSYSMOSTServer` 4.4: controller, car data and the rest
@@ -107,6 +109,14 @@ iDrive.
   elsewhere in the file, moved nothing: event ids stay unique among all ids.
 - Controller: MOST attached, client registered, FBlock 0xE5 rotation, push,
   BACK and MENU decoded from iDrive's own controller service.
+- MENU on the held state: iDrive took it at once on most presses (`hold
+  phase 3: aside`, its main menu) and ignored it on others (2 of 6, both
+  in a session after one closed with BACK; another such session took it).
+  The manager now leaves on MENU itself, as with a window and on NBT Evo
+  (`menu with no window: closing`): event 51 then leaves the hold, and iDrive
+  ends on its main menu either way (3 of 3).
+- After a BACK close, iDrive went back to the empty held state once, 6 s
+  after event 51 had taken it to the list; MENU left it.
 - Closing: event 51 returns iDrive to the Multimedia list (native state 617),
   the entry highlighted.
 - No window: BACK closes the manager (`back with no window: closing`), not
@@ -205,6 +215,18 @@ On by default; not yet run on a unit. No QNX Screen there (its
     need verification on a head unit. Test with the car parked.
   - `restore`: `<id> visible 0` for 0x1290, 0x1291, 0x1292, z put back; the
     launcher runs it after every GUI end. 0x100 is never touched.
+- Volume bar: no window of its own (ours are opaque KD windows). The bar is
+  drawn over the menu's frames as they are presented, never into them
+  (`ScreenWindow::setOverlay`, `src/gui/volume_osd_wal.cpp`), while the menu
+  is on the screen; logged `volume OSD: <n>% over the menu`, `volume OSD:
+  gone from the menu`.
+- Open from the phone: the plugin runs the launcher's `--screen-check`
+  (`src/display/wal_check.cpp`), which reads the window table as `show` does
+  and prints one line: `SCREEN free` (0), `SCREEN busy 0x<id>` (1, the camera
+  or a video visible; `0x0`: no z free in front of iDrive) or `SCREEN unknown
+  <why>` (2). Busy: the phone hears busy at once, as on Evo, and iDrive is
+  never held. Unknown or no answer within 3 s: the manager opens and its own
+  `show` decides (the 20 s wait).
 - Safety, automatic: every KD/EGL call under a deadline (open 4 s, each frame
   and close 2 s). A failure leaves this start headless; a call that never
   returns ends the GUI (status 1), which the launcher restarts headless.
@@ -230,13 +252,13 @@ On by default; not yet run on a unit. No QNX Screen there (its
 
 ### Limits of the display integration
 
-- **Open from phone**: no LayerManager probe on the original NBT. Reverse
-  gear and park assist are refused at once. A visible camera or video
-  window is refused only by the manager's own `show`: the phone hears "the
-  manager did not get the screen" after the opening wait (20 s).
-- **Volume bar**: no WAL side for the volume window (alpha). While the
-  manager or an app is shown there is no volume bar, and iDrive's own
-  volume popup is behind our window.
+- **Open from phone**: reverse gear, park assist, a visible camera or video
+  window are refused at once (`--screen-check`). Only when the window table
+  cannot be read does the phone wait for the manager's own `show` (20 s).
+- **Volume bar**: over the manager's menu only. Over an application's
+  window there is none, and iDrive's own volume popup lies in iDrive's
+  window (0x100), behind ours: raising it would uncover iDrive's whole
+  screen.
 - **Several surfaces**: `hold` with `panel` (PanelComposer: picture, overlay,
   favourites), the capture service's `panelBar`/`dumpHmi` and touch's panel
   size use LayerManager only. Only Android Auto uses them, and it has no x86
@@ -371,7 +393,9 @@ Install, start, the hold, the controller and closing ran in an emulator
 (above). Manager and the menu drawing ran in the x86 VM. Neither checks the
 car's display or network.
 
-- Verify the display, camera transitions and gamepad focus on a parked unit.
+- Verify the display, camera transitions and gamepad focus on a parked unit;
+  open from the phone with the camera shown (busy at once), the volume bar
+  over the menu.
   See [display limits](#limits-of-the-display-integration) for phone
   requests and apps that use multiple surfaces.
 - MOST/DSI, unchecked on a unit (emulator only): attach, controller
