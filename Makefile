@@ -82,7 +82,9 @@ kit:
 release:
 	python3 tools/build_release.py check
 	$(MAKE) host qnx qnx-plugin qnx-capture qnx-runner
+ifneq ($(QNX_CPU),x86)
 	$(MAKE) selftest-apps
+endif
 	QNX_CPU=$(QNX_CPU) python3 tools/build_release.py package
 
 # The desktop installer with dist/manager.nbtr embedded (NBT_INSTALLER_DIR).
