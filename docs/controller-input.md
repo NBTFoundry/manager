@@ -88,11 +88,19 @@ classes (`src/most/dsi_functions.cpp`, unit profile `dsiFunctions`):
   (blank state 14) and holds 14 again after BACK pops it to 15; the manager
   handles that BACK itself. OPTION, MENU and the hard keys reach iDrive, which
   takes the screen: the manager steps aside.
+- Closing: event 51 returns iDrive to native state 617, the Multimedia list
+  holding the entry (`plugin/make_resources.py --original-nbt`; Evo's XML
+  keeps 20). Each unit's HMI generation rules
+  (`hmigen_generationrules.pbg`) give, per `applicationType`, the state
+  whose list takes its entries: Evo's `Multimedia` record says 20, the value
+  that works in cars; the original NBT's says 617. Its
+  `Settings__SpecialVehicle` record says 4542, the `NativeStateID` BMW's own
+  x86 plugin (SecurityMenu, that type) fires to leave. HmiMain3D (x86) has
+  617 as the target of transitions from several Multimedia states.
 - Checked: host fake (`test_original_nbt_through_the_c_functions`); x86 VM
   with the unit's library: every offset in `dsi_c_abi`, client start, clean
-  exit. Needs a unit: attach to the server, controller messages, native
-  state 20 behind event 51 (Evo's list holding the entry; the original
-  NBT's numbering is unknown).
+  exit. Needs a unit: attach to the server, controller messages, event 51
+  landing on the Multimedia list.
 
 ## Controller mapping
 
@@ -158,7 +166,7 @@ on how iDrive holds its native CarPlay state; no NBT-AAD code was copied.
 - `plugin/NbtManager.xml` adds a blank state 14 with a parent state 15. Neither
   has a selectable component. Focus event 52 opens 15, event 50 enters 14 and
   event 51 returns to the list holding the entry (native state 20, its
-  `insertStateID`).
+  `insertStateID`; 617 on the original NBT, below).
 - iDrive takes event 50 only while 15 is on top: fired from another list it
   is ignored, and a knob push meant for the manager then also selects the
   manager's entry underneath. NBT-AAD likewise fires its blank-state event only

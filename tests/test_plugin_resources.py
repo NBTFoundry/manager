@@ -211,9 +211,22 @@ class PluginResourcesTest(unittest.TestCase):
                 self.assertEqual(app.get("applicationType"), "Multimedia")
                 for name in ("entryButtonFocusID", "insertAfterFocusID", "insertStateID"):
                     self.assertIsNone(app.get(name))
-            # Only the pluginApp start tags differ.
-            strip = lambda text: re.sub(r"<pluginApp [^>]*>", "<pluginApp>", text)
+            # Event 51 returns to the original NBT's Multimedia list (native state 617, from
+            # its HMI generation rules; docs/controller-input.md), Evo's to 20.
+            menu = apps[0]
+            source = (ROOT / "plugin/focus_events.hpp").read_text()
+            event = re.search(r"const unsigned kReleaseEvent = (\d+);", source).group(1)
+            release = {e.get("id"): e for e in menu.findall("events/focusEvent")}[
+                event].get("targetModel")
+            model = menu.find("models/raIntModel[@id='%s']" % release)
+            self.assertEqual(model.get("modelType"), "NativeStateID")
+            self.assertEqual(model.get("value"), "617")
+            # Only the pluginApp start tags and that value differ.
+            def strip(text):
+                text = re.sub(r'modelType="NativeStateID" value="\d+"', "NativeStateID", text)
+                return re.sub(r"<pluginApp [^>]*>", "<pluginApp>", text)
             self.assertEqual(strip(nbt), strip(evo))
+            self.assertEqual(evo.count('modelType="NativeStateID" value="20"'), 1)
             manifest = ET.parse(output / "NbtManager.manifest").getroot()
             self.assertEqual(manifest.findtext("file"), "{pluginDir}/libNbtManager.so")
             self.assertEqual(manifest.findtext("type"), "App")

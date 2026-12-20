@@ -44,16 +44,26 @@ def write_entry(archive, name, data):
 # as written, where Evo's adds "lib" and ".so".
 ORIGINAL_NBT_TYPE = "Multimedia"
 CUSTOM_ONLY = ("entryButtonFocusID", "insertAfterFocusID", "insertStateID")
+# The native state of the list holding that type's entries, where event 51 returns iDrive
+# when the manager closes: each unit's HMI generation rules give it per applicationType
+# (docs/controller-input.md). Evo's is 20, the file's value.
+EVO_LIST_STATE = "20"
+ORIGINAL_NBT_LIST_STATE = "617"
 
 
 def original_nbt_xml(text):
-    """NbtManager.xml for the original NBT: each pluginApp's Custom placement replaced."""
+    """NbtManager.xml for the original NBT: each pluginApp's Custom placement replaced, and
+    the list iDrive returns to."""
     def entry(match):
         tag = match.group(0).replace('applicationType="Custom"',
                                      f'applicationType="{ORIGINAL_NBT_TYPE}"')
         for name in CUSTOM_ONLY:
             tag = re.sub(rf' {name}="[^"]*"', "", tag)
         return tag
+    native = f'modelType="NativeStateID" value="{EVO_LIST_STATE}"'
+    if text.count(native) != 1:
+        raise SystemExit("NbtManager.xml: expected one NativeStateID model of the entry's list")
+    text = text.replace(native, f'modelType="NativeStateID" value="{ORIGINAL_NBT_LIST_STATE}"')
     return re.sub(r"<pluginApp [^>]*>", entry, text)
 
 

@@ -213,8 +213,9 @@ menu's drawing in the x86 VM. Still Evo-only:
 - Display: no window (above); the unit needs a WAL layer and EGL
   lock-surface behind `ScreenWindow`, WAL placement behind
   `layer_manager.hpp` (`plugin/phone_display.cpp` too).
-- MOST/DSI, unchecked on a unit: attach, controller messages, native state
-  20 behind the plugin's event 51 (`controller-input.md`, Original NBT).
+- MOST/DSI, unchecked on a unit: attach, controller messages, event 51
+  landing on the Multimedia list, native state 617 (`controller-input.md`,
+  Original NBT).
 - Capture shim: builds; hooks Evo's `libsys_dsi_base.gpp.so.4` and its
   layouts (`include/nbt/capture/protocol.h`); left out on the original NBT.
 - Paths: starter package ids (`src/launcher/hmi_restart.cpp`), Connectivity
