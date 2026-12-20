@@ -10,6 +10,11 @@ namespace plugin {
  * LayerManagerControl `get layer 0x80000000` for the render order, then
  * `get surface <id>` for each other surface: a hidden one (Android Auto
  * waiting in the background keeps its surfaces there) does not count. */
+/* The original NBT has no LayerManager: the launcher's `--screen-check` reads WalServer's
+ * windows (nbt/display/screen_check.hpp). poll() answers 0 while the camera's or a video's
+ * window is visible (`blocking`: its WAL id) or no z is free in front of iDrive, and 1 when
+ * the table allows the manager's window or could not be read (`why` then says why: the
+ * manager's own show() decides, as before the check). */
 struct PhoneDisplayProbe {
     static const int kOthersMax = 8;
     // Each LayerManagerControl answers within this; the plugin polls the probe
@@ -23,7 +28,7 @@ struct PhoneDisplayProbe {
     char output[1024];
     int others[kOthersMax]; // the render order's surfaces other than 256
     int otherCount, otherNext;
-    int blocking;    // the shown surface that kept iDrive from being alone, else 0
+    int blocking;    // the shown surface (WAL window) that kept iDrive from being alone, else 0
     const char *why; // else what the probe could not tell, for the log
     void reset();
     void stop();

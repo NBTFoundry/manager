@@ -277,6 +277,22 @@ class CarScreenTests(unittest.TestCase):
         self.assertLess(text.index("input back"), text.index("back with no window: closing"))
         self.assertIn("exit (closed by the user), status 0", text)
 
+    def test_the_screen_check_answers_the_phone_at_once(self):
+        # The plugin's open from the phone (launcher --screen-check): a camera or a video
+        # visible, or no z for the menu, is busy; an unreadable table is unknown.
+        self.assertEqual(self.launcher("--screen-check"), (0, "SCREEN free"))
+        self.table.write_text(table_text([(0x100, 5, True), (0x41c, 2, True)]))
+        self.assertEqual(self.launcher("--screen-check"), (1, "SCREEN busy 0x41c"))
+        self.table.write_text(table_text([(0x100, 5, True), (0x400, 1, True)]))
+        self.assertEqual(self.launcher("--screen-check"), (1, "SCREEN busy 0x400"))
+        self.table.write_text(table_text([(0x100, 2, True), (0x41c, 1, False), (0x400, 3, False)]))
+        self.assertEqual(self.launcher("--screen-check"), (1, "SCREEN busy 0x0"))
+        self.table.write_text(table_text(TABLE).replace("Is visible: false", "Is visible: maybe"))
+        self.assertEqual(self.launcher("--screen-check"),
+                         (2, "SCREEN unknown incomplete WalControl window table"))
+        self.assertEqual(self.lines(self.wal).count("info"), 5)
+        self.assertEqual([line for line in self.lines(self.wal) if line != "info"], [])
+
     def test_a_call_that_never_returns_ends_the_gui_and_is_recorded(self):
         started = time.monotonic()
         process = self.start(NBT_FAKE_KD_HANG="swap")
