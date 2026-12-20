@@ -34,11 +34,17 @@ const unsigned kOpenAction = 2;
 const unsigned kBlankState = 14;
 const unsigned kParentState = 15;
 const unsigned kFocusHandler = 1;
-const size_t kObjectBytes = 0x200;
+const size_t kObjectBytes = 0x200; // the constructor writes up to 0x15C on Evo, 0x130 on NBT
 uint64_t objectStorage[kObjectBytes / sizeof(uint64_t)];
+#if defined(NBT_PLUGIN_ORIGINAL_NBT)
+const size_t kVtableEntries = 28; // no getVersion, getRhmiVersion or the AppManager/SDS slots
+const size_t kOnInit = 20;
+const size_t kOnFinalize = 21;
+#else
 const size_t kVtableEntries = 34;
 const size_t kOnInit = 22;
 const size_t kOnFinalize = 23;
+#endif
 void *vtable[kVtableEntries + 2];
 bmw::PluginApp *instance = NULL;
 uint64_t holdStorage[(sizeof(nbt::gui::HmiHold) + sizeof(uint64_t) - 1) / sizeof(uint64_t)];
@@ -291,8 +297,11 @@ bmw::PluginApp *create(bmw::IDispatcher &dispatcher, const char *name, const bmw
     }
     memset(objectStorage, 0, sizeof(objectStorage));
     bmw::PluginApp *app = new (objectStorage)
-        bmw::PluginApp(dispatcher, bmw::BasicString<char>(name ? name : "NbtManager"), 1, 0,
-                       bmw::RHMI_INTERFACE_VERSION_1, params, config);
+        bmw::PluginApp(dispatcher, bmw::BasicString<char>(name ? name : "NbtManager"),
+#if !defined(NBT_PLUGIN_ORIGINAL_NBT)
+                       1, 0, bmw::RHMI_INTERFACE_VERSION_1,
+#endif
+                       params, config);
     void **base = *reinterpret_cast<void ***>(app);
     memcpy(vtable, base - 2, sizeof(vtable));
     vtable[2 + kOnInit] = reinterpret_cast<void *>(&onInit);
@@ -316,11 +325,22 @@ extern "C" {
 struct PluginAppInfo {
     uint16_t major, minor;
     const char *name, *vendor;
+#if !defined(NBT_PLUGIN_ORIGINAL_NBT) // 24 bytes on Evo, 20 on the original NBT
     uint32_t interfaceVersion;
+#endif
     bmw::PluginApp *(*create)(bmw::IDispatcher &, const char *, const bmw::Bundle &,
                               const bmw::Bundle &);
     void (*destroy)(void *);
 };
 __attribute__((visibility("default"))) PluginAppInfo pluginAppInfo = {
-    1, 0, "App Manager", "NBT Manager", 1, &create, &destroy};
+    1, // major
+    0, // minor
+    "App Manager",
+    "NBT Manager",
+#if !defined(NBT_PLUGIN_ORIGINAL_NBT)
+    1, // interfaceVersion
+#endif
+    &create,
+    &destroy,
+};
 }

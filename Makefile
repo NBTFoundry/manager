@@ -62,7 +62,7 @@ export BUILD_DIR DIST_DIR MANAGER_VERSION MANAGER_SEQUENCE MANAGER_COMPAT
 export MANAGER_SIGNING_KEY MANAGER_PUBLIC_KEY APPS_PUBLIC_KEY CARGO NBT_INSTALLER_DIR
 export INSTALLER_TARGET_DIR
 
-.PHONY: all host release installer-release test clean simulator run-simulator qnx qnx-plugin qnx-capture qnx-runner qnx-check vm-test test-apps selftest-apps selftest-host selftest-vm-test plugin-resources windows-kit kit check-cxx check-static-init stack-report pre-commit format fuzz FORCE tsan
+.PHONY: all host release installer-release test clean simulator run-simulator qnx qnx-plugin qnx-x86-plugin qnx-capture qnx-runner qnx-check vm-test test-apps selftest-apps selftest-host selftest-vm-test plugin-resources windows-kit kit check-cxx check-static-init stack-report pre-commit format fuzz FORCE tsan
 all: release
 
 # The whole kit procedure from a clean commit: QNX checks, kit, copy to the
@@ -656,29 +656,38 @@ plugin-resources: | $(BUILD_DIR)
 	python3 plugin/make_resources.py $(BUILD_DIR)/NbtManager
 	cp plugin/NbtManager.manifest plugin/NbtManager.xml $(BUILD_DIR)/NbtManager/
 
+# The PluginApp library (plugin/README.md): its own sources and the parts of src/ it shares with
+# the manager, in link order. Built for each head unit: NBT Evo (qnx-plugin, ARM) and the original
+# NBT (qnx-x86-plugin, x86: docs/original-nbt.md), against that unit's framework libraries.
+PLUGIN_SOURCES = plugin/plugin.cpp plugin/launcher_spawn.cpp plugin/phone_runtime.cpp plugin/phone_car_values.cpp plugin/phone_display.cpp plugin/focus_events.cpp plugin/hmi_threads.cpp plugin/car_language.cpp plugin/car_data.cpp plugin/shortcut.cpp plugin/entry_guard.cpp plugin/hmi_key.cpp plugin/app_hold_poll.cpp plugin/app_return_poll.cpp plugin/focus_loss_poll.cpp
+PLUGIN_SHARED_CXX = src/gui/phone_wake.cpp src/gui/phone_layer.cpp src/gui/shortcut_record.cpp src/gui/car_language.cpp src/gui/car_data_relay.cpp src/sdk/bridge_hold.cpp src/model/cds_policy.cpp src/model/net_policy.cpp src/gui/hmi_hold.cpp src/gui/hmi_focus.cpp src/gui/app_hold.cpp src/gui/app_return.cpp src/gui/focus_loss.cpp src/gui/focus_sender.cpp src/log/log.cpp
+PLUGIN_SHARED_C = src/capture/control.c src/capture/diag.c
+PLUGIN_CXXFLAGS = -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -Iinclude
+PLUGIN_CFLAGS = -O2 -D_QNX_SOURCE -Wc,-std=c99 -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude
+# The original NBT's loader is only known to read DT_HASH (BMW's own plugins carry no other).
+PLUGIN_X86_LDFLAGS = -Wl,--hash-style=both
+RHMI_X86_LIBDIR ?=
+QNX_X86_BUILD_DIR = $(BUILD_DIR)/x86
+
+# $(call plugin_build,C++ variant,C variant,framework libraries,objects,unstripped,strip,stripped,link flags)
+define plugin_build
+test -f "$(3)/libAppFramework.A.so"
+test -f "$(3)/libCoreFramework.A.so"
+mkdir -p $(4) $(dir $(5)) $(dir $(7))
+for src in $(PLUGIN_SHARED_CXX); do $(QCC) $(1) $(PLUGIN_CXXFLAGS) -c $$src -o $(4)/$$(basename $$src .cpp).o || exit 1; done
+for src in $(PLUGIN_SHARED_C); do $(QCC) $(2) $(PLUGIN_CFLAGS) -c $$src -o $(4)/$$(basename $$src .c).o || exit 1; done
+$(QCC) $(1) -D_QNX_SOURCE -O2 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fno-exceptions -fno-rtti -shared -Iinclude -Wl,-soname,libNbtManager.so -o $(5) $(PLUGIN_SOURCES) $(foreach src,$(PLUGIN_SHARED_CXX) $(PLUGIN_SHARED_C),$(4)/$(basename $(notdir $(src))).o) $(3)/libAppFramework.A.so $(3)/libCoreFramework.A.so -Wl,--allow-shlib-undefined -Wl,-z,defs -Wl,--exclude-libs,ALL $(8) -lang-c++
+$(6) -o $(7) $(5)
+endef
+
 qnx-plugin: plugin-resources
-	test -f "$(RHMI_LIBDIR)/libAppFramework.A.so"
-	test -f "$(RHMI_LIBDIR)/libCoreFramework.A.so"
-	mkdir -p $(QNX_UNSTRIPPED)
-	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -Iinclude -c src/gui/hmi_hold.cpp -o $(BUILD_DIR)/hmi-hold-plugin.o
-	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -Iinclude -c src/gui/hmi_focus.cpp -o $(BUILD_DIR)/hmi-focus-plugin.o
-	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -Iinclude -c src/gui/app_hold.cpp -o $(BUILD_DIR)/app-hold-plugin.o
-	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -Iinclude -c src/gui/app_return.cpp -o $(BUILD_DIR)/app-return-plugin.o
-	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -Iinclude -c src/gui/focus_loss.cpp -o $(BUILD_DIR)/focus-loss-plugin.o
-	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -Iinclude -c src/gui/focus_sender.cpp -o $(BUILD_DIR)/focus-sender-plugin.o
-	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -Iinclude -c src/log/log.cpp -o $(BUILD_DIR)/log-plugin.o
-	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude -c src/gui/phone_wake.cpp -o $(BUILD_DIR)/phone-wake-plugin.o
-	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude -c src/gui/phone_layer.cpp -o $(BUILD_DIR)/phone-layer-plugin.o
-	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude -c src/gui/shortcut_record.cpp -o $(BUILD_DIR)/shortcut-record-plugin.o
-	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude -c src/gui/car_language.cpp -o $(BUILD_DIR)/car-language-plugin.o
-	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude -c src/gui/car_data_relay.cpp -o $(BUILD_DIR)/car-data-relay-plugin.o
-	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude -c src/sdk/bridge_hold.cpp -o $(BUILD_DIR)/bridge-hold-plugin.o
-	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude -c src/model/cds_policy.cpp -o $(BUILD_DIR)/cds-policy-plugin.o
-	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude -c src/model/net_policy.cpp -o $(BUILD_DIR)/net-policy-plugin.o
-	$(QCC) -O2 -Vgcc_ntoarmv7le -D_QNX_SOURCE -Wc,-std=c99 -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude -c src/capture/control.c -o $(BUILD_DIR)/capture-control-plugin.o
-	$(QCC) -O2 -Vgcc_ntoarmv7le -D_QNX_SOURCE -Wc,-std=c99 -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude -c src/capture/diag.c -o $(BUILD_DIR)/capture-diag-plugin.o
-	$(QCC) $(QNX_VARIANT) -D_QNX_SOURCE -O2 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fno-exceptions -fno-rtti -shared -Iinclude -Wl,-soname,libNbtManager.so -o $(QNX_UNSTRIPPED)/libNbtManager.so plugin/plugin.cpp plugin/launcher_spawn.cpp plugin/phone_runtime.cpp plugin/phone_car_values.cpp plugin/phone_display.cpp plugin/focus_events.cpp plugin/hmi_threads.cpp plugin/car_language.cpp plugin/car_data.cpp plugin/shortcut.cpp plugin/entry_guard.cpp plugin/hmi_key.cpp plugin/app_hold_poll.cpp plugin/app_return_poll.cpp plugin/focus_loss_poll.cpp $(BUILD_DIR)/phone-wake-plugin.o $(BUILD_DIR)/phone-layer-plugin.o $(BUILD_DIR)/shortcut-record-plugin.o $(BUILD_DIR)/car-language-plugin.o $(BUILD_DIR)/car-data-relay-plugin.o $(BUILD_DIR)/bridge-hold-plugin.o $(BUILD_DIR)/cds-policy-plugin.o $(BUILD_DIR)/net-policy-plugin.o $(BUILD_DIR)/hmi-hold-plugin.o $(BUILD_DIR)/hmi-focus-plugin.o $(BUILD_DIR)/app-hold-plugin.o $(BUILD_DIR)/app-return-plugin.o $(BUILD_DIR)/focus-loss-plugin.o $(BUILD_DIR)/focus-sender-plugin.o $(BUILD_DIR)/log-plugin.o $(BUILD_DIR)/capture-control-plugin.o $(BUILD_DIR)/capture-diag-plugin.o $(RHMI_LIBDIR)/libAppFramework.A.so $(RHMI_LIBDIR)/libCoreFramework.A.so -Wl,--allow-shlib-undefined -Wl,-z,defs -Wl,--exclude-libs,ALL -lang-c++
-	$(QNX_STRIP) -o $(BUILD_DIR)/NbtManager/libNbtManager.so $(QNX_UNSTRIPPED)/libNbtManager.so
+	$(call plugin_build,$(QNX_VARIANT),-Vgcc_ntoarmv7le,$(RHMI_LIBDIR),$(BUILD_DIR)/plugin-obj,$(QNX_UNSTRIPPED)/libNbtManager.so,$(QNX_STRIP),$(BUILD_DIR)/NbtManager/libNbtManager.so,)
+
+# The original NBT has QNX's Dinkum C++ library (libcpp-ne), as BMW's plugins use, not libstdc++.
+qnx-x86-plugin:
+	mkdir -p $(QNX_X86_BUILD_DIR)/NbtManager
+	python3 plugin/make_resources.py --original-nbt $(QNX_X86_BUILD_DIR)/NbtManager
+	$(call plugin_build,-Vgcc_ntox86_cpp-ne,-Vgcc_ntox86,$(RHMI_X86_LIBDIR),$(QNX_X86_BUILD_DIR)/plugin-obj,$(QNX_X86_BUILD_DIR)/qnx-unstripped/libNbtManager.so,ntox86-strip,$(QNX_X86_BUILD_DIR)/NbtManager/libNbtManager.so,$(PLUGIN_X86_LDFLAGS))
 
 DEPS = $(shell find $(OBJ_DIR) -name '*.d' 2>/dev/null)
 -include $(DEPS)

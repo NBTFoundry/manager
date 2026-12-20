@@ -197,6 +197,28 @@ class PluginResourcesTest(unittest.TestCase):
             self.assertNotIn(ident, seen, "id %s: %s and %s" % (ident, seen.get(ident), element.tag))
             seen[ident] = element.tag
 
+    def test_original_nbt_files(self):
+        # docs/original-nbt.md: no Custom entries there, and its loader opens <file> as written.
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            subprocess.run(["python3", str(ROOT / "plugin/make_resources.py"), "--original-nbt",
+                            directory], check=True)
+            evo = (ROOT / "plugin/NbtManager.xml").read_text()
+            nbt = (output / "NbtManager.xml").read_text()
+            apps = ET.fromstring(nbt).findall("pluginApp")
+            self.assertEqual(len(apps), 4)
+            for app in apps:
+                self.assertEqual(app.get("applicationType"), "Multimedia")
+                for name in ("entryButtonFocusID", "insertAfterFocusID", "insertStateID"):
+                    self.assertIsNone(app.get(name))
+            # Only the pluginApp start tags differ.
+            strip = lambda text: re.sub(r"<pluginApp [^>]*>", "<pluginApp>", text)
+            self.assertEqual(strip(nbt), strip(evo))
+            manifest = ET.parse(output / "NbtManager.manifest").getroot()
+            self.assertEqual(manifest.findtext("file"), "{pluginDir}/libNbtManager.so")
+            self.assertEqual(manifest.findtext("type"), "App")
+            self.assertEqual(manifest.findtext("name"), "NbtManager")
+
 
 if __name__ == "__main__":
     unittest.main()

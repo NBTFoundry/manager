@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Build small, reproducible resource databases for the PluginApp."""
 import argparse
+import re
 import zipfile
 from pathlib import Path
 
@@ -38,11 +39,44 @@ def write_entry(archive, name, data):
     archive.writestr(info, data)
 
 
+# The original NBT (HU_NBT, docs/original-nbt.md) has no Custom entries: a plugin's entries go
+# at the end of the menu its named applicationType picks. Its loader opens the manifest's <file>
+# as written, where Evo's adds "lib" and ".so".
+ORIGINAL_NBT_TYPE = "Multimedia"
+CUSTOM_ONLY = ("entryButtonFocusID", "insertAfterFocusID", "insertStateID")
+
+
+def original_nbt_xml(text):
+    """NbtManager.xml for the original NBT: each pluginApp's Custom placement replaced."""
+    def entry(match):
+        tag = match.group(0).replace('applicationType="Custom"',
+                                     f'applicationType="{ORIGINAL_NBT_TYPE}"')
+        for name in CUSTOM_ONLY:
+            tag = re.sub(rf' {name}="[^"]*"', "", tag)
+        return tag
+    return re.sub(r"<pluginApp [^>]*>", entry, text)
+
+
+def original_nbt_manifest(text):
+    """NbtManager.manifest for the original NBT: the library's full file name."""
+    return text.replace("<file>{pluginDir}/NbtManager</file>",
+                        "<file>{pluginDir}/libNbtManager.so</file>")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path)
+    parser.add_argument("--original-nbt", action="store_true",
+                        help="also write NbtManager.xml and .manifest for the original NBT (x86)")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
+    if args.original_nbt:
+        here = Path(__file__).resolve().parent
+        xml = (here / "NbtManager.xml").read_text(encoding="utf-8")
+        (args.output / "NbtManager.xml").write_text(original_nbt_xml(xml), encoding="utf-8")
+        manifest = (here / "NbtManager.manifest").read_text(encoding="utf-8")
+        (args.output / "NbtManager.manifest").write_text(original_nbt_manifest(manifest),
+                                                         encoding="utf-8")
     with zipfile.ZipFile(args.output / "NbtManager_ALL_Texts.zip", "w") as archive:
         for lang, name in LANGUAGES.items():
             shortcuts = "".join(f"{1 + n}={SHORTCUT[lang]} {n}\n" for n in (1, 2, 3))
