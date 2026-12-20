@@ -4,6 +4,7 @@
 #include "nbt/manager_refresh.h"
 #include "nbt/manager_store.h"
 #include "nbt/package.h"
+#include "nbt/platform/unit.hpp"
 #include "nbt/release.h"
 #include "nbt/transaction.h"
 #include "nbt/util.h"
@@ -140,8 +141,16 @@ int phoneManager(Worker &worker, core::Span<char> out) {
         const size_t used = strlen(formats);
         snprintf(formats + used, sizeof(formats) - used, ",NBTMGR%u", format);
     }
-    const int n = snprintf(out.data(), out.size(), "MANAGER\t%s\t%llu\t%s\n", version,
-                           static_cast<unsigned long long>(state.active.sequence), formats);
+    return phoneManagerLine(version, state.active.sequence, formats, out);
+}
+int phoneManagerLine(const char *version, uint64_t sequence, const char *formats,
+                     core::Span<char> out) {
+    // A fifth field, the unit's platform, only off NBT Evo: released phones read Evo's four.
+    const platform::Unit &unit = platform::unit();
+    const int n = snprintf(out.data(), out.size(), "MANAGER\t%s\t%llu\t%s%s%s\n", version,
+                           static_cast<unsigned long long>(sequence), formats,
+                           &unit == &platform::kEvo ? "" : "\t",
+                           &unit == &platform::kEvo ? "" : unit.platform);
     return n > 0 && static_cast<size_t>(n) < out.size() ? 200 : 500;
 }
 int phoneDeveloperKeys(storage::DeveloperStore &developers, core::Span<char> out) {

@@ -133,11 +133,14 @@ at once. When the launcher could not keep both (byte 1 not held, a gap over
 iDrive, and the new GUI shows when the driver opens App Manager.
 
 `GET /v1/manager` (worker and door) answers
-`MANAGER\t<version>\t<sequence>\t<formats>\n`: the active release's version and
+`MANAGER\t<version>\t<sequence>\t<formats>[\t<platform>]\n`: the active release's version and
 sequence, and the formats an upload can use now: `NBTRLS1` and those the stable
 launcher lists, then the package formats the worker installs
 (`NBTRLS1,NBTRLS2,NBTRLS3,NBTRLS4,NBTMGR1,NBTMGR2`); 503 when the installed
-release cannot be verified. A manager without the route (404, or `400` before
+release cannot be verified. `<platform>`, the `platform=` of the unit's releases and
+packages, comes only from a unit other than NBT Evo (`qnx6.5-x86`, the original NBT):
+NBT Evo keeps the four fields, which released phones require; none means
+`qnx6.5-armv7le`. A manager without the route (404, or `400` before
 routes were added) reads releases only up to `NBTRLS2`; one without `NBTMGR`
 in its list installs only `NBTMGR1` packages. The phone checks the list before
 an upload and asks for an NBT Manager update first ("Compressed packages").
@@ -885,7 +888,7 @@ total request deadline of 10 minutes plus 1 ms per KiB of body. Each request own
 | `POST /v1/settings/read` | `app\n` | `SETTINGS\t<count>\n`, then `key\|label\|value\|choice,choice\n` per setting | Yes |
 | `POST /v1/settings/set` | `app\tkey\tvalue\n` | `OK\n`; declared choice applied under the app transaction lock, without a car prompt | Yes |
 | `POST /v1/autostart` | `app\n`, or `app\t<on\|off>\n` | `AUTOSTART\t<off\|on>\t<ready\|blocked>\n`, or `OK\n` once saved (the pause stays until a start by hand); 400 for anything but an installed application and `on`/`off`, 409 while it is being updated ("Autostart") | Yes |
-| `GET /v1/manager` | empty | `MANAGER\t<version>\t<sequence>\t<formats>\n` (see "Manager updates from a phone") | Yes |
+| `GET /v1/manager` | empty | `MANAGER\t<version>\t<sequence>\t<formats>[\t<platform>]\n` (see "Manager updates from a phone") | Yes |
 | `POST /v1/wake` | empty | `WAKE\t<opening\|open\|busy\|moving\|off>\n` | Only |
 | `POST /v1/pair` | below | HTTP 202 `PAIR\tpending\t<6 digits>\n`; local confirmation required | No |
 | `POST /v1/upload` | complete `.nbt` package | HTTP 202 `STATUS\twaiting\tChecking the package\n` while the worker verifies it on its job, then `verified` or `failed` through `/v1/status` (`STATUS\tverified\tReview and confirm on the car\n` when it was verified at once); HTTP 400 for an upload that is no application package | No |

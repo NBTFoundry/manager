@@ -3,6 +3,8 @@
 #define NBT_WORKER_PHONE_ROUTES_HPP
 #include "nbt/core/span.hpp"
 #include "nbt/storage/developer_store.hpp"
+
+#include <stdint.h>
 namespace nbt {
 namespace worker {
 class Worker;
@@ -13,6 +15,10 @@ int phoneAutostart(Worker &worker, const char *body, core::Span<char> output);
 /* /v1/manager: the installed NBT Manager's version and sequence, and the
  * release formats a phone update can use now (PROTOCOL.md). */
 int phoneManager(Worker &worker, core::Span<char> output);
+/* Its line: "MANAGER\t<version>\t<sequence>\t<formats>", then "\t<platform>" on a unit
+ * other than NBT Evo (none: qnx6.5-armv7le), "\n". 200, or 500 when it does not fit. */
+int phoneManagerLine(const char *version, uint64_t sequence, const char *formats,
+                     core::Span<char> output);
 /* /v1/theme: "THEME\t<bmw|mini|supra>\n", the theme the car's screen shows:
  * the Theme setting, or with Automatic the car's make (nbt/model/theme.hpp). */
 int phoneTheme(Worker &worker, core::Span<char> output);
