@@ -73,7 +73,7 @@ export BUILD_DIR DIST_DIR MANAGER_VERSION MANAGER_SEQUENCE MANAGER_COMPAT
 export MANAGER_SIGNING_KEY MANAGER_PUBLIC_KEY APPS_PUBLIC_KEY CARGO NBT_INSTALLER_DIR
 export INSTALLER_TARGET_DIR
 
-.PHONY: all host release installer-release test clean simulator run-simulator qnx qnx-plugin qnx-capture qnx-runner qnx-check vm-test test-apps selftest-apps selftest-host selftest-vm-test plugin-resources windows-kit kit check-cxx check-static-init stack-report pre-commit format fuzz FORCE tsan
+.PHONY: all host release verify-sdkless installer-release test clean simulator run-simulator qnx qnx-plugin qnx-capture qnx-runner qnx-check vm-test test-apps selftest-apps selftest-host selftest-vm-test plugin-resources windows-kit kit check-cxx check-static-init stack-report pre-commit format fuzz FORCE tsan
 all: release
 
 # The whole kit procedure from a clean commit: QNX checks, kit, copy to the
@@ -282,13 +282,17 @@ $(BUILD_DIR)/most-test: $(OBJ_DIR)/host/tests/test_most.o $(HOST_LIB)
 $(BUILD_DIR)/target-test: $(OBJ_DIR)/host/tests/test_target.o $(HOST_LIB)
 	$(HOST_LINK)
 # app-release.yml's verify job builds nbt-verify from a checkout without the
-# SDK: from our objects outside the GUI, none of which needs it.
+# SDK: from our objects outside the GUI and the car-screen display, none of
+# which needs it (make verify-sdkless checks this).
 VERIFY_LIB = $(BUILD_DIR)/libnbt-verify.a
-$(VERIFY_LIB): $(filter-out $(OBJ_DIR)/host/src/gui/%,$(HOST_OBJ)) | $(BUILD_DIR)
+$(VERIFY_LIB): $(filter-out $(OBJ_DIR)/host/src/gui/% $(OBJ_DIR)/host/src/display/%,$(HOST_OBJ)) | $(BUILD_DIR)
 	rm -f $@
 	$(AR) rcs $@ $(filter %.o,$^)
 $(BUILD_DIR)/nbt-verify: $(OBJ_DIR)/host/tools/verify.o $(VERIFY_LIB)
 	$(CXX) $(LDFLAGS) -o $@ $^ $(filter-out $(SDK_KIT_LIBS),$(LDLIBS))
+verify-sdkless:
+	$(MAKE) --no-print-directory NBT_SDK_DIR=$(BUILD_DIR)/no-sdk BUILD_DIR=$(BUILD_DIR)/verify-sdkless \
+		OBJ_DIR=$(BUILD_DIR)/verify-sdkless/obj $(BUILD_DIR)/verify-sdkless/nbt-verify
 $(BUILD_DIR)/nbt-verify-release: $(OBJ_DIR)/host/tools/verify_release.o $(HOST_CORE_LIB)
 	$(CXX) $(LDFLAGS) -o $@ $^ $(filter-out $(SDK_UI_LIB) $(SDK_KD_LIB),$(LDLIBS))
 $(BUILD_DIR)/release-copy-probe: $(OBJ_DIR)/host/tests/release_copy_probe.o $(HOST_LIB)
@@ -417,7 +421,7 @@ simulator: $(BUILD_DIR)/nbt-simulator
 run-simulator: $(BUILD_DIR)/nbt-simulator
 	$(BUILD_DIR)/nbt-simulator $(SCALE)
 
-test: host check-cxx
+test: host check-cxx verify-sdkless
 	$(BUILD_DIR)/usb-ownership-probe
 	$(BUILD_DIR)/apple-mux-test
 	$(BUILD_DIR)/phone-test
