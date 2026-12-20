@@ -2,6 +2,7 @@
 #include "nbt/storage/hmi_plugin_dir.hpp"
 
 #include "nbt/core/fault.hpp"
+#include "nbt/platform/unit.hpp"
 #include "nbt/storage/path_open.hpp"
 
 #include <errno.h>
@@ -113,7 +114,7 @@ int nbt_hmi_check(nbt_hmi_fs *h, const char *root, const char **reason) {
         return hmiRefuse(reason, "plugin folder path too long", ENAMETOOLONG);
     }
 #ifndef NBT_TESTING
-    if (strcmp(root, "/opt/hmi/ID5/data/ro")) {
+    if (strcmp(root, nbt::platform::unit().hmiRoot)) {
         return hmiRefuse(reason, "not the iDrive plugin folder", EPERM);
     }
 #endif

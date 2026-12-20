@@ -4,6 +4,7 @@
 #include "nbt/package/release_manifest.hpp"
 
 #include "nbt/package.h"
+#include "nbt/platform/unit.hpp"
 #include "nbt/util.h"
 
 #include <errno.h>
@@ -99,8 +100,8 @@ bool nextExtraName(const char *p, const nbt_release &release, unsigned count, ch
 } // namespace
 
 /* The launcher, GUI, worker and plugin library, and the named components this
- * manager knows as programs, are ARM ELF; other named components are only
- * hashed (a later release's own code reads them). */
+ * manager knows as programs, are ELF for the unit's CPU; other named components
+ * are only hashed (a later release's own code reads them). */
 bool isElfComponent(const nbt_release &release, unsigned index) {
     const char *name = release.components[index].name;
     return index < 4 || !strcmp(name, kCaptureName) || !strcmp(name, kRunnerName);
@@ -124,7 +125,7 @@ core::Status parseManifest(char *text, uint8_t format, nbt_release *out, uint64_
         return failure("invalid manifest");
     }
     s = nbt_field(&p, "platform");
-    if (!s || strcmp(s, "qnx6.5-armv7le")) {
+    if (!s || strcmp(s, platform::unit().platform)) {
         return failure("invalid manifest");
     }
     s = nbt_field(&p, "compat");

@@ -5,6 +5,7 @@
 
 #include "nbt/model/bridge.hpp"
 #include "nbt/package/manifest_scanner.hpp"
+#include "nbt/platform/unit.hpp"
 #include "nbt/sdk/settings.hpp"
 #include "nbt/settings.h"
 #include "nbt/util.h"
@@ -134,7 +135,7 @@ core::Result<nbt_package> parsePackageManifest(char *manifest, const PackageHead
         return core::Result<nbt_package>::failure(failure("invalid manifest"));
     }
     s = nbt_field(&p, "platform");
-    if (!s || strcmp(s, "qnx6.5-armv7le")) {
+    if (!s || strcmp(s, platform::unit().platform)) {
         return core::Result<nbt_package>::failure(failure("invalid manifest"));
     }
     s = nbt_field(&p, "compat");

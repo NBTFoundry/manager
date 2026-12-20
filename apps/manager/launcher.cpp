@@ -11,6 +11,7 @@
 #include "nbt/manager_receive.h"
 #include "nbt/manager_refresh.h"
 #include "nbt/manager_supervisor.h"
+#include "nbt/platform/unit.hpp"
 #include "nbt/storage/capture_install.hpp"
 #include "nbt/util.h"
 #include "nbt/worker/shortcut_dispatch.hpp"
@@ -23,10 +24,11 @@
 
 namespace {
 
-/* iDrive's plugin folder and starter.cfg; 1 when a test left them unset. */
+/* iDrive's plugin folder and starter.cfg (NULL where the unit has no capture
+ * shim); 1 when a test left them unset. */
 int capturePaths(const char **hmi, const char **starterCfg) {
-    *hmi = "/opt/hmi/ID5/data/ro";
-    *starterCfg = "/opt/sys/etc/starter.cfg";
+    *hmi = nbt::platform::unit().hmiRoot;
+    *starterCfg = nbt::platform::unit().starterCfg;
 #ifdef NBT_TESTING
     *hmi = getenv("NBT_TEST_HMI_ROOT");
     *starterCfg = getenv("NBT_TEST_STARTER_CFG");

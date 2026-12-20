@@ -12,6 +12,7 @@ import sys
 import tempfile
 
 import bundled_apps
+from package import platform_of
 from package_release import TOKEN, VERSION
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -61,6 +62,11 @@ def configuration():
     return version, compatibility, sequence, public, build
 
 
+def platform():
+    """The head unit the QNX programs were built for (the Makefile's QNX_CPU)."""
+    return platform_of(os.environ.get("QNX_CPU", "armle-v7"))
+
+
 def check():
     _, _, _, public, _ = configuration()
     private = Path(required("MANAGER_SIGNING_KEY")).resolve(strict=True)
@@ -87,8 +93,9 @@ def check():
 
 
 def verify(package, public, compatibility, build, version, sequence):
-    result = subprocess.run([str(build / "nbt-verify-release"), str(package), str(public),
-                             compatibility], check=True, capture_output=True, text=True)
+    result = subprocess.run([str(build / "nbt-verify-release"), "--platform", platform(),
+                             str(package), str(public), compatibility],
+                            check=True, capture_output=True, text=True)
     if result.stdout.splitlines()[:2] != [f"version={version}", f"sequence={sequence}"]:
         raise ValueError("signed release does not match requested version and sequence")
     print(result.stdout, end="", flush=True)
@@ -110,6 +117,7 @@ def package():
                 "--plugin-dir", str(build / "NbtManager"),
                 "--key", required("MANAGER_SIGNING_KEY"), "--output", str(output),
                 "--version", version, "--sequence", sequence, "--compat", compatibility,
+                "--platform", platform(),
             ]
             capture = os.environ.get("MANAGER_CAPTURE_LIB", "")
             if capture:
@@ -125,7 +133,7 @@ def package():
         programs = Path(os.environ.get("MANAGER_SELFTEST_DIR", build / "selftest"))
         bundled = bundled_apps.package(programs, version, sequence,
                                        Path(required("MANAGER_SIGNING_KEY")),
-                                       Path(temporary) / "bundled")
+                                       Path(temporary) / "bundled", platform())
         output = Path(temporary) / "manager.nbtr"
         components = ["--component", f"runner={runner}"]
         for argument in bundled:

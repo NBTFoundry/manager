@@ -11,6 +11,7 @@
  * (docs/system-tools.md). */
 #include "nbt/log.h"
 #include "nbt/manager_refresh.h"
+#include "nbt/platform/unit.hpp"
 #include "nbt/process/child_spawn.hpp"
 
 #include <errno.h>
@@ -144,10 +145,15 @@ int nbt_system_remount(int writable) {
 #ifdef NBT_TESTING
     return testCall(writable ? "remount rw" : "remount ro");
 #else
-    char mount[] = "mount", option[] = "-uw", point[] = "/fs/sda0";
+    const char *partition = nbt::platform::unit().hmiPartition;
+    if (!partition) { // the plugin folder is always writable there
+        return 0;
+    }
+    char mount[] = "mount", option[] = "-uw", point[32];
     option[2] = writable ? 'w' : 'r';
+    snprintf(point, sizeof(point), "%s", partition);
     char *const argv[] = {mount, option, point, NULL};
-    nbt_logf("%s /fs/sda0", writable ? "mount -uw" : "mount -ur");
+    nbt_logf("%s %s", writable ? "mount -uw" : "mount -ur", point);
     return run("mount", kMountFolders, sizeof(kMountFolders) / sizeof(kMountFolders[0]), argv, true,
                30);
 #endif

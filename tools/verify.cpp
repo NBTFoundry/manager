@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/core/unique_fd.hpp"
 #include "nbt/package.h"
+#include "nbt/platform/unit.hpp"
 #include "nbt/util.h"
 #include <fcntl.h>
 #include <stdio.h>
@@ -8,8 +9,12 @@
 int main(int argc, char **argv) {
     nbt_package package;
     char error[128], hash[65];
+    if (!nbt::platform::selectUnitOption(argc, argv)) {
+        argc = 0;
+    }
     if (argc != 5) {
-        fprintf(stderr, "usage: nbt-verify PACKAGE PUBLIC_KEY APP_ID COMPATIBILITY\n");
+        fprintf(stderr,
+                "usage: nbt-verify [--platform ID] PACKAGE PUBLIC_KEY APP_ID COMPATIBILITY\n");
         return 2;
     }
     nbt::core::UniqueFd fd(open(argv[1], O_RDONLY));

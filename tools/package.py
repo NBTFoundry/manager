@@ -20,10 +20,24 @@ import tarfile
 import tempfile
 
 MAX_PAYLOAD = 64 * 1024 * 1024
+# Each head unit's `platform=`, with the QNX_CPU building for it and its programs'
+# ELF machine, EM_ARM or EM_386 (include/nbt/platform/unit.hpp).
+PLATFORMS = {"qnx6.5-armv7le": ("armle-v7", 40), "qnx6.5-x86": ("x86", 3)}
+PLATFORM = "qnx6.5-armv7le"  # NBT Evo
 # zstd as the car decompresses it (PROTOCOL.md "Compressed packages"): one
 # frame, its window at most 8 MiB (NBT_ZSTD_WINDOW_LOG_MAX), the same bytes
 # for the same input.
 ZSTD_ARGS = ("-19", "--zstd=wlog=23", "--single-thread", "--no-progress", "-q", "-c")
+
+
+def platform_of(cpu):
+    """The platform QNX_CPU `cpu` (armle-v7 or x86) builds for."""
+    return next(name for name, (target, _) in PLATFORMS.items() if target == cpu)
+
+
+def elf_machine(platform):
+    """e_machine of the platform's programs, as an ELF header holds it."""
+    return struct.pack("<H", PLATFORMS[platform][1])
 
 
 def zstd_compress(source, output):
@@ -127,12 +141,13 @@ def file_argument(line):
 NOTE_READ = 65536
 
 
-def nbt_note(data):
-    """(abi_major, abi_minor, mode) of the SDK's NBT ABI note in an ELF32 ARM
-    image, the mode matching the ELF type (a module ET_DYN, a guest ET_EXEC),
-    or None: the SDK's rules (tools/nbt_elf.py, src/payload.c) and the
+def nbt_note(data, platform=PLATFORM):
+    """(abi_major, abi_minor, mode) of the SDK's NBT ABI note in an ELF32 image
+    of the platform, the mode matching the ELF type (a module ET_DYN, a guest
+    ET_EXEC), or None: the SDK's rules (tools/nbt_elf.py, src/payload.c) and the
     manager's (src/package/payload_note.cpp)."""
-    if len(data) < 52 or data[:4] != b"\x7fELF" or data[4] != 1 or data[5] != 1 or data[18:20] != b"\x28\x00":
+    if (len(data) < 52 or data[:4] != b"\x7fELF" or data[4] != 1 or data[5] != 1 or
+            data[18:20] != elf_machine(platform)):
         return None
     elf_type = struct.unpack_from("<H", data, 16)[0]
     phoff, = struct.unpack_from("<I", data, 28)
@@ -203,6 +218,8 @@ def main():
     parser.add_argument("--assets", action="append", default=[], type=Path,
                         help="a folder whose files install next to the executable, in NBT_ASSETS_DIR "
                              "(NBTMGR2, NBT Manager 0.20.1 and later); may be given more than once")
+    parser.add_argument("--platform", choices=sorted(PLATFORMS), default=PLATFORM,
+                        help="the head unit: qnx6.5-armv7le (NBT Evo, the default) or qnx6.5-x86 (the original NBT)")
     parser.add_argument("--icon", type=Path, help="256x256 RGBA PNG, installed as nbt/icon.png")
     parser.add_argument("--name", help="friendly app name, installed as nbt/name.txt (1-64 ASCII characters)")
     parser.add_argument("executable", type=Path)
@@ -275,11 +292,12 @@ def main():
             digest.update(block)
             payload.write(block)
         if (len(first) < 52 or first[:7] != b"\x7fELF\x01\x01\x01" or
-                first[18:20] != b"\x28\x00" or first[16:18] not in (b"\x02\x00", b"\x03\x00")):
-            parser.error("executable must be a 32-bit little-endian ARM ELF")
+                first[18:20] != elf_machine(args.platform) or first[16:18] not in (b"\x02\x00", b"\x03\x00")):
+            parser.error("executable must be a 32-bit little-endian %s ELF" %
+                         ("x86" if args.platform == "qnx6.5-x86" else "ARM"))
         # Built without the QNX SDP: only a manager with the runner runs it.
         runner = "runner" in (args.bridge_uses or "").split(",")
-        note = nbt_note(head)
+        note = nbt_note(head, args.platform)
         if note and not runner:
             parser.error("the payload carries the NBT ABI note (a %s): declare --bridge 1.7 --bridge-uses runner"
                          % ("module" if note[2] == 1 else "guest"))
@@ -315,7 +333,7 @@ def main():
             stored_size = size
         manifest = (f"app={args.app}\npackage={secrets.token_hex(16)}\n"
                     f"version={args.version}\nsequence={args.sequence}\n"
-                    f"platform=qnx6.5-armv7le\ncompat={args.compat}\n"
+                    f"platform={args.platform}\ncompat={args.compat}\n"
                     f"size={size}\nsha256={digest.hexdigest()}\n" + stored_text + bridge_text +
                     "".join(f"setting={setting}\n" for setting in args.setting) +
                     "".join(f"property={prop}\n" for prop in args.property) +

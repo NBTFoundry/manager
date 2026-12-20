@@ -6,6 +6,7 @@
 #include "nbt/manager_plugin.h"
 #include "nbt/manager_setup.h"
 #include "nbt/package.h"
+#include "nbt/platform/unit.hpp"
 #include "nbt/release.h"
 #include "nbt/target.h"
 #include "nbt/util.h"
@@ -18,7 +19,7 @@
 #include <sys/stat.h>
 #include <sys/utsname.h>
 #include <unistd.h>
-#ifdef __QNX__
+#if defined(__QNX__) && defined(__ARM__)
 #include <arm/cpuinline.h>
 #include <sys/syspage.h>
 #endif
@@ -122,11 +123,13 @@ int nbt_manager_receive_pair(int input, int key, uint64_t key_size, int release,
 int nbt_manager_platform_supported(void) {
 #ifndef NBT_TESTING
     struct utsname platform;
-    int armv7 = 0;
-#if defined(__QNX__) && defined(ARM_CPU_FLAG_V7)
-    armv7 = (__cpu_flags & ARM_CPU_FLAG_V7) != 0;
+    int cpu = 0;
+#if defined(__QNX__) && defined(__X86__)
+    cpu = 1; // i386 code runs: the original NBT's Atom
+#elif defined(__QNX__) && defined(ARM_CPU_FLAG_V7)
+    cpu = (__cpu_flags & ARM_CPU_FLAG_V7) != 0;
 #endif
-    return !uname(&platform) && nbt_target_compatible(platform.sysname, platform.release, armv7);
+    return !uname(&platform) && nbt_target_compatible(platform.sysname, platform.release, cpu);
 #else
     return 1;
 #endif
@@ -139,7 +142,7 @@ int nbt_manager_bootstrap(const char *root, int input, uint64_t key_size, uint64
     nbt_release verified;
     nbt_fs fs;
     nbt_hmi_fs hmi;
-    const char *hmi_root = "/opt/hmi/ID5/data/ro";
+    const char *hmi_root = nbt::platform::unit().hmiRoot;
     int result = -1, operation = -1;
     uint64_t required;
     if (error && error_size) {

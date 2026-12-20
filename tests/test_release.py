@@ -74,6 +74,40 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.verify(data, key="other.pub").returncode, 1)
         self.assertEqual(self.verify(data, compat="wrong").returncode, 1)
 
+    def test_original_nbt_platform(self):
+        """qnx6.5-x86 releases carry i386 programs; a manager takes only its own unit's."""
+        x86 = Path(tempfile.mkdtemp(dir=self.root))
+        (x86 / "plugin").mkdir()
+        elf = bytearray(128)
+        elf[:7] = b"\x7fELF\x01\x01\x01"
+        elf[16:20] = b"\x02\x00\x03\x00"  # ET_EXEC, EM_386
+        for file in ("launcher", "gui", "worker"):
+            (x86 / file).write_bytes(elf)
+        elf[16] = 3
+        (x86 / "plugin" / "libNbtManager.so").write_bytes(elf)
+        for name in ("NbtManager.manifest", "NbtManager.xml", "NbtManager_ALL_Texts.zip", "NbtManager_ALL_Images.zip"):
+            (x86 / "plugin" / name).write_bytes(name.encode())
+
+        def pack(directory, output, *platform):
+            return run("python3", PACK, "--version", "v1", "--sequence", "1", "--compat", "demo-1",
+                       "--key", self.root / "manager.pem", "--output", output, *platform,
+                       "--launcher", directory / "launcher", "--gui", directory / "gui",
+                       "--worker", directory / "worker",
+                       "--plugin-dir", directory / "plugin" if directory == x86 else self.root / "plugin")
+        self.assertNotEqual(pack(x86, x86 / "evo.nbtr").returncode, 0)  # i386 programs, Evo's id
+        refused = pack(self.root, x86 / "arm.nbtr", "--platform", "qnx6.5-x86")
+        self.assertIn(b"invalid qnx6.5-x86 ELF", refused.stderr)
+        release = x86 / "release.nbtr"
+        made = pack(x86, release, "--platform", "qnx6.5-x86")
+        self.assertEqual(made.returncode, 0, made.stderr)
+        self.assertIn(b"\nplatform=qnx6.5-x86\n", release.read_bytes())
+        args = (self.root / "manager.pub", "demo-1")
+        self.assertEqual(run(VERIFY, release, *args).returncode, 1)  # an Evo manager
+        valid = run(VERIFY, "--platform", "qnx6.5-x86", release, *args)
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        self.assertEqual(run(VERIFY, "--platform", "qnx6.5-x86", self.release, *args).returncode, 1)
+        self.assertEqual(run(VERIFY, "--platform", "qnx6.5-armv7le", self.release, *args).returncode, 0)
+
     def test_tampering_truncation_and_trailing_data(self):
         data = self.release.read_bytes()
         size = struct.unpack(">I", data[8:12])[0]

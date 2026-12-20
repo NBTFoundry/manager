@@ -83,7 +83,7 @@ release:
 	python3 tools/build_release.py check
 	$(MAKE) host qnx qnx-plugin qnx-capture qnx-runner
 	$(MAKE) selftest-apps
-	python3 tools/build_release.py package
+	QNX_CPU=$(QNX_CPU) python3 tools/build_release.py package
 
 # The desktop installer with dist/manager.nbtr embedded (NBT_INSTALLER_DIR).
 installer-release:
@@ -670,6 +670,21 @@ vm-usb-test: $(BUILD_DIR)/usb-ownership-probe-qnx $(BUILD_DIR)/phone-usb-lifecyc
 		-c "usb-ownership-probe-qnx" -c "usb-ownership-probe-qnx" \
 		-c "phone-usb-lifecycle-probe-qnx" -x 'Manager USB lifecycle: PASS' \
 		-x 'USB ownership: PASS' $^ $(QNX_TARGET)/$(QNX_CPU)/sbin/pipe
+
+# The installed manager's worker, started as --open starts it, asked as the GUI asks it.
+$(BUILD_DIR)/vm-manager-probe-qnx: $(OBJ_DIR)/qnx/tests/vm_manager_probe.o $(QNX_LIBS)
+	$(QCC) $(QNX_VARIANT) $(QNX_LDFLAGS) -lang-c++ $^ -lcrypto -lz -lsocket -o $@
+
+# The ARM VM's block drivers start only with it (tests/vm_manager_cache_nop.c).
+$(BUILD_DIR)/vm-cache-nop.so: tests/vm_manager_cache_nop.c | $(BUILD_DIR)
+	$(QCC) $(QNX_C_VARIANT) -O2 -Wc,-Wall -Wc,-Werror -fPIC -shared -Wl,-soname,vm-cache-nop.so -o $@ $<
+
+# NBT Manager in the QNX 6.5 VM, QNX_CPU's (both units): a signed release
+# installed as the installer installs it, started headless (--door), its
+# worker asked over its channel, stopped (tests/vm_manager_test.sh).
+.PHONY: vm-manager-test
+vm-manager-test: qnx qnx-plugin qnx-capture qnx-runner $(BUILD_DIR)/vm-manager-probe-qnx $(if $(filter x86,$(QNX_CPU)),,$(BUILD_DIR)/vm-cache-nop.so)
+	BUILD_DIR=$(BUILD_DIR) QNX_CPU=$(QNX_CPU) QNX_TARGET=$(QNX_TARGET) sh tests/vm_manager_test.sh
 
 # (The test applications are built for Evo only: the applications' toolchain is ARM's.)
 qnx-check: qnx qnx-plugin qnx-capture qnx-runner $(BUILD_DIR)/usb-ownership-probe-qnx $(BUILD_DIR)/phone-usb-lifecycle-probe-qnx

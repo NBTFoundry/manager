@@ -17,7 +17,8 @@ public:
     static uint32_t be32(const unsigned char *p);
     static uint64_t be64(const unsigned char *p);
     static core::Status readExact(int fd, core::Span<uint8_t> output);
-    static bool validArmElf(core::Span<const uint8_t> bytes, bool sharedLibraryOnly);
+    /* ELF32 LSB of the unit's CPU (nbt/platform/unit.hpp), ET_EXEC or ET_DYN. */
+    static bool validElf(core::Span<const uint8_t> bytes, bool sharedLibraryOnly);
     static core::Status
     verifySignature(int keyFd, bool managerKey, core::Span<const uint8_t> header,
                     core::Span<const uint8_t> manifest, core::Span<const uint8_t> signature,

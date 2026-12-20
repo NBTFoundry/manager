@@ -44,8 +44,10 @@ int nbt_manager_launcher_current(nbt_fs *fs, char version[49]);
 int nbt_manager_launcher_supports_format(nbt_fs *fs, const char *format);
 
 /* The head unit's own tools (src/worker/system_tools.cpp): `mount -uw|-ur
- * /fs/sda0`, and `OnOffDSICommander appreset`, which restarts iDrive and this
- * manager with it. Found on the PATH iDrive passes on; 0 on success. */
+ * /fs/sda0` (the unit's plugin partition, nbt/platform/unit.hpp; nothing to do
+ * where the plugin folder is writable), and `OnOffDSICommander appreset`, which
+ * restarts iDrive and this manager with it. Found on the PATH iDrive passes on;
+ * 0 on success. */
 int nbt_system_remount(int writable);
 int nbt_system_restart_idrive(void);
 /* Starts SSH, telnet and qconn as root until the head unit restarts, as an SSH

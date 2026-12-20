@@ -18,9 +18,9 @@ struct PayloadNote {
     uint32_t mode; // PayloadMode
 };
 
-/* The note of an ELF32 little-endian ARM image, with the mode matching the ELF
- * type (a module is ET_DYN, a guest ET_EXEC). Every offset is checked: the
- * image is the application's. */
+/* The note of an ELF32 little-endian image of the unit's CPU, with the mode
+ * matching the ELF type (a module is ET_DYN, a guest ET_EXEC). Every offset is
+ * checked: the image is the application's. */
 bool parsePayloadNote(const uint8_t *data, size_t size, PayloadNote *out);
 
 /* The same on the first 64 KiB of `fd` (pread: the offset is kept). */

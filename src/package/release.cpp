@@ -140,8 +140,8 @@ core::Result<nbt_release> SignedReleaseVerifier::verify(int fd, const char *comp
             continue;
         }
         if (!nbt_constant_equal(digest.data(), out.components[i].sha256, digest.size()) ||
-            (elf && !PackageStream::validArmElf(core::Span<const uint8_t>(first.data(), firstSize),
-                                                mustBeSharedObject(out, i)))) {
+            (elf && !PackageStream::validElf(core::Span<const uint8_t>(first.data(), firstSize),
+                                             mustBeSharedObject(out, i)))) {
             return core::Result<nbt_release>::failure(failure("invalid component hash or ARM ELF"));
         }
     }
@@ -169,8 +169,8 @@ core::Result<nbt_release> SignedReleaseVerifier::verify(int fd, const char *comp
                                              out.components[i].size, decoded, "truncated release",
                                              "component write failed")
                      .ok() ||
-                !PackageStream::validArmElf(core::Span<const uint8_t>(first.data(), firstSize),
-                                            mustBeSharedObject(out, i))) {
+                !PackageStream::validElf(core::Span<const uint8_t>(first.data(), firstSize),
+                                         mustBeSharedObject(out, i))) {
                 return core::Result<nbt_release>::failure(
                     failure("invalid component hash or ARM ELF"));
             }
@@ -227,8 +227,8 @@ core::Status decodeComponent(int fd, const nbt_release &verified, unsigned index
         return streamStatus;
     }
     if (!nbt_constant_equal(digest.data(), component.sha256, digest.size()) ||
-        (elf && !PackageStream::validArmElf(core::Span<const uint8_t>(first.data(), firstSize),
-                                            mustBeSharedObject(verified, index)))) {
+        (elf && !PackageStream::validElf(core::Span<const uint8_t>(first.data(), firstSize),
+                                         mustBeSharedObject(verified, index)))) {
         return failure("component changed after verification");
     }
     return core::Status();

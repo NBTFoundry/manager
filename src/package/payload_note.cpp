@@ -3,6 +3,8 @@
  * runtime writes the note, nbt-runner reads it again before running. */
 #include "nbt/package/payload_note.hpp"
 
+#include "nbt/platform/unit.hpp"
+
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -52,7 +54,7 @@ bool noteIn(const uint8_t *d, uint32_t off, uint32_t len, PayloadNote *out) {
 
 bool parsePayloadNote(const uint8_t *d, size_t size, PayloadNote *out) {
     if (!d || !out || size < 52 || memcmp(d, "\177ELF", 4) || d[4] != 1 || d[5] != 1 ||
-        rd16(d + 18) != 40) {
+        rd16(d + 18) != platform::unit().elfMachine) {
         return false;
     }
     const uint16_t type = rd16(d + 16);

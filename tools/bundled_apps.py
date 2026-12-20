@@ -9,6 +9,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+from package import PLATFORM
+
 ROOT = Path(__file__).resolve().parent.parent
 # (component, form, program in the build folder), as nbt/bundled.h lists them.
 BUNDLED = (("selftest_native", "native", "selftest-native"),
@@ -16,8 +18,9 @@ BUNDLED = (("selftest_native", "native", "selftest-native"),
            ("selftest", "module", "selftest-module.so"))
 
 
-def package(programs, version, sequence, key, output):
-    """Signs each bundled application into `output`; their component arguments."""
+def package(programs, version, sequence, key, output, platform=PLATFORM):
+    """Signs each bundled application for `platform` into `output`; their
+    component arguments."""
     arguments = []
     output.mkdir(parents=True, exist_ok=True)
     for name, form, binary in BUNDLED:
@@ -30,7 +33,7 @@ def package(programs, version, sequence, key, output):
                         f"@{ROOT / 'apps/selftest/common.args'}",
                         f"@{ROOT / 'apps/selftest' / (form + '.args')}",
                         "--version", version, "--sequence", str(sequence), "--key", str(key),
-                        "--output", str(signed), str(program)],
+                        "--platform", platform, "--output", str(signed), str(program)],
                        check=True, stdout=subprocess.DEVNULL)
         arguments.append(f"{name}={signed}")
     return arguments

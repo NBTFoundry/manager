@@ -7,7 +7,7 @@ a manager reading NBTRLS4 installs (docs/manager-release.md)."""
 
 import argparse
 import bridge
-from package import zstd_compress
+from package import PLATFORM, PLATFORMS, elf_machine, zstd_compress
 from contextlib import ExitStack
 import hashlib
 import os
@@ -23,7 +23,7 @@ TOKEN = re.compile(r"[a-z0-9_.-]{1,48}\Z")
 # NBTRLS3: named components after the fixed roles (docs/manager-release.md).
 NAME = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
 MAX_EXTRA = 8
-# Named components this manager knows as ARM programs: (name, ELF types).
+# Named components this manager knows as programs: (name, ELF types).
 KNOWN_ELF = {"capture_lib": (b"\x03\x00",), "runner": (b"\x02\x00", b"\x03\x00")}
 VERSION = re.compile(r"[A-Za-z0-9_.-]{1,48}\Z")
 COMPONENTS_V1 = ("launcher", "gui", "worker", "plugin_lib", "plugin_manifest",
@@ -42,6 +42,8 @@ def main():
     parser.add_argument("--compat", required=True)
     parser.add_argument("--bridge", action="append", help="served major.minor|capabilities (repeat in major order)")
     parser.add_argument("--no-bridge", action="store_true", help="legacy release serving no bridge")
+    parser.add_argument("--platform", choices=sorted(PLATFORMS), default=PLATFORM,
+                        help="the head unit: qnx6.5-armv7le (NBT Evo, the default) or qnx6.5-x86 (the original NBT)")
     parser.add_argument("--compress", choices=("none", "zstd"), default="none",
                         help="zstd: every component compressed (NBTRLS4: only managers listing it in /v1/manager read it)")
     args = parser.parse_args()
@@ -100,13 +102,13 @@ def main():
                 name = components[index]
                 if index < 4 or name in KNOWN_ELF:
                     expected_types = (b"\x03\x00",) if index == 3 else KNOWN_ELF.get(name, (b"\x02\x00", b"\x03\x00"))
-                    if len(first) < 52 or first[:7] != b"\x7fELF\x01\x01\x01" or first[18:20] != b"\x28\x00" or first[16:18] not in expected_types:
-                        raise ValueError(f"invalid ARM ELF: {components[index]}")
+                    if len(first) < 52 or first[:7] != b"\x7fELF\x01\x01\x01" or first[18:20] != elf_machine(args.platform) or first[16:18] not in expected_types:
+                        raise ValueError(f"invalid {args.platform} ELF: {components[index]}")
                 total += size
                 snapshots.append(snapshot)
                 details.append((size, digest.hexdigest()))
             manifest = (f"version={args.version}\nsequence={args.sequence}\n"
-                        f"platform=qnx6.5-armv7le\ncompat={args.compat}\n" + bridge_text)
+                        f"platform={args.platform}\ncompat={args.compat}\n" + bridge_text)
             stored_sizes = [size for size, _ in details]
             if args.compress == "zstd":
                 stored_sizes, stored_digest, stored_total = [], hashlib.sha256(), 0

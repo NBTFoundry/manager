@@ -8,6 +8,7 @@
 #include "nbt/launcher/shim_trial.hpp"
 #include "nbt/log/crash_report.hpp"
 #include "nbt/log/head_unit.hpp"
+#include "nbt/platform/unit.hpp"
 #include "nbt/process/audio_mixer.hpp"
 #include "nbt/process/runner_path.hpp"
 #include "nbt/storage/files_root.hpp"
@@ -91,7 +92,7 @@ void selfTestManagerChecks(nbt_fs *fs, const SelfTestPrepared &prepared, SelfTes
     // What the installer asks the launcher on Connect (`--plugin-status`,
     // docs/install-flow.md): this GUI was started by the plugin, so anything
     // but "loaded" here is a warning the installer would give wrongly.
-    const char *hmiRoot = "/opt/hmi/ID5/data/ro";
+    const char *hmiRoot = platform::unit().hmiRoot;
 #ifdef NBT_TESTING
     hmiRoot = getenv("NBT_TEST_HMI_ROOT");
 #endif
@@ -106,7 +107,7 @@ void selfTestManagerChecks(nbt_fs *fs, const SelfTestPrepared &prepared, SelfTes
     // The piece inside iDrive that keeps the controller and the media sound
     // connection from it (docs/hmi-restart.md). Car, 0.10.0: missing after a
     // wake-up, and nothing in the report said so.
-    const char *starterCfg = "/opt/sys/etc/starter.cfg";
+    const char *starterCfg = platform::unit().starterCfg;
 #ifdef NBT_TESTING
     starterCfg = getenv("NBT_TEST_STARTER_CFG");
 #endif
@@ -124,8 +125,7 @@ void selfTestManagerChecks(nbt_fs *fs, const SelfTestPrepared &prepared, SelfTes
     if (!log::firmwareVersion(build)) {
         r.add("unit", "firmware", 's', "build unknown");
     } else {
-        r.add("unit", "firmware", log::firmwarePlatform(build) == log::Platform::Evo ? 'p' : 'f',
-              build);
+        r.add("unit", "firmware", log::firmwareOfThisUnit(build) ? 'p' : 'f', build);
     }
     const log::WifiParts wifi = log::wifiParts();
     r.add("unit", "wifi", wifi.wifiDirect ? 'p' : 's',

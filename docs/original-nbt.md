@@ -22,6 +22,25 @@ and `nbt-runner` build for it; only the plugin runs there yet.
 | Graphics | NVIDIA, OpenKODE/EGL, WAL layers | QNX Screen, LayerManager |
 | C++ library of BMW's plugins | `libcpp-ne.so.4` (Dinkum) | `libstdc++.so.6` |
 | Plugin folders | `/opt/hmi/data/ro/Plugins`, `/var/opt/hmi/data/rw/Plugins` | `/opt/hmi/ID5/data/ro/Plugins` |
+| Our plugin | `/var/opt/hmi/data/rw/Plugins/NbtManager`, no remount | `/opt/hmi/ID5/data/ro/Plugins/NbtManager`, `/fs/sda0` remounted |
+| `platform=` (releases, packages) | `qnx6.5-x86` | `qnx6.5-armv7le` |
+| Builds (`nbt_version.txt`) | `NBT_…` | `NBTevo_…` |
+
+## Unit profile
+
+`include/nbt/platform/unit.hpp`: what differs, one entry per unit
+(platform id, ELF machine, build prefix, plugin folder, partition to remount,
+`starter.cfg`), chosen by CPU (`__X86__`). Host builds are Evo; host tests and
+`nbt-verify`/`nbt-verify-release --platform ID` select the other.
+
+- A manager takes only releases and packages of its own platform, whose
+  programs are its CPU's ELF (EM_ARM, EM_386).
+- Install: QNX 6.5 and the build's CPU (ARMv7 flag on ARM; any x86).
+- Self test `unit.firmware` passes for the build's own unit.
+- No capture shim on the original NBT (no `starter.cfg` in its profile): an
+  x86 release carries none.
+- `tools/package.py`, `tools/package_release.py --platform qnx6.5-x86`;
+  `make release QNX_CPU=x86` passes it (`tools/build_release.py`).
 
 ## PluginApp ABI
 
@@ -85,6 +104,14 @@ make qnx qnx-plugin qnx-capture qnx-runner qnx-check QNX_CPU=x86 QNX_ENV="$QNX_E
 
 - `make vm-test QNX_CPU=x86`: the menu's redraw digests match the desktop's
   in the SDK's x86 QNX 6.5 VM (`tools/qnx65-vm`, `QNX_CPU=x86`).
+- `make vm-manager-test [QNX_CPU=x86]` (`tests/vm_manager_test.sh`), both
+  units: a signed release installed as the installer installs it
+  (`--bootstrap-manager`, qnx6 RAM disk), `--door` started, its worker asked
+  over the GUI's channel (`HELLO`, `STATUS`, `LIST`, `QUIT`), `--open` run
+  headless, stopped. Key pair from `NBT_KEYS_DIR` (default
+  `~/.local/share/nbt-manager/keys`), else a throwaway one. The ARM VM has no
+  network stack (`io-pkt-v4`): the channel and `--open` steps are skipped
+  there.
 
 ## Display (static study, no unit yet)
 
@@ -112,9 +139,10 @@ x86 VM. Still Evo-only:
 - MOST/DSI: BMW's x86 DSI library, its symbols and layouts
   (`src/most/dsi_client.cpp`, `include/nbt/platform/dsi_abi.hpp`).
 - Capture shim: builds; hooks Evo's `libsys_dsi_base.gpp.so.4` and its
-  layouts (`include/nbt/capture/protocol.h`).
-- Platform checks: ARMv7 required (`src/launcher/bootstrap.cpp`),
-  `qnx6.5-armv7le` in packages and releases (`src/package/`).
-- Paths: `/opt/hmi/ID5`, starter package ids, Connectivity files.
-- Crash lines: no pc/lr on x86 (`src/core/crash.cpp`, SDK `src/log.cpp`).
-- Applications (NBT toolchain, ARM only), the installer.
+  layouts (`include/nbt/capture/protocol.h`); left out on the original NBT.
+- Paths: starter package ids (`src/launcher/hmi_restart.cpp`), Connectivity
+  files, the USB phone driver (`src/usb/driver_claim.cpp`).
+- Unchecked on a unit: `/var/opt/hmi/data/rw` owned by root, not
+  world-writable, on `qnx6`, not `noexec` (`nbt_hmi_check` refuses otherwise).
+- Self-test applications and other applications (NBT toolchain, ARM only), the
+  installer and the phone app (`qnx6.5-x86`).

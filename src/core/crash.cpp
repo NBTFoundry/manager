@@ -108,6 +108,9 @@ void crashHandler(int signalNumber, siginfo_t *info, void *context) {
 #elif defined(__QNX__) && defined(__ARM__)
     ucontext_t *machine = static_cast<ucontext_t *>(context);
     returnAddress = static_cast<uintptr_t>(machine->uc_mcontext.cpu.gpr[ARM_REG_PC]);
+#elif defined(__QNX__) && defined(__X86__)
+    ucontext_t *machine = static_cast<ucontext_t *>(context);
+    returnAddress = static_cast<uintptr_t>(machine->uc_mcontext.cpu.eip);
 #else
     (void)context;
 #endif

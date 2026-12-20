@@ -4,6 +4,7 @@
 #include "nbt/core/secure.hpp"
 #include "nbt/crypto/rsa_public_key.hpp"
 #include "nbt/package.h"
+#include "nbt/platform/unit.hpp"
 
 #include <errno.h>
 #include <stdio.h>
@@ -191,13 +192,13 @@ core::Status PackageStream::readExact(int fd, core::Span<uint8_t> output) {
     return core::Status();
 }
 
-bool PackageStream::validArmElf(core::Span<const uint8_t> bytes, bool sharedLibraryOnly) {
+bool PackageStream::validElf(core::Span<const uint8_t> bytes, bool sharedLibraryOnly) {
     if (bytes.size() < 52 ||
         memcmp(bytes.data(),
                "\x7f"
                "ELF\x01\x01\x01",
                7) ||
-        bytes[18] != 40 || bytes[19] != 0) {
+        (bytes[18] | (static_cast<unsigned>(bytes[19]) << 8)) != platform::unit().elfMachine) {
         return false;
     }
     const unsigned type = bytes[16] | (static_cast<unsigned>(bytes[17]) << 8);

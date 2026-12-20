@@ -25,8 +25,11 @@ bool firmwareVersion(char (&out)[kFirmwareMax + 1]);
 enum class Platform { Unknown, Evo, OriginalNbt };
 
 /* NBTevo_...: an NBT Evo. NBT_...: the original NBT (x86, another DSI
- * library), which NBT Manager does not run on. Anything else: unknown. */
+ * library). Anything else: unknown. */
 Platform firmwarePlatform(const char *version);
+/* Whether `version` is a build of the unit this manager is built for
+ * (nbt/platform/unit.hpp). */
+bool firmwareOfThisUnit(const char *version);
 
 /* The phone's Wi-Fi parts the unit has: Wi-Fi Direct (wifidir_app) and
  * CarPlay (carplay.ini). The 001 software family has neither; the Wi-Fi

@@ -12,6 +12,7 @@
 #include "nbt/launcher/slot_verifier.hpp"
 #include "nbt/manager_settings.h"
 #include "nbt/manager_store.h"
+#include "nbt/platform/unit.hpp"
 #include "nbt/release.h"
 #include "nbt/storage/capture_install.hpp"
 #include "nbt/util.h"
@@ -157,14 +158,14 @@ int refreshLocked(nbt_fs *fs, const char *hmiRoot, nbt_remount_fn remount, bool 
             }
         }
         if (result == 0) {
-            const char *starterCfg = "/opt/sys/etc/starter.cfg";
+            const char *starterCfg = nbt::platform::unit().starterCfg;
 #ifdef NBT_TESTING
             starterCfg = getenv("NBT_TEST_STARTER_CFG");
 #endif
             const bool wantCapture = nbt_release_find(&release, NBT_RELEASE_CAPTURE_NAME) >= 0;
-            if (!starterCfg) {
+            if (!starterCfg) { // a test's, or a unit without the capture shim
                 if (wantCapture) {
-                    result = fail(error, errorSize, "starter.cfg test path not configured");
+                    result = fail(error, errorSize, "no capture shim on this head unit");
                 }
             } else {
                 int capChanged = 0;

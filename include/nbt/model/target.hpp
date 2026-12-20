@@ -7,8 +7,8 @@
 namespace nbt {
 namespace model {
 
-inline bool isCompatibleTarget(const char *system, const char *release, bool armv7) {
-    return nbt_target_compatible(system, release, armv7 ? 1 : 0) != 0;
+inline bool isCompatibleTarget(const char *system, const char *release, bool cpu) {
+    return nbt_target_compatible(system, release, cpu ? 1 : 0) != 0;
 }
 
 } // namespace model

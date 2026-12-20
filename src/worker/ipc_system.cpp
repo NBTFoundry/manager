@@ -11,6 +11,7 @@
 #include "nbt/log.h"
 #include "nbt/manager_refresh.h"
 #include "nbt/manager_settings.h"
+#include "nbt/platform/unit.hpp"
 #include "nbt/storage/capture_install.hpp"
 #include "nbt/util.h"
 #include "nbt/worker/autostart_request.hpp"
@@ -77,7 +78,7 @@ core::Status IpcDispatcher::handleSystem(bool setup, const char *cursor) {
         nbt_logf("setup: the App shortcut names could not be recorded (errno %d)", errno);
         return control_.respond("ERR setup\n");
     }
-    const char *hmiRoot = "/opt/hmi/ID5/data/ro";
+    const char *hmiRoot = platform::unit().hmiRoot;
 #ifdef NBT_TESTING
     hmiRoot = getenv("NBT_TEST_HMI_ROOT");
     if (!hmiRoot) {
