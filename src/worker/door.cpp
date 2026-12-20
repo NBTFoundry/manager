@@ -2,6 +2,7 @@
 #include "nbt/core/system.hpp"
 #include "nbt/gui/phone_wake.hpp"
 #include "nbt/log.h"
+#include "nbt/platform/unit.hpp"
 #include "nbt/storage/path_open.hpp"
 #include "nbt/util.h"
 #include "nbt/worker/daemon.hpp"
@@ -25,7 +26,7 @@ int stopped(const char *why) {
 }
 } // namespace
 int doorMain(const char *rootPath, int argc, char **argv) {
-    const char *iface = "wfd0";
+    const char *iface = platform::unit().phoneWifi;
     unsigned port = 8081;
     int readyFd = -1;
     for (int i = 2; i < argc; i += 2) {
@@ -107,11 +108,13 @@ int doorMain(const char *rootPath, int argc, char **argv) {
     // From boot, for phones and phone-started applications: its own MOST
     // client, open only until the group is up (the worker has "wfd"). Under
     // Connection USB only / Off it is never registered; switching back to
-    // Automatic / Wi-Fi only registers it then.
+    // Automatic / Wi-Fi only registers it then. An access point (the original
+    // NBT) is iDrive's to switch: no MOST client, only its listener.
     WifiDirectController wfd;
     WifiDirectJob wfdJob(wfd);
     PhoneGroup group(wfdJob);
-    bool closed = false; // group up or given up: MOST client done for this session
+    // Group up or given up, or none on this unit: MOST client done for this session.
+    bool closed = !platform::unit().phoneGroup;
     bool registered = false;
     uint64_t nextListen = 0, nextAlso = 0, nextLive = 0;
     while (!doorStopping) {
@@ -138,9 +141,10 @@ int doorMain(const char *rootPath, int argc, char **argv) {
             nextListen = now.value() + 1000;
         }
         // The CarPlay hotspot too, once up: a phone wireless projection keeps on it.
-        if (web.wifiAllowed(now.value()) && strcmp(iface, "lo") && !web.listeningOn("uap0") &&
+        const char *also = platform::unit().phoneWifiAlso;
+        if (also && web.wifiAllowed(now.value()) && strcmp(iface, "lo") && !web.listeningOn(also) &&
             now.value() >= nextAlso) {
-            (void)web.listenAlso("uap0", port);
+            (void)web.listenAlso(also, port);
             nextAlso = now.value() + 1000;
         }
         if (now.value() >= nextLive) {

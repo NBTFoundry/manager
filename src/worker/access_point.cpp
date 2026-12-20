@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: MPL-2.0
+/* The original NBT's WLAN access point for Pair a phone (access_point.hpp): read through
+ * the unit's Marvell uAP tool, never changed. The tool's two reads run as children of the
+ * Wi-Fi job's thread, a second each at most. */
+#include "nbt/worker/access_point.hpp"
+
+#include "nbt/core/secure.hpp"
+#include "nbt/core/system.hpp"
+#include "nbt/log.h"
+#include "nbt/platform/unit.hpp"
+#include "nbt/process/child_spawn.hpp"
+#include "nbt/worker/phone_network.hpp"
+#include "nbt/worker/wifi_direct_most.hpp"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/select.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+extern char **environ;
+
+namespace nbt {
+namespace worker {
+namespace {
+
+const uint64_t kToolMs = 1000;
+const size_t kOutputMax = 1024; // uaputl prints a line or two
+
+uint64_t now() {
+    const core::Result<uint64_t> ms = core::monotonicMs();
+    return ms.ok() ? ms.value() : 0;
+}
+
+const char *tool() {
+#ifdef NBT_TESTING
+    const char *test = getenv("NBT_TEST_AP_TOOL");
+    if (test && *test) {
+        return test;
+    }
+#endif
+    return platform::unit().apTool;
+}
+
+/* `tool command`'s standard output, at most `capacity` - 1 bytes, read by `endMs`; false
+ * when it did not run, failed or took longer. */
+bool run(const char *command, char *out, size_t capacity, uint64_t endMs) {
+    int pipeFds[2];
+    if (pipe(pipeFds)) {
+        return false;
+    }
+    (void)fcntl(pipeFds[0], F_SETFD, FD_CLOEXEC);
+    char *argv[] = {const_cast<char *>(tool()), const_cast<char *>(command), NULL};
+    const int fds[3] = {-1, pipeFds[1], -1};
+    pid_t pid = 0;
+    const int spawned = process::spawnChild(argv[0], argv, environ, fds, 3, &pid);
+    close(pipeFds[1]);
+    size_t used = 0;
+    bool ended = false; // its end of the pipe closed
+    while (!spawned && !ended && used + 1 < capacity) {
+        const uint64_t at = now();
+        if (!at || at >= endMs) {
+            break;
+        }
+        fd_set readers;
+        FD_ZERO(&readers);
+        FD_SET(pipeFds[0], &readers);
+        const uint64_t left = endMs - at;
+        struct timeval wait = {static_cast<time_t>(left / 1000),
+                               static_cast<long>((left % 1000) * 1000)};
+        const int ready = select(pipeFds[0] + 1, &readers, NULL, NULL, &wait);
+        if (ready < 0 && errno == EINTR) {
+            continue;
+        }
+        const ssize_t n = ready > 0 ? read(pipeFds[0], out + used, capacity - 1 - used) : -1;
+        if (n < 0 && ready > 0 && errno == EINTR) {
+            continue;
+        }
+        ended = n == 0;
+        if (n <= 0) {
+            break;
+        }
+        used += static_cast<size_t>(n);
+    }
+    close(pipeFds[0]);
+    out[used] = 0;
+    if (spawned) {
+        return false;
+    }
+    int status = 0;
+    pid_t done = 0;
+    while ((done = waitpid(pid, &status, WNOHANG)) == 0 && ended && now() < endMs) {
+        usleep(10000);
+    }
+    if (done == 0) { // still running: stopped, and its output not trusted
+        (void)kill(pid, SIGKILL);
+        (void)waitpid(pid, &status, 0);
+        return false;
+    }
+    return done == pid && ended && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
+bool readCredentials(uint64_t deadlineMs, ReadyWifiCredentials *out) {
+    char text[kOutputMax];
+    char pass[kWifiPassMax + 2] = {0};
+    uint64_t endMs = now() + kToolMs;
+    bool ok = run("sys_cfg_ssid", text, sizeof(text), endMs < deadlineMs ? endMs : deadlineMs) &&
+              accessPointField(text, strlen(text), "SSID", out->ssid, sizeof(out->ssid)) &&
+              validWfdSsid(out->ssid);
+    endMs = now() + kToolMs;
+    ok = ok &&
+         run("sys_cfg_wpa_passphrase", text, sizeof(text),
+             endMs < deadlineMs ? endMs : deadlineMs) &&
+         accessPointField(text, strlen(text), "WPA passphrase", pass, sizeof(pass)) &&
+         validWfdPassphrase(pass, strlen(pass)) && out->pass.set(pass, strlen(pass));
+    core::secureClear(text, sizeof(text));
+    core::secureClear(pass, sizeof(pass));
+    if (!ok) {
+        out->clear();
+        return false;
+    }
+    out->managed = true;
+    out->source = "the access point";
+    return true;
+}
+
+} // namespace
+
+const char *accessPointInterface() {
+#ifdef NBT_TESTING
+    const char *test = getenv("NBT_TEST_AP_IFACE");
+    if (test && *test) {
+        return test;
+    }
+#endif
+    return platform::unit().apTool ? platform::unit().phoneWifi : NULL;
+}
+
+bool accessPointField(const char *text, size_t size, const char *label, char *out,
+                      size_t capacity) {
+    const size_t labelLength = strlen(label);
+    for (size_t line = 0; line < size;) {
+        size_t end = line;
+        while (end < size && text[end] != '\n') {
+            ++end;
+        }
+        size_t stop = end;
+        while (stop > line && (text[stop - 1] == '\r' || text[stop - 1] == ' ')) {
+            --stop;
+        }
+        const size_t length = stop - line > labelLength + 3 ? stop - line - labelLength - 3 : 0;
+        if (length && length < capacity && !memcmp(text + line, label, labelLength) &&
+            !memcmp(text + line + labelLength, " = ", 3)) {
+            memcpy(out, text + line + labelLength + 3, length);
+            out[length] = 0;
+            return true;
+        }
+        line = end + 1;
+    }
+    return false;
+}
+
+bool accessPointSession(const char *iface, uint64_t deadlineMs, ReadyWifiCredentials *out) {
+    static bool downLogged = false, unreadLogged = false; // once per process each
+    out->clear();
+    if (!interfaceReady(iface, NULL)) {
+        if (!downLogged) {
+            downLogged = true;
+            nbt_logf("car Wi-Fi: %s is not up (iDrive's WLAN is off)", iface);
+        }
+        return false;
+    }
+    if (!tool() || !readCredentials(deadlineMs, out)) {
+        if (!unreadLogged) {
+            unreadLogged = true;
+            nbt_logf("car Wi-Fi: %s is up; its name and key were not readable (%s)", iface,
+                     tool() ? tool() : "no tool");
+        }
+        return true;
+    }
+    nbt_logf("car Wi-Fi ready on %s (name and key from %s)", iface, out->source);
+    return true;
+}
+
+} // namespace worker
+} // namespace nbt

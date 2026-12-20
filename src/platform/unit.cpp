@@ -25,11 +25,17 @@ const Unit kEvo = {"qnx6.5-armv7le",
                    "/opt/sys/etc/starter.cfg",
                    true, // QNX Screen
                    kEvoDsi,
+                   "wfd0", // Wi-Fi Direct group, brought up over MOST
+                   "uap0", // the CarPlay hotspot
+                   true,
+                   NULL,
                    false, // BMW's DSI classes
                    "MOSTSubSystem",
                    5};
 /* HmiMain3D reads BMW's /opt/hmi/data/ro/Plugins (read-only), then this
- * folder's Plugins, writable; the capture shim hooks Evo's DSI library only. */
+ * folder's Plugins, writable; the capture shim hooks Evo's DSI library only.
+ * Its only Wi-Fi is iDrive's WLAN access point, uap0 (Marvell 88W8688, no
+ * Wi-Fi Direct), on when iDrive's WLAN is: read, never switched. */
 const Unit kOriginalNbt = {"qnx6.5-x86",
                            3,
                            "NBT_",
@@ -38,6 +44,10 @@ const Unit kOriginalNbt = {"qnx6.5-x86",
                            NULL,
                            false, // no QNX Screen
                            kOriginalNbtDsi,
+                           "uap0",
+                           NULL,
+                           false,
+                           "/opt/conn/bin/uaputl",
                            true, // BMW's C DSI functions
                            "MOSTSubSystemIntel",
                            4};

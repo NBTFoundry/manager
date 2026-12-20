@@ -21,6 +21,17 @@ struct Unit {
     /* BMW's DSI client library (MOST: controller, car data, Wi-Fi Direct group), the paths
      * tried in order, NULL-terminated; empty: no MOST yet, every MOST feature off. */
     const char *const *dsiLibraries;
+    /* The car's Wi-Fi a phone joins for the manager (docs/phone-access.md): the GUI's
+     * SESSION, the worker's and the door's first listener. */
+    const char *phoneWifi;
+    /* Their second listener, NULL: none (NBT Evo: the CarPlay hotspot uap0). */
+    const char *phoneWifiAlso;
+    /* phoneWifi is a Wi-Fi Direct group the manager brings up over MOST (NBT Evo);
+     * false: the car's own access point, which only iDrive switches on. */
+    bool phoneGroup;
+    /* The unit's tool that reads its access point's name and passphrase (Marvell's
+     * uaputl, docs/original-nbt.md); NULL: none. */
+    const char *apTool;
     /* dsiLibraries is driven through BMW's C functions (DSIClientInit, libsys_dsi_base),
      * not its C++ classes (CDSIClient), whose library needs another C++ runtime than ours
      * (the original NBT); nbt/most/dsi_functions.hpp. */

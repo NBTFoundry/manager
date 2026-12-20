@@ -45,6 +45,8 @@ builds are Evo; host tests (`NBT_TEST_PLATFORM=ID`) and
 - MOST through BMW's C DSI functions (`libsys_dsi_base.so.2`), to
   `MOSTSubSystemIntel.DSYSMOSTServer` 4.4: controller, car data and the rest
   as on Evo (`controller-input.md`, Original NBT).
+- Phone Wi-Fi: iDrive's own access point `uap0`, read, never switched; no
+  Wi-Fi Direct group, no second listener (Phone link, below).
 - `GET /v1/manager` adds a fifth field, `qnx6.5-x86` (`PROTOCOL.md`); Evo's
   line keeps four.
 - `tools/package.py`, `tools/package_release.py --platform qnx6.5-x86`;
@@ -205,6 +207,32 @@ RESULT OK | STOPPED | FAILED <step>: <why> | UNAVAILABLE <why> | TIMEOUT <why> |
 
 Not in the ARM launcher (an unknown verb there: status 2).
 
+## Phone link
+
+From the unit's firmware (no unit yet). `hu-intel` (Atom) runs iDrive, the
+manager and every link below; `hu-jacinto` (TI, multimedia) is reached only
+over Qnet (`mmipc0`).
+
+| | `hu-intel` | Manager |
+| --- | --- | --- |
+| USB | its own `io-usb` (ST ConneXt EHCI/OHCI), `/lib/libusbdi.so.2`; `vdev-medialaunch` starts drivers as on Evo: any device → `/opt/mm/bin/aoap-switch` (same accessory strings), AOA → `/opt/mm/bin/devc-serusb-aoap`, iPhone → iPod driver | unchanged: same driver paths (`src/usb/driver_claim.cpp`) |
+| Wi-Fi | Marvell 88W8688 (SDIO): access point only, `uap0`, 172.16.222.1/24, dnsmasq; AP firmware only: no client, no Wi-Fi Direct; up when iDrive's WLAN is (Multimedia › WLAN, coded) | listens on `uap0`; name and key from `/opt/conn/bin/uaputl sys_cfg_ssid`, `sys_cfg_wpa_passphrase`; never switches it |
+| Bluetooth | Marvell on `/dev/ser2`, Harman's stack (`/opt/conn/bin/scp`): HFP, A2DP, AVRCP, SPP, MAP, PAN (PANU, coded option) | none (below) |
+| Ethernet | `sta0` (ENET) 160.48.199.99/25 and 169.254.199.99, or `vlan0` (VLAN 69) when coded; `mmipc0` to `hu-jacinto`; USB Ethernet adapters (ASIX, MCS7830, SMSC9500) `en5`, DHCP client | the installer's SSH, no phone link |
+
+- The released phone app tries 172.16.222.1:8080 first: Wi-Fi needs no
+  phone change.
+- Logged once each: `car Wi-Fi: uap0 is not up (iDrive's WLAN is off)`;
+  `car Wi-Fi: uap0 is up; its name and key were not readable (...)` (no Wi-Fi
+  code, the session still listens); `car Wi-Fi ready on uap0 (name and key
+  from the access point)`. Add Phone › Wi-Fi with it off: "Wi-Fi network
+  unavailable", as on Evo.
+- Bluetooth would need Harman's SPP service worked out (no public API; the
+  stack owns the controller) and a Bluetooth transport in the phone app (a
+  native module, a store build; no SPP on iPhones without MFi). Or PAN: the
+  car as PANU on the phone's Bluetooth tethering (coded option), the phone app
+  listening there. Neither done.
+
 ## Not done
 
 Everything builds; the plugin ran in an emulator, the manager and the
@@ -218,8 +246,10 @@ menu's drawing in the x86 VM. Still Evo-only:
   Original NBT).
 - Capture shim: builds; hooks Evo's `libsys_dsi_base.gpp.so.4` and its
   layouts (`include/nbt/capture/protocol.h`); left out on the original NBT.
-- Paths: starter package ids (`src/launcher/hmi_restart.cpp`), Connectivity
-  files, the USB phone driver (`src/usb/driver_claim.cpp`).
+- Paths: starter package ids (`src/launcher/hmi_restart.cpp`).
+- Phone link, unchecked on a unit: `uap0` up with iDrive's WLAN, `uaputl`'s
+  output, the listener's packet-filter rule (QNX 6.5's `pf`), AOA through the
+  unit's `aoap-switch`; no Bluetooth link.
 - Unchecked on a unit: `/var/opt/hmi/data/rw` owned by root, not
   world-writable, on `qnx6`, not `noexec` (`nbt_hmi_check` refuses otherwise).
 - Self-test applications and other applications (NBT toolchain, ARM only), the

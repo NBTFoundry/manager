@@ -28,9 +28,10 @@
 #ifndef NBT_MANAGER_VERSION
 #define NBT_MANAGER_VERSION "dev"
 #endif
-// The car's Wi-Fi Direct group: the car starts it at boot (Miracast coded), unlike
-// the CarPlay hotspot uap0, which a phone joins only through CarPlay or Android Auto.
-#define SESSION_INTERFACE "wfd0"
+// The car's Wi-Fi a phone joins for the manager (platform::Unit::phoneWifi): NBT Evo's
+// Wi-Fi Direct group, which the car starts at boot (Miracast coded), unlike the CarPlay
+// hotspot uap0, which a phone joins only through CarPlay or Android Auto; the original
+// NBT's WLAN access point.
 #define SESSION_PORT 8080u
 
 static volatile sig_atomic_t stopping;
@@ -137,7 +138,7 @@ int main(int argc, char **argv) {
 
     nbt::gui::GuiSessionConfig config = {root,
                                          NBT_MANAGER_VERSION,
-                                         SESSION_INTERFACE,
+                                         nbt::platform::unit().phoneWifi,
                                          SESSION_PORT,
                                          slot,
                                          readyFd,

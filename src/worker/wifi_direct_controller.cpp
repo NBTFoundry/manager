@@ -3,6 +3,7 @@
 
 #include "nbt/core/system.hpp"
 #include "nbt/log.h"
+#include "nbt/worker/access_point.hpp"
 #include "nbt/worker/phone_network.hpp"
 #include "nbt/worker/wfd_health.hpp"
 
@@ -80,7 +81,8 @@ bool WifiDirectController::requiredForInterface(const char *iface) const {
     if (!iface) {
         return false;
     }
-    if (!strcmp(iface, "wfd0")) {
+    const char *accessPoint = accessPointInterface(); // the original NBT's: read, not managed
+    if (!strcmp(iface, "wfd0") || (accessPoint && !strcmp(iface, accessPoint))) {
         return true;
     }
 #ifdef NBT_TESTING
@@ -100,6 +102,11 @@ bool WifiDirectController::prepareSession(const char *iface, uint64_t nowMs,
     out->clear();
     if (!requiredForInterface(iface)) {
         return true;
+    }
+    const char *accessPoint = accessPointInterface();
+    if (accessPoint && !strcmp(iface, accessPoint)) {
+        return accessPointSession(
+            iface, nowMs + configuredTimeout("NBT_TEST_WFD_TIMEOUT_MS", kPrepareTimeoutMs), out);
     }
     out->managed = true;
     if (!client_.active()) {

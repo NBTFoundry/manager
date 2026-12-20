@@ -466,5 +466,53 @@ class WifiDirectTests(unittest.TestCase):
                 self.assertNotIn("03000000020000", log)  # left on, unusable or not
 
 
+class AccessPointTests(unittest.TestCase):
+    """The original NBT: iDrive's WLAN access point (uap0), its name and key read through
+    the unit's uaputl (here a script that answers as it does), never brought up."""
+
+    setUp = WifiDirectTests.setUp
+    tearDown = WifiDirectTests.tearDown
+    debug_log = WifiDirectTests.debug_log
+    session = WifiDirectTests.session
+
+    def tool(self, ssid="BMW 12345", passphrase=PASS, fail="", name="uaputl"):
+        tool = Path(self.tmp.name) / name
+        tool.write_text(
+            "#!/bin/sh\n"
+            f"case \"$1\" in {fail or 'none'}) exit 1;; esac\n"
+            f"[ \"$1\" = sys_cfg_ssid ] && printf 'SSID = %s\\n' '{ssid}' && exit 0\n"
+            f"[ \"$1\" = sys_cfg_wpa_passphrase ] && printf 'WPA passphrase = %s\\n' '{passphrase}' && exit 0\n"
+            "exit 2\n")
+        tool.chmod(0o700)
+        return {"NBT_TEST_PLATFORM": "qnx6.5-x86", "NBT_TEST_AP_TOOL": str(tool),
+                "NBT_TEST_AP_IFACE": "lo", "NBT_TEST_WFD_LIVE": str(Path(self.tmp.name) / "live")}
+
+    def test_name_and_key_from_the_tool(self):
+        debug = self.debug_log()
+        fields = self.session(extra_env=self.tool())
+        self.assertEqual(fields[0], "SESSION")
+        self.assertEqual(fields[2:], ["BMW 12345", PASS])
+        log = debug.read_text()
+        self.assertIn("car Wi-Fi ready on lo (name and key from the access point)", log)
+        self.assertNotIn(PASS, log)
+        self.assertFalse((Path(self.tmp.name) / "live").exists())  # no Wi-Fi Direct group
+
+    def test_listens_without_a_code_when_the_tool_cannot_read(self):
+        for env in (self.tool(fail="sys_cfg_wpa_passphrase", name="fails"),
+                    self.tool(passphrase="short", name="short"),
+                    dict(self.tool(), NBT_TEST_AP_TOOL=str(Path(self.tmp.name) / "absent"))):
+            with self.subTest(env=env["NBT_TEST_AP_TOOL"]):
+                self.assertEqual(len(self.session(extra_env=env)), 2)  # SESSION and host only
+
+    def test_access_point_down(self):
+        env = dict(self.tool(), NBT_TEST_AP_IFACE="nbtdown0")
+        self.assertEqual(self.session(iface="nbtdown0", extra_env=env), ["ERR network-unavailable"])
+
+    def test_evo_never_reads_the_tool(self):
+        env = dict(self.tool(), NBT_TEST_PLATFORM="qnx6.5-armv7le")
+        del env["NBT_TEST_AP_IFACE"]
+        self.assertEqual(len(self.session(extra_env=env)), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

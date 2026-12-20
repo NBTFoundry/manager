@@ -13,6 +13,7 @@
 #include "nbt/log.h"
 #include "nbt/log/head_unit.hpp"
 #include "nbt/manager_store.h"
+#include "nbt/platform/unit.hpp"
 #include "nbt/process/runner_path.hpp"
 #include "nbt/process/sandbox_limits.hpp"
 #include "nbt/transaction.h"
@@ -67,7 +68,9 @@ core::Status Daemon::initialize(const char *root, const char *self) {
     if (!crypto::initializeThreads() || !worker_.initializeJobs()) {
         return core::Status::error(ENOMEM, "worker job setup failed");
     }
-    wfdJob_.initialize();
+    if (platform::unit().phoneGroup) { // its MOST client: none for an access point
+        wfdJob_.initialize();
+    }
     (void)web_.startUsb(); // both transports whenever their hardware and ownership allow
     // No manager lock of its own: the launcher, the worker's only parent,
     // holds the manager operation lock for the worker's whole life (setup,
@@ -149,23 +152,27 @@ int Daemon::run() {
                 (void)shortcutDispatch(root_.legacy(), static_cast<unsigned>(slot - '0'));
             }
         }
-        phoneGroup_.poll(now.value(), "wfd0",
-                         web_.wifiAllowed(now.value()) && !dispatcher_.replyPending() &&
-                             worker_.state().state == State::Idle);
+        const platform::Unit &unit = platform::unit();
+        if (unit.phoneGroup) {
+            phoneGroup_.poll(now.value(), unit.phoneWifi,
+                             web_.wifiAllowed(now.value()) && !dispatcher_.replyPending() &&
+                                 worker_.state().state == State::Idle);
+        }
         // Not while SESSION waits for Wi-Fi Direct: it listens on its own interface after.
-        if (web_.wifiAllowed(now.value()) && !web_.listeningOn("wfd0") &&
+        if (web_.wifiAllowed(now.value()) && !web_.listeningOn(unit.phoneWifi) &&
             !dispatcher_.replyPending() && now.value() >= nextListen) {
             if (web_.listening()) {
-                (void)web_.listenAlso("wfd0", 8080);
+                (void)web_.listenAlso(unit.phoneWifi, 8080);
             } else {
-                (void)web_.listen("wfd0", 8080);
+                (void)web_.listen(unit.phoneWifi, 8080);
             }
             nextListen = now.value() + 1000;
         }
         // The CarPlay hotspot too, once up: a phone wireless projection keeps on it.
-        if (web_.wifiAllowed(now.value()) && !web_.listeningOn("uap0") &&
-            !dispatcher_.replyPending() && now.value() >= nextAlso) {
-            (void)web_.listenAlso("uap0", 8080);
+        if (unit.phoneWifiAlso && web_.wifiAllowed(now.value()) &&
+            !web_.listeningOn(unit.phoneWifiAlso) && !dispatcher_.replyPending() &&
+            now.value() >= nextAlso) {
+            (void)web_.listenAlso(unit.phoneWifiAlso, 8080);
             nextAlso = now.value() + 1000;
         }
         logChanges();
