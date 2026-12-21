@@ -259,11 +259,10 @@ On by default; not yet run on a unit. No QNX Screen there (its
   window there is none, and iDrive's own volume popup lies in iDrive's
   window (0x100), behind ours: raising it would uncover iDrive's whole
   screen.
-- **Several surfaces**: `hold` with `panel` (PanelComposer: picture, overlay,
-  favourites), the capture service's `panelBar`/`dumpHmi` and touch's panel
-  size use LayerManager only. Only Android Auto uses them, and it has no x86
-  build (it would also need the video decoder on EARLYVIDEO). Each needs a
-  WAL side with its own sizing, transparency and focus tests.
+- **Android Auto** receives a picture-only panel `1282,0,0` on WAL.
+  The SDK presents through a private KD window. Camera and video priority
+  still need bench verification. Overlays, favourite capture and panel
+  touch sizing require further work. See [the panel contract](app-bridge.md#panel).
 
 ## Display probe
 
