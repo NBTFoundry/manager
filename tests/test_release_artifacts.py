@@ -77,7 +77,7 @@ class PackageArgsX86Test(unittest.TestCase):
         self.assertIn("package-args: app/${{ inputs.package-args }}\n", evo)
         self.assertIn("package-args: app/${{ inputs.package-args-x86 || inputs.package-args }}\n", x86)
 
-    def meta(self, x86_args=None, payload_x86="build/x86/app.guest"):
+    def meta(self, x86_args=None, payload_x86="build/x86/app.guest", sdk_x86=""):
         with tempfile.TemporaryDirectory() as root:
             release = Path(root, "app/release")
             release.mkdir(parents=True)
@@ -89,7 +89,7 @@ class PackageArgsX86Test(unittest.TestCase):
                        ARGS="app/release/package.args",
                        ARGS_X86="app/release/package-x86.args" if x86_args is not None else "",
                        PAYLOAD="build/app.guest", BUILD_X86="make x86" if payload_x86 else "",
-                       PAYLOAD_X86=payload_x86, QNX="false", VERSION="", EXPECTED_APP="",
+                       PAYLOAD_X86=payload_x86, SDK_X86=sdk_x86, QNX="false", VERSION="", EXPECTED_APP="",
                        NOTES_DIR="release/package.args", NOTES_NEEDED="false")
             done = subprocess.run(["bash", "-e", "-c", run_script("Version, sequence and package identity")],
                                   cwd=root, env=env, capture_output=True, text=True)
@@ -110,6 +110,28 @@ class PackageArgsX86Test(unittest.TestCase):
         code, out = self.meta("--app\naa\n--compat\naa-1\n", payload_x86="")
         self.assertNotEqual(code, 0)
         self.assertIn("package-args-x86 goes with build-x86", out)
+
+
+class SdkRefX86Test(unittest.TestCase):
+    """sdk-ref-x86: the NBT package built against another SDK commit, after the NBT EVO build."""
+
+    meta = PackageArgsX86Test.meta
+
+    def test_another_sdk_for_the_x86_build(self):
+        self.assertEqual(self.meta(sdk_x86="a" * 40)[0], 0)
+        for sdk, payload in (("main", "build/x86/app.guest"), ("a" * 40, "")):
+            with self.subTest(sdk=sdk, payload=payload):
+                code, out = self.meta(payload_x86=payload, sdk_x86=sdk)
+                self.assertNotEqual(code, 0)
+                self.assertIn("sdk-ref-x86 is a commit", out)
+
+    def test_it_replaces_the_sdk_only_after_the_nbt_evo_build(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        build, swap, x86 = (text.index(f"name: {name}\n") for name in (
+            "Build", "The NBT's SDK in place of the NBT EVO's", "Build for the original NBT (x86)"))
+        self.assertLess(build, swap)
+        self.assertLess(swap, x86)
+        self.assertIn("make -C sdk toolchain", step("The NBT SDK's submodules and toolchain"))
 
 
 class PrereleaseTest(unittest.TestCase):

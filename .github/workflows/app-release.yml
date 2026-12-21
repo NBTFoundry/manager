@@ -30,6 +30,9 @@
 # <app>-X.Y.Z-x86.nbt too (platform qnx6.5-x86), signed and verified as the
 # other, which the catalog lists for that unit. package-args-x86 gives that
 # package its own description (same --app and --compat); empty: package-args.
+# sdk-ref-x86 builds it against another SDK commit than sdk-ref (an application
+# pinned to an SDK from before the NBT, whose NBT EVO package must not change):
+# that SDK and its toolchain replace ../sdk after the NBT EVO build.
 #
 # The caller's release/package.args describes the package (tools/package.py @FILE).
 # Next to it, notes/X.Y.Z.md (release/notes/X.Y.Z.md) says what changed for a car
@@ -88,6 +91,10 @@ on:
         default: ""
       payload-x86:
         description: The original NBT's executable build-x86 produces, relative to the application's root; published as <app>-X.Y.Z-x86.nbt in the same release
+        type: string
+        default: ""
+      sdk-ref-x86:
+        description: The NBTFoundry/sdk commit build-x86 builds against, in place of sdk-ref's at ../sdk after the NBT EVO build; empty for sdk-ref
         type: string
         default: ""
       package-args:
@@ -209,6 +216,7 @@ jobs:
           PAYLOAD: ${{ inputs.payload }}
           BUILD_X86: ${{ inputs.build-x86 }}
           PAYLOAD_X86: ${{ inputs.payload-x86 }}
+          SDK_X86: ${{ inputs.sdk-ref-x86 }}
           QNX: ${{ inputs.qnx }}
           VERSION: ${{ inputs.version }}
           EXPECTED_APP: ${{ inputs.app }}
@@ -239,6 +247,8 @@ jobs:
           # The original NBT's package: both inputs or neither, with the toolchain only.
           [[ -z "$BUILD_X86" && -z "$PAYLOAD_X86" || -n "$BUILD_X86" && -n "$PAYLOAD_X86" && "$QNX" != true ]] \
             || { echo "::error::build-x86 and payload-x86 go together, with qnx false"; exit 1; }
+          [[ -z "$SDK_X86" || -n "$BUILD_X86" && "$SDK_X86" =~ ^[0-9a-f]{40}$ ]] \
+            || { echo "::error::sdk-ref-x86 is a commit (40 hex digits) and goes with build-x86"; exit 1; }
           if [[ -n "$ARGS_X86" ]]; then
             [[ -n "$PAYLOAD_X86" ]] || { echo "::error::package-args-x86 goes with build-x86"; exit 1; }
             [[ "$(value --app "$ARGS_X86")" == "$app" && "$(value --compat "$ARGS_X86")" == "$compat" ]] \
@@ -273,6 +283,23 @@ jobs:
           # A tar keeps the files' modes, which artifacts drop.
           [[ -z "$ASSETS" ]] || tar -C "$ASSETS" -cf ../out/assets.tar .
           sha256sum ../out/*
+      # An SDK of its own for the NBT: the NBT EVO payload is already in out/.
+      - name: The NBT's SDK in place of the NBT EVO's
+        if: ${{ inputs.build-x86 != '' && inputs.sdk-ref-x86 != '' && inputs.sdk-ref-x86 != inputs.sdk-ref }}
+        run: rm -rf sdk
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ inputs.build-x86 != '' && inputs.sdk-ref-x86 != '' && inputs.sdk-ref-x86 != inputs.sdk-ref }}
+        with:
+          repository: NBTFoundry/sdk
+          ref: ${{ inputs.sdk-ref-x86 }}
+          path: sdk
+          persist-credentials: false
+      - name: The NBT SDK's submodules and toolchain
+        if: ${{ inputs.build-x86 != '' && inputs.sdk-ref-x86 != '' && inputs.sdk-ref-x86 != inputs.sdk-ref }}
+        run: |
+          git -C sdk -c url.https://github.com/.insteadOf=git@github.com: \
+            submodule update --init --recursive --depth 1
+          make -C sdk toolchain
       - name: Build for the original NBT (x86)
         if: ${{ inputs.build-x86 != '' }}
         working-directory: app
@@ -488,7 +515,7 @@ jobs:
             signed="Signed with the apps key that NBT Manager trusts ($MANAGER, \`release/apps-public.pem\`)"
           fi
           cat >built.md <<EOF
-          \`$APP\` $VERSION: package sequence $SEQUENCE, compatibility \`$COMPAT\`${VERIFIED_X86:+; \`$APP-$VERSION-x86.nbt\` for the original NBT}.
+          \`$APP\` $VERSION: package sequence $SEQUENCE, compatibility \`$COMPAT\`${VERIFIED_X86:+; \`$APP-$VERSION-x86.nbt\` for the NBT}.
 
           $signed; built from $SOURCE by [this workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID).
           Install it from the phone app.
