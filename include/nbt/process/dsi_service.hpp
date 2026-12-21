@@ -12,6 +12,7 @@
 
 #include "nbt/dsi_policy.h"
 #include "nbt/dsi_wire.h"
+#include "nbt/process/bt_gap_nbt.hpp"
 
 #include <pthread.h>
 #include <stddef.h>
@@ -43,8 +44,16 @@ private:
     void open(unsigned client, const uint8_t *name, size_t size);
     void send(const nbt_dsi_datagram &d);
     void close(unsigned client);
+    bool handleWake();
+    void startClient(Service *s, const nbt_dsi_rule &rule);
+    uint32_t prepareBtGapSend(Service *s, bool request, const nbt_dsi_datagram &d,
+                              bool *needReqSub);
+    bool filterBtGapMessage(unsigned client, Service *s, uint32_t *id, const uint8_t **body,
+                            uint32_t size, uint8_t mappedErr[4], size_t *zeroPad);
+    void drainBtAccepts();
     bool tell(uint8_t kind, unsigned client, uint8_t argument, uint32_t id = 0, uint32_t type = 0,
-              uint32_t sequence = 0, const uint8_t *body = NULL, size_t size = 0);
+              uint32_t sequence = 0, const uint8_t *body = NULL, size_t size = 0,
+              size_t zeroPad = 0);
     void note(const char *format, ...);
 
     char app_[49];
@@ -53,7 +62,9 @@ private:
     int fd_, wake_[2];
     pthread_t thread_;
     bool running_;
+    bool stopping_;
     Service *bound_[NBT_DSI_CLIENTS];
+    BtGapNbtState btGap_;
     unsigned notes_, dropped_;
 };
 

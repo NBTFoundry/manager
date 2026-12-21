@@ -16,6 +16,8 @@
 #include "nbt/mic_wire.h"
 #include "nbt/net_policy.h"
 #include "nbt/permissions.h"
+#include "nbt/platform/unit.hpp"
+#include "nbt/process/bt_gap_nbt.hpp"
 #include "nbt/process/capture_service.hpp"
 #include "nbt/process/car_link_services.hpp"
 #include "nbt/process/companion_files.hpp"
@@ -1689,6 +1691,143 @@ static void diag_standstill(void) {
     assert(!unlink(path) && !rmdir(dir));
 }
 
+static void bt_gap_nbt_translation_and_codecs(void) {
+    using namespace nbt::process;
+    nbt_dsi_rule rule;
+    memset(&rule, 0, sizeof(rule));
+    strcpy(rule.name, kBtGapServiceName);
+    rule.role_length = 7;
+    rule.major = 35;
+    rule.minor = 0;
+    nbt::platform::selectUnit(nbt::platform::kEvo);
+    assert(!btGapNbtApplies(rule));
+    nbt::platform::selectUnit(nbt::platform::kOriginalNbt);
+    assert(btGapNbtApplies(rule));
+    rule.major = 23;
+    rule.minor = 1;
+    assert(!btGapNbtApplies(rule));
+    rule.major = 35;
+    rule.minor = 0;
+    strcpy(rule.name, "Nuance_ATP_Audio_Service.DSCPSpeechHandsfreeAudio");
+    assert(!btGapNbtApplies(rule));
+
+    /* Original NBT Wi-Fi Direct is absent regardless of interface state. */
+    nbt_wifi_ap ap;
+    memset(&ap, 0x5a, sizeof(ap));
+    assert(wifiFacts(NBT_WIFI_DIRECT, &ap));
+    assert(ap.network == NBT_WIFI_DIRECT && ap.up == 0 && !ap.ssid[0] && ap.passes == 0);
+    nbt::platform::selectUnit(nbt::platform::kEvo);
+
+    assert(btGapNbtRequestId(0x13u) == 0x11u);
+    assert(btGapNbtRequestId(0x18u) == 0x16u);
+    assert(btGapNbtRequestId(0x2eu) == 0x2cu);
+    assert(btGapNbtRequestId(0x2fu) == 0x2du);
+    assert(btGapNbtRequestId(0x99u) == 0x99u);
+    assert(btGapNbtResponseId(0x80000022u) == 0x80000028u);
+    assert(btGapNbtResponseId(0x80000027u) == 0x8000002du);
+    assert(btGapNbtResponseId(0x8000003du) == 0x80000043u);
+    assert(btGapNbtResponseId(0x8000003eu) == 0x80000044u);
+    assert(btGapNbtResponseId(0x80000009u) == 0x80000009u);
+    assert(btGapNbtIsInternalResponse(0x80000029u));
+    assert(btGapNbtIsInternalResponse(0x8000002au));
+    assert(!btGapNbtIsInternalResponse(0x80000009u));
+
+    for (uint32_t e = 0; e <= 11u; ++e) {
+        assert(btGapNbtMapError(e) == e);
+    }
+    assert(btGapNbtMapError(12u) == 13u);
+    assert(btGapNbtMapError(13u) == 14u);
+    assert(btGapZeroPadCount(0) == 0 && btGapZeroPadCount(43) == 1 && btGapZeroPadCount(46) == 2 &&
+           btGapZeroPadCount(45) == 3 && btGapZeroPadCount(48) == 0 &&
+           btGapZeroPadCount(NBT_DSI_WIRE_BODY_MAX) == 0 &&
+           btGapZeroPadCount(NBT_DSI_WIRE_BODY_MAX - 1) == 1);
+
+    /* String codecs: padded intermediate, unpadded tail, bounds checks. */
+    uint8_t buf[256];
+    size_t off = 0;
+    assert(btGapWriteString(buf, sizeof(buf), &off, "AA"));
+    assert(off == 8u);
+    assert(!btGapWriteString(buf, 7u, &off, "AA"));
+    size_t roff = 0;
+    char out[32];
+    assert(btGapReadString(buf, off, &roff, out, sizeof(out)) && !strcmp(out, "AA") && roff == 8u);
+    roff = 0;
+    assert(!btGapReadString(buf, 7u, &roff, out, 2u)); /* too small for "AA" */
+    roff = 0;
+    assert(btGapReadString(buf, 7u, &roff, out, sizeof(out)) && !strcmp(out, "AA") && roff == 7u);
+    roff = 0;
+    assert(!btGapReadString(buf, 6u, &roff, out, sizeof(out))); /* truncated */
+    const uint8_t zeroLen[4] = {0, 0, 0, 0};
+    roff = 0;
+    assert(!btGapReadString(zeroLen, sizeof(zeroLen), &roff, out, sizeof(out)));
+
+    /* SPP register name filtering. */
+    off = 0;
+    assert(btGapWriteString(buf, sizeof(buf), &off, "AA"));
+    assert(btGapParseSppRegisterName(buf, off, out, sizeof(out)) && !strcmp(out, "AA"));
+    const char *const reserved[] = {"",          "HFPGW", "DUNGW",      "PAN_NAP", "A2DP_SOURCE",
+                                    "A2DP_SINK", "AVRCP", "OPP_CLIENT", "HID",     "IAP",
+                                    "SPP"};
+    for (size_t i = 0; i < sizeof(reserved) / sizeof(reserved[0]); ++i) {
+        off = 0;
+        assert(btGapWriteString(buf, sizeof(buf), &off, reserved[i]));
+        assert(!btGapParseSppRegisterName(buf, off, out, sizeof(out)));
+    }
+
+    /* ServiceRequest (unpadded final string, long phone name skipped). */
+    off = 0;
+    assert(
+        btGapWriteString(buf, sizeof(buf), &off,
+                         "A very long Bluetooth phone friendly name exceeding sixty-four bytes"));
+    assert(btGapWriteString(buf, sizeof(buf), &off, "AA:BB:CC:DD:EE:FF"));
+    const uint8_t aaTail[] = {3, 0, 0, 0, 'A', 'A', 0};
+    memcpy(buf + off, aaTail, sizeof(aaTail));
+    off += sizeof(aaTail);
+    char addr[32], svc[32];
+    assert(btGapParseServiceRequest(buf, off, addr, sizeof(addr), svc, sizeof(svc)) &&
+           !strcmp(addr, "AA:BB:CC:DD:EE:FF") && !strcmp(svc, "AA"));
+
+    /* ServiceConnect encode + response parse. */
+    const size_t enc =
+        btGapEncodeServiceConnect("btspp0", "AA:BB:CC:DD:EE:FF", "AA", buf, sizeof(buf));
+    assert(enc > 0);
+    roff = 0;
+    char dev[32], inst[32];
+    assert(btGapReadString(buf, enc, &roff, dev, sizeof(dev)) && !strcmp(dev, "BtCtrl") &&
+           btGapReadString(buf, enc, &roff, inst, sizeof(inst)) && !strcmp(inst, "btspp0") &&
+           btGapReadString(buf, enc, &roff, addr, sizeof(addr)) &&
+           !strcmp(addr, "AA:BB:CC:DD:EE:FF") &&
+           btGapReadString(buf, enc, &roff, svc, sizeof(svc)) && !strcmp(svc, "AA") && roff == enc);
+    assert(btGapEncodeServiceConnect("btspp0", "AA:BB:CC:DD:EE:FF", "AA", buf, enc - 1) == 0);
+    off = 0;
+    assert(btGapWriteString(buf, sizeof(buf), &off, "AA:BB:CC:DD:EE:FF"));
+    assert(btGapWriteString(buf, sizeof(buf), &off, "AA"));
+    const uint8_t err4[] = {5, 0, 0, 0};
+    memcpy(buf + off, err4, 4);
+    off += 4;
+    uint32_t err = 0;
+    assert(btGapParseServiceConnectResp(buf, off, svc, sizeof(svc), &err) && !strcmp(svc, "AA") &&
+           err == 5u);
+
+    /* State register / deregister / dedupe / FIFO / clear. */
+    BtGapNbtState st;
+    st.clear();
+    assert(st.registerName("AA") && st.isRegistered("AA") && !st.isRegistered("HFPGW"));
+    assert(st.registerName("AA"));
+    assert(st.queueAccept(0, "AA:BB:CC:DD:EE:FF", "AA"));
+    assert(!st.queueAccept(0, "AA:BB:CC:DD:EE:FF", "AA")); /* duplicate ignored */
+    assert(st.queueAccept(0, "11:22:33:44:55:66", "AA"));
+    unsigned c = 9;
+    assert(st.popAccept(&c, addr, sizeof(addr), svc, sizeof(svc)) && c == 0 &&
+           !strcmp(addr, "AA:BB:CC:DD:EE:FF") && !strcmp(svc, "AA"));
+    assert(st.popAccept(&c, addr, sizeof(addr), svc, sizeof(svc)) && c == 0 &&
+           !strcmp(addr, "11:22:33:44:55:66") && !strcmp(svc, "AA"));
+    assert(!st.popAccept(&c, addr, sizeof(addr), svc, sizeof(svc)));
+    st.deregisterName("AA");
+    assert(!st.isRegistered("AA"));
+    st.clear();
+}
+
 int main(void) {
     status_lines();
     companion_declarations_and_files();
@@ -1819,6 +1958,7 @@ int main(void) {
     files_declarations();
     cds_net_declarations();
     cds_net_policies();
+    bt_gap_nbt_translation_and_codecs();
     puts("bridge checks passed");
     return 0;
 }

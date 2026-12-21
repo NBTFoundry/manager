@@ -61,5 +61,20 @@ not allowed, 6 notification not allowed, 7 client not open.
   application's queue has no room for is dropped and counted in the log.
 - **After the end:** what the application sent before it ended still goes out
   (a last deregistration).
+- **Original NBT (`qnx6.5-x86`):** when a policy declares
+  `BSS_GAP.SGBluetoothGap` `35.0`, the host opens the unit's `23.1` service
+  over `libsys_dsi_base.so.2`, maps request/response IDs (`0x13/0x80000028`
+  ↔ `0x11/0x80000022`, `0x18/0x8000002d` ↔ `0x16/0x80000027`,
+  `0x2e/0x80000043` ↔ `0x2c/0x8000003d`, `0x2f/0x80000044` ↔
+  `0x2d/0x8000003e`) and `GapErrorCode` (`12→13`, `13→14`), zero-pads incoming
+  payloads to a 4-byte multiple (the unit's `DSIWriteString2` leaves the final
+  string unpadded), and accepts incoming `ServiceRequest` (`0x80000009`)
+  informs for app-registered SPP service names via `ServiceConnect` (`0x18`:
+  `"BtCtrl"`, `"btsppN"`, address, service). Stock BMW profiles (`HFPGW`,
+  `DUNGW`, `PAN_NAP`, `A2DP_SOURCE`, `A2DP_SINK`, `AVRCP`, `OPP_CLIENT`,
+  `HID`, `IAP`, `SPP`) are never accepted by the host; internal
+  `ServiceConnect`/`ServiceDisconnect` responses (`0x80000029`, `0x8000002a`)
+  are consumed without reaching the application. Addresses are never logged.
+  Physical head-unit validation is still pending.
 - **Log:** starts and refusals in the debug log, 40 lines per run.
 - **SDK:** `nbt::app::Dsi` (`nbt/app/dsi.hpp`).

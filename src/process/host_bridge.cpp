@@ -7,6 +7,7 @@
 #include "nbt/gui/car_data_relay.hpp"
 #include "nbt/gui/hmi_hold.hpp"
 #include "nbt/log.h"
+#include "nbt/platform/unit.hpp"
 #include "nbt/process/companion_files.hpp"
 #include "nbt/util.h"
 
@@ -94,18 +95,24 @@ bool HostBridge::prepare(nbt_fs *fs, const char *app, const char *grantCaps,
         !nbt_net_policy_parse(need.net, &policy)) {
         (void)nbt_firewall_app_close(app); // a crashed host's rules
         bool opened = true;
+        unsigned added = 0;
         for (unsigned i = 0; opened && i < policy.count; ++i) {
             for (unsigned bit = NBT_NET_UAP0; opened && bit <= NBT_NET_WFD0; bit <<= 1) {
-                if ((policy.rules[i].interfaces & bit) &&
-                    nbt_firewall_app_add(app, nbt_net_interface_name(bit), policy.rules[i].port)) {
+                if (!(policy.rules[i].interfaces & bit) ||
+                    (bit == NBT_NET_WFD0 && !platform::unit().phoneGroup)) {
+                    continue;
+                }
+                if (nbt_firewall_app_add(app, nbt_net_interface_name(bit), policy.rules[i].port)) {
                     nbt_logf("host %s: packet filter rule TCP %u on %s refused (errno %d)", app,
                              static_cast<unsigned>(policy.rules[i].port),
                              nbt_net_interface_name(bit), errno);
                     opened = false;
+                } else {
+                    ++added;
                 }
             }
         }
-        if (opened) {
+        if (opened && added > 0) {
             netOpen_ = true;
             memcpy(net_, need.net, sizeof(net_));
             nbt_logf("host %s: packet filter open for %s", app, net_);

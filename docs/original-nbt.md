@@ -330,7 +330,7 @@ over Qnet (`mmipc0`).
 | --- | --- | --- |
 | USB | its own `io-usb` (ST ConneXt EHCI/OHCI), `/lib/libusbdi.so.2`; `vdev-medialaunch` starts drivers as on Evo: any device → `/opt/mm/bin/aoap-switch` (same accessory strings), AOA → `/opt/mm/bin/devc-serusb-aoap`, iPhone → iPod driver | unchanged: same driver paths (`src/usb/driver_claim.cpp`) |
 | Wi-Fi | Marvell 88W8688 (SDIO): access point only, `uap0`, 172.16.222.1/24, dnsmasq; AP firmware only: no client, no Wi-Fi Direct; up when iDrive's WLAN is (Multimedia › WLAN, coded) | listens on `uap0`; name and key from `/opt/conn/bin/uaputl sys_cfg_ssid`, `sys_cfg_wpa_passphrase`; never switches it |
-| Bluetooth | Marvell on `/dev/ser2`, Harman's stack (`/opt/conn/bin/scp`): HFP, A2DP, AVRCP, SPP, MAP, PAN (PANU, coded option) | none (below) |
+| Bluetooth | Marvell on `/dev/ser2`, Harman's WICOME / SCP stack (`/opt/conn/bin/scp`): HFP, A2DP, AVRCP, SPP, MAP, PAN (PANU, coded option) | `BSS_GAP.SGBluetoothGap` `23.1` adapted for `35.0` apps + dynamic USPP `/dev/btspp0-3` ([dsi-bridge.md](dsi-bridge.md), [spp-bridge.md](spp-bridge.md)); untested on a unit |
 | Ethernet | `sta0` (ENET) 160.48.199.99/25 and 169.254.199.99, or `vlan0` (VLAN 69) when coded; `mmipc0` to `hu-jacinto`; USB Ethernet adapters (ASIX, MCS7830, SMSC9500) `en5`, DHCP client | the installer's SSH, no phone link |
 
 - The released phone app tries 172.16.222.1:8080 first: Wi-Fi needs no
@@ -340,11 +340,22 @@ over Qnet (`mmipc0`).
   code, the session still listens); `car Wi-Fi ready on uap0 (name and key
   from the access point)`. Add Phone › Wi-Fi with it off: "Wi-Fi network
   unavailable", as on Evo.
-- Bluetooth would need Harman's SPP service worked out (no public API; the
-  stack owns the controller) and a Bluetooth transport in the phone app (a
-  native module, a store build; no SPP on iPhones without MFi). Or PAN: the
-  car as PANU on the phone's Bluetooth tethering (coded option), the phone app
-  listening there. Neither done.
+- Bluetooth for apps (wireless Android Auto): Manager adapts
+  `BSS_GAP.SGBluetoothGap` `35.0` to the unit's `23.1` over
+  `libsys_dsi_base.so.2`, pads unpadded trailing strings to 4 bytes, and
+  accepts incoming `ServiceRequest` informs for app-registered SPP names via
+  dynamic USPP `ServiceConnect("BtCtrl", "btsppN", ...)` (the firmware has no
+  static `ExtBox` slots). `Connectivity` rejects unknown services via
+  `SPP_Pending(0)` only; reverse client dispatch order is expected to deliver
+  `ServiceRequest` to Manager first, which still needs physical unit testing.
+  Manager's own phone-app link over Bluetooth remains unimplemented (no native
+  module in the phone app; no SPP on iPhones without MFi).
+- Wi-Fi for apps (`wifi`, `net`): `wifi` reads live `uap0` credentials via
+  `uaputl` (ignoring Evo CarPlay files) and reports Wi-Fi Direct absent; `net`
+  skips `wfd0` rules so `tcp:5277@uap0+wfd0` opens `uap0` only. The driver
+  includes 5 GHz tables, while `uaputl` validates 2.4 GHz only and default
+  `hostapd.conf` sets `hw_mode=b`, `channel=3`; live band and phone acceptance
+  need a unit.
 
 ## Enabling SSH from the installer
 

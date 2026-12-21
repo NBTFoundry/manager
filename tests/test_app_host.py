@@ -1891,6 +1891,160 @@ event("exit")
         self.assertIn("host test: SPP link 1 opened for the application", debug.read_text())
         self.assertNotIn("directpass", debug.read_text())
 
+    def test_original_nbt_wifi_spp_dsi_and_net_backends(self):
+        """Original NBT (qnx6.5-x86): `net` opens uap0 and skips wfd0; `wifi`
+        reads uaputl for hotspot and reports Direct down (ignoring Evo files);
+        `dsi` adapts BSS_GAP.SGBluetoothGap 35.0 to 23.1, zero-pads unpadded
+        trailing strings, accepts app-registered SPP requests via
+        ServiceConnect("BtCtrl", "btsppN", ...) so `spp` finds btspp0, and
+        keeps ServiceConnect responses and private secrets out of app/log."""
+        conn = self.root / "conn/var/opt/conn/carplay"
+        conn.mkdir(parents=True)
+        (conn / "iap2.cfg").write_text("[WiFi]\nSSID=StaleEvo\nPassphrase=staleevopass\n")
+        live = self.root / "wfd-live"
+        live.write_text("ssid=" + b"DIRECT-EVO".hex() + "\npass=" + b"stalewfdpass".hex() + "\n")
+        nodes = self.root / "dev"
+        nodes.mkdir()
+        fwlog = self.root / "firewall.log"
+        dsi_log = self.root / "fake-dsi-nbt.log"
+        tool = self.root / "uaputl"
+        tool.write_text(
+            "#!/bin/sh\n"
+            "[ \"$1\" = sys_cfg_ssid ] && printf 'SSID = BMW NBT AP\\n' && exit 0\n"
+            "[ \"$1\" = sys_cfg_wpa_passphrase ] && printf 'WPA passphrase = nbttestpass\\n' && exit 0\n"
+            "exit 2\n")
+        tool.chmod(0o700)
+        self.enterContext(mock.patch.dict(os.environ, {
+            "NBT_TEST_PLATFORM": "qnx6.5-x86",
+            "NBT_TEST_AP_TOOL": str(tool),
+            "NBT_TEST_CONN_ROOT": str(self.root / "conn"),
+            "NBT_TEST_WFD_LIVE": str(live),
+            "NBT_TEST_WIFI_HOTSPOT_IF": "lo",
+            "NBT_TEST_WIFI_DIRECT_IF": "nbtnone0",
+            "NBT_TEST_SPP_DIR": str(nodes),
+            "NBT_TEST_DSI_SERVICES_LIBRARY": str(BUILD / "libfake_dsi_services.so"),
+            "NBT_FAKE_DSI_SERVICES_LOG": str(dsi_log),
+            "NBT_FAKE_DSI_GAP_TRIGGER": "1",
+            "NBT_TEST_FIREWALL_LOG": str(fwlog)}))
+        self.script_app(
+            "import socket, struct, time\n"
+            "os.write(3, b'R')\n"
+            "wifi = socket.socket(fileno=17)\n"
+            "def text(d, at):\n"
+            "    n = d[at]\n"
+            "    return d[at + 1:at + 1 + n].decode(), at + 1 + n\n"
+            "for network in (0, 1):\n"
+            "    wifi.send(bytes([1, 1, network, 0]))\n"
+            "    d = wifi.recv(512)\n"
+            "    ssid, at = text(d, 4)\n"
+            "    count, at = d[at], at + 1\n"
+            "    passes = []\n"
+            "    for _ in range(count):\n"
+            "        p, at = text(d, at)\n"
+            "        passes.append(p)\n"
+            "    bssid, ip = d[at:at + 6].hex(), socket.inet_ntoa(d[at + 6:at + 10])\n"
+            "    name, _ = text(d, at + 10)\n"
+            "    print('wifi %d: %02x up %d ssid %s passes %s ip %s if %s' % (network, d[1], d[3], ssid, ','.join(passes), ip, name), flush=True)\n"
+            "def dsi_str(s):\n"
+            "    b = s.encode() + b'\\x00'\n"
+            "    pad = (4 - (len(b) & 3)) & 3\n"
+            "    return struct.pack('<I', len(b)) + b + b'\\x00' * pad\n"
+            "dsi = socket.socket(fileno=15)\n"
+            "def put(kind, client, payload=b''):\n"
+            "    dsi.send(bytes([1, kind, client, 0]) + payload)\n"
+            "def take():\n"
+            "    d = dsi.recv(9000)\n"
+            "    return d[1], d[2], d[3], d[4:]\n"
+            "def data_msg(body):\n"
+            "    t, ident, seq = struct.unpack('>III', body[:12])\n"
+            "    return t, ident, seq, body[12:]\n"
+            "put(1, 0, b'BSS_GAP.SGBluetoothGap')\n"
+            "print('open:', take()[:3], flush=True)\n"
+            "print('attached:', take()[:3], flush=True)\n"
+            "put(2, 0, struct.pack('>I', 0x13) + b'\\x01\\x02')\n"
+            "k, c, a, b = take(); t, ident, _, pl = data_msg(b)\n"
+            "print('devlist: %02x %08x %s' % (k, ident, pl.hex()), flush=True)\n"
+            "put(2, 0, struct.pack('>I', 0x18) + dsi_str('AA:BB:CC:DD:EE:FF'))\n"
+            "k, c, a, b = take(); t, ident, _, pl = data_msg(b)\n"
+            "print('svclist: %02x %08x %d' % (k, ident, len(pl) % 4), flush=True)\n"
+            "put(2, 0, struct.pack('>I', 0x14))\n"
+            "k, c, a, b = take()\n"
+            "print('refused: %02x why %d id %s' % (k, a, b.hex()), flush=True)\n"
+            "put(3, 0, struct.pack('>I', 0x80000009))\n"
+            "reg = dsi_str('AA') + dsi_str('4DE17A00-52CB-11E6-BDF4-0800200C9A66') + dsi_str('4DE17A00-52CB-11E6-BDF4-0800200C9A66') + struct.pack('<I', 0)\n"
+            "put(2, 0, struct.pack('>I', 0x2e) + reg)\n"
+            "k, c, a, b = take(); t, ident, _, pl = data_msg(b)\n"
+            "print('reg: %02x %08x %s' % (k, ident, pl.hex()), flush=True)\n"
+            "for idx in range(2):\n"
+            "    k, c, a, b = take(); t, ident, _, pl = data_msg(b)\n"
+            "    print('req %d: %02x %08x mod4 %d' % (idx, k, ident, len(pl) % 4), flush=True)\n"
+            "spp = socket.socket(fileno=18)\n"
+            "present = 0\n"
+            "for _ in range(100):\n"
+            "    spp.send(bytes([1, 1, 0, 0]))\n"
+            "    d = spp.recv(16)\n"
+            "    present = d[3]\n"
+            "    if present:\n"
+            "        break\n"
+            "    time.sleep(0.02)\n"
+            "print('nodes: %02x' % present, flush=True)\n"
+            "spp.send(bytes([1, 2, 0, 0]))\n"
+            "d, anc, _, _ = spp.recvmsg(16, socket.CMSG_LEN(4))\n"
+            "fds = [struct.unpack('i', x[2][:4])[0] for x in anc if x[1] == socket.SCM_RIGHTS]\n"
+            "print('opened: %02x node %d why %d fds %d' % (d[1], d[2], d[3], len(fds)), flush=True)\n"
+            "for f in fds: os.close(f)\n"
+            "put(2, 0, struct.pack('>I', 0x2f) + dsi_str('AA'))\n"
+            "k, c, a, b = take(); t, ident, _, pl = data_msg(b)\n"
+            "print('dereg: %02x %08x %s' % (k, ident, pl.hex()), flush=True)\n"
+            "print('done', flush=True)\n"
+            "os._exit(0)\n")
+        record = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE9\n")
+        record += ("bridge=1.21\nbridge-uses=\nbridge-optional=dsi,net,spp,wifi\n"
+                   "bridge-net=tcp:5277@uap0+wfd0\n"
+                   "bridge-dsi=BSS_GAP.SGBluetoothGap:35.0:13+18+2e-2f:80000000-80000001+80000007-8000000b\n")
+        (self.root / "state/test/installed").write_text(record)
+        debug = self.root / "manager/debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        self.wait_for(lambda: "done" in self.app_log(), seconds=15)
+        out = self.app_log()
+        self.assertIn("wifi 0: 81 up 1 ssid BMW NBT AP passes nbttestpass ip 127.0.0.1 if lo\n", out)
+        self.assertIn("wifi 1: 81 up 0 ssid  passes  ip 0.0.0.0 if nbtnone0\n", out)
+        self.assertIn("devlist: 84 80000028 01020000\n", out)
+        self.assertIn("svclist: 84 8000002d 0\n", out)
+        self.assertIn("refused: 85 why 5 id 00000014\n", out)
+        self.assertIn("reg: 84 80000043 00000000\n", out)
+        self.assertIn("req 0: 84 80000009 mod4 0\n", out)
+        self.assertIn("req 1: 84 80000009 mod4 0\n", out)
+        self.assertIn("nodes: 01\n", out)
+        self.assertIn("opened: 82 node 0 why 0 fds 1\n", out)
+        self.assertIn("dereg: 84 80000044 00000000\n", out)
+        fw_lines = fwlog.read_text().splitlines()
+        self.assertIn("app open test uap0 5277", fw_lines)
+        self.assertFalse(any("wfd0" in line for line in fw_lines))
+        calls = dsi_log.read_text().splitlines()
+        self.assertEqual(calls[0], "CLIENT BSS_GAP.SGBluetoothGap 23.1")
+        self.assertIn("REQUEST BSS_GAP.SGBluetoothGap 11 0102", calls)
+        self.assertTrue(any(l.startswith("REQUEST BSS_GAP.SGBluetoothGap 16 ") for l in calls))
+        self.assertTrue(any(l.startswith("REQUEST BSS_GAP.SGBluetoothGap 2c ") for l in calls))
+        self.assertIn("NOTIFY BSS_GAP.SGBluetoothGap 80000009", calls)
+        connects = [l for l in calls if l.startswith("REQUEST BSS_GAP.SGBluetoothGap 18 ")]
+        self.assertEqual(len(connects), 1)
+        connect_hex = bytes.fromhex(connects[0].split()[3])
+        self.assertIn(b"BtCtrl\x00", connect_hex)
+        self.assertIn(b"btspp0\x00", connect_hex)
+        self.assertIn(b"AA:BB:CC:DD:EE:FF\x00", connect_hex)
+        self.assertIn(b"AA\x00", connect_hex)
+        self.assertNotIn(b"HFPGW\x00", connect_hex)
+        self.assertTrue(any(l.startswith("REQUEST BSS_GAP.SGBluetoothGap 2d ") for l in calls))
+        self.wait_for(lambda: "host test: ended" in debug.read_text())
+        debug_text = debug.read_text()
+        self.assertIn("ServiceConnect 'AA' error 0", debug_text)
+        self.assertNotIn("nbttestpass", debug_text)
+        self.assertNotIn("AA:BB:CC:DD:EE:FF", debug_text)
+
     def test_diag_finds_the_gateway_among_the_links_neighbours(self):
         """The usual gateway address does not answer on this car: the host
         tries who the head unit talks to on that link, takes the one that

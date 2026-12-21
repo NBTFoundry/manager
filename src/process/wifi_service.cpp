@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 // Capability `wifi` (bridge 1.21, docs/wifi-bridge.md).
 #include "nbt/core/secure.hpp"
+#include "nbt/core/system.hpp"
 #include "nbt/log.h"
+#include "nbt/platform/unit.hpp"
 #include "nbt/process/car_link_services.hpp"
+#include "nbt/worker/access_point.hpp"
 #include "nbt/worker/phone_network.hpp"
 #include "nbt/worker/wifi_direct.hpp"
 
@@ -54,6 +57,9 @@ bool wifiFacts(uint8_t network, nbt_wifi_ap *out) {
         return false;
     }
     memcpy(out->ifname, iface, strlen(iface) + 1);
+    if (network == NBT_WIFI_DIRECT && !platform::unit().phoneGroup) {
+        return true;
+    }
     char ip[40] = {0}, mac[18] = {0};
     struct in_addr address;
     if (worker::interfaceReady(iface, ip) && inet_pton(AF_INET, ip, &address) == 1) {
@@ -63,6 +69,19 @@ bool wifiFacts(uint8_t network, nbt_wifi_ap *out) {
     worker::phoneBssid(iface, mac);
     (void)parseMac(mac, out->bssid);
     if (network == NBT_WIFI_HOTSPOT) {
+        if (platform::unit().apTool != NULL) {
+            if (out->up == NBT_WIFI_UP) {
+                const core::Result<uint64_t> at = core::monotonicMs();
+                if (at.ok() &&
+                    worker::accessPointCredentials(at.value() + 2500u, out->ssid, out->pass[0])) {
+                    out->passes = 1;
+                } else {
+                    out->ssid[0] = 0;
+                    out->passes = 0;
+                }
+            }
+            return true;
+        }
         char pass[2][worker::kWifiPassMax + 1];
         out->passes = static_cast<uint8_t>(worker::savedHotspot(out->ssid, pass));
         for (unsigned i = 0; i < out->passes; ++i) {

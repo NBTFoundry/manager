@@ -29,6 +29,11 @@ device's own. The host keeps no copy.
 
 - Only character devices open (`O_RDWR | O_NOCTTY`).
 - Each open is logged with its node.
+- On Evo, Connectivity pre-allocates `ExtBox1-4` (`/dev/btspp0-3`). On the
+  original NBT (`qnx6.5-x86`), nodes `/dev/btspp0-3` are created dynamically by
+  the host's `BSS_GAP.ServiceConnect("BtCtrl", "btsppN", ...)` for
+  app-registered SPP service names ([dsi-bridge.md](dsi-bridge.md)). Physical
+  head-unit validation is still pending.
 
 ## Tests
 

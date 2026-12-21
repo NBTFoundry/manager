@@ -104,19 +104,9 @@ bool run(const char *command, char *out, size_t capacity, uint64_t endMs) {
 }
 
 bool readCredentials(uint64_t deadlineMs, ReadyWifiCredentials *out) {
-    char text[kOutputMax];
-    char pass[kWifiPassMax + 2] = {0};
-    uint64_t endMs = now() + kToolMs;
-    bool ok = run("sys_cfg_ssid", text, sizeof(text), endMs < deadlineMs ? endMs : deadlineMs) &&
-              accessPointField(text, strlen(text), "SSID", out->ssid, sizeof(out->ssid)) &&
-              validWfdSsid(out->ssid);
-    endMs = now() + kToolMs;
-    ok = ok &&
-         run("sys_cfg_wpa_passphrase", text, sizeof(text),
-             endMs < deadlineMs ? endMs : deadlineMs) &&
-         accessPointField(text, strlen(text), "WPA passphrase", pass, sizeof(pass)) &&
-         validWfdPassphrase(pass, strlen(pass)) && out->pass.set(pass, strlen(pass));
-    core::secureClear(text, sizeof(text));
+    char pass[kWifiPassMax + 1];
+    const bool ok =
+        accessPointCredentials(deadlineMs, out->ssid, pass) && out->pass.set(pass, strlen(pass));
     core::secureClear(pass, sizeof(pass));
     if (!ok) {
         out->clear();
@@ -128,6 +118,41 @@ bool readCredentials(uint64_t deadlineMs, ReadyWifiCredentials *out) {
 }
 
 } // namespace
+
+bool accessPointCredentials(uint64_t deadlineMs, char ssid[kWifiSsidMax + 1],
+                            char pass[kWifiPassMax + 1]) {
+    if (!ssid || !pass) {
+        return false;
+    }
+    ssid[0] = 0;
+    pass[0] = 0;
+    if (!tool()) {
+        return false;
+    }
+    char text[kOutputMax];
+    char rawPass[kWifiPassMax + 2] = {0};
+    uint64_t endMs = now() + kToolMs;
+    bool ok = run("sys_cfg_ssid", text, sizeof(text), endMs < deadlineMs ? endMs : deadlineMs) &&
+              accessPointField(text, strlen(text), "SSID", ssid, kWifiSsidMax + 1) &&
+              validWfdSsid(ssid);
+    endMs = now() + kToolMs;
+    ok = ok &&
+         run("sys_cfg_wpa_passphrase", text, sizeof(text),
+             endMs < deadlineMs ? endMs : deadlineMs) &&
+         accessPointField(text, strlen(text), "WPA passphrase", rawPass, sizeof(rawPass)) &&
+         validWfdPassphrase(rawPass, strlen(rawPass));
+    if (ok) {
+        memcpy(pass, rawPass, strlen(rawPass) + 1);
+    }
+    core::secureClear(text, sizeof(text));
+    core::secureClear(rawPass, sizeof(rawPass));
+    if (!ok) {
+        core::secureClear(ssid, kWifiSsidMax + 1);
+        core::secureClear(pass, kWifiPassMax + 1);
+        return false;
+    }
+    return true;
+}
 
 const char *accessPointInterface() {
 #ifdef NBT_TESTING

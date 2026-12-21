@@ -23,7 +23,8 @@ struct DsiService::Service {
     DsiService *owner;       // the service whose application has it open, or NULL
     unsigned slot;           // that application's client number
     bool attached;
-    unsigned tries; // failed starts
+    bool translateGap23; // original NBT BSS_GAP.SGBluetoothGap 23.1 for 35.0
+    unsigned tries;      // failed starts
 };
 
 namespace dsi {

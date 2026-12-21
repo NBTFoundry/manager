@@ -23,6 +23,12 @@ const char *accessPointInterface();
  * bytes; false when it has no such line. */
 bool accessPointField(const char *text, size_t size, const char *label, char *out, size_t capacity);
 
+/* Reads the access point's live name and WPA passphrase through the unit's
+ * Marvell uAP tool by `deadlineMs`; false when this unit has no tool, or
+ * either read failed or was invalid. Passphrase is never logged. */
+bool accessPointCredentials(uint64_t deadlineMs, char ssid[kWifiSsidMax + 1],
+                            char pass[kWifiPassMax + 1]);
+
 /* A Pair a phone session on the access point `iface`: false when it is not up (iDrive's
  * WLAN off); else true, and `out` holds its name and passphrase (managed) when the tool
  * read both by `deadlineMs`. */
