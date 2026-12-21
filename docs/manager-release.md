@@ -161,6 +161,9 @@ checks the package with `nbt-verify` built from that commit. By default the buil
 runs on a plain runner with the SDK's own toolchain and never touches the private
 image; only a build that needs the QNX SDP passes `qnx: true` (none does today).
 One whose build embeds Git LFS files (Doom's shareware data) passes `lfs: true`.
+Every application release is published as a pre-release (a beta), whatever its
+version; a maintainer marks it stable by hand later, on its GitHub release page. A
+caller passes `prerelease: false` only to publish a stable release at once.
 
 Both workflows end by starting the rebuild of the application catalog
 (<https://nbtfoundry.github.io/catalog.json>, which the phone app, the desktop installer and the site read):

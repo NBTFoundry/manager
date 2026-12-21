@@ -56,6 +56,11 @@
 #            not for a developer key, and without the secrets the catalog's own
 #            schedule lists it
 #
+# Every release is published as a pre-release (a beta: the phone offers it to
+# those who opt in) whatever its version; a maintainer marks it stable by hand
+# later, on its GitHub release page (the catalog follows within its schedule).
+# prerelease: false publishes it stable at once.
+#
 # NBTFoundry/community-apps builds another repository's application with it:
 # repository and ref (a commit) name the source, version replaces the tag, app is
 # the id the package must declare, and the release is tagged <app>-vX.Y.Z in the
@@ -127,6 +132,10 @@ on:
         default: ""
       publish:
         description: Sign, verify and publish; false only builds
+        type: boolean
+        default: true
+      prerelease:
+        description: Publish as a pre-release (a beta), whatever the version; false publishes a stable release at once
         type: boolean
         default: true
 
@@ -459,6 +468,7 @@ jobs:
           SOURCE: ${{ inputs.repository && format('{0}@{1}', inputs.repository, inputs.ref) || github.sha }}
           TARGET: ${{ inputs.repository && format('--target={0}', github.sha) || '--verify-tag' }}
           NOTES: app/${{ needs.build.outputs.notes }}
+          PRERELEASE: ${{ inputs.prerelease }}
         run: |
           package="dist/$APP-$VERSION.nbt"
           [[ "$(sha256sum "$package" | cut -d' ' -f1)" == "$VERIFIED" ]] \
@@ -488,8 +498,9 @@ jobs:
           else
             mv built.md notes.md
           fi
-          prerelease=()
-          [[ "$VERSION" == 0.* ]] && prerelease=(--prerelease)
+          # A beta unless the caller says stable: never decided by the version.
+          prerelease=(--prerelease)
+          [[ "$PRERELEASE" != false ]] || prerelease=()
           gh release create "$TAG" "$TARGET" --title "$APP $VERSION" \
             --notes-file notes.md "${prerelease[@]}" "${packages[@]}" dist/SHA256SUMS
 

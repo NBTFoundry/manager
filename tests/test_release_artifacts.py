@@ -112,5 +112,46 @@ class PackageArgsX86Test(unittest.TestCase):
         self.assertIn("package-args-x86 goes with build-x86", out)
 
 
+class PrereleaseTest(unittest.TestCase):
+    """Every release is a beta unless the caller says prerelease: false, whatever its version."""
+
+    def test_the_input_defaults_to_a_pre_release(self):
+        self.assertRegex(WORKFLOW.read_text(encoding="utf-8"),
+                         r"(?m)^      prerelease:\n(?:        .*\n)*?        type: boolean\n        default: true$")
+        self.assertIn("PRERELEASE: ${{ inputs.prerelease }}\n", step("Publish"))
+
+    def publish(self, version, prerelease):
+        with tempfile.TemporaryDirectory() as root:
+            dist = Path(root, "dist")
+            dist.mkdir()
+            package = dist / f"aa-{version}.nbt"
+            package.write_bytes(b"package")
+            digest = subprocess.run(["sha256sum", str(package)], capture_output=True, text=True,
+                                    check=True).stdout.split()[0]
+            bin_dir = Path(root, "bin")
+            bin_dir.mkdir()
+            gh = bin_dir / "gh"
+            gh.write_text('#!/bin/sh\nprintf \'%s\\n\' "$@" >"$GH_ARGS"\n')
+            gh.chmod(0o755)
+            args = Path(root, "gh-args")
+            env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", GH_ARGS=str(args),
+                       APP="aa", COMPAT="aa-1", VERSION=version, SEQUENCE="1", VERIFIED=digest,
+                       VERIFIED_X86="", MANAGER="NBTFoundry/manager@0", PUBLIC_KEY="", KEY_ID="",
+                       TAG=f"v{version}", SOURCE="0" * 40, TARGET="--verify-tag",
+                       NOTES="app/release/notes/missing.md", PRERELEASE=prerelease,
+                       GITHUB_SERVER_URL="https://github.com", GITHUB_REPOSITORY="o/r", GITHUB_RUN_ID="1")
+            subprocess.run(["bash", "-e", "-c", run_script("Publish")], cwd=root, env=env, check=True,
+                           capture_output=True, text=True)
+            return args.read_text().splitlines()
+
+    def test_every_version_is_a_pre_release_by_default(self):
+        for version in ("0.4.1", "1.0.0", "1.69.0"):
+            self.assertIn("--prerelease", self.publish(version, "true"), version)
+
+    def test_false_publishes_a_stable_release(self):
+        for version in ("0.4.1", "1.4.0"):
+            self.assertNotIn("--prerelease", self.publish(version, "false"), version)
+
+
 if __name__ == "__main__":
     unittest.main()
