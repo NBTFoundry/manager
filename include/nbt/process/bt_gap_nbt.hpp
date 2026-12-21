@@ -52,7 +52,10 @@ static const uint32_t kBtGapNbtRspServiceDisconnect = 0x8000002au;
 static const uint32_t kBtGapNbtRspSppUuidRegister = 0x8000003du;
 static const uint32_t kBtGapNbtRspSppUuidDeregister = 0x8000003eu;
 
+static const uint32_t kBtGapInfServiceDisconnected = 0x80000007u;
 static const uint32_t kBtGapInfServiceRequest = 0x80000009u;
+static const uint32_t kBtGapInfServiceRequestComplete = 0x8000000au;
+static const uint32_t kBtGapInfServiceRequestError = 0x8000000bu;
 
 bool btGapNbtApplies(const nbt_dsi_rule &rule);
 uint32_t btGapNbtRequestId(uint32_t evoId);
@@ -70,6 +73,8 @@ bool btGapWriteString(uint8_t *out, size_t capacity, size_t *offset, const char 
 /* First DSI string of SppUuidRegister / SppUuidDeregister; false if empty or
  * matching a stock BMW profile name. */
 bool btGapParseSppRegisterName(const uint8_t *body, size_t size, char *name, size_t capacity);
+/* The `type` (0 DevA, 1 DevB) after SppUuidRegister's three strings. */
+bool btGapParseSppRegisterType(const uint8_t *body, size_t size, uint32_t *type);
 /* Parses ServiceRequest (0x80000009): skips friendly name, reads addr and svc. */
 bool btGapParseServiceRequest(const uint8_t *body, size_t size, char *addr, size_t addrCap,
                               char *svc, size_t svcCap);

@@ -15,6 +15,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/select.h>
@@ -154,6 +155,47 @@ bool accessPointCredentials(uint64_t deadlineMs, char ssid[kWifiSsidMax + 1],
     return true;
 }
 
+bool accessPointDetails(uint64_t deadlineMs, AccessPointDetails *out) {
+    if (!out) {
+        return false;
+    }
+    memset(out, 0, sizeof(*out));
+    if (!tool()) {
+        return false;
+    }
+    struct Read {
+        const char *command, *label;
+        char *value;
+        size_t capacity;
+    };
+    char channel[8] = {0};
+    const Read reads[] = {{"sys_cfg_channel", "Channel", channel, sizeof(channel)},
+                          {"sys_cfg_channel", "Mode", out->mode, sizeof(out->mode)},
+                          {"sys_cfg_bss_status", "BSS status", out->bss, sizeof(out->bss)},
+                          {"sys_cfg_protocol", "PROTOCOL", out->protocol, sizeof(out->protocol)},
+                          {"sys_cfg_cipher", "PairwiseCipher", out->cipher, sizeof(out->cipher)}};
+    char text[kOutputMax];
+    const char *ran = NULL;
+    bool ok = false, any = false;
+    for (size_t i = 0; i < sizeof(reads) / sizeof(reads[0]); ++i) {
+        if (reads[i].command != ran) { // the same command's lines are read once
+            const uint64_t endMs = now() + kToolMs;
+            ran = reads[i].command;
+            ok = run(ran, text, sizeof(text), endMs < deadlineMs ? endMs : deadlineMs);
+        }
+        any = (ok && accessPointField(text, strlen(text), reads[i].label, reads[i].value,
+                                      reads[i].capacity)) ||
+              any;
+    }
+    core::secureClear(text, sizeof(text));
+    unsigned number = 0;
+    char extra = 0;
+    if (channel[0] && sscanf(channel, "%u%c", &number, &extra) == 1 && number < 200) {
+        out->channel = number;
+    }
+    return any;
+}
+
 const char *accessPointInterface() {
 #ifdef NBT_TESTING
     const char *test = getenv("NBT_TEST_AP_IFACE");
@@ -176,10 +218,18 @@ bool accessPointField(const char *text, size_t size, const char *label, char *ou
         while (stop > line && (text[stop - 1] == '\r' || text[stop - 1] == ' ')) {
             --stop;
         }
-        const size_t length = stop - line > labelLength + 3 ? stop - line - labelLength - 3 : 0;
-        if (length && length < capacity && !memcmp(text + line, label, labelLength) &&
-            !memcmp(text + line + labelLength, " = ", 3)) {
-            memcpy(out, text + line + labelLength + 3, length);
+        // "<label> = <value>", spaces before '=' as uaputl aligns some ("Mode    = ").
+        size_t at = line + labelLength, spaces = 0;
+        if (stop - line > labelLength && !memcmp(text + line, label, labelLength)) {
+            while (at < stop && text[at] == ' ') {
+                ++at;
+                ++spaces;
+            }
+        }
+        const size_t length =
+            spaces && stop - at > 2 && text[at] == '=' && text[at + 1] == ' ' ? stop - at - 2 : 0;
+        if (length && length < capacity) {
+            memcpy(out, text + at + 2, length);
             out[length] = 0;
             return true;
         }

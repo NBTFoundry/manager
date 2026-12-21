@@ -51,6 +51,7 @@ private:
     bool filterBtGapMessage(unsigned client, Service *s, uint32_t *id, const uint8_t **body,
                             uint32_t size, uint8_t mappedErr[4], size_t *zeroPad);
     void drainBtAccepts();
+    void logServiceConnect(const uint8_t *body, uint32_t size);
     bool tell(uint8_t kind, unsigned client, uint8_t argument, uint32_t id = 0, uint32_t type = 0,
               uint32_t sequence = 0, const uint8_t *body = NULL, size_t size = 0,
               size_t zeroPad = 0);
@@ -65,6 +66,8 @@ private:
     bool stopping_;
     Service *bound_[NBT_DSI_CLIENTS];
     BtGapNbtState btGap_;
+    uint64_t btRegisterMs_, btConnectMs_; // when the last was sent (wireless log)
+    unsigned btConnectNode_;              // its btsppN
     unsigned notes_, dropped_;
 };
 

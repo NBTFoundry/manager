@@ -7,6 +7,7 @@
 #include "nbt/log.h"
 #include "nbt/process/host_control.hpp"
 #include "nbt/process/host_signals.hpp"
+#include "nbt/process/wireless_log.hpp"
 #include "nbt/util.h"
 
 #include <errno.h>
@@ -99,6 +100,7 @@ int AppHostSupervisor::superviseLoop() {
         if (ready[1].revents) {
             output_.drain();
         }
+        wirelessLogDrain(output_.log());
         output_.log().syncDue();
 #ifdef NBT_TESTING
         stallForTests();

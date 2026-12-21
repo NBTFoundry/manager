@@ -2,10 +2,12 @@
 // Capability `spp` (bridge 1.21, docs/spp-bridge.md).
 #include "nbt/log.h"
 #include "nbt/process/car_link_services.hpp"
+#include "nbt/process/wireless_log.hpp"
 #include "nbt/spp_wire.h"
 
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -71,6 +73,11 @@ void SppService::datagram(const uint8_t *data, size_t size) {
                 present = static_cast<uint8_t>(present | (1u << i));
             }
         }
+        static int logged = -1; // the links last logged: on a change only
+        if (present != logged) {
+            logged = present;
+            wirelessLog("spp nodes=0x%02x", static_cast<unsigned>(present));
+        }
         answer(NBT_SPP_NODES_KIND, 0, present, -1);
         return;
     }
@@ -92,11 +99,23 @@ void SppService::datagram(const uint8_t *data, size_t size) {
     if (link < 0) {
         nbt_logf("host %s: SPP link %u did not open (errno %d)", app_,
                  static_cast<unsigned>(d.node), errno);
+        wirelessLog("spp open btspp%u failed errno=%d", static_cast<unsigned>(d.node), errno);
         answer(NBT_SPP_OPENED, d.node, NBT_SPP_FAILED, -1);
         return;
     }
     nbt_logf("host %s: SPP link %u opened for the application", app_,
              static_cast<unsigned>(d.node));
+    if (wirelessLogOn()) { // its readiness, nothing read or written: the data is the app's
+        struct pollfd ready = {link, POLLIN | POLLOUT, 0};
+        char state[16] = "none";
+        if (poll(&ready, 1, 0) > 0) {
+            snprintf(state, sizeof(state), "%s%s%s%s", ready.revents & POLLIN ? "in" : "",
+                     ready.revents & POLLOUT ? "out" : "", ready.revents & POLLERR ? "err" : "",
+                     ready.revents & POLLHUP ? "hup" : "");
+        }
+        wirelessLog("spp open btspp%u ok %s ready=%s", static_cast<unsigned>(d.node),
+                    S_ISCHR(st.st_mode) ? "chr" : "file", state);
+    }
     answer(NBT_SPP_OPENED, d.node, NBT_SPP_OK, link);
     close(link);
 }

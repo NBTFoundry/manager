@@ -5,6 +5,7 @@
 #include "nbt/log.h"
 #include "nbt/platform/unit.hpp"
 #include "nbt/process/car_link_services.hpp"
+#include "nbt/process/wireless_log.hpp"
 #include "nbt/worker/access_point.hpp"
 #include "nbt/worker/phone_network.hpp"
 #include "nbt/worker/wifi_direct.hpp"
@@ -42,6 +43,53 @@ bool parseMac(const char *text, uint8_t out[6]) {
         out[i] = static_cast<uint8_t>(b[i]);
     }
     return true;
+}
+
+uint64_t clockMs() {
+    const core::Result<uint64_t> at = core::monotonicMs();
+    return at.ok() ? at.value() : 0;
+}
+
+/* A uaputl value as one log token: [A-Za-z0-9./+-] kept, spaces as '-', "?" when empty. */
+const char *token(const char *value, char *out, size_t capacity) {
+    size_t used = 0;
+    for (const char *p = value; *p && used + 1 < capacity; ++p) {
+        const char c = *p;
+        const bool kept = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                          (c >= '0' && c <= '9') || c == '.' || c == '/' || c == '+' || c == '-';
+        if (kept || (c == ' ' && used && out[used - 1] != '-' && p[1] && p[1] != ' ')) {
+            out[used++] = kept ? c : '-';
+        }
+    }
+    out[used] = 0;
+    return used ? out : "?";
+}
+
+/* The access point as the first answer found it, then what uaputl says of it (after the
+ * answer: the reads take a few hundred milliseconds). */
+void logAccessPoint(const nbt_wifi_ap &ap, uint64_t askedMs) {
+    const uint64_t answeredMs = clockMs();
+    if (!ap.up) {
+        wirelessLog("wifi %s down", ap.ifname);
+        return;
+    }
+    wirelessLog("wifi %s up creds=%s read=%lums", ap.ifname,
+                ap.passes && ap.ssid[0] ? "ok" : "unread",
+                static_cast<unsigned long>(answeredMs - askedMs));
+    worker::AccessPointDetails d;
+    if (!worker::accessPointDetails(answeredMs + 5000u, &d)) {
+        wirelessLog("wifi %s details unread", ap.ifname);
+        return;
+    }
+    char mode[16], bss[16], protocol[24], cipher[24];
+    const char *band = d.channel >= 1 && d.channel <= 14    ? "2.4GHz"
+                       : d.channel >= 32 && d.channel < 200 ? "5GHz"
+                                                            : "?";
+    wirelessLog("wifi %s ch=%u band=%s mode=%s bss=%s sec=%s cipher=%s read=%lums", ap.ifname,
+                d.channel, band, token(d.mode, mode, sizeof(mode)), token(d.bss, bss, sizeof(bss)),
+                token(d.protocol, protocol, sizeof(protocol)),
+                token(d.cipher, cipher, sizeof(cipher)),
+                static_cast<unsigned long>(clockMs() - answeredMs));
 }
 
 } // namespace
@@ -123,16 +171,21 @@ void WifiService::datagram(const uint8_t *data, size_t size) {
     }
     nbt_wifi_ap ap;
     uint8_t out[NBT_WIFI_WIRE_MAX];
+    const uint64_t askedMs = clockMs();
     const int n = wifiFacts(network, &ap) ? nbt_wifi_wire_answer(&ap, out, sizeof(out)) : -1;
     if (n > 0) {
         static bool told[2];
-        if (!told[network]) {
+        const bool first = !told[network];
+        if (first) {
             told[network] = true;
             nbt_logf("host %s: Wi-Fi %s: %s on %s, name %s, %u passphrase(s)", app_,
                      network == NBT_WIFI_DIRECT ? "Direct" : "hotspot", ap.up ? "up" : "down",
                      ap.ifname, ap.ssid[0] ? "known" : "unknown", static_cast<unsigned>(ap.passes));
         }
         (void)tell(out, static_cast<size_t>(n));
+        if (first && network == NBT_WIFI_HOTSPOT && wirelessLogOn()) {
+            logAccessPoint(ap, askedMs);
+        }
     }
     core::secureClear(&ap, sizeof(ap));
     core::secureClear(out, sizeof(out));

@@ -4,6 +4,7 @@
 
 #include "nbt/log.h"
 #include "nbt/most/dsi_client.hpp"
+#include "nbt/process/wireless_log.hpp"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -28,7 +29,8 @@ const unsigned kNotesMax = 40;
 
 DsiService::DsiService()
     : app_(), library_(), policy_(), fd_(-1), wake_(), thread_(), running_(false), stopping_(false),
-      bound_(), btGap_(), notes_(0), dropped_(0) {
+      bound_(), btGap_(), btRegisterMs_(0), btConnectMs_(0), btConnectNode_(0), notes_(0),
+      dropped_(0) {
     wake_[0] = wake_[1] = -1;
     btGap_.clear();
 }
@@ -211,6 +213,9 @@ void DsiService::open(unsigned client, const uint8_t *name, size_t size) {
         btGap_.clear();
     }
     (void)tell(NBT_DSI_OPENED, client, NBT_DSI_OK);
+    if (s->attached && s->translateGap23) {
+        wirelessLog("bt gap attached 23.1");
+    }
     if (s->attached) {
         (void)tell(NBT_DSI_ATTACHED, client, 0);
     }
@@ -251,6 +256,7 @@ void DsiService::close(unsigned client) {
     }
     if (s && s->translateGap23) {
         btGap_.clear();
+        wirelessLog("bt gap closed");
     }
     if (client < NBT_DSI_CLIENTS) {
         bound_[client] = NULL;
@@ -258,6 +264,10 @@ void DsiService::close(unsigned client) {
 }
 
 void DsiService::attached(unsigned client, bool now) {
+    const Service *s = client < NBT_DSI_CLIENTS ? bound_[client] : NULL;
+    if (s && s->translateGap23) {
+        wirelessLog("bt gap %s 23.1", now ? "attached" : "detached");
+    }
     (void)tell(now ? NBT_DSI_ATTACHED : NBT_DSI_DETACHED, client, 0);
 }
 

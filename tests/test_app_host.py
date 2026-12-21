@@ -3,6 +3,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import threading
@@ -1890,6 +1891,8 @@ event("exit")
         self.wait_for(lambda: "host test: ended" in debug.read_text())
         self.assertIn("host test: SPP link 1 opened for the application", debug.read_text())
         self.assertNotIn("directpass", debug.read_text())
+        self.assertNotIn("wireless:", debug.read_text())  # original NBT only
+        self.assertNotIn("wireless:", out)
 
     def test_original_nbt_wifi_spp_dsi_and_net_backends(self):
         """Original NBT (qnx6.5-x86): `net` opens uap0 and skips wfd0; `wifi`
@@ -1912,6 +1915,10 @@ event("exit")
             "#!/bin/sh\n"
             "[ \"$1\" = sys_cfg_ssid ] && printf 'SSID = BMW NBT AP\\n' && exit 0\n"
             "[ \"$1\" = sys_cfg_wpa_passphrase ] && printf 'WPA passphrase = nbttestpass\\n' && exit 0\n"
+            "[ \"$1\" = sys_cfg_channel ] && printf 'Mode    = Manual\\nChannel = 3\\n' && exit 0\n"
+            "[ \"$1\" = sys_cfg_bss_status ] && printf 'BSS status = started\\n' && exit 0\n"
+            "[ \"$1\" = sys_cfg_protocol ] && printf 'PROTOCOL = WPA2 \\n' && exit 0\n"
+            "[ \"$1\" = sys_cfg_cipher ] && printf 'PairwiseCipher = AES CCMP\\nGroupCipher = AES CCMP\\n' && exit 0\n"
             "exit 2\n")
         tool.chmod(0o700)
         self.enterContext(mock.patch.dict(os.environ, {
@@ -1993,6 +2000,9 @@ event("exit")
             "fds = [struct.unpack('i', x[2][:4])[0] for x in anc if x[1] == socket.SCM_RIGHTS]\n"
             "print('opened: %02x node %d why %d fds %d' % (d[1], d[2], d[3], len(fds)), flush=True)\n"
             "for f in fds: os.close(f)\n"
+            f"os.remove({str(nodes / 'btspp0')!r})\n"
+            "spp.send(bytes([1, 1, 0, 0]))\n"
+            "print('gone: %02x' % spp.recv(16)[3], flush=True)\n"
             "put(2, 0, struct.pack('>I', 0x2f) + dsi_str('AA'))\n"
             "k, c, a, b = take(); t, ident, _, pl = data_msg(b)\n"
             "print('dereg: %02x %08x %s' % (k, ident, pl.hex()), flush=True)\n"
@@ -2044,6 +2054,46 @@ event("exit")
         self.assertIn("ServiceConnect 'AA' error 0", debug_text)
         self.assertNotIn("nbttestpass", debug_text)
         self.assertNotIn("AA:BB:CC:DD:EE:FF", debug_text)
+        self.assertIn("gone: 00\n", self.app_log())
+        # Wireless evidence (docs/original-nbt.md, Wireless log), in this order.
+        wireless = [l.split("wireless: ", 1)[1] for l in debug_text.splitlines() if "wireless: " in l]
+        steps = [re.sub(r"^\+\d+ ", "", w) for w in wireless]
+        self.assertTrue(all(re.match(r"^\+\d+ ", w) for w in wireless), wireless)
+        expected = ["pf uap0:5277 added rule=0/1 filter=on",
+                    "pf wfd0:5277 skipped (no Wi-Fi Direct)",
+                    "bt gap start 23.1 (app 35.0) ok",
+                    "bt gap attached 23.1",
+                    "bt spp register name=AA type=0",
+                    "bt spp register err=0 NONE in=",
+                    "bt request svc=HFPGW ours=no",
+                    "bt request svc=AA ours=yes",
+                    "bt connect svc=AA node=btspp0 sent=ok",
+                    "spp nodes=0x01",
+                    "spp open btspp0 ok file ready=inout",
+                    "spp nodes=0x00",
+                    "bt spp deregister name=AA",
+                    "bt spp deregister err=0 NONE in=",
+                    "bt gap closed"]
+        at = 0
+        for want in expected:
+            found = [i for i in range(at, len(steps)) if steps[i].startswith(want)]
+            self.assertTrue(found, f"{want!r} after step {at} in {steps}")
+            at = found[0] + 1
+        # The fake answers ServiceConnect late: after the link opened (or was removed).
+        connected = [i for i, w in enumerate(steps) if w.startswith("bt connect svc=AA err=0 NONE in=")]
+        self.assertEqual(len(connected), 1, steps)
+        self.assertRegex(steps[connected[0] + 1], r"^bt node btspp0 (file|absent)$")
+        self.assertIn("wifi lo up creds=ok read=", "\n".join(steps))
+        self.assertTrue(any(re.match(r"wifi lo ch=3 band=2\.4GHz mode=Manual bss=started sec=WPA2 "
+                                     r"cipher=AES-CCMP read=\d+ms$", w) for w in steps), steps)
+        for secret in ("nbttestpass", "BMW NBT AP", "AA:BB:CC:DD:EE:FF", "Phone"):
+            self.assertFalse(any(secret in w for w in wireless), secret)
+        # The same lines in the application's own log, as host notes.
+        self.wait_for(lambda: "wireless: " in self.app_log() and "bt node btspp0" in self.app_log())
+        notes = [l for l in self.app_log().splitlines() if "wireless: " in l]
+        self.assertTrue(all(l.startswith("--- ") for l in notes), notes)
+        self.assertTrue(any("pf uap0:5277 added" in l for l in notes), notes)
+        self.assertTrue(any("bt request svc=AA ours=yes" in l for l in notes), notes)
 
     def test_diag_finds_the_gateway_among_the_links_neighbours(self):
         """The usual gateway address does not answer on this car: the host

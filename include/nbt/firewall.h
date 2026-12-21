@@ -33,5 +33,11 @@ int nbt_firewall_app_add(const char *app, const char *interface_name, uint16_t p
 /* Removes the application's rules, or with `app` NULL every application's
  * (leftovers after a crash). Returns the number removed, or -1 with errno. */
 int nbt_firewall_app_close(const char *app);
+/* The application's rule for `interface_name` and `port` in the running main ruleset
+ * (diagnostics, src/worker/firewall_find.cpp): 1 found, rule `index` of `count`; 0 not
+ * there; -1 with errno. `running`: the filter is on (1), off (0) or unknown (-1). Host
+ * test builds: found, 0 of 1, on; other host builds: -1 (ENOSYS). */
+int nbt_firewall_app_find(const char *app, const char *interface_name, uint16_t port,
+                          unsigned *index, unsigned *count, int *running);
 
 #endif

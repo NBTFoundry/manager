@@ -153,6 +153,17 @@ bool btGapParseSppRegisterName(const uint8_t *body, size_t size, char *name, siz
     return true;
 }
 
+bool btGapParseSppRegisterType(const uint8_t *body, size_t size, uint32_t *type) {
+    size_t offset = 0;
+    if (!type || !btGapReadString(body, size, &offset, NULL, 0) ||
+        !btGapReadString(body, size, &offset, NULL, 0) ||
+        !btGapReadString(body, size, &offset, NULL, 0) || offset > size || size - offset < 4u) {
+        return false;
+    }
+    *type = le32(body + offset);
+    return true;
+}
+
 bool btGapParseServiceRequest(const uint8_t *body, size_t size, char *addr, size_t addrCap,
                               char *svc, size_t svcCap) {
     size_t offset = 0;

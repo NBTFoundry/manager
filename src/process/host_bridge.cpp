@@ -9,6 +9,7 @@
 #include "nbt/log.h"
 #include "nbt/platform/unit.hpp"
 #include "nbt/process/companion_files.hpp"
+#include "nbt/process/wireless_log.hpp"
 #include "nbt/util.h"
 
 #include <errno.h>
@@ -98,14 +99,22 @@ bool HostBridge::prepare(nbt_fs *fs, const char *app, const char *grantCaps,
         unsigned added = 0;
         for (unsigned i = 0; opened && i < policy.count; ++i) {
             for (unsigned bit = NBT_NET_UAP0; opened && bit <= NBT_NET_WFD0; bit <<= 1) {
+                const unsigned port = policy.rules[i].port;
                 if (!(policy.rules[i].interfaces & bit) ||
                     (bit == NBT_NET_WFD0 && !platform::unit().phoneGroup)) {
+                    if (policy.rules[i].interfaces & bit) {
+                        wirelessLog("pf %s:%u skipped (no Wi-Fi Direct)",
+                                    nbt_net_interface_name(bit), port);
+                    }
                     continue;
                 }
-                if (nbt_firewall_app_add(app, nbt_net_interface_name(bit), policy.rules[i].port)) {
+                const int refused =
+                    nbt_firewall_app_add(app, nbt_net_interface_name(bit), policy.rules[i].port);
+                const int error = errno;
+                wirelessPacketFilter(app, nbt_net_interface_name(bit), port, refused, error);
+                if (refused) {
                     nbt_logf("host %s: packet filter rule TCP %u on %s refused (errno %d)", app,
-                             static_cast<unsigned>(policy.rules[i].port),
-                             nbt_net_interface_name(bit), errno);
+                             port, nbt_net_interface_name(bit), error);
                     opened = false;
                 } else {
                     ++added;

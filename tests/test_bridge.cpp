@@ -12,6 +12,7 @@
 #include "nbt/dsi_policy.h"
 #include "nbt/dsi_wire.h"
 #include "nbt/files_policy.h"
+#include "nbt/firewall.h"
 #include "nbt/mic/input.hpp"
 #include "nbt/mic_wire.h"
 #include "nbt/net_policy.h"
@@ -21,17 +22,21 @@
 #include "nbt/process/capture_service.hpp"
 #include "nbt/process/car_link_services.hpp"
 #include "nbt/process/companion_files.hpp"
+#include "nbt/process/wireless_log.hpp"
 #include "nbt/someip_policy.h"
 #include "nbt/someip_wire.h"
 #include "nbt/spp_wire.h"
 #include "nbt/tap_policy.h"
 #include "nbt/tap_wire.h"
 #include "nbt/wifi_wire.h"
+#include "nbt/worker/access_point.hpp"
 #include "nbt/worker/wifi_direct.hpp"
 #include <assert.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static void status_lines(void) {
@@ -1828,6 +1833,84 @@ static void bt_gap_nbt_translation_and_codecs(void) {
     st.clear();
 }
 
+/* The original NBT's wireless log (docs/original-nbt.md): its parsers and helpers. */
+static void wireless_log_helpers(void) {
+    using namespace nbt::process;
+    using namespace nbt::worker;
+    nbt::platform::selectUnit(nbt::platform::kEvo);
+    assert(!wirelessLogOn());
+    nbt::platform::selectUnit(nbt::platform::kOriginalNbt);
+    assert(wirelessLogOn());
+    nbt::platform::selectUnit(nbt::platform::kEvo);
+
+    /* uaputl lines: "label = value", some aligned with spaces before '='. */
+    const char text[] = "SSID broadcast = enabled\nMode    = Manual\r\nChannel = 3\n"
+                        "Channels List = 1 6 11\nPROTOCOL = WPA2 \nPairwiseCipher =  None\n";
+    char value[16];
+    assert(accessPointField(text, strlen(text), "Mode", value, sizeof(value)) &&
+           !strcmp(value, "Manual"));
+    assert(accessPointField(text, strlen(text), "Channel", value, sizeof(value)) &&
+           !strcmp(value, "3"));
+    assert(accessPointField(text, strlen(text), "PROTOCOL", value, sizeof(value)) &&
+           !strcmp(value, "WPA2"));
+    assert(accessPointField(text, strlen(text), "PairwiseCipher", value, sizeof(value)) &&
+           !strcmp(value, " None"));
+    assert(!accessPointField(text, strlen(text), "SSID", value, sizeof(value)));
+    assert(!accessPointField("Mode=x\nMode =\n", 14, "Mode", value, sizeof(value)));
+    assert(!accessPointField(text, strlen(text), "Channels List", value, 6)); /* too long */
+
+    /* The details need the unit's tool (read in tests/test_app_host.py). */
+    const char *base = getenv("TMPDIR");
+    char dir[256], node[320];
+    snprintf(dir, sizeof(dir), "%s/nbt-wireless-XXXXXX", base && *base ? base : "/tmp");
+    assert(mkdtemp(dir));
+    AccessPointDetails d;
+    memset(&d, 0x5a, sizeof(d));
+    assert(!accessPointDetails(UINT64_MAX, &d) && !d.channel && !d.mode[0] && !d.cipher[0]);
+    assert(!accessPointDetails(UINT64_MAX, NULL));
+    FILE *f = NULL;
+
+    /* What lies at an SPP link's path. */
+    snprintf(node, sizeof(node), "%s/btspp0", dir);
+    assert(!strcmp(wirelessNodeKind(node), "absent"));
+    f = fopen(node, "w");
+    assert(f);
+    fclose(f);
+    assert(!strcmp(wirelessNodeKind(node), "file"));
+    assert(!strcmp(wirelessNodeKind(dir), "other"));
+    assert(!strcmp(wirelessNodeKind("/dev/null"), "chr"));
+    assert(!strcmp(wirelessNodeKind(NULL), "absent"));
+    assert(!remove(node) && !rmdir(dir));
+
+    /* GapErrorCode names (23.1) and SppUuidRegister's type. */
+    assert(!strcmp(btGapNbtErrorName(0), "NONE") && !strcmp(btGapNbtErrorName(6), "REFUSED"));
+    assert(!strcmp(btGapNbtErrorName(11), "ALREADY_CONNECTED"));
+    assert(!strcmp(btGapNbtErrorName(12), "NO_SLC") &&
+           !strcmp(btGapNbtErrorName(13), "PAGE_TIMEOUT"));
+    assert(!strcmp(btGapNbtErrorName(14), "?"));
+    uint8_t reg[128];
+    size_t at = 0;
+    assert(btGapWriteString(reg, sizeof(reg), &at, "AA") &&
+           btGapWriteString(reg, sizeof(reg), &at, "4DE17A00-52CB-11E6-BDF4-0800200C9A66") &&
+           btGapWriteString(reg, sizeof(reg), &at, "4DE17A00-52CB-11E6-BDF4-0800200C9A66"));
+    uint32_t type = 7;
+    assert(!btGapParseSppRegisterType(reg, at, &type) && type == 7); /* no type */
+    reg[at] = 1;
+    reg[at + 1] = reg[at + 2] = reg[at + 3] = 0;
+    assert(btGapParseSppRegisterType(reg, at + 4, &type) && type == 1);
+    assert(!btGapParseSppRegisterType(reg, at + 4, NULL));
+
+    /* The rule read back: QNX and host test builds only. */
+    unsigned index = 9, count = 9;
+    int running = -2;
+    errno = 0;
+    assert(nbt_firewall_app_find("aa", "uap0", 5277, &index, &count, &running) == -1);
+    assert(errno == ENOSYS && index == 0 && count == 0 && running == -1);
+    assert(nbt_firewall_app_find("aa", "uap0", 0, &index, &count, &running) == -1 &&
+           errno == EINVAL);
+    assert(nbt_firewall_app_find("", "uap0", 5277, &index, &count, &running) == -1);
+}
+
 int main(void) {
     status_lines();
     companion_declarations_and_files();
@@ -1959,6 +2042,7 @@ int main(void) {
     cds_net_declarations();
     cds_net_policies();
     bt_gap_nbt_translation_and_codecs();
+    wireless_log_helpers();
     puts("bridge checks passed");
     return 0;
 }

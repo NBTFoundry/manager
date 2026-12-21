@@ -5,6 +5,8 @@
 #include "nbt/log.h"
 #include "nbt/most/dsi_client.hpp"
 #include "nbt/process/car_link_services.hpp"
+#include "nbt/process/wireless_log.hpp"
+#include "nbt/util.h"
 
 #include <new>
 #include <stdio.h>
@@ -22,6 +24,16 @@ const unsigned kBtSppNodes = 4;
 uint32_t readLe32(const uint8_t *p) {
     return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) |
            (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24);
+}
+
+uint64_t clockMs() {
+    uint64_t now = 0;
+    return nbt_monotonic_ms(&now) ? 0 : now;
+}
+
+unsigned long sinceMs(uint64_t then) {
+    const uint64_t now = clockMs();
+    return static_cast<unsigned long>(then && now >= then ? now - then : 0);
 }
 
 void writeLe32(uint8_t *p, uint32_t v) {
@@ -85,6 +97,7 @@ void DsiService::startClient(Service *s, const nbt_dsi_rule &rule) {
             nbt_logf("host %s: dsi: %s %u.%u started (for %u.%u)", app_, rule.name,
                      static_cast<unsigned>(targetMajor), static_cast<unsigned>(targetMinor),
                      rule.major, rule.minor);
+            wirelessLog("bt gap start 23.1 (app %u.%u) ok", rule.major, rule.minor);
         } else {
             nbt_logf("host %s: dsi: %s %u.%u started", app_, rule.name, rule.major, rule.minor);
         }
@@ -92,6 +105,9 @@ void DsiService::startClient(Service *s, const nbt_dsi_rule &rule) {
         core::LockGuard lock(dsi::servicesLock);
         ++s->tries;
         note("host %s: dsi: %s did not start", app_, rule.name);
+        if (translateGap) {
+            wirelessLog("bt gap start 23.1 (app %u.%u) failed", rule.major, rule.minor);
+        }
     }
 }
 
@@ -110,18 +126,30 @@ uint32_t DsiService::prepareBtGapSend(Service *s, bool request, const nbt_dsi_da
         return d.id;
     }
     char name[BtGapNbtState::kNameMax + 1];
-    if (d.id == kBtGapEvoReqSppUuidRegister &&
-        btGapParseSppRegisterName(d.body, d.size, name, sizeof(name))) {
+    const bool named =
+        (d.id == kBtGapEvoReqSppUuidRegister || d.id == kBtGapEvoReqSppUuidDeregister) &&
+        btGapParseSppRegisterName(d.body, d.size, name, sizeof(name));
+    if (d.id == kBtGapEvoReqSppUuidRegister) {
+        uint32_t type = 0;
+        const bool typed = btGapParseSppRegisterType(d.body, d.size, &type);
+        wirelessLog("bt spp register name=%s type=%s%u", named ? name : "?", typed ? "" : "?",
+                    static_cast<unsigned>(type));
         core::LockGuard lock(dsi::servicesLock);
-        (void)btGap_.registerName(name);
-        if (!btGap_.carSubscribedReq) {
+        btRegisterMs_ = clockMs();
+        if (named) {
+            (void)btGap_.registerName(name);
+        }
+        if (named && !btGap_.carSubscribedReq) {
             btGap_.carSubscribedReq = true;
             *needReqSub = true;
         }
-    } else if (d.id == kBtGapEvoReqSppUuidDeregister &&
-               btGapParseSppRegisterName(d.body, d.size, name, sizeof(name))) {
+    } else if (d.id == kBtGapEvoReqSppUuidDeregister) {
+        wirelessLog("bt spp deregister name=%s", named ? name : "?");
         core::LockGuard lock(dsi::servicesLock);
-        btGap_.deregisterName(name);
+        btRegisterMs_ = clockMs();
+        if (named) {
+            btGap_.deregisterName(name);
+        }
     }
     return btGapNbtRequestId(d.id);
 }
@@ -162,7 +190,30 @@ void DsiService::drainBtAccepts() {
             continue;
         }
         note("host %s: dsi: bt-gap accepting '%s' on %s", app_, svc, inst);
-        (void)dsiClient->request(kBtGapNbtReqServiceConnect, payload, len);
+        {
+            core::LockGuard lock(dsi::servicesLock);
+            btConnectMs_ = clockMs();
+            btConnectNode_ = chosen;
+        }
+        const int sent = dsiClient->request(kBtGapNbtReqServiceConnect, payload, len);
+        wirelessLog("bt connect svc=%s node=%s sent=%s", svc, inst, sent ? "failed" : "ok");
+    }
+}
+
+void DsiService::logServiceConnect(const uint8_t *body, uint32_t size) {
+    char svc[BtGapNbtState::kNameMax + 1];
+    uint32_t err = 0;
+    if (!btGapParseServiceConnectResp(body, size, svc, sizeof(svc), &err)) {
+        wirelessLog("bt connect answer unread (%u bytes)", static_cast<unsigned>(size));
+        return;
+    }
+    note("host %s: dsi: bt-gap ServiceConnect '%s' error %u", app_, svc,
+         static_cast<unsigned>(err));
+    wirelessLog("bt connect svc=%s err=%u %s in=%lums", svc, static_cast<unsigned>(err),
+                btGapNbtErrorName(err), sinceMs(btConnectMs_));
+    char path[200];
+    if (sppNodePath(btConnectNode_, path, sizeof(path))) {
+        wirelessLog("bt node btspp%u %s", btConnectNode_, wirelessNodeKind(path));
     }
 }
 
@@ -174,27 +225,38 @@ bool DsiService::filterBtGapMessage(unsigned client, Service *s, uint32_t *id, c
     }
     if (btGapNbtIsInternalResponse(*id)) {
         if (*id == kBtGapNbtRspServiceConnect) {
-            char svc[BtGapNbtState::kNameMax + 1];
-            uint32_t err = 0;
-            if (btGapParseServiceConnectResp(*body, size, svc, sizeof(svc), &err)) {
-                note("host %s: dsi: bt-gap ServiceConnect '%s' error %u", app_, svc,
-                     static_cast<unsigned>(err));
-            }
+            logServiceConnect(*body, size);
         }
         return false;
     }
     if (*id == kBtGapInfServiceRequest) {
         char addr[BtGapNbtState::kAddrMax + 1];
         char svc[BtGapNbtState::kNameMax + 1];
-        if (btGapParseServiceRequest(*body, size, addr, sizeof(addr), svc, sizeof(svc)) &&
-            btGap_.isRegistered(svc) && btGap_.queueAccept(client, addr, svc) && wake_[1] >= 0) {
+        const bool parsed =
+            btGapParseServiceRequest(*body, size, addr, sizeof(addr), svc, sizeof(svc));
+        const bool ours = parsed && btGap_.isRegistered(svc);
+        const bool queued = ours && btGap_.queueAccept(client, addr, svc);
+        if (queued && wake_[1] >= 0) {
             const char byte = 'A';
             const ssize_t woke = write(wake_[1], &byte, 1);
             (void)woke;
         }
+        wirelessLog("bt request svc=%s ours=%s%s", parsed ? svc : "?", ours ? "yes" : "no",
+                    ours && !queued ? " queued=no" : "");
         if (!btGap_.appSubscribedReq) {
             return false;
         }
+    } else if (*id == kBtGapInfServiceDisconnected || *id == kBtGapInfServiceRequestComplete ||
+               *id == kBtGapInfServiceRequestError) {
+        wirelessLog("bt inform %s", *id == kBtGapInfServiceDisconnected      ? "disconnected"
+                                    : *id == kBtGapInfServiceRequestComplete ? "request-complete"
+                                                                             : "request-error");
+    } else if ((*id == kBtGapNbtRspSppUuidRegister || *id == kBtGapNbtRspSppUuidDeregister) &&
+               size == 4u && *body) {
+        const uint32_t err = readLe32(*body);
+        wirelessLog("bt spp %s err=%u %s in=%lums",
+                    *id == kBtGapNbtRspSppUuidRegister ? "register" : "deregister",
+                    static_cast<unsigned>(err), btGapNbtErrorName(err), sinceMs(btRegisterMs_));
     }
     *id = btGapNbtResponseId(*id);
     if ((*id == kBtGapEvoRspSppUuidRegister || *id == kBtGapEvoRspSppUuidDeregister) &&

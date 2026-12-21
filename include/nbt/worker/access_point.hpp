@@ -29,6 +29,20 @@ bool accessPointField(const char *text, size_t size, const char *label, char *ou
 bool accessPointCredentials(uint64_t deadlineMs, char ssid[kWifiSsidMax + 1],
                             char pass[kWifiPassMax + 1]);
 
+/* What the logs may show of the access point (never its name or passphrase). */
+struct AccessPointDetails {
+    unsigned channel;  // 0: unread
+    char mode[12];     // channel selection: "Manual", "ACS"
+    char bss[12];      // "started", "stopped"
+    char protocol[24]; // "No security", "WPA2", "WPA/WPA2", ...
+    char cipher[24];   // pairwise: "AES CCMP", "TKIP", ...
+};
+
+/* Reads `out` through the tool (`sys_cfg_channel`, `sys_cfg_bss_status`,
+ * `sys_cfg_protocol`, `sys_cfg_cipher`) by `deadlineMs`; a field that did not read is
+ * left empty. False when this unit has no tool or nothing read. */
+bool accessPointDetails(uint64_t deadlineMs, AccessPointDetails *out);
+
 /* A Pair a phone session on the access point `iface`: false when it is not up (iDrive's
  * WLAN off); else true, and `out` holds its name and passphrase (managed) when the tool
  * read both by `deadlineMs`. */

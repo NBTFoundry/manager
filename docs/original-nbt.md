@@ -378,6 +378,40 @@ diagnostic service on TCP 6801 instead of the NBT Evo online activation:
   path; no BMW private key is needed. The phone app still uses the online
   service path only.
 
+## Wireless log
+
+What a first car run of a wireless app (Android Auto) shows: one line per step
+from its host, original NBT only (`src/process/wireless_log.cpp`), in the debug
+log and as `---` notes in the app's `output.log` (Collect everything has both).
+`grep 'wireless:'`; `+<ms>` counts from the host's first such line; at most 80
+lines per host. Never an SSID, key or phone address.
+
+```
+wireless: +0 pf uap0:5277 added rule=0/14 filter=on   rule index/count read back from /dev/pf
+wireless: +0 pf wfd0:5277 skipped (no Wi-Fi Direct)
+wireless: +412 wifi uap0 up creds=ok read=35ms        or: down; creds=unread
+wireless: +480 wifi uap0 ch=3 band=2.4GHz mode=Manual bss=started sec=WPA2 cipher=AES-CCMP read=60ms
+wireless: +502 bt gap start 23.1 (app 35.0) ok
+wireless: +503 bt gap attached 23.1                   or: detached
+wireless: +510 bt spp register name=AA type=0
+wireless: +530 bt spp register err=0 NONE in=20ms     23.1 GapErrorCode names
+wireless: +9100 bt request svc=AA ours=yes            every ServiceRequest; ours=no: Connectivity's
+wireless: +9101 bt connect svc=AA node=btspp0 sent=ok
+wireless: +9180 bt connect svc=AA err=0 NONE in=79ms  err=0: our ServiceConnect won
+wireless: +9180 bt node btspp0 chr                    or: absent, file, other
+wireless: +9300 spp nodes=0x01                        links present, on each change (0x00: gone)
+wireless: +9301 spp open btspp0 ok chr ready=out      or: failed errno=<n>
+wireless: +9800 bt inform disconnected                also request-complete, request-error
+wireless: +9900 bt gap closed
+```
+
+- The last line shows where a run stopped. No `pf ... added`: `net` refused or
+  not granted. `filter=off`: pf is not running, nothing blocks 5277.
+  `rule=missing`: the add returned but the rule is not in the main ruleset.
+- `uaputl` reads (`sys_cfg_channel`, `sys_cfg_bss_status`, `sys_cfg_protocol`,
+  `sys_cfg_cipher`) run once, after the first hotspot answer; `?` = not read.
+- Reads and writes on `/dev/btsppN` are the app's: its own log shows them.
+
 ## Pairing from the installer
 
 The desktop installer (SSH over ENET) can show the pairing request and
