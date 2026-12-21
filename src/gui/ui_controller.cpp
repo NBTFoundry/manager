@@ -186,29 +186,6 @@ bool UiController::inputBusy() const {
     return blocks(queued) || blocks(outstanding);
 }
 
-/* Busy with polls only: nothing the user asked for is under way. */
-bool UiController::pollBusy() const {
-    auto poll = [](int kind) {
-        return kind == R_NONE || kind == R_RUNNING || kind == R_SERVICES ||
-               kind == R_PHONE_STATUS || kind == R_STATUS || kind == R_FILES_USB;
-    };
-    return inputBusy() && poll(queued) && poll(outstanding);
-}
-
-void UiController::replayDeferred(uint64_t nowMs) {
-    if (!deferred || inputBusy()) {
-        if (deferred && nowMs - deferredMs > kDeferMs) {
-            deferred = false;
-        }
-        return;
-    }
-    deferred = false;
-    if (screen == deferredScreen && focus == deferredFocus && viewSerial == deferredSerial &&
-        nowMs - deferredMs <= kDeferMs && !stopping) {
-        (void)press(deferredKey);
-    }
-}
-
 core::Status UiController::init(const char *interfaceValue, unsigned portNumber) {
     if (!interfaceValue || !nbt_token_valid(interfaceValue, sizeof(interfaceName) - 1, 0) ||
         portNumber > 65535) {
