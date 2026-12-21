@@ -65,6 +65,14 @@ Registry instances (B3), capture-derived meanings (B4), public standard
 catalogue cross-checks (B5), and additional Set/Get/StartResultAck layouts
 remain follow-up work. Keep vendor binaries and raw captures outside the repo.
 
+KombiInterface (E0.00) rows were checked in the simulator, not in a car:
+iDrive registers its proxies only for FBlocks present in the MOST registry,
+then asks for notification of the functions it reads (E0.00: 200, 204, 300,
+303, 504, 509, 510, 511, 512, 515, 543, C97, CA7, CA8; never 508 TimeDate,
+whose parser only takes errors: iDrive writes it). With the coding "no
+automatic time" (`CDevCarClock` variant `nicht_aktiv`) the status bar clock
+is the cluster's ShowTimeDate.
+
 Public cross-check (B5, partial): OASIS's
 [DVDPlayer 4 MOST manual, sections 4.2.2-4.2.3, pages 38-40](https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ProductDocuments/UserGuides/UM_DVDPlayer_4_MOST_V01_02_00-0.pdf#page=38)
 agrees on Notification's control values, word-sized addresses/IDs and four-ID
