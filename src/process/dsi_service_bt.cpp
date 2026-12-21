@@ -234,15 +234,18 @@ bool DsiService::filterBtGapMessage(unsigned client, Service *s, uint32_t *id, c
         char svc[BtGapNbtState::kNameMax + 1];
         const bool parsed =
             btGapParseServiceRequest(*body, size, addr, sizeof(addr), svc, sizeof(svc));
-        const bool ours = parsed && btGap_.isRegistered(svc);
-        const bool queued = ours && btGap_.queueAccept(client, addr, svc);
+        // Accepted for this app's record; ServiceConnect names the service as requested.
+        const char *record = parsed ? btGap_.recordFor(svc) : NULL;
+        const bool queued = record && btGap_.queueAccept(client, addr, svc);
         if (queued && wake_[1] >= 0) {
             const char byte = 'A';
             const ssize_t woke = write(wake_[1], &byte, 1);
             (void)woke;
         }
-        wirelessLog("bt request svc=%s ours=%s%s", parsed ? svc : "?", ours ? "yes" : "no",
-                    ours && !queued ? " queued=no" : "");
+        wirelessLog("bt request svc=%s ours=%s%s%s%s", parsed ? svc : "?", record ? "yes" : "no",
+                    record && strcmp(record, svc) ? " via=" : "",
+                    record && strcmp(record, svc) ? record : "",
+                    record && !queued ? " queued=no" : "");
         if (!btGap_.appSubscribedReq) {
             return false;
         }

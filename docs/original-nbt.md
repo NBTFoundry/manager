@@ -343,7 +343,8 @@ over Qnet (`mmipc0`).
 - Bluetooth for apps (wireless Android Auto): Manager adapts
   `BSS_GAP.SGBluetoothGap` `35.0` to the unit's `23.1` over
   `libsys_dsi_base.so.2`, pads unpadded trailing strings to 4 bytes, and
-  accepts incoming `ServiceRequest` informs for app-registered SPP names via
+  accepts incoming `ServiceRequest` informs for app-registered SPP names (or
+  the generic `SPP` while an app holds a record) via
   dynamic USPP `ServiceConnect("BtCtrl", "btsppN", ...)` (the firmware has no
   static `ExtBox` slots). `Connectivity` rejects unknown services via
   `SPP_Pending(0)` only; reverse client dispatch order is expected to deliver
@@ -395,7 +396,7 @@ wireless: +502 bt gap start 23.1 (app 35.0) ok
 wireless: +503 bt gap attached 23.1                   or: detached
 wireless: +510 bt spp register name=AA type=0
 wireless: +530 bt spp register err=0 NONE in=20ms     23.1 GapErrorCode names
-wireless: +9100 bt request svc=AA ours=yes            every ServiceRequest; ours=no: Connectivity's
+wireless: +9100 bt request svc=SPP ours=yes via=AA    every ServiceRequest; ours=no: Connectivity's
 wireless: +9101 bt connect svc=AA node=btspp0 sent=ok
 wireless: +9180 bt connect svc=AA err=0 NONE in=79ms  err=0: our ServiceConnect won
 wireless: +9180 bt node btspp0 chr                    or: absent, file, other

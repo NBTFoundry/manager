@@ -1831,6 +1831,27 @@ static void bt_gap_nbt_translation_and_codecs(void) {
     st.deregisterName("AA");
     assert(!st.isRegistered("AA"));
     st.clear();
+
+    /* Which record a phone's ServiceRequest is for. */
+    const char *const stock[] = {"HFPGW", "DUNGW",      "PAN_NAP", "A2DP_SOURCE", "A2DP_SINK",
+                                 "AVRCP", "OPP_CLIENT", "HID",     "IAP"};
+    assert(!st.recordFor("SPP")); /* generic SPP with nothing registered: iDrive's */
+    assert(!st.recordFor("AndroidAuto") && !st.recordFor("") && !st.recordFor(NULL));
+    assert(st.registerName("AndroidAuto"));
+    size_t sppLen = 0;
+    uint8_t sppBody[16];
+    char sppName[32];
+    assert(btGapWriteString(sppBody, sizeof(sppBody), &sppLen, "SPP"));
+    assert(!btGapParseSppRegisterName(sppBody, sppLen, sppName, sizeof(sppName))); /* stock */
+    assert(!strcmp(st.recordFor("AndroidAuto"), "AndroidAuto")); /* its registered name */
+    assert(!strcmp(st.recordFor("SPP"), "AndroidAuto"));         /* generic SPP: its record */
+    for (size_t i = 0; i < sizeof(stock) / sizeof(stock[0]); ++i) {
+        assert(!st.recordFor(stock[i])); /* stock profiles stay iDrive's */
+    }
+    assert(!st.recordFor("spp") && !st.recordFor("SPP2"));
+    st.deregisterName("AndroidAuto");
+    assert(!st.recordFor("SPP"));
+    st.clear();
 }
 
 /* The original NBT's wireless log (docs/original-nbt.md): its parsers and helpers. */

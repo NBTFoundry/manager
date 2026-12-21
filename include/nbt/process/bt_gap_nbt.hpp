@@ -25,6 +25,9 @@ namespace nbt {
 namespace process {
 
 extern const char kBtGapServiceName[];
+/* The service name a phone's ServiceRequest carries for an app's SPP record as BMW's
+ * logs show it (NBT-AAD's sppRequestHolds): "SPP", not the registered name. */
+extern const char kBtGapGenericSpp[];
 
 enum { kBtGapEvoMajor = 35, kBtGapEvoMinor = 0, kBtGapNbtMajor = 23, kBtGapNbtMinor = 1 };
 
@@ -105,6 +108,10 @@ struct BtGapNbtState {
     bool registerName(const char *name);
     void deregisterName(const char *name);
     bool isRegistered(const char *name) const;
+    /* The registered record a ServiceRequest for `svc` is for: its own name, or for the
+     * generic "SPP" the first record held; NULL otherwise (left to iDrive: never a stock
+     * profile, never "SPP" while nothing is registered). */
+    const char *recordFor(const char *svc) const;
     bool queueAccept(unsigned client, const char *addr, const char *svc);
     bool popAccept(unsigned *client, char *addr, size_t addrCap, char *svc, size_t svcCap);
 };

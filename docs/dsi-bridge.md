@@ -72,7 +72,10 @@ not allowed, 6 notification not allowed, 7 client not open.
   informs for app-registered SPP service names via `ServiceConnect` (`0x18`:
   `"BtCtrl"`, `"btsppN"`, address, service). Stock BMW profiles (`HFPGW`,
   `DUNGW`, `PAN_NAP`, `A2DP_SOURCE`, `A2DP_SINK`, `AVRCP`, `OPP_CLIENT`,
-  `HID`, `IAP`, `SPP`) are never accepted by the host; internal
+  `HID`, `IAP`, `SPP`) are never registered by an app and never accepted,
+  except the generic `SPP` (what phones ask for, NBT-AAD's
+  `sppRequestHolds()`) while the app holds a registered record: accepted for
+  that record, `ServiceConnect` naming `SPP` as requested; internal
   `ServiceConnect`/`ServiceDisconnect` responses (`0x80000029`, `0x8000002a`)
   are consumed without reaching the application. Addresses are never logged.
   Physical head-unit validation is still pending.

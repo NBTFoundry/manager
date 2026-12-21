@@ -1895,6 +1895,16 @@ event("exit")
         self.assertNotIn("wireless:", out)
 
     def test_original_nbt_wifi_spp_dsi_and_net_backends(self):
+        """The phone asks for the app's record by its registered name ("AA")."""
+        self.original_nbt_backends("AA")
+
+    def test_original_nbt_accepts_generic_spp_for_a_registered_record(self):
+        """The phone asks for "SPP", as BMW's logs show (NBT-AAD's sppRequestHolds):
+        accepted for the app's registered record, logged `via=` it, and
+        ServiceConnect names the service as requested."""
+        self.original_nbt_backends("SPP")
+
+    def original_nbt_backends(self, service):
         """Original NBT (qnx6.5-x86): `net` opens uap0 and skips wfd0; `wifi`
         reads uaputl for hotspot and reports Direct down (ignoring Evo files);
         `dsi` adapts BSS_GAP.SGBluetoothGap 35.0 to 23.1, zero-pads unpadded
@@ -1932,6 +1942,7 @@ event("exit")
             "NBT_TEST_DSI_SERVICES_LIBRARY": str(BUILD / "libfake_dsi_services.so"),
             "NBT_FAKE_DSI_SERVICES_LOG": str(dsi_log),
             "NBT_FAKE_DSI_GAP_TRIGGER": "1",
+            "NBT_FAKE_DSI_GAP_SERVICE": service,
             "NBT_TEST_FIREWALL_LOG": str(fwlog)}))
         self.script_app(
             "import socket, struct, time\n"
@@ -2046,16 +2057,18 @@ event("exit")
         self.assertIn(b"BtCtrl\x00", connect_hex)
         self.assertIn(b"btspp0\x00", connect_hex)
         self.assertIn(b"AA:BB:CC:DD:EE:FF\x00", connect_hex)
-        self.assertIn(b"AA\x00", connect_hex)
+        self.assertIn(service.encode() + b"\x00", connect_hex)
         self.assertNotIn(b"HFPGW\x00", connect_hex)
         self.assertTrue(any(l.startswith("REQUEST BSS_GAP.SGBluetoothGap 2d ") for l in calls))
         self.wait_for(lambda: "host test: ended" in debug.read_text())
         debug_text = debug.read_text()
-        self.assertIn("ServiceConnect 'AA' error 0", debug_text)
+        self.assertIn(f"ServiceConnect '{service}' error 0", debug_text)
         self.assertNotIn("nbttestpass", debug_text)
         self.assertNotIn("AA:BB:CC:DD:EE:FF", debug_text)
         self.assertIn("gone: 00\n", self.app_log())
         # Wireless evidence (docs/original-nbt.md, Wireless log), in this order.
+        request = ("bt request svc=AA ours=yes" if service == "AA"
+                   else f"bt request svc={service} ours=yes via=AA")
         wireless = [l.split("wireless: ", 1)[1] for l in debug_text.splitlines() if "wireless: " in l]
         steps = [re.sub(r"^\+\d+ ", "", w) for w in wireless]
         self.assertTrue(all(re.match(r"^\+\d+ ", w) for w in wireless), wireless)
@@ -2066,8 +2079,8 @@ event("exit")
                     "bt spp register name=AA type=0",
                     "bt spp register err=0 NONE in=",
                     "bt request svc=HFPGW ours=no",
-                    "bt request svc=AA ours=yes",
-                    "bt connect svc=AA node=btspp0 sent=ok",
+                    request,
+                    f"bt connect svc={service} node=btspp0 sent=ok",
                     "spp nodes=0x01",
                     "spp open btspp0 ok file ready=inout",
                     "spp nodes=0x00",
@@ -2080,7 +2093,7 @@ event("exit")
             self.assertTrue(found, f"{want!r} after step {at} in {steps}")
             at = found[0] + 1
         # The fake answers ServiceConnect late: after the link opened (or was removed).
-        connected = [i for i, w in enumerate(steps) if w.startswith("bt connect svc=AA err=0 NONE in=")]
+        connected = [i for i, w in enumerate(steps) if w.startswith(f"bt connect svc={service} err=0 NONE in=")]
         self.assertEqual(len(connected), 1, steps)
         self.assertRegex(steps[connected[0] + 1], r"^bt node btspp0 (file|absent)$")
         self.assertIn("wifi lo up creds=ok read=", "\n".join(steps))
@@ -2093,7 +2106,7 @@ event("exit")
         notes = [l for l in self.app_log().splitlines() if "wireless: " in l]
         self.assertTrue(all(l.startswith("--- ") for l in notes), notes)
         self.assertTrue(any("pf uap0:5277 added" in l for l in notes), notes)
-        self.assertTrue(any("bt request svc=AA ours=yes" in l for l in notes), notes)
+        self.assertTrue(any(request in l for l in notes), notes)
 
     def test_diag_finds_the_gateway_among_the_links_neighbours(self):
         """The usual gateway address does not answer on this car: the host

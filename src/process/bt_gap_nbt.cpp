@@ -10,6 +10,7 @@ namespace nbt {
 namespace process {
 
 const char kBtGapServiceName[] = "BSS_GAP.SGBluetoothGap";
+const char kBtGapGenericSpp[] = "SPP";
 
 namespace {
 
@@ -261,6 +262,21 @@ bool BtGapNbtState::isRegistered(const char *name) const {
         }
     }
     return false;
+}
+
+const char *BtGapNbtState::recordFor(const char *svc) const {
+    if (!svc || !svc[0]) {
+        return NULL;
+    }
+    const bool generic = !strcmp(svc, kBtGapGenericSpp);
+    for (unsigned pass = 0; pass < (generic ? 2u : 1u); ++pass) {
+        for (unsigned i = 0; i < kNamesMax; ++i) {
+            if (names[i][0] && (pass || !strcmp(names[i], svc))) {
+                return names[i];
+            }
+        }
+    }
+    return NULL;
 }
 
 bool BtGapNbtState::queueAccept(unsigned client, const char *addr, const char *svc) {
