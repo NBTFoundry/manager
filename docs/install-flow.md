@@ -11,7 +11,7 @@ sequenceDiagram
   participant I as Installer (desktop or phone)
   participant H as Head unit (SSH, QNX)
   participant L as Release launcher
-  I->>H: connect (enable SSH through the gateway if needed), check uname -s = QNX
+  I->>H: connect (enable SSH: NBT Evo activation relay or original NBT diagnostic unlock), check uname -s = QNX
   I->>H: mount -uw /net/hu-omap/fs/sda0
   I->>H: upload launcher to /tmp/nbt-manager-<random>
   I->>L: --bootstrap-manager <key bytes> <release bytes> <compat> <sha256> (stdin)
@@ -31,8 +31,10 @@ session, in a login shell (`/bin/sh -l -c '…'`), which reads the profile and s
 has the session's `PATH` and `LD_LIBRARY_PATH`; the shell sshd starts for a bare
 command reads no profile.
 
-1. **Connect.** If SSH does not answer, offer to enable it (gateway discovery and
-   the activation relay). Then `uname -s` must say QNX.
+1. **Connect.** If SSH does not answer, offer to enable it: NBT Evo uses gateway
+   discovery and the activation relay; an original NBT selected as the head unit
+   uses the diagnostic-service unlock on port 6801 and switches the address to
+   the head unit. Then `uname -s` must say QNX.
 2. **Install**, the same five steps every time:
    1. `mount -uw /net/hu-omap/fs/sda0 && echo OK` (the plugin partition is
       read-only at boot).

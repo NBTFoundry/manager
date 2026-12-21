@@ -325,6 +325,27 @@ over Qnet (`mmipc0`).
   car as PANU on the phone's Bluetooth tethering (coded option), the phone app
   listening there. Neither done.
 
+## Enabling SSH from the installer
+
+A first install needs SSH on. In the desktop installer choose **Original NBT**
+as the head unit before Connect; **Enable SSH** then uses the head unit's
+diagnostic service on TCP 6801 instead of the NBT Evo online activation:
+
+- It probes `31 01 FD EE 35` (READ_FILE, read-only) at `169.254.199.99` (ENET
+  `sta0`), `192.168.0.1` (USB Ethernet `en5`), or an address found on the car's
+  network.
+- If SSH already answers there, it only switches the connection address.
+  Otherwise it sends BMW's signed `STEUERN_FIX_SDARS_TRANSPORTMODE_OFF` job
+  while a second diagnostic connection rewrites `/dev/shmem/tunneling` between
+  the signature check and its execution (CVE-2018-9322). The root shell starts
+  `/bin/inetd` (SSH on 22, telnet on 23) and `/bin/qconn` (8000).
+- The unlock lasts until the head unit restarts; nothing is written to flash.
+  If the race misses, the signed job runs normally and may set
+  `SDARS_TRANSPORT_MODE` to `0`.
+- The final original-NBT software (`NBT_O16255A`) still has this diagnostic
+  path; no BMW private key is needed. The phone app still uses the online
+  service path only.
+
 ## Pairing from the installer
 
 The desktop installer (SSH over ENET) can show the pairing request and
@@ -380,6 +401,9 @@ car's display or network.
 - Capture shim: builds; hooks Evo's `libsys_dsi_base.gpp.so.4` and its
   layouts (`include/nbt/capture/protocol.h`); left out on the original NBT.
 - Paths: starter package ids (`src/launcher/hmi_restart.cpp`).
+- Installer Enable SSH: exercise the diagnostic-service unlock on a unit (ENET
+  cable and Wi-Fi adapter), confirm ports 22/23/8000 and the connection to
+  `169.254.199.99` or the adapter address.
 - Phone link, unchecked on a unit: `uap0` up with iDrive's WLAN, `uaputl`'s
   output, the listener's packet-filter rule (QNX 6.5's `pf`), AOA through the
   unit's `aoap-switch`; no Bluetooth link.
