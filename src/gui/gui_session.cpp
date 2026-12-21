@@ -11,6 +11,7 @@
 #include "nbt/gui/ui_renderer.hpp"
 #include "nbt/log.h"
 #include "nbt/most_input.h"
+#include "nbt/platform/unit.hpp"
 #include "nbt/ui/qr.hpp"
 
 #include <errno.h>
@@ -105,6 +106,14 @@ core::Status GuiSession::startWorker() {
 
 int GuiSession::start(bool &workerStarted) {
     setStage("start.init");
+#if !defined(__QNX__) || defined(__X86__) // NBT EVO's car build stays as it was
+    // A unit with no capture shim (the NBT, docs/original-nbt.md): no ring to watch, so
+    // never the "shim not loaded" note. The focus hold keeps the knob and BACK there.
+    if (!platform::unit().starterCfg) {
+        config_.diagPath = NULL;
+        nbt_logf("capture: no shim on this unit; MENU and OPTION also reach iDrive");
+    }
+#endif
     const core::Result<uint64_t> startMs = core::monotonicMs();
     language_.start(config_.root, config_.languagePath, ui_); // before any text is shown
     theme_.start(config_.root, config_.makePath);

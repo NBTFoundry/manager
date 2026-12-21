@@ -11,6 +11,7 @@
 #include "nbt/gui/ui_controller.hpp"
 #include "nbt/gui/ui_renderer.hpp"
 #include "nbt/install_progress.h"
+#include "nbt/platform/unit.hpp"
 #include "nbt/ui/art.hpp"
 #include "nbt/ui/draw.hpp"
 #include "nbt/ui/fonts.hpp"
@@ -476,6 +477,14 @@ static void test_status_page(void) {
     nbt::gui::gatherStatus(ui, capture, gamepad, true);
     CHECK(view_contains(&ui, "Last error: Cannot list applications") &&
           view_contains(&ui, "iDrive controller: read over MOST"));
+    /* The NBT has no capture shim: no Keys line, nothing to note (docs/original-nbt.md). */
+    nbt::platform::selectUnit(nbt::platform::kOriginalNbt);
+    nbt::gui::gatherStatus(ui, capture, gamepad, true);
+    CHECK(!f.keys[0] && !ui.captureNote[0] && !view_contains(&ui, "Keys:") &&
+          !strcmp(view(&ui).lines[0], "iDrive controller: read over MOST"));
+    nbt::platform::selectUnit(nbt::platform::kEvo);
+    nbt::gui::gatherStatus(ui, capture, gamepad, true);
+    CHECK(!strcmp(view(&ui).lines[0], "Keys: unknown"));
     /* The pad lines from the service's report, most telling cause first. */
     nbt::gamepad::Service::Report r;
     memset(&r, 0, sizeof(r));

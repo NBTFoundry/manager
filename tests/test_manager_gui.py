@@ -402,6 +402,7 @@ open(root + "/stopped", "w").close()
                          "exit (closed by the user), status 0"):
             self.assertIn(expected, text)
         self.assertLess(text.index("controller input started"), text.index("input menu"))
+        self.assertNotIn("capture: no shim on this unit", text)  # NBT EVO watches its shim
 
     def test_debug_log_is_off_without_the_file(self):
         try:
@@ -826,6 +827,9 @@ while True:
         self.assertEqual(text.count("no window: this unit's screen (qnx6.5-x86) is not used"), 1)
         self.assertIn("car screen: no window:", text)
         self.assertLessEqual(text.count("DSI: none on this unit"), 1)
+        # No capture shim there: no ring watched, never the "shim not loaded" note.
+        self.assertEqual(text.count("capture: no shim on this unit"), 1)
+        self.assertNotIn("capture: controller keys", text)
         self.assertFalse(self.log.exists(), "no Screen call")
         lm_log = Path(env["NBT_FAKE_LM_LOG"])
         self.assertFalse(lm_log.exists() and lm_log.read_text().strip(), "no LayerManager call")

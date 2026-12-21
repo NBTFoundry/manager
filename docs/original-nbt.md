@@ -186,6 +186,13 @@ no restarts, so a fault there stops iDrive.
 | Presses MENU for iDrive's welcome screen when a phone opens the manager | No press: the plugin finds no `nbt_capture_press_key` |
 | Keeps BACK and OPTION while an application holds | BACK as above; OPTION goes to iDrive |
 | Escape, watchdog, diagnostic ring, the status line | Not needed: nothing is held |
+| Its ring feeds the list's note `iDrive gets the keys too (shim not loaded)` and Settings › Status `Keys:` | Neither: the GUI does not watch a ring here (`capture: no shim on this unit` in the debug log). 0.51.0 showed that note as a dialog at every open |
+
+No hint replaces the note. MENU leaves the manager for iDrive's main menu on
+both units, as a driver expects. What iDrive does with OPTION on the held
+state 14 is not known without a unit (the emulator runs did not press it): if
+it takes the screen, the fix belongs in the hold or the controls, not a
+dialog.
 
 Not part of the shim, unchanged here: the volume bar, the cluster and HUD
 text, `panelBar`/`dumpHmi` (LayerManager, see the display limits).

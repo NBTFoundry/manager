@@ -338,3 +338,5 @@ shows a line on the manager's list when the keys reach iDrive too: `iDrive gets
 the keys too (BACK held 5 s)`, `(shim not blocking)` or `(shim not loaded)`, logged
 as `capture: controller keys ...` when it changes. **Settings → Status**
 (`src/gui/status_page.cpp`) shows the same, `Keys: kept from iDrive` included.
+A unit with no shim (the NBT, no `starter.cfg`) has neither the line nor the
+`Keys:` row: nothing there to watch ([original-nbt.md](original-nbt.md#capture-shim)).
