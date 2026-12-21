@@ -185,6 +185,15 @@ static void exchange(UiController *ui, const char *expected, const char *reply) 
     }
 }
 
+static void exchange_reply(UiController *ui, const char *reply) {
+    CHECK(replyUi(ui, reply, now) == 0);
+    while (ui->queued == nbt::gui::R_PHONE_STATUS) {
+        Request background;
+        CHECK(ui->nextRequest(now, background) == 1);
+        CHECK(ui->reply("PHONE\tnone", now) == 0);
+    }
+}
+
 static void idle(UiController *ui) {
     char command[nbt::gui::kCommandMax];
     unsigned timeout = 0;
@@ -774,6 +783,45 @@ static void test_application_on_the_panel_ends(void) {
     now += nbt::gui::kPollMs;
     exchange(&ui, "RUNNING status", "RUNNING\t0");
     CHECK(!ui.takeAppEnded());
+}
+
+/* Install pressed while the second's STATUS poll was under way: the press was
+ * dropped (inputBusy), so a car owner's first push only redrew the question.
+ * It is pressed again once the poll is answered, unless the question changed. */
+static void test_press_during_poll(void) {
+    const char *verified =
+        "STATUS\t2\tfresh\t-\tv1\t1\t" DIGEST_A "\tPackage verified; approve in iDrive";
+    UiController ui;
+    loaded(&ui, "APPS\t1\tother", "RUNNING\t0");
+    open_session(&ui, "SESSION lo 0", "SESSION\t127.0.0.1:4567");
+    exchange(&ui, "STATUS", "STATUS\t1\t-\t-\t-\t0\t-\tReady for upload");
+    poll_status(&ui, verified);
+    CHECK(ui.screen == nbt::gui::Review);
+    press(&ui, nbt::gui::KeyUp, 1);
+    now += nbt::gui::kPollMs;
+    Request poll;
+    CHECK(ui.nextRequest(now, poll) == 1 && !strcmp(poll.command, "STATUS"));
+    press(&ui, nbt::gui::KeySelect, 0); // the poll is under way
+    CHECK(ui.screen == nbt::gui::Review && ui.queued == nbt::gui::R_NONE);
+    exchange_reply(&ui, verified);
+    exchange(&ui, "APPROVE " DIGEST_A " normal", "OK installing");
+    CHECK(ui.screen == nbt::gui::Progress);
+
+    // The question changed while the poll was answered: the press is not carried over.
+    UiController other;
+    loaded(&other, "APPS\t1\tother", "RUNNING\t0");
+    open_session(&other, "SESSION lo 0", "SESSION\t127.0.0.1:4567");
+    exchange(&other, "STATUS", "STATUS\t1\t-\t-\t-\t0\t-\tReady for upload");
+    poll_status(&other, verified);
+    press(&other, nbt::gui::KeyUp, 1);
+    now += nbt::gui::kPollMs;
+    CHECK(other.nextRequest(now, poll) == 1 && !strcmp(poll.command, "STATUS"));
+    press(&other, nbt::gui::KeySelect, 0);
+    exchange_reply(&other,
+                   "STATUS\t2\tfresh\t-\tv2\t2\t" DIGEST_B "\tPackage verified; approve in iDrive");
+    CHECK(other.screen == nbt::gui::Review && !strcmp(other.review.proposed, "v2"));
+    idle(&other);
+    CHECK(other.screen == nbt::gui::Review && other.queued == nbt::gui::R_NONE);
 }
 
 /* crash-intake #36: Open on an install's result started the new application
@@ -3276,6 +3324,7 @@ static void test_polish_behaviors(void) {
 }
 
 int main(void) {
+    test_press_during_poll();
     test_polish_behaviors();
     test_files_screens();
     test_autostart_setting();

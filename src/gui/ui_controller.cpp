@@ -62,6 +62,7 @@ void UiController::go(Screen nextScreen) {
         stopNote[0] = 0;
     }
     screen = nextScreen;
+    ++viewSerial;
     focus = 0;
     holding = 0;
     resetOrderConfirm = false;
@@ -183,6 +184,29 @@ bool UiController::inputBusy() const {
         return kind != R_NONE && !background;
     };
     return blocks(queued) || blocks(outstanding);
+}
+
+/* Busy with polls only: nothing the user asked for is under way. */
+bool UiController::pollBusy() const {
+    auto poll = [](int kind) {
+        return kind == R_NONE || kind == R_RUNNING || kind == R_SERVICES ||
+               kind == R_PHONE_STATUS || kind == R_STATUS || kind == R_FILES_USB;
+    };
+    return inputBusy() && poll(queued) && poll(outstanding);
+}
+
+void UiController::replayDeferred(uint64_t nowMs) {
+    if (!deferred || inputBusy()) {
+        if (deferred && nowMs - deferredMs > kDeferMs) {
+            deferred = false;
+        }
+        return;
+    }
+    deferred = false;
+    if (screen == deferredScreen && focus == deferredFocus && viewSerial == deferredSerial &&
+        nowMs - deferredMs <= kDeferMs && !stopping) {
+        (void)press(deferredKey);
+    }
 }
 
 core::Status UiController::init(const char *interfaceValue, unsigned portNumber) {

@@ -27,6 +27,7 @@ namespace gui {
 static const size_t kReplyMax = 2048;
 static const size_t kCommandMax = 192; // SHORTCUTS SET with three 48-character ids
 static const unsigned kPollMs = 1000;
+static const unsigned kDeferMs = 3000; // a press kept while a poll is answered
 static const unsigned kProgressPollMs = 500; // the install screen's bars
 static const unsigned kPairingMs = 60000;
 static const unsigned kHoldMs = 1500;
@@ -279,6 +280,8 @@ public:
     void fail(int isFatal, const char *msg);
     size_t itemCount() const;
     bool inputBusy() const;
+    bool pollBusy() const;
+    void replayDeferred(uint64_t nowMs);
 
     Screen screen;
     char interfaceName[16];
@@ -329,6 +332,16 @@ public:
     char captureSeen[kTextMax + 1] = {}; // the capture note last closed on the main menu
     int queued;
     int outstanding;
+    /* A press that came while only a poll was under way (a STATUS on the
+     * install question, each second): pressed again once it is answered, if
+     * the screen is still the one pressed (kDeferMs at most). */
+    unsigned viewSerial = 0; // counts go()
+    bool deferred = false;
+    Key deferredKey = KeySelect;
+    Screen deferredScreen = Loading;
+    size_t deferredFocus = 0;
+    unsigned deferredSerial = 0;
+    uint64_t deferredMs = 0;
     int fatal;
     int exitRequested;
     int handover;

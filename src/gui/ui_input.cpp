@@ -79,8 +79,17 @@ int UiController::press(Key key) {
         return 0;
     }
     if (inputBusy() || stopping) {
+        if (!stopping && pollBusy()) { // pressed again once the poll is answered
+            deferred = true;
+            deferredKey = key;
+            deferredScreen = screen;
+            deferredFocus = focus;
+            deferredSerial = viewSerial;
+            deferredMs = clockMs;
+        }
         return 0;
     }
+    deferred = false;
     if (phonePress(*this, key) || statusPress(*this, key) || toolsPress(*this, key) ||
         selfTestPress(*this, key) || languagePress(*this, key) || autostartPress(*this, key) ||
         shortcutPress(*this, key)) {
@@ -266,6 +275,7 @@ int UiController::nextRequest(uint64_t nowMs, Request &request) {
     if (outstanding || fatal) {
         return 0;
     }
+    replayDeferred(nowMs);
     if (resultCloseDue(*this, nowMs)) {
         (void)press(KeySelect);
     }
