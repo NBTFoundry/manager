@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "layer_tool.hpp"
-#include "wal_layer.hpp"
 #include "nbt/display/layer_manager.hpp"
+#include "wal_layer.hpp"
 
 #include <stdio.h>
 #include <string.h>
