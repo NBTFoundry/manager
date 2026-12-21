@@ -28,7 +28,8 @@
 # An application that also runs on the original NBT sets build-x86 (its build
 # with QNX_CPU=x86, toolchain only) and payload-x86: the release then carries
 # <app>-X.Y.Z-x86.nbt too (platform qnx6.5-x86), signed and verified as the
-# other, which the catalog lists for that unit.
+# other, which the catalog lists for that unit. package-args-x86 gives that
+# package its own description (same --app and --compat); empty: package-args.
 #
 # The caller's release/package.args describes the package (tools/package.py @FILE).
 # Next to it, notes/X.Y.Z.md (release/notes/X.Y.Z.md) says what changed for a car
@@ -88,6 +89,10 @@ on:
         description: The package description, one tools/package.py argument per line
         type: string
         default: release/package.args
+      package-args-x86:
+        description: The original NBT package's description (with build-x86), same --app and --compat; empty for package-args
+        type: string
+        default: ""
       assets:
         description: A folder the build fills with files to install next to the executable (NBT_ASSETS_DIR, NBT Manager 0.20.1 and later), relative to the application's root; empty for none
         type: string
@@ -191,6 +196,7 @@ jobs:
         id: meta
         env:
           ARGS: app/${{ inputs.package-args }}
+          ARGS_X86: ${{ inputs.package-args-x86 && format('app/{0}', inputs.package-args-x86) || '' }}
           PAYLOAD: ${{ inputs.payload }}
           BUILD_X86: ${{ inputs.build-x86 }}
           PAYLOAD_X86: ${{ inputs.payload-x86 }}
@@ -210,7 +216,7 @@ jobs:
           fi
           sequence=$(( BASH_REMATCH[1] * 1000000 + BASH_REMATCH[2] * 1000 + BASH_REMATCH[3] ))
           (( sequence > 0 )) || { echo "::error::v0.0.0 is not a release"; exit 1; }
-          value() { awk -v name="$1" 'found { print; exit } $0 == name { found = 1 }' "$ARGS"; }
+          value() { awk -v name="$1" 'found { print; exit } $0 == name { found = 1 }' "${2:-$ARGS}"; }
           app="$(value --app)"
           compat="$(value --compat)"
           [[ "$app" =~ ^[a-z0-9_-]{1,48}$ && "$compat" =~ ^[a-z0-9_.-]{1,48}$ ]] \
@@ -224,6 +230,11 @@ jobs:
           # The original NBT's package: both inputs or neither, with the toolchain only.
           [[ -z "$BUILD_X86" && -z "$PAYLOAD_X86" || -n "$BUILD_X86" && -n "$PAYLOAD_X86" && "$QNX" != true ]] \
             || { echo "::error::build-x86 and payload-x86 go together, with qnx false"; exit 1; }
+          if [[ -n "$ARGS_X86" ]]; then
+            [[ -n "$PAYLOAD_X86" ]] || { echo "::error::package-args-x86 goes with build-x86"; exit 1; }
+            [[ "$(value --app "$ARGS_X86")" == "$app" && "$(value --compat "$ARGS_X86")" == "$compat" ]] \
+              || { echo "::error::$ARGS_X86 must give the same --app and --compat as $ARGS"; exit 1; }
+          fi
           {
             echo "notes=$notes"
             echo "app=$app"
@@ -294,6 +305,7 @@ jobs:
           sparse-checkout: |
             release/
             ${{ inputs.package-args }}
+            ${{ inputs.package-args-x86 || inputs.package-args }}
             ${{ inputs.public-key || inputs.package-args }}
           sparse-checkout-cone-mode: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -337,7 +349,7 @@ jobs:
           assets: ${{ inputs.assets != '' && 'assets' || '' }}
           signing-key: ${{ secrets.APPS_SIGNING_KEY }}
           public-key: ${{ inputs.public-key && format('app/{0}', inputs.public-key) || '' }}
-          package-args: app/${{ inputs.package-args }}
+          package-args: app/${{ inputs.package-args-x86 || inputs.package-args }}
           version: ${{ needs.build.outputs.version }}
           sequence: ${{ needs.build.outputs.sequence }}
           payload: unsigned/x86/${{ needs.build.outputs.payload-x86 }}
