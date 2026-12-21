@@ -138,8 +138,8 @@ sequence, and the formats an upload can use now: `NBTRLS1` and those the stable
 launcher lists, then the package formats the worker installs
 (`NBTRLS1,NBTRLS2,NBTRLS3,NBTRLS4,NBTMGR1,NBTMGR2`); 503 when the installed
 release cannot be verified. `<platform>`, the `platform=` of the unit's releases and
-packages, comes only from a unit other than NBT Evo (`qnx6.5-x86`, the original NBT):
-NBT Evo keeps the four fields, which released phones require; none means
+packages, comes only from a unit other than NBT EVO (`qnx6.5-x86`, the NBT):
+NBT EVO keeps the four fields, which released phones require; none means
 `qnx6.5-armv7le`. A manager without the route (404, or `400` before
 routes were added) reads releases only up to `NBTRLS2`; one without `NBTMGR`
 in its list installs only `NBTMGR1` packages. The phone checks the list before

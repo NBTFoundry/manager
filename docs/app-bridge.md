@@ -671,14 +671,16 @@ navigation prompter, other sound lowered, or in the mix
 
 ### Panel
 
-Original NBT grants `NBT_PANEL=1282,0,0`. Use the SDK decoder on the picture
+NBT grants `NBT_PANEL=1282,0,0`. Use the SDK decoder on the picture
 surface. The two zero ids mean there is no overlay or bar. A hold shows the
 picture when its window is present and the display is free. Peek and release
 hide it. The host monitors camera and video changes throughout the hold.
 Older builds may advertise three ids on this unit without WAL composition.
 A picture-only application should check the grant before opening a stream.
 
-#### Evo
+<a id="evo"></a>
+
+#### NBT EVO
 
 For an application that holds iDrive (`hold`) and draws its own windows: the
 manager puts them on the panel, so the application never calls

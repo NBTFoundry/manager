@@ -20,9 +20,9 @@ only while it installs or removes, then read-only again.
   (optional: collects head unit files for the bridge's car-data work),
   `VERSION.txt`, `SHA256SUMS.txt`.
 - An OBD-to-ENET cable, and an Ethernet port or USB Ethernet adapter.
-- Internet access on the laptop, to enable SSH on an NBT Evo (the installer
-  uses the same online service as the Bavarian SSH Client). On an original NBT,
-  choose **Original NBT** as the head unit instead: no internet is needed and
+- Internet access on the laptop, to enable SSH on an NBT EVO (the installer
+  uses the same online service as the Bavarian SSH Client). On an NBT,
+  choose **NBT** as the head unit instead: no internet is needed and
   the installer enables SSH over the car's network. The installer has the head
   unit's address, user and root password built in; nothing else is needed.
 - An Android 10+ phone with `phone\NBT-Manager-0.1.0.apk` installed (copy it to the
@@ -56,17 +56,17 @@ only while it installs or removes, then read-only again.
    and to save the log to a file.
 4. Press **Connect**. If SSH is not enabled on the head unit yet, a window
    "Enable SSH?" appears: press **Enable SSH**.
-   - On an **NBT Evo**, the installer finds the car's gateway on the cable,
+   - On an **NBT EVO**, the installer finds the car's gateway on the cable,
      enables SSH through the online service (its messages appear in the log),
      then connects. If the online service cannot be reached or fails, a second
      window "Offline unlock?" appears: pressing **Unlock offline** writes our
      inetd-only `starter.cfg` through the flash bootloader and restarts the head
      unit (about a minute), leaving the debug package and qconn off and starting
-     regular SSH/telnet with the root password. This is for NBT Evo **007.xxx**
+     regular SSH/telnet with the root password. This is for NBT EVO **007.xxx**
      only (not 001_05x); the write is persistent and an interrupted write can
      leave the head unit unable to boot, so decline it if the car is not parked
      with a charger. It is not offered on the phone yet.
-   - On an **original NBT**, choose **Original NBT** in the head unit selector
+   - On an **NBT**, choose **NBT** in the head unit selector
      before Connect: the installer finds the head unit's diagnostic service on
      TCP 6801 (`169.254.199.99` on the cable, or the address a Wi-Fi adapter
      gave it) and runs its signed diagnostic job's race to start SSH, telnet and
@@ -76,8 +76,8 @@ only while it installs or removes, then read-only again.
      the address where the head unit answered.
 
    Above the log, the first bar shows the step ("Step 2 of 6: Searching for
-   the vehicle gateway", "Unlocking the NBT Evo offline" or "Enabling SSH on the
-   original NBT"), the second the step's own progress.
+   the vehicle gateway", "Unlocking the NBT EVO offline" or "Enabling SSH on the
+   NBT"), the second the step's own progress.
 5. The log should end with "QNX and host processor responded" and the
    **Install** button becomes active. The head unit's key is accepted without
    a question (its fingerprint is in the log).
@@ -104,10 +104,10 @@ following IP address** and set:
 With only the second one, Connect fails immediately and the installer says
 which addresses to set. With only the first, SSH works but SSH cannot be
 enabled. Keep the computer's own internet on another connection for the online
-service; the adapter provides none. On an NBT Evo with no internet, wait for the
+service; the adapter provides none. On an NBT EVO with no internet, wait for the
 online attempt to fail and press **Unlock offline** in the **Offline unlock?**
 window (the adapter's gateway is still needed). These gateway and internet steps
-are for an NBT Evo; an original NBT needs neither, because its unlock uses the
+are for an NBT EVO; an NBT needs neither, because its unlock uses the
 head unit's diagnostic service on the adapter's network.
 
 Record: whether SSH had to be enabled, and the log messages. If it says no
@@ -146,7 +146,7 @@ setting any address. Keep the laptop and the cable at hand.
 3. The app looks for the head unit on the adapter's network (the built-in
    address cannot answer over Wi-Fi). If nothing accepts SSH there, it asks
    **Enable SSH**; nothing is sent to the activation service before you press
-   it. After enabling, it keeps looking for up to a minute. On an original NBT,
+   it. After enabling, it keeps looking for up to a minute. On an NBT,
    the current phone build still uses the online-service path; enable SSH on it
    from the desktop installer's diagnostic-service unlock first.
 4. The log should end with "QNX and host processor responded"; **Install**,
@@ -615,7 +615,7 @@ preload shim are gone.
 | What you see | What to do |
 | --- | --- |
 | "Activation reported success, but SSH did not become reachable" | Compare the address with the Bavarian SSH Client's Search ZGW. |
-| "Enabling SSH failed" | Note the messages before it; check the cable and the ignition. On an NBT Evo, use **Unlock offline** on a 007.xxx unit when the online service cannot be reached (persistent `starter.cfg` write and restart; not on 001_05x), or check the laptop's internet access (the Bavarian SSH Client is the fallback); on an original NBT check that **Original NBT** is selected as the head unit and that its diagnostic service answers on TCP 6801 at `169.254.199.99` or its adapter address. |
+| "Enabling SSH failed" | Note the messages before it; check the cable and the ignition. On an NBT EVO, use **Unlock offline** on a 007.xxx unit when the online service cannot be reached (persistent `starter.cfg` write and restart; not on 001_05x), or check the laptop's internet access (the Bavarian SSH Client is the fallback); on an NBT check that **NBT** is selected as the head unit and that its diagnostic service answers on TCP 6801 at `169.254.199.99` or its adapter address. |
 | "SSH authentication failed" | Check the password. |
 | "Could not verify the QNX host processor" | Not an NBT-EVO as expected; stop and send the installer log (**Copy log**). |
 | Install: "The head unit refused the iDrive plugin folder: …" | Stop and send the installer log with **Debug log** ticked: the text after the colon names the check. |

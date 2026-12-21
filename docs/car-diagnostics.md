@@ -2,7 +2,7 @@
 # Head unit diagnostics
 
 What the head unit records when something goes wrong, how to read it, the tools
-it ships for looking at a running system, and its storage layout (NBT Evo,
+it ships for looking at a running system, and its storage layout (NBT EVO,
 `hu-omap`).
 
 Dumps, watchdog reports and listings are BMW's files from a car: keep them on

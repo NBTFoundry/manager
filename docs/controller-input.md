@@ -40,7 +40,7 @@ flowchart LR
 | `src/most/codec.cpp` | Bounded parsers for DSYSMOSTServer `MessageType` and Registry payloads; registration payload builders. | `tests/test_most_input.py` |
 | `src/most/ccs.cpp` | Controller decoder: MOST status messages to `nbt_input` (up, down, select, back, home). | `tests/test_most_input.py` |
 | `src/most/input.cpp` and `src/most/dsi_client.cpp` | Load the DSI library with `dlopen`, register the client, decode messages on the library's connection thread and write one byte per input to a non-blocking pipe. | Against `tests/fake_dsi.c`, a host library that exports the same symbol names. |
-| `src/most/dsi_functions.cpp` | The same client through BMW's C DSI functions (original NBT, below). | Against `tests/fake_dsi.c` too. |
+| `src/most/dsi_functions.cpp` | The same client through BMW's C DSI functions (NBT, below). | Against `tests/fake_dsi.c` too. |
 | `apps/manager/main.cpp` | Reads the pipe and applies input to the GUI controller. | `tests/test_manager_gui.py` |
 
 ## Sequence
@@ -62,7 +62,9 @@ flowchart LR
    present in the car. It does not affect input; with the debug log on it is
    logged as `MOST registry` lines (layout in `head-unit-interfaces.md`).
 
-## Original NBT (x86)
+<a id="original-nbt-x86"></a>
+
+## NBT (x86)
 
 Same client, same messages, through BMW's C functions instead of its C++
 classes (`src/most/dsi_functions.cpp`, unit profile `dsiFunctions`):
@@ -80,7 +82,7 @@ classes (`src/most/dsi_functions.cpp`, unit profile `dsiFunctions`):
   VM).
 - Server `MOSTSubSystemIntel.DSYSMOSTServer` 4.4, as HmiMain3D asks for it
   (`MOSTSubSystem` is an alias there). Requests, information ids, attributes
-  and the `MessageType` layout are Evo's.
+  and the `MessageType` layout are NBT EVO's.
 - Controller: the older `CentralControlSystem` on FBlock 0xE5 (0xC10, 0xC20),
   which `src/most/ccs.cpp` already decodes; HmiMain3D has no 35up handler.
 - No capture shim: HmiMain3D links the DSI code statically. iDrive receives
@@ -91,11 +93,11 @@ classes (`src/most/dsi_functions.cpp`, unit profile `dsiFunctions`):
   only at times (emulator): the manager leaves on MENU itself, with or
   without a window.
 - Closing: event 51 returns iDrive to native state 617, the Multimedia list
-  holding the entry (`plugin/make_resources.py --original-nbt`; Evo's XML
+  holding the entry (`plugin/make_resources.py --original-nbt`; NBT EVO's XML
   keeps 20). Each unit's HMI generation rules
   (`hmigen_generationrules.pbg`) give, per `applicationType`, the state
-  whose list takes its entries: Evo's `Multimedia` record says 20, the value
-  that works in cars; the original NBT's says 617. Its
+  whose list takes its entries: NBT EVO's `Multimedia` record says 20, the value
+  that works in cars; the NBT's says 617. Its
   `Settings__SpecialVehicle` record says 4542, the `NativeStateID` BMW's own
   x86 plugin (SecurityMenu, that type) fires to leave. HmiMain3D (x86) has
   617 as the target of transitions from several Multimedia states.
@@ -169,7 +171,7 @@ on how iDrive holds its native CarPlay state; no NBT-AAD code was copied.
 - `plugin/NbtManager.xml` adds a blank state 14 with a parent state 15. Neither
   has a selectable component. Focus event 52 opens 15, event 50 enters 14 and
   event 51 returns to the list holding the entry (native state 20, its
-  `insertStateID`; 617 on the original NBT, below).
+  `insertStateID`; 617 on the NBT, below).
 - iDrive takes event 50 only while 15 is on top: fired from another list it
   is ignored, and a knob push meant for the manager then also selects the
   manager's entry underneath. NBT-AAD likewise fires its blank-state event only

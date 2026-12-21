@@ -457,7 +457,7 @@ on in the installer. Before writing on a coded BMW, set `A4A_REMOTE_APPS` to
 
 ## 13. Toyota GR Supra
 
-The Supra (A90, J29) carries the same NBT Evo ID6 unit with Toyota's HMI. Nothing
+The Supra (A90, J29) carries the same NBT EVO ID6 unit with Toyota's HMI. Nothing
 here has run on one yet; a Supra owner's first run covers sections 1 to 6 and 11b,
 then these rows. NBT-AAD's notes are the reference for what differs.
 

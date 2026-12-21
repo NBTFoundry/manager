@@ -9,10 +9,10 @@ repositories call, for their packages. It holds:
   target libraries, its `env.sh`), ARMv7 and x86, that the manager's and the
   applications' builds open, the SDK's `nbt-runner` included (the executable of
   applications released as a module or guest bundle), listed in `files.txt`;
-- four NBT Evo libraries the links need: `libscreen.so` and `libcrypto.so`
+- four NBT EVO libraries the links need: `libscreen.so` and `libcrypto.so`
   (`QNX_SCREEN_LIBDIR`), `libAppFramework.A.so` and `libCoreFramework.A.so`
   (`RHMI_LIBDIR`);
-- the original NBT's libraries its x86 build links and checks against
+- the NBT's libraries its x86 build links and checks against
   (`docs/original-nbt.md`), listed in `car-x86.txt`: `screen/` in
   `QNX_SCREEN_LIBDIR_X86`, `rhmi/` in `RHMI_LIBDIR_X86` (the image's variables
   for a `QNX_CPU=x86` build's `QNX_SCREEN_LIBDIR` and `RHMI_LIBDIR`);

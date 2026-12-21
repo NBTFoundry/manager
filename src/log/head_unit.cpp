@@ -187,8 +187,8 @@ void logHeadUnit() {
         const Platform platform = firmwarePlatform(version);
         nbt_logf("head unit: %s%s", version,
                  firmwareOfThisUnit(version)         ? ""
-                 : platform == Platform::OriginalNbt ? " (original NBT, not this build's unit)"
-                 : platform == Platform::Evo         ? " (NBT Evo, not this build's unit)"
+                 : platform == Platform::OriginalNbt ? " (NBT, not this build's unit)"
+                 : platform == Platform::Evo         ? " (NBT EVO, not this build's unit)"
                                                      : " (not an NBT build string)");
     }
     const WifiParts parts = wifiParts();

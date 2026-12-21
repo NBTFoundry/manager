@@ -1,21 +1,21 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
-# Original NBT (x86)
+# NBT (x86)
 
-NBT Manager on the original NBT (HU_NBT, builds `NBT_…`,
+NBT Manager on the NBT (HU_NBT, builds `NBT_…`,
 `head-unit-builds.md`). Its QNX programs, PluginApp library, capture shim
 and `nbt-runner` build for it. The car-screen menu uses WAL.
 
 ## Rule: one platform
 
 - One SDK builds applications for both units. Each CPU needs its own
-  package. On the original NBT, applications draw frames on the CPU and
+  package. On the NBT, applications draw frames on the CPU and
   submit them with `present_pixels()`.
 - Unit differences stay in a few seams chosen at build time (CPU, `__X86__`),
   never in copies of a file or of a build rule.
 
 ## The unit
 
-| | Original NBT | NBT Evo |
+| | NBT | NBT EVO |
 | --- | --- | --- |
 | CPU | Intel Atom E6xx, i386 | ARMv7 |
 | QNX | 6.5 | 6.5.0 SP1 |
@@ -31,7 +31,7 @@ and `nbt-runner` build for it. The car-screen menu uses WAL.
 `include/nbt/platform/unit.hpp`: what differs, one entry per unit
 (platform id, ELF machine, build prefix, plugin folder, partition to remount,
 the starter file the capture shim edits, QNX Screen, DSI libraries), chosen by CPU (`__X86__`). Host
-builds are Evo; host tests (`NBT_TEST_PLATFORM=ID`) and
+builds are NBT EVO; host tests (`NBT_TEST_PLATFORM=ID`) and
 `nbt-verify`/`nbt-verify-release --platform ID` select the other.
 
 - A manager takes only releases and packages of its own platform, whose
@@ -39,16 +39,16 @@ builds are Evo; host tests (`NBT_TEST_PLATFORM=ID`) and
 - Install: QNX 6.5 and the build's CPU (ARMv7 flag on ARM; any x86).
 - Self test `unit.firmware` passes for the build's own unit; `manager.shim`
   is skipped, "not on this unit"; no test applications in an x86 release.
-- No capture shim on the original NBT (no `starter.cfg` in its profile): an
+- No capture shim on the NBT (no `starter.cfg` in its profile): an
   x86 release carries none ([Capture shim](#capture-shim)). The unit's own
   starter files (`starter.cfg.0x10ee`, `.0x1c42`) are left untouched.
 - The GUI uses a KD window on WAL and can fall back to headless operation.
 - MOST through BMW's C DSI functions (`libsys_dsi_base.so.2`), to
   `MOSTSubSystemIntel.DSYSMOSTServer` 4.4: controller, car data and the rest
-  as on Evo (`controller-input.md`, Original NBT).
+  as on NBT EVO (`controller-input.md`, NBT).
 - Phone Wi-Fi: iDrive's own access point `uap0`, read, never switched; no
   Wi-Fi Direct group, no second listener (Phone link, below).
-- `GET /v1/manager` adds a fifth field, `qnx6.5-x86` (`PROTOCOL.md`); Evo's
+- `GET /v1/manager` adds a fifth field, `qnx6.5-x86` (`PROTOCOL.md`); NBT EVO's
   line keeps four.
 - `tools/package.py`, `tools/package_release.py --platform qnx6.5-x86`;
   `make release QNX_CPU=x86` passes it (`tools/build_release.py`).
@@ -57,7 +57,7 @@ builds are Evo; host tests (`NBT_TEST_PLATFORM=ID`) and
 
 `plugin/framework.hpp` and `plugin/plugin.cpp` pick it by CPU (`__X86__`).
 
-| | Original NBT | NBT Evo |
+| | NBT | NBT EVO |
 | --- | --- | --- |
 | Constructor | `(IDispatcher&, BasicString<char>, Bundle const&, Bundle const&)` | adds `unsigned, unsigned, RHMIInterfaceVersion` |
 | Vtable | 28 entries, `onInit` 20, `onFinalize` 21 | 34, 22, 23 |
@@ -67,7 +67,7 @@ builds are Evo; host tests (`NBT_TEST_PLATFORM=ID`) and
 | Menu entry | named `applicationType` (`Multimedia`), at the menu's end | `Custom`, placed by `insertAfterFocusID` |
 | Manifest `<file>` | opened as written: `{pluginDir}/libNbtManager.so` | `lib` and `.so` added: `{pluginDir}/NbtManager` |
 
-`make_resources.py --original-nbt` writes the x86 `NbtManager.xml` (the Evo
+`make_resources.py --original-nbt` writes the x86 `NbtManager.xml` (the NBT EVO
 file with each `Custom` placement replaced by `Multimedia`, the list state
 617 and the hold states declared first) and `NbtManager.manifest` (the full
 library name).
@@ -94,12 +94,12 @@ iDrive.
 - iDrive loads the plugin from `/var/opt/hmi/data/rw/Plugins/NbtManager`
   about 110 s after boot: constructor, the four handlers, `onInit` answers
   1. App Manager shows under Multimedia with its icon; shortcuts 1 to 3 stay
-  hidden with nothing assigned, as on Evo.
+  hidden with nothing assigned, as on NBT EVO.
 - Start: `--door`, the door worker, `PLUGIN loaded`.
 - Press: `--open`, release verified, worker and GUI started, no window (no
   WAL server there), `DISPLAY failed` recorded, iDrive responsive.
 - Hold: from the list holding the entry, this iDrive opens a pluginApp's first
-  declared state and that state's children only. With Evo's order (preview
+  declared state and that state's children only. With NBT EVO's order (preview
   state 10 first) events 52 and 50 returned and nothing moved; the x86 XML
   declares 15 and 14 first (`make_resources.py`). Then 52 and 50 take the
   screen, the knob and pushes do nothing in iDrive, BACK pops 14 to 15 and
@@ -111,7 +111,7 @@ iDrive.
 - MENU on the held state: iDrive took it at once on most presses (`hold
   phase 3: aside`, its main menu) and ignored it on others (2 of 6, both
   in a session after one closed with BACK; another such session took it).
-  The manager now leaves on MENU itself, as with a window and on NBT Evo
+  The manager now leaves on MENU itself, as with a window and on NBT EVO
   (`menu with no window: closing`): event 51 then leaves the hold, and iDrive
   ends on its main menu either way (3 of 3).
 - After a BACK close, iDrive went back to the empty held state once, 6 s
@@ -138,7 +138,7 @@ make qnx qnx-plugin qnx-capture qnx-runner qnx-check QNX_CPU=x86 QNX_ENV="$QNX_E
   QNX_SCREEN_LIBDIR=/path/to/unit/syslib RHMI_LIBDIR=/path/to/unit/lib
 ```
 
-- `QNX_CPU=x86` (default `armle-v7`, Evo): same sources and rules, output
+- `QNX_CPU=x86` (default `armle-v7`, NBT EVO): same sources and rules, output
   in `build/x86/` unless `BUILD_DIR` is given. Passed on to the SDK
   (`libs-qnx-sdp`, `nbt-runner`).
 - `QNX_SCREEN_LIBDIR`: the unit's system libraries (`libc.so.3`,
@@ -170,19 +170,19 @@ make qnx qnx-plugin qnx-capture qnx-runner qnx-check QNX_CPU=x86 QNX_ENV="$QNX_E
 
 ## Capture shim
 
-None on this unit, by decision. Evo's shim replaces `DSIClientDataResponse`
+None on this unit, by decision. NBT EVO's shim replaces `DSIClientDataResponse`
 in iDrive through the dynamic loader. HmiMain3D here has its DSI client code
 built in: it imports no DSI function, so a preload replaces nothing. The only
 calls left to catch are libc's `MsgReceive`/`MsgRead`/`MsgReply`, every channel
 of iDrive's at once, with DSI's chunked messages. That is unsafe: HmiMain3D has
 no restarts, so a fault there stops iDrive.
 
-| Evo's shim does | Here |
+| NBT EVO's shim does | Here |
 | --- | --- |
 | Keeps the knob, push and tilt from iDrive | The focus hold does: blank state 14 takes them (`controller-input.md`) |
 | Keeps BACK | The plugin takes 14 again after BACK pops it to 15; the manager acts on BACK itself |
 | Keeps MENU, OPTION, the other hard keys and the favourite buttons | Not kept: iDrive takes the screen and the manager steps aside |
-| Hides the media connection 0x1d0 (`native_audio` `media`) | Not hidden: `media` gives a launch the interrupt input, as when the shim is not loaded on Evo (`carRunsWithoutShim`) |
+| Hides the media connection 0x1d0 (`native_audio` `media`) | Not hidden: `media` gives a launch the interrupt input, as when the shim is not loaded on NBT EVO (`carRunsWithoutShim`) |
 | Presses MENU for iDrive's welcome screen when a phone opens the manager | No press: the plugin finds no `nbt_capture_press_key` |
 | Keeps BACK and OPTION while an application holds | BACK as above; OPTION goes to iDrive |
 | Escape, watchdog, diagnostic ring, the status line | Not needed: nothing is held |
@@ -198,7 +198,7 @@ text, `panelBar`/`dumpHmi` (LayerManager, see the display limits).
 - A client: `kdInitializeNV` (mandatory), EGL display and context,
   `kdCreateWindow` captioned with its WAL id, `eglCreateWindowSurface`, then
   visible. `/opt/sys/bin/WalControl` sets visibility, z, size (as
-  `LayerManagerControl` on Evo).
+  `LayerManagerControl` on NBT EVO).
 - The GLES2 driver compiles no GLSL: only NVIDIA shader binaries. Pictures
   drawn by the CPU (the manager, LVGL, most apps) go through EGL lock-surface.
 
@@ -214,7 +214,7 @@ On by default; not yet run on a unit. No QNX Screen there (its
   written at each post. The volume window (alpha) stays in memory.
 - Shown: `layer_manager.hpp`'s `show`, `holds`, `surfaceBound`, `restore`
   run WalControl instead (`src/display/wal_*.cpp`), driven by `Placement` as
-  on Evo (plugin open, iDrive's focus back, reverse/call come-back).
+  on NBT EVO (plugin open, iDrive's focus back, reverse/call come-back).
   - `show`: `WalControl info`, its window table read back from the system
     log, `/dev/slog` read directly (the lines after its own start line, by
     pid; no `sloginfo`). Refused while EARLYVIDEO
@@ -245,7 +245,7 @@ On by default; not yet run on a unit. No QNX Screen there (its
   (`src/display/wal_check.cpp`), which reads the window table as `show` does
   and prints one line: `SCREEN free` (0), `SCREEN busy 0x<id>` (1, the camera
   or a video visible; `0x0`: no z free in front of iDrive) or `SCREEN unknown
-  <why>` (2). Busy: the phone hears busy at once, as on Evo, and iDrive is
+  <why>` (2). Busy: the phone hears busy at once, as on NBT EVO, and iDrive is
   never held. Unknown or no answer within 3 s: the manager opens and its own
   `show` decides (the 20 s wait).
 - Safety, automatic: every KD/EGL call under a deadline (open 4 s, each frame
@@ -349,7 +349,7 @@ over Qnet (`mmipc0`).
 
 | | `hu-intel` | Manager |
 | --- | --- | --- |
-| USB | its own `io-usb` (ST ConneXt EHCI/OHCI), `/lib/libusbdi.so.2`; `vdev-medialaunch` starts drivers as on Evo: any device → `/opt/mm/bin/aoap-switch` (same accessory strings), AOA → `/opt/mm/bin/devc-serusb-aoap`, iPhone → iPod driver | unchanged: same driver paths (`src/usb/driver_claim.cpp`) |
+| USB | its own `io-usb` (ST ConneXt EHCI/OHCI), `/lib/libusbdi.so.2`; `vdev-medialaunch` starts drivers as on NBT EVO: any device → `/opt/mm/bin/aoap-switch` (same accessory strings), AOA → `/opt/mm/bin/devc-serusb-aoap`, iPhone → iPod driver | unchanged: same driver paths (`src/usb/driver_claim.cpp`) |
 | Wi-Fi | Marvell 88W8688 (SDIO): access point only, `uap0`, 172.16.222.1/24, dnsmasq; AP firmware only: no client, no Wi-Fi Direct; up when iDrive's WLAN is (Multimedia › WLAN, coded) | listens on `uap0`; name and key from `/opt/conn/bin/uaputl sys_cfg_ssid`, `sys_cfg_wpa_passphrase`; never switches it |
 | Bluetooth | Marvell on `/dev/ser2`, Harman's WICOME / SCP stack (`/opt/conn/bin/scp`): HFP, A2DP, AVRCP, SPP, MAP, PAN (PANU, coded option) | `BSS_GAP.SGBluetoothGap` `23.1` adapted for `35.0` apps + dynamic USPP `/dev/btspp0-3` ([dsi-bridge.md](dsi-bridge.md), [spp-bridge.md](spp-bridge.md)); untested on a unit |
 | Ethernet | `sta0` (ENET) 160.48.199.99/25 and 169.254.199.99, or `vlan0` (VLAN 69) when coded; `mmipc0` to `hu-jacinto`; USB Ethernet adapters (ASIX, MCS7830, SMSC9500) `en5`, DHCP client | the installer's SSH, no phone link |
@@ -360,7 +360,7 @@ over Qnet (`mmipc0`).
   `car Wi-Fi: uap0 is up; its name and key were not readable (...)` (no Wi-Fi
   code, the session still listens); `car Wi-Fi ready on uap0 (name and key
   from the access point)`. Add Phone › Wi-Fi with it off: "Wi-Fi network
-  unavailable", as on Evo.
+  unavailable", as on NBT EVO.
 - Bluetooth for apps (wireless Android Auto): Manager adapts
   `BSS_GAP.SGBluetoothGap` `35.0` to the unit's `23.1` over
   `libsys_dsi_base.so.2`, pads unpadded trailing strings to 4 bytes, and
@@ -373,7 +373,7 @@ over Qnet (`mmipc0`).
   Manager's own phone-app link over Bluetooth remains unimplemented (no native
   module in the phone app; no SPP on iPhones without MFi).
 - Wi-Fi for apps (`wifi`, `net`): `wifi` reads live `uap0` credentials via
-  `uaputl` (ignoring Evo CarPlay files) and reports Wi-Fi Direct absent; `net`
+  `uaputl` (ignoring NBT EVO CarPlay files) and reports Wi-Fi Direct absent; `net`
   skips `wfd0` rules so `tcp:5277@uap0+wfd0` opens `uap0` only. The driver
   includes 5 GHz tables, while `uaputl` validates 2.4 GHz only and default
   `hostapd.conf` sets `hw_mode=b`, `channel=3`; live band and phone acceptance
@@ -381,9 +381,9 @@ over Qnet (`mmipc0`).
 
 ## Enabling SSH from the installer
 
-A first install needs SSH on. In the desktop installer choose **Original NBT**
+A first install needs SSH on. In the desktop installer choose **NBT**
 as the head unit before Connect; **Enable SSH** then uses the head unit's
-diagnostic service on TCP 6801 instead of the NBT Evo online activation:
+diagnostic service on TCP 6801 instead of the NBT EVO online activation:
 
 - It probes `31 01 FD EE 35` (READ_FILE, read-only) at `169.254.199.99` (ENET
   `sta0`), `192.168.0.1` (USB Ethernet `en5`), or an address found on the car's
@@ -396,14 +396,14 @@ diagnostic service on TCP 6801 instead of the NBT Evo online activation:
 - The unlock lasts until the head unit restarts; nothing is written to flash.
   If the race misses, the signed job runs normally and may set
   `SDARS_TRANSPORT_MODE` to `0`.
-- The final original-NBT software (`NBT_O16255A`) still has this diagnostic
+- The final NBT software (`NBT_O16255A`) still has this diagnostic
   path; no BMW private key is needed. The phone app still uses the online
   service path only.
 
 ## Wireless log
 
 What a first car run of a wireless app (Android Auto) shows: one line per step
-from its host, original NBT only (`src/process/wireless_log.cpp`), in the debug
+from its host, NBT only (`src/process/wireless_log.cpp`), in the debug
 log and as `---` notes in the app's `output.log` (Collect everything has both).
 `grep 'wireless:'`; `+<ms>` counts from the host's first such line; at most 80
 lines per host. Never an SSID, key or phone address.
@@ -487,7 +487,7 @@ car's display or network.
   requests and apps that use multiple surfaces.
 - MOST/DSI, unchecked on a unit (emulator only): attach, controller
   messages, the hold, event 51 landing on the Multimedia list
-  (`controller-input.md`, Original NBT).
+  (`controller-input.md`, NBT).
 - Capture shim: none, by decision ([Capture shim](#capture-shim)).
 - Paths: starter package ids (`src/launcher/hmi_restart.cpp`).
 - Installer Enable SSH: exercise the diagnostic-service unlock on a unit (ENET

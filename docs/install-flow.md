@@ -11,7 +11,7 @@ sequenceDiagram
   participant I as Installer (desktop or phone)
   participant H as Head unit (SSH, QNX)
   participant L as Release launcher
-  I->>H: connect (enable SSH: NBT Evo activation relay or offline flash fallback; original NBT diagnostic unlock), check uname -s = QNX
+  I->>H: connect (enable SSH: NBT EVO activation relay or offline flash fallback; NBT diagnostic unlock), check uname -s = QNX
   I->>H: mount -uw /net/hu-omap/fs/sda0
   I->>H: upload launcher to /tmp/nbt-manager-<random>
   I->>L: --bootstrap-manager <key bytes> <release bytes> <compat> <sha256> (stdin)
@@ -31,11 +31,11 @@ session, in a login shell (`/bin/sh -l -c '…'`), which reads the profile and s
 has the session's `PATH` and `LD_LIBRARY_PATH`; the shell sshd starts for a bare
 command reads no profile.
 
-1. **Connect.** If SSH does not answer, offer to enable it: NBT Evo uses gateway
+1. **Connect.** If SSH does not answer, offer to enable it: NBT EVO uses gateway
    discovery and the activation relay; if that service fails on the desktop, a
    second confirmation offers the offline L3 flash of our inetd-only
    `starter.cfg` (007.xxx, persistent, root password, debug package off). An
-   original NBT selected as the head unit uses the diagnostic-service unlock on
+   NBT selected as the head unit uses the diagnostic-service unlock on
    port 6801 and switches the address to the head unit. Then `uname -s` must say
    QNX.
 2. **Install**, the same five steps every time:
@@ -72,7 +72,7 @@ checks. `known_error` in the installer's `ssh.rs` turns `HMI layout: …` and
 
 The phone app runs the same installer core over a Wi-Fi ENET adapter, or the
 ENET cable on a USB Ethernet adapter (`NBTFoundry/installer: mobile/`, the app's
-`car-install` module); the offline Evo flash fallback is not offered on the
+`car-install` module); the offline NBT EVO flash fallback is not offered on the
 phone yet. A phone cannot reach `169.254` addresses over Wi-Fi, so it
 relies on the head unit taking an address from the adapter's DHCP server; the
 installer core searches the gateway's network for it. On the cable it uses the

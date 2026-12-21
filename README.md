@@ -29,8 +29,8 @@ written with the [SDK](https://github.com/NBTFoundry/sdk) and added from a
 paired phone or the desktop installer; every install is confirmed by the driver
 on the car.
 
-**Supported head units:** BMW NBT Evo (iDrive 6, QNX 6.5 on ARMv7). The earlier
-[original NBT](docs/original-nbt.md) (x86) is in beta testing.
+**Supported head units:** BMW NBT EVO (iDrive 6, QNX 6.5 on ARMv7). The
+[NBT](docs/original-nbt.md) (x86) is in beta testing.
 
 Part of [NBTFoundry](https://github.com/NBTFoundry):
 [mobile-app](https://github.com/NBTFoundry/mobile-app) (phone app) ·
@@ -221,7 +221,7 @@ dynamic dependencies and that every imported C++ symbol exists in QNX 6.5's
 `libstdc++` (it uses `$QNX_TARGET`'s copy), and builds the kits' test
 application (`make test-apps`). Shipped binaries are stripped; the unstripped
 links stay in `build/qnx-unstripped/`. `QNX_CPU=x86` builds the same for the
-original NBT into `build/x86/` (`docs/original-nbt.md`).
+NBT into `build/x86/` (`docs/original-nbt.md`).
 
 **Release.** A manager release is signed with the manager key:
 

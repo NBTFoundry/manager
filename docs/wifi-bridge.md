@@ -24,15 +24,15 @@ Direct), argument.
 ## Host
 
 - Address and BSSID: the interface's own, read when asked.
-- Hotspot on Evo: SSID and passphrase from `iap2.cfg`'s `[WiFi]` section, then
+- Hotspot on NBT EVO: SSID and passphrase from `iap2.cfg`'s `[WiFi]` section, then
   `iap2_Wifi.cfg`'s when it differs (an older one the car may still run).
-- Hotspot on the original NBT (`qnx6.5-x86`): when `uap0` is up, the live SSID
+- Hotspot on the NBT (`qnx6.5-x86`): when `uap0` is up, the live SSID
   and WPA passphrase read through `/opt/conn/bin/uaputl` (`sys_cfg_ssid`,
-  `sys_cfg_wpa_passphrase`); never reads Evo's `iap2.cfg` files.
-- Wi-Fi Direct on Evo: the group as the worker last brought it up
+  `sys_cfg_wpa_passphrase`); never reads NBT EVO's `iap2.cfg` files.
+- Wi-Fi Direct on NBT EVO: the group as the worker last brought it up
   (`/dev/shmem/nbt-wfd-live`, 0600), else `WFDPass.conf` and the name from
   the CarPlay configurations or persistency.
-- Wi-Fi Direct on the original NBT: absent (`up = 0`, empty name and no
+- Wi-Fi Direct on the NBT: absent (`up = 0`, empty name and no
   passphrases); `net` skips `wfd0` rules on that unit so `tcp:5277@uap0+wfd0`
   opens `uap0` only.
 - Logged once per network: up or down, whether the name is known, how many

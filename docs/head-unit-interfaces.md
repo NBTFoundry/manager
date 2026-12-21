@@ -299,7 +299,7 @@ the volume of the source being heard: `MIN` is that source's floor, 0 for the
 radio and 25 for navigation prompts, a phone call and the browser source
 (audio connection 0xb8, what applications and NBT-AAD's native audio play
 through). The floor is iDrive's own, per source, and the knob stops there;
-no way to lower it is known. (F30, NBT Evo ID6, captured by an
+no way to lower it is known. (F30, NBT EVO ID6, captured by an
 NBT-AAD contributor, 2026-11-21; NBT-AAD issue #181 and pull request #278.)
 
 ## The PluginApp framework

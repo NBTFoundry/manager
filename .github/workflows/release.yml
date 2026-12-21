@@ -378,8 +378,8 @@ jobs:
           cat >built.md <<EOF
           NBT Manager $VERSION: release sequence $SEQUENCE, compatibility \`$MANAGER_COMPAT\`.
 
-          - \`nbt-manager-$VERSION.nbtr\`: NBT Evo.
-          - \`nbt-manager-$VERSION-x86.nbtr\`: the original NBT (x86).
+          - \`nbt-manager-$VERSION.nbtr\`: NBT EVO.
+          - \`nbt-manager-$VERSION-x86.nbtr\`: NBT (x86).
 
           Signed with the manager key \`nbt-manager-public.pem\` (SHA-256 of its DER: \`$fingerprint\`), built from $GITHUB_SHA by [this workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID).
           Install it with the desktop installer, or update a car's manager from the phone app.

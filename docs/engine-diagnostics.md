@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # Engine data from the head unit
 
-What an application can learn about the engine on an NBT Evo, and how.
+What an application can learn about the engine on an NBT EVO, and how.
 Firmware NBTevo_Y21432J unless noted; each fact says where it comes from.
 
 ## iDrive car data (available: `car-data`, bridge 1.6)
@@ -76,7 +76,7 @@ engine computer (DME) does not answer.
   `169.254.21.3` does not answer ARP.
 - iDrive 7 (MGU) reads any control unit with nothing in the OBD port through
   its own SOME/IP tester service (`InternalTasu`, tester 0xF2;
-  cauliflowermossgrape/idrive7-apps). The NBT Evo firmware has none: its
+  cauliflowermossgrape/idrive7-apps). The NBT EVO firmware has none: its
   `NbtEvoOmapDiagHUHighApp` diagnostics router is a flash proxy between
   Ethernet and MOST.
 

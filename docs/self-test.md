@@ -140,16 +140,16 @@ guest since bridge 1.11, so all three check it.
 A missing report is `start fail` ("no report"). The worker adds
 `manager.release` (verified, version), `manager.runner`, `manager.files`
 (the hard disk's files root), `manager.space` (free space), `manager.audio`,
-`manager.plugin`, `manager.shim`, on the original NBT `manager.screen`,
+`manager.plugin`, `manager.shim`, on the NBT `manager.screen`,
 `unit.firmware`, `unit.wifi` and the answers `you.screen`, `you.sound`.
 
-`manager.screen` (original NBT only, `original-nbt.md`, "Car screen"): `car
+`manager.screen` (NBT only, `original-nbt.md`, "Car screen"): `car
 screen in use` passes; `failed: <reason>` fails (this version stays headless
 until `--display-retry` or another version); `turned off` (`--display-disable`)
 is skipped.
 
 `unit.firmware` is the head unit's build (`head-unit-builds.md`): a build of
-the manager's own unit passes (NBT Evo; the original NBT for the x86 manager),
+the manager's own unit passes (NBT EVO; the NBT for the x86 manager),
 another or an unknown one fails, none readable is skipped. `unit.wifi` passes when the unit has Wi-Fi Direct (the detail says
 whether it has CarPlay too) and is skipped when it has none: the phone cannot
 join that car's Wi-Fi.
@@ -163,7 +163,7 @@ installer would give wrongly on this car: it fails.
 (`hmi-restart.md`): `loaded` passes; `not in this start; armed for the next`
 and `off after failed starts` fail (without it iDrive gets the controller's
 keys and takes the screen for media sound); `turned off` and `not installed`
-are skipped, `not on this unit` too (the original NBT: no shim, and its release
+are skipped, `not on this unit` too (the NBT: no shim, and its release
 carries no test applications: their rows are `not in this release`).
 
 `manager.audio` is how the sound went while the three played, from the

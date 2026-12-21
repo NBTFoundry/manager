@@ -15,8 +15,8 @@ ordered `version`, `sequence`, `platform`, `compat`, optional `bridge` lines
 `_sha256` field for each of: `launcher`, `gui`, `worker`, `plugin_lib`,
 `plugin_manifest`, `plugin_xml`, `plugin_text`, `plugin_images`. Each field is
 `name=value\n`; duplicate, extra, malformed and out-of-order fields are rejected.
-`platform` is the head unit's: `qnx6.5-armv7le` (NBT Evo) or `qnx6.5-x86` (the
-original NBT, `docs/original-nbt.md`); a manager takes only its own, with its
+`platform` is the head unit's: `qnx6.5-armv7le` (NBT EVO) or `qnx6.5-x86` (the
+NBT, `docs/original-nbt.md`); a manager takes only its own, with its
 CPU's ELF programs (`package_release.py --platform`).
 
 `NBTRLS2` keeps that exact header, signature, bounds and eight components and

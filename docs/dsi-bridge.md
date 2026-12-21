@@ -61,7 +61,7 @@ not allowed, 6 notification not allowed, 7 client not open.
   application's queue has no room for is dropped and counted in the log.
 - **After the end:** what the application sent before it ended still goes out
   (a last deregistration).
-- **Original NBT (`qnx6.5-x86`):** when a policy declares
+- **NBT (`qnx6.5-x86`):** when a policy declares
   `BSS_GAP.SGBluetoothGap` `35.0`, the host opens the unit's `23.1` service
   over `libsys_dsi_base.so.2`, maps request/response IDs (`0x13/0x80000028`
   ↔ `0x11/0x80000022`, `0x18/0x8000002d` ↔ `0x16/0x80000027`,
