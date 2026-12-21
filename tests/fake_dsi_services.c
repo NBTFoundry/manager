@@ -423,7 +423,10 @@ static void queue_gap23_reply(struct client *c, unsigned id, const unsigned char
             n = 0;
             n = append_dsi_str(req, sizeof(req), n, "Phone", 1);
             n = append_dsi_str(req, sizeof(req), n, "AA:BB:CC:DD:EE:FF", 1);
-            n = append_dsi_str(req, sizeof(req), n, "AA", 0); /* unpadded tail: 43 bytes */
+            /* The phone's service name: NBT_FAKE_DSI_GAP_SERVICE (default "AA"). */
+            const char *svc = getenv("NBT_FAKE_DSI_GAP_SERVICE");
+            n = append_dsi_str(req, sizeof(req), n, svc && svc[0] ? svc : "AA",
+                               0); /* "AA": unpadded tail, 43 bytes */
             queue(c, 0x200, 0x80000009u, req, n);
         }
     } else if (id == 0x2du) {
