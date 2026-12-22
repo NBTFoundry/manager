@@ -88,6 +88,7 @@ size_t nbt_manager_shortcut_texts(nbt_fs *fs, unsigned char *out, size_t size);
 int nbt_manager_native_audio(nbt_fs *fs);
 /* 0 when motion (Animations) is off, else 1 (also when unreadable). */
 int nbt_manager_motion(nbt_fs *fs);
+const char *nbt_manager_hud(nbt_fs *fs, int layout);
 
 /* Returns -1 when the debug log's state cannot be read. */
 int nbt_manager_settings_load(nbt_fs *fs, nbt_settings *settings);

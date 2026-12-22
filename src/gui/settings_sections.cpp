@@ -16,7 +16,8 @@ int keySection(const char *key) {
     static const struct {
         const char *key;
         int section;
-    } kKeys[] = {{"theme", SectionDisplay},      {"motion", SectionDisplay},
+    } kKeys[] = {{"hud", SectionDisplay},        {"hud_layout", SectionDisplay},
+                 {"theme", SectionDisplay},      {"motion", SectionDisplay},
                  {"invert", SectionController},  {"release", SectionController},
                  {"native_audio", SectionSound}, {"phone_open", SectionPhone},
                  {"connection", SectionPhone},   {"debug_log", SectionMaintenance}};

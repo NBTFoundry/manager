@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/core/system.hpp"
 #include "nbt/platform/unit.hpp"
+#include "nbt/process/hud.hpp"
 #include "nbt/process/sandbox_limits.hpp"
 #include "nbt/worker/daemon.hpp"
 #include "nbt/worker/shortcut_dispatch.hpp"
@@ -44,6 +45,14 @@ int main(int argc, char **argv) {
     }
     if (!nbt::core::childReapingInit().ok()) {
         return failed("child reaping");
+    }
+    if (argc == 3 && !strcmp(argv[1], "--display")) {
+#ifndef NBT_TESTING
+        if (strcmp(argv[2], "/dev/shmem")) {
+            return 2;
+        }
+#endif
+        return finishWorker(nbt::process::Hud::run(argv[2]));
     }
     if (argc >= 2 && !strcmp(argv[1], "--door")) {
         return nbt::worker::doorMain(root, argc, argv);

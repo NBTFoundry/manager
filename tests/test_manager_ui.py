@@ -362,7 +362,7 @@ class ManagerUiTests(unittest.TestCase):
 
     def test_theme_chosen_in_settings(self):
         view = self.send("down", "down", "down", "select", "select")  # Settings > Display
-        self.assertEqual((view.title, view.items), ("Display", ["Theme", "Animations", "Language"]))
+        self.assertEqual((view.title, view.items), ("Display", ["Theme", "Animations", "HUD / KOMBI", "6WA", "Language"]))
         view = self.send("select")
         self.assertEqual((view.screen, view.title), (CHOICE, "Theme"), view.text())
         self.assertEqual(view.items, ["Automatic", "BMW", "MINI", "Supra"])
@@ -375,6 +375,14 @@ class ManagerUiTests(unittest.TestCase):
         view = self.send("up", "select")
         self.assertEqual(view.items[1], "Animations")
         self.assertEqual((self.root / "manager/motion").read_text(), "off\n")
+        view = self.send("down", "select")
+        self.assertEqual(view.items, ["off", "6WA", "6WB", "6WB NBT", "J29", "G30"])
+        self.send("down", "select")
+        self.assertEqual((self.root / "manager/hud").read_text(), "6wa\n")
+        view = self.send("down", "select")
+        self.assertEqual(view.items, ["F20", "F15", "F30"])
+        self.send("down", "select")
+        self.assertEqual((self.root / "manager/hud-layout").read_text(), "f15\n")
         self.finish()
 
     def key_request(self, path, body):

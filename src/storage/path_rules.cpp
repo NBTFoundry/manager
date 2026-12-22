@@ -38,6 +38,7 @@ bool PathPolicy::canCreate(PathKind kind) {
 #if NBT_WAL_DISPLAY
            kind == NBT_FS_MANAGER_DISPLAY_NEXT ||
 #endif
+           kind == NBT_FS_MANAGER_HUD_NEXT || kind == NBT_FS_MANAGER_LAYOUT_NEXT ||
            kind == NBT_FS_MANAGER_MOTION_NEXT || kind == NBT_FS_MANAGER_APP_HINTS_NEXT;
 }
 
@@ -101,6 +102,8 @@ bool PathPolicy::canReplace(PathKind from, PathKind to) {
            (from == NBT_FS_MANAGER_SELFTEST_NEXT && to == NBT_FS_MANAGER_SELFTEST) ||
            (from == NBT_FS_MANAGER_THEME_NEXT && to == NBT_FS_MANAGER_THEME) ||
            (from == NBT_FS_MANAGER_MOTION_NEXT && to == NBT_FS_MANAGER_MOTION) ||
+           (from == NBT_FS_MANAGER_HUD_NEXT && to == NBT_FS_MANAGER_HUD) ||
+           (from == NBT_FS_MANAGER_LAYOUT_NEXT && to == NBT_FS_MANAGER_LAYOUT) ||
 #if NBT_WAL_DISPLAY
            (from == NBT_FS_MANAGER_DISPLAY_NEXT && to == NBT_FS_MANAGER_DISPLAY) ||
 #endif

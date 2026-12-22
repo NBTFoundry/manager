@@ -71,10 +71,6 @@ void Hud::prepare(const char *dir, const char *app, const nbt_bridge_requirement
     }
     dir_ = dir;
     const bool service = nbt_bridge_cap_has(caps, "service") && !nbt_bridge_cap_has(caps, "show");
-    // A renderer opts in explicitly with required hud and existing signed
-    // raw output rights. Older direct writers preempt the shared panel.
-    output_ = raw_ && hud && nbt_bridge_cap_has(need.uses, "hud");
-    raw_ = raw_ && !output_;
     if (gui::appRecordPath(dir, app, service ? "hudsvc" : "hud", path_, sizeof(path_)) ||
         gui::appRecordPath(dir, "display", "features", features_, sizeof(features_))) {
         stop();
@@ -82,14 +78,6 @@ void Hud::prepare(const char *dir, const char *app, const nbt_bridge_requirement
             nbt_app_environment_remove(env, "NBT_HUD_FD=21");
         }
         return;
-    }
-    if (output_) {
-        if (!claim()) {
-            stop();
-            nbt_app_environment_remove(env, "NBT_HUD_FD=21");
-            return;
-        }
-        memcpy(path_, features_, sizeof(path_));
     }
     if (raw_) {
         if (hud) {
@@ -110,8 +98,11 @@ void Hud::prepare(const char *dir, const char *app, const nbt_bridge_requirement
     nbt_app_environment_remove(env, "NBT_HUD_FD=21");
 }
 // Only the output host scans. Keep an upper bound even with unrelated files.
-// Direct writers win, then turns, then instruments, then text. Stable ties.
-void Hud::selectFrame(uint64_t now, nbt_hud_packet &best, unsigned features) const {
+// Each app owns one replaceable slot. Within a class, keep its display
+// time until the slice ends, then choose its lexical successor with wrap.
+// No history of stale updates survives a pause, expiry or producer exit.
+void Hud::selectFrame(const char *dir_, uint64_t now, nbt_hud_packet &best, unsigned features,
+                      Queue &queue) {
     const nbt_hud_frame yield = nbt_hud_make(NBT_HUD_YIELD, now);
     best.frame = nbt_hud_make(NBT_HUD_CLEAR, now);
     DIR *d = opendir(dir_);
@@ -121,6 +112,7 @@ void Hud::selectFrame(uint64_t now, nbt_hud_packet &best, unsigned features) con
     }
     unsigned priority = 0;
     char winner[256] = {};
+    unsigned preference = 0;
     for (unsigned i = 0;; i++) {
         errno = 0;
         const dirent *e = readdir(d);
@@ -152,17 +144,33 @@ void Hud::selectFrame(uint64_t now, nbt_hud_packet &best, unsigned features) con
             best.frame = yield;
             break;
         }
-        const unsigned rank = f.kind == NBT_HUD_IMAGE ? 4u : f.kind;
-        if (!rank || rank > 4 || !(features & (1u << (rank - 1)))) {
+        const unsigned rank = f.kind == NBT_HUD_DRAW ? 5u : f.kind == NBT_HUD_IMAGE ? 4u : f.kind;
+        if (f.kind == NBT_HUD_FEATURES) {
             continue;
         }
-        if (rank > priority || (rank == priority && strcmp(path, winner) < 0)) {
-            priority = rank;
+        if (!rank || rank > 5 || !(features & (1u << (rank - 1)))) {
+            continue;
+        }
+        const unsigned score = rank == 3 ? 4 : rank == 4 ? 3 : rank == 2 ? 2 : 1;
+        const int cmp = strcmp(path, queue.current);
+        const unsigned order = cmp == 0 && now < queue.until ? 3u : cmp > 0 ? 2u : 1u;
+        if (score > priority ||
+            (score == priority &&
+             (order > preference || (order == preference && strcmp(path, winner) < 0)))) {
+            priority = score;
+            preference = order;
             memcpy(&best, bytes, static_cast<size_t>(size));
             memcpy(winner, path, static_cast<size_t>(n) + 1);
         }
     }
     closedir(d);
+    if (best.frame.kind == NBT_HUD_YIELD || !priority) {
+        queue = Queue();
+    } else if (now >= queue.until || priority != queue.priority || strcmp(winner, queue.current)) {
+        memcpy(queue.current, winner, sizeof(winner));
+        queue.until = now + 4000;
+        queue.priority = priority;
+    }
 }
 void Hud::poll(uint64_t now, bool active) {
     if (!dir_ || (last_ && now >= last_ && now - last_ < 200)) {
@@ -185,7 +193,7 @@ void Hud::poll(uint64_t now, bool active) {
             continue;
         }
         const unsigned kind = static_cast<unsigned char>(buf[1]);
-        if (output_ ? kind != NBT_HUD_FEATURES : (kind > NBT_HUD_TURN && kind != NBT_HUD_IMAGE)) {
+        if (kind > NBT_HUD_TURN && kind != NBT_HUD_IMAGE && kind != NBT_HUD_DRAW) {
             continue;
         }
         if (nbt_hud_decode(buf, static_cast<size_t>(n), now, packet)) {
@@ -204,15 +212,15 @@ void Hud::poll(uint64_t now, bool active) {
             written_;
     }
     if (!active) {
+        if (pid_ > 0) {
+            supervise(now);
+        }
         return;
     }
     nbt_hud_frame features;
     const bool offered = readFrame(features_, now, features) && features.kind == NBT_HUD_FEATURES;
-    if (output_) {
-        selectFrame(now, packet, offered ? features.detail : 0);
-    } else {
-        f = offered ? features : nbt_hud_make(NBT_HUD_FEATURES, now);
-    }
+    supervise(now);
+    f = offered ? features : nbt_hud_make(NBT_HUD_FEATURES, now);
     (void)send(host_.get(), &packet, nbt_hud_size(f), 0);
 }
 void Hud::stop() {
@@ -220,6 +228,7 @@ void Hud::stop() {
         (void)unlink(path_);
     }
     written_ = false;
+    shutdown();
     host_.reset();
     child_.reset();
     lock_.reset();

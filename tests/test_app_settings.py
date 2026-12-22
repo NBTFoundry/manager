@@ -172,7 +172,7 @@ class AppSettingsTests(unittest.TestCase):
         self.assertIn("key0000000000011=fghijklmnopq\n", values)
         self.assertEqual(values, (self.state / "settings").read_text())
         self.assertTrue(command("SETTINGS plain live").startswith("SETTINGS\t0\trestart"))
-        self.assertTrue(command("SETTINGS manager live").startswith("SETTINGS\t8\trestart"))
+        self.assertTrue(command("SETTINGS manager live").startswith("SETTINGS\t10\trestart"))
         for line in ("SETTINGS test unknown", "SETTINGS test live x"):
             self.assertEqual(command(line), "ERR invalid-command")
         # Exercise the largest environment: 12 values plus both paths,
@@ -292,11 +292,13 @@ class AppSettingsTests(unittest.TestCase):
         manager = self.root / "manager"
         log, old, conf = manager / "debug.log", manager / "debug.log.1", manager / "controller.conf"
         self.assertEqual(command("SETTINGS manager"),
-                         "SETTINGS\t8\tdebug_log|Debug log|off|off,on\tinvert|Invert knob|off|off,on"
+                         "SETTINGS\t10\tdebug_log|Debug log|off|off,on\tinvert|Invert knob|off|off,on"
                          "\trelease|Hand back controller|off|off,on"
                          "\tnative_audio|Native audio|interrupt|interrupt,media"
                          "\ttheme|Theme|auto|auto,bmw,mini,supra"
                          "\tmotion|Animations|on|off,on"
+                         "\thud|HUD / KOMBI|off|off,6wa,6wb,6wb-nbt,j29,g30"
+                         "\thud_layout|6WA|f20|f20,f15,f30"
                          "\tphone_open|Open from phone|on|off,on"
                          "\tconnection|Connection|auto|auto,wifi,usb,off")
         # Open from phone: on unless switched off (state/manager/phone-open).
@@ -409,7 +411,7 @@ class AppSettingsTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(command("SET manager language " + value), "ERR settings")
         self.assertEqual(language.read_text(), "auto\n")
-        self.assertEqual(command("SETTINGS manager").count("\t"), 9)
+        self.assertEqual(command("SETTINGS manager").count("\t"), 11)
         self.assertNotIn("language", command("SETTINGS manager"))
         self.assertEqual(command("QUIT"), "OK")
 

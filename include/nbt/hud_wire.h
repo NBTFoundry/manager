@@ -14,9 +14,16 @@ enum {
     NBT_HUD_TURN = 3,
     NBT_HUD_YIELD = 4,
     NBT_HUD_FEATURES = 5,
-    NBT_HUD_IMAGE = 6
+    NBT_HUD_IMAGE = 6,
+    NBT_HUD_DRAW = 7
 };
-enum { NBT_HUD_LINES = 1, NBT_HUD_INSTRUMENTS = 2, NBT_HUD_GUIDANCE = 4, NBT_HUD_MAP = 8 };
+enum {
+    NBT_HUD_LINES = 1,
+    NBT_HUD_INSTRUMENTS = 2,
+    NBT_HUD_GUIDANCE = 4,
+    NBT_HUD_MAP = 8,
+    NBT_HUD_GRAPHICS = 16
+};
 typedef struct {
     uint8_t version, kind, detail, reserved, time[8], number[4];
     char label[97];
@@ -85,6 +92,25 @@ static inline bool nbt_hud_valid(const nbt_hud_frame &f, uint64_t now) {
     if (f.version != 1 || f.reserved || now < at || now - at > 1200) {
         return false;
     }
+    if (f.kind == NBT_HUD_DRAW) {
+        if (!f.detail || f.detail > 16 || nbt_hud_number(f)) {
+            return false;
+        }
+        const uint8_t *data = reinterpret_cast<const uint8_t *>(f.label);
+        for (unsigned i = 0; i < sizeof(f.label); ++i) {
+            if (i >= 6u * f.detail) {
+                if (data[i]) {
+                    return false;
+                }
+            } else {
+                const unsigned limits[] = {160, 96, 160, 96, 4, 2};
+                if (data[i] >= limits[i % 6]) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
     const char *end = static_cast<const char *>(memchr(f.label, 0, sizeof(f.label)));
     if (!end || !nbt_hud_label(f.label, static_cast<size_t>(end - f.label))) {
         return false;
@@ -108,7 +134,7 @@ static inline bool nbt_hud_valid(const nbt_hud_frame &f, uint64_t now) {
     case NBT_HUD_TURN:
         return f.detail >= 1 && f.detail <= 46 && v <= 999999;
     case NBT_HUD_FEATURES:
-        return !f.label[0] && !v && !(f.detail & ~15u);
+        return !f.label[0] && !v && !(f.detail & ~31u);
     default:
         return false;
     }

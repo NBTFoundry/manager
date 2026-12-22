@@ -25,6 +25,8 @@ const char *const kDeclarations[] = {
     "native_audio|Native audio|interrupt|interrupt,media",
     "theme|Theme|auto|auto,bmw,mini,supra",
     "motion|Animations|on|off,on",
+    "hud|HUD / KOMBI|off|off,6wa,6wb,6wb-nbt,j29,g30",
+    "hud_layout|6WA|f20|f20,f15,f30",
     "phone_open|Open from phone|on|off,on",
     "connection|Connection|auto|auto,wifi,usb,off",
 };
@@ -204,10 +206,6 @@ int shortcut(nbt_fs *fs, const char *key, const char *value) {
 }
 int loadLegacy(nbt_fs *fs, nbt_settings *settings) {
     nbt_ccs_config config;
-    if (!fs || !settings) {
-        errno = EINVAL;
-        return -1;
-    }
     if (declare(settings)) {
         return -1;
     }
@@ -225,6 +223,8 @@ int loadLegacy(nbt_fs *fs, nbt_settings *settings) {
     setValue(settings, "connection", storage::connectionModeCode(phones.connectionMode()));
     setValue(settings, "motion", kOnOff[nbt_manager_motion(fs) != 0]);
     setValue(settings, "native_audio", nbt_manager_native_audio(fs) ? "media" : "interrupt");
+    setValue(settings, "hud", nbt_manager_hud(fs, 0));
+    setValue(settings, "hud_layout", nbt_manager_hud(fs, 1));
     int choice = model::kThemeAuto;
     if (!model::themeSettingLoad(fs, choice)) {
         setValue(settings, "theme", model::themeSettingCode(choice));
@@ -260,6 +260,8 @@ int setLegacy(nbt_fs *fs, const char *key, const char *value) {
         nbt_fs_path_kind next, kind;
     } kWords[] = {{"native_audio", NBT_FS_MANAGER_NATIVE_AUDIO_NEXT, NBT_FS_MANAGER_NATIVE_AUDIO},
                   {"theme", NBT_FS_MANAGER_THEME_NEXT, NBT_FS_MANAGER_THEME},
+                  {"hud", NBT_FS_MANAGER_HUD_NEXT, NBT_FS_MANAGER_HUD},
+                  {"hud_layout", NBT_FS_MANAGER_LAYOUT_NEXT, NBT_FS_MANAGER_LAYOUT},
                   {"motion", NBT_FS_MANAGER_MOTION_NEXT, NBT_FS_MANAGER_MOTION}};
     for (size_t i = 0; i < sizeof(kWords) / sizeof(kWords[0]); ++i) {
         if (!strcmp(key, kWords[i].key)) {

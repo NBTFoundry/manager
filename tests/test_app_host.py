@@ -2682,6 +2682,92 @@ event("exit")
         self.wait_for(lambda: "exit" in self.events())
         self.assertEqual(command("QUIT"), "OK")
 
+    def display_host(self, profile):
+        self.script_app("os.write(3, b'R')\nwhile True:\n    time.sleep(0.25)\n    os.write(3,b'R')\n")
+        path = self.root / "state/test/installed"
+        path.write_text(path.read_text().replace("NBTSTATE1\n", "NBTSTATE2\n") +
+                        "bridge=1.25\nbridge-uses=\nbridge-optional=hud\n")
+        _, command = self.worker()
+        self.assertEqual(command("SET manager hud " + profile), "OK")
+        self.assertEqual(command("START test"), "OK")
+        route = self.root / "nbt-bridge1-cds-navigation.guidanceStatus"
+        features = self.root / "nbt-bridge1-display.features"
+        self.wait_for(lambda: features.exists() and features.stat().st_size == 113)
+        self.assertEqual(features.read_bytes()[2], 0)
+        route.write_text('1 {"guidanceStatus":0}\n')
+        self.wait_for(lambda: features.read_bytes()[2:3] not in (b'', b'\x00'))
+        return command, route, features
+
+    def test_display_guidance(self):
+        cluster = FakeKombi()
+        self.addCleanup(cluster.close)
+        self.enterContext(mock.patch.dict(os.environ, {"NBT_SOMEIP_KOMBI": f"127.0.0.1:{cluster.port}"}))
+        command, route, features = self.display_host("j29")
+        slot = self.root / "nbt-bridge1-example.hud"
+        slot.write_bytes(struct.pack("<BBBBQI97s", 1, 2, 6, 0, time.monotonic_ns()//1000000, 3200, b""))
+        self.wait_for(lambda: len(cluster.messages) >= 8)
+        self.assertTrue(any("3200 RPM".encode("utf-16-be") in m[4] for m in cluster.messages))
+        self.wait_for(lambda: len(cluster.messages) >= 12)
+        self.assertTrue(all(m[0] == 0xb006 and m[1] in (2, 3, 4, 9, 10, 12, 14) for m in cluster.messages))
+        route.write_text('2 {"guidanceStatus":1}\n')
+        self.wait_for(lambda: features.read_bytes()[2:3] == b'\x00')
+        before = len(cluster.messages)
+        slot.write_bytes(struct.pack("<BBBBQI97s", 1, 3, 7, 0, time.monotonic_ns()//1000000, 150, b"Oak"))
+        time.sleep(0.4)
+        self.assertEqual(len(cluster.messages), before)
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: not features.exists())
+
+    def test_display_bitmap(self):
+        registry = struct.pack("<IHH", 1, 0x0101, 0x8202)
+        rules = ["ID c0000001 " + registry.hex()]
+        for part in range(1, 13):
+            match = "002c0000000081%02x" % part
+            reply = self.most_message(0xc05, bytes([0, 44, 0, part]), fblock=0x82, inst=2, op=13)
+            rules.append(f"ON {match} {reply}")
+        self.most_environment(rules)
+        command, _, features = self.display_host("6wb-nbt")
+        self.assertEqual(features.read_bytes()[2], 24)
+        slot = self.root / "nbt-bridge1-example.hud"
+        slot.write_bytes(struct.pack("<BBBBQI97s", 1, 6, 0, 0, time.monotonic_ns()//1000000, 0, b"")
+                         + bytes(3840))
+        self.wait_for(lambda: any("8202070c" in row for row in self.dsi_log()))
+        chunks = [bytes.fromhex(row.split()[2])[36:] for row in self.dsi_log()
+                  if row.startswith("REQUEST 2 ") and "8202050c" in row]
+        self.assertEqual([c[7] for c in chunks], list(range(1, chunks[0][8] + 1)))
+        self.assertEqual(chunks[0][10:14], struct.pack(">HH", 184, 89))
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: not features.exists())
+
+    def test_display_rejects_wrong_segment_and_suppresses_stale_bitmap(self):
+        registry = struct.pack("<IHH", 1, 0x0101, 0x8200)
+        wrong = self.most_message(0xc05, bytes([0, 19, 0, 2]), fblock=0x82, op=13)
+        self.most_environment(["ID c0000001 " + registry.hex(), "ON 0013000000008101 " + wrong])
+        command, _, features = self.display_host("6wb")
+        slot = self.root / "nbt-bridge1-example.hud"
+        slot.write_bytes(struct.pack("<BBBBQI97s", 1, 7, 1, 0, time.monotonic_ns()//1000000, 0,
+                                     bytes([0, 0, 159, 95, 2, 0])))
+        self.wait_for(lambda: any("8200050c" in row for row in self.dsi_log()))
+        time.sleep(1.5)
+        rows = self.dsi_log()
+        self.assertEqual(sum("8200050c" in row for row in rows), 1)
+        self.assertFalse(any("8200070c" in row for row in rows))
+        self.assertEqual(command("SET manager hud off"), "OK")
+        self.wait_for(lambda: not features.exists())
+        self.assertEqual(command("STOP test"), "OK")
+
+    def test_display_vectors(self):
+        registry = struct.pack("<IHH", 1, 0x0101, 0x8200)
+        self.most_environment(["ID c0000001 " + registry.hex()])
+        command, route, features = self.display_host("6wa")
+        self.assertEqual(features.read_bytes()[2], 23)
+        slot = self.root / "nbt-bridge1-example.hud"
+        slot.write_bytes(struct.pack("<BBBBQI97s", 1, 7, 1, 0, time.monotonic_ns()//1000000, 0,
+                                     bytes([0, 0, 159, 95, 1, 1])))
+        self.wait_for(lambda: any("82001d02" in row for row in self.dsi_log()))
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: not features.exists())
+
     def test_hud_bridge_grants_only_the_channel_and_removes_the_last_frame(self):
         self.script_app(
             "import socket, struct\n"

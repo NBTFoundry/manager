@@ -36,6 +36,26 @@ int nbt_manager_native_audio(nbt_fs *fs) {
     return holds(fs, NBT_FS_MANAGER_NATIVE_AUDIO, "media") ? 1 : 0;
 }
 
+const char *nbt_manager_hud(nbt_fs *fs, int layout) {
+    const nbt_fs_path_kind kind = layout ? NBT_FS_MANAGER_LAYOUT : NBT_FS_MANAGER_HUD;
+    int fd = nbt_fs_open(fs, kind, "manager", NULL, NBT_FS_READ);
+    if (fd >= 0) {
+        char buf[16];
+        ssize_t n = read(fd, buf, sizeof(buf));
+        close(fd);
+        const char *profiles[] = {"6wa", "6wb", "6wb-nbt", "j29", "g30", NULL};
+        const char *layouts[] = {"f15", "f30", NULL};
+        const char **names = layout ? layouts : profiles;
+        for (unsigned i = 0; names[i]; i++) {
+            size_t len = strlen(names[i]);
+            if (n == ssize_t(len + 1) && buf[len] == '\n' && !memcmp(buf, names[i], len)) {
+                return names[i];
+            }
+        }
+    }
+    return layout ? "f20" : "off";
+}
+
 int nbt_manager_motion(nbt_fs *fs) {
     return holds(fs, NBT_FS_MANAGER_MOTION, "off") ? 0 : 1;
 }
