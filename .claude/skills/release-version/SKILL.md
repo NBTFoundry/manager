@@ -85,8 +85,9 @@ whatever builds on the release, what taking it costs.
 - No major exists yet: a breaking change is a minor, with what breaks under
   `### Good to know`. A patch stays fixes only.
 - The first release is 0.1.0.
-- 1.0.0 is a promise, not a count: the catalog stops calling the release a
-  beta, and breaking changes need a major from then on.
+- 1.0.0 is a promise, not a count: breaking changes need a major from then
+  on. It is still published as a beta like every release; stable is set by
+  hand later.
 
 ## Never
 

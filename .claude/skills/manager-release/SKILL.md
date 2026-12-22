@@ -23,7 +23,8 @@ Only when the user asks.
 2. **Version** `vX.Y.Z`: patch, minor or major by skill `release-version`,
    said to the user with its reason. Each part below 1000; the sequence
    `X*1000000+Y*1000+Z` must be above the last release's
-   (`gh release list -R NBTFoundry/manager`). It is a pre-release while X is 0.
+   (`gh release list -R NBTFoundry/manager`). It is published as a pre-release
+   (beta), whatever X; stable is set by hand later.
 3. **Notes:** `release/notes/X.Y.Z.md`, committed and pushed before the tag
    (skill `release-notes`). The build fails without it.
 4. **Tag and push** on `main`: `git tag -s vX.Y.Z -m "<summary>"`,
