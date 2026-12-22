@@ -177,7 +177,7 @@ int AppHostSupervisor::spawnChild() {
         bridge_.holdFd(), bridge_.diagFd(),   bridge_.companionFd(), channels_.touch(),
         channels_.mic(),  bridge_.someipFd(), bridge_.dsiFd(),       bridge_.accessoryFd(),
         bridge_.wifiFd(), bridge_.sppFd(),    bridge_.tapFd(),       bridge_.captureFd(),
-        service_ ? 1 : 0};
+        bridge_.hudFd(),  service_ ? 1 : 0};
     // An application that holds iDrive with no surface from the manager: its
     // own surfaces, composed by its host (`panel`, bridge 1.17).
     const bool panel =

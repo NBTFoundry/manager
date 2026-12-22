@@ -484,7 +484,7 @@ tsan:
 
 FUZZ_BUILD_DIR ?= $(BUILD_DIR)/fuzz
 FUZZ_SECONDS ?= 1
-FUZZ_TARGETS = apple-mux diag gamepad-wire gamepad-gip gamepad-sony http phone-wire phone-signature phone-pair phone-context control package-header package-manifest release-manifest settings-schema settings-values controller-config installed-record journal most-codec most-joiner ccs most-policy files-policy bridge-requirement bridge-status wfd-most capture-control capture-stream starter-config language cds-policy net-policy bridge-hold zip-archive payload-note touch-frame most-tunnel zstd-stream accessory-wire wifi-wire spp-wire tap-wire tap-policy tap-frame capture-wire capture-band
+FUZZ_TARGETS = apple-mux diag gamepad-wire gamepad-gip gamepad-sony http phone-wire phone-signature phone-pair phone-context control package-header package-manifest release-manifest settings-schema settings-values controller-config installed-record journal most-codec most-joiner ccs most-policy files-policy bridge-requirement bridge-status wfd-most capture-control capture-stream starter-config language cds-policy net-policy bridge-hold zip-archive payload-note touch-frame most-tunnel zstd-stream accessory-wire wifi-wire spp-wire tap-wire tap-policy tap-frame capture-wire capture-band hud-wire
 fuzz:
 	$(MAKE) BUILD_DIR=$(FUZZ_BUILD_DIR) \
 		CFLAGS='-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie' \

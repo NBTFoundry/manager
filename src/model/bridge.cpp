@@ -100,7 +100,8 @@ bool validRequirement(const nbt_bridge_requirement *v) {
     }
     const bool before19 = minor < 9;
     const int touchFrom = declared(v, "show") ? 10 : declared(v, "hold") ? 14 : 1 << 16;
-    if ((declared(v, "service") && (before19 || !declared(v, "show"))) ||
+    if ((declared(v, "hud") && (minor < 25 || declared(v, "runner"))) ||
+        (declared(v, "service") && (before19 || !declared(v, "show"))) ||
         (declared(v, "companion") && (before19 || (declared(v, "runner") && minor < 11))) ||
         (declared(v, "touch") && minor < touchFrom) ||
         (declared(v, "mic") && (minor < 16 || !(declared(v, "show") || declared(v, "hold")))) ||

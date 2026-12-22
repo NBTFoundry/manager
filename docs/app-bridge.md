@@ -13,8 +13,8 @@ the push on a running one stops it. Capabilities give an application more: comin
 a status label in the menu, live settings, MOST messages under a signed policy,
 two wired USB gamepads, the decoded iDrive controller and a folder of files.
 
-The current provider is **bridge 1.24 with
-`show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel,someip,dsi,accessory,wifi,spp,tap,capture`**. Applications on the SDK
+The current provider is **bridge 1.25 with
+`show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel,someip,dsi,accessory,wifi,spp,tap,capture,hud`**. Applications on the SDK
 (`NBTFoundry/sdk`) get the application side of every capability.
 
 | Capability | Since | Section |
@@ -43,6 +43,7 @@ The current provider is **bridge 1.24 with
 | `spp` (Bluetooth serial links) | 1.21 | [spp-bridge.md](spp-bridge.md) |
 | `tap` (copies of the car's UDP datagrams and TCP segments) | 1.21 | [tap-bridge.md](tap-bridge.md) |
 | `capture` (copies of iDrive's favourites bar, the panel's bar shown or hidden) | 1.22 with `panel` | [capture-bridge.md](capture-bridge.md) |
+| `hud` (shared cluster and head-up display output) | 1.25, native | [hud-bridge.md](hud-bridge.md) |
 
 What an application declares is shown to the driver as permissions before it
 installs ([permissions.md](permissions.md)).
@@ -129,6 +130,7 @@ how the manager provides each part.
 | Bluetooth serial | phone <-> app | `spp` (1.21): the head unit's SPP links listed and opened on `NBT_SPP_FD=18`, each passed as a descriptor ([spp-bridge.md](spp-bridge.md)) |
 | Traffic copies | car -> app | `tap` (1.21): copies of the UDP datagrams and TCP segments the signed `bridge-tap` policy names, on `NBT_TAP_FD=19` ([tap-bridge.md](tap-bridge.md)) |
 | Favourites bar | car -> app | `capture` (1.22): copies of iDrive's favourites bar and the panel's bar surface shown or hidden, on `NBT_CAPTURE_FD=20` ([capture-bridge.md](capture-bridge.md)) |
+| Cluster and HUD | app ↔ host | `hud` (1.25) on `NBT_HUD_FD=21` ([hud-bridge.md](hud-bridge.md)) |
 | Car data | car -> app | `car-data` (1.6): the iDrive car data named in the signed `bridge-cds` list, one file per name in `NBT_CDS_DIR` (6) |
 | Network | phone -> app | `net` (1.6): the signed `bridge-net` rules let in through the packet filter while it runs; `NBT_NET` (7) |
 | Runner | manager -> app | `runner` (1.7): a payload with the SDK's NBT ABI note runs under the release's `nbt-runner` (8) |

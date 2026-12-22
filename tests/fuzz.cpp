@@ -28,6 +28,7 @@
 #include "nbt/gui/text.hpp"
 #include "nbt/gui/touch_input.hpp"
 #include "nbt/gui/worker_text.hpp"
+#include "nbt/hud_wire.h"
 #include "nbt/lifecycle/transactions.hpp"
 #include "nbt/model/installed_record.hpp"
 #include "nbt/model/language.hpp"
@@ -122,6 +123,7 @@ enum Target {
     TapPolicy,
     TapFrame,
     CaptureWire,
+    HudWire,
     CaptureBand
 };
 
@@ -176,6 +178,7 @@ const TargetName kTargets[] = {{"gamepad-wire", GamepadWire},
                                {"tap-policy", TapPolicy},
                                {"tap-frame", TapFrame},
                                {"capture-wire", CaptureWire},
+                               {"hud-wire", HudWire},
                                {"capture-band", CaptureBand}};
 
 class Mutator {
@@ -603,6 +606,14 @@ std::vector<std::vector<uint8_t>> seeds(Target target) {
         out.push_back(std::vector<uint8_t>(ap, ap + sizeof(ap)));
         break;
     }
+    case HudWire: {
+        nbt_hud_frame f = nbt_hud_make(NBT_HUD_TURN, 1234, 350, 7);
+        strcpy(f.label, "Main Street");
+        const uint8_t *bytes = reinterpret_cast<const uint8_t *>(&f);
+        out.push_back(std::vector<uint8_t>(bytes, bytes + sizeof(f)));
+        break;
+    }
+
     case CaptureWire: {
         const uint8_t bar[] = {1, 2, 1, 0}, copied[] = {1, 0x81, 0, 0};
         out.push_back(std::vector<uint8_t>(bar, bar + sizeof(bar)));
@@ -1176,6 +1187,15 @@ void runOne(Target target, const std::vector<uint8_t> &input, FILE *scratch,
             if (n != static_cast<int>(input.size()) || memcmp(again, &input[0], input.size())) {
                 abort();
             }
+        }
+        break;
+    }
+    case HudWire: {
+        nbt_hud_packet packet;
+        if (!input.empty() && nbt_hud_decode(&input[0], input.size(), 1234, packet) &&
+            (nbt_hud_size(packet.frame) != input.size() ||
+             memcmp(&packet, &input[0], input.size()))) {
+            abort();
         }
         break;
     }

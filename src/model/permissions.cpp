@@ -73,6 +73,7 @@ unsigned nbt_permissions(const nbt_bridge_requirement *bridge) {
     // Copies of what control units send on the car's Ethernet: as MOST reads.
     out |= declares(bridge, "tap") ? NBT_PERM_MOST_READ : 0u;
     // Copies of what iDrive shows in its favourites bar: as car data.
+    out |= declares(bridge, "hud") ? NBT_PERM_MOST_SEND : 0u;
     out |= declares(bridge, "capture") ? NBT_PERM_CAR_DATA : 0u;
     out |= declares(bridge, "diag") ? diagPermissions(bridge->diag) : 0u;
     return out | (declares(bridge, "most") ? mostPermissions(bridge->most) : 0u);

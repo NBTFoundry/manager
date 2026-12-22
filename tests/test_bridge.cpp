@@ -22,6 +22,7 @@
 #include "nbt/process/capture_service.hpp"
 #include "nbt/process/car_link_services.hpp"
 #include "nbt/process/companion_files.hpp"
+#include "nbt/process/hud.hpp"
 #include "nbt/process/wireless_log.hpp"
 #include "nbt/someip_policy.h"
 #include "nbt/someip_wire.h"
@@ -36,6 +37,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -372,7 +374,7 @@ static void cds_net_declarations(void) {
     assert(strstr(text, "new_bridge-cds=driving.gear,sensors.PDCStatus\n"
                         "new_bridge-net=tcp:5277@uap0+wfd0\n"));
     nbt_bridge_current(&provider);
-    assert(provider.versions[0].minor == 24);
+    assert(provider.versions[0].minor == 25);
     assert(!nbt_bridge_check(&need, &provider, NULL, &grant, error, sizeof(error)) &&
            !strcmp(grant.caps, "status,hold,car-data,net"));
     memset(&old, 0, sizeof(old));
@@ -1932,7 +1934,102 @@ static void wireless_log_helpers(void) {
     assert(nbt_firewall_app_find("", "uap0", 5277, &index, &count, &running) == -1);
 }
 
+static void hud_channel() {
+    using nbt::process::Hud;
+    char dir[] = "/tmp/hud-test-XXXXXX";
+    assert(mkdtemp(dir));
+    nbt_bridge_requirement need;
+    char old[] = "bridge=1.24\nbridge-uses=\nbridge-optional=hud\n";
+    char *badInput = old;
+    assert(nbt_bridge_requirement_parse(&badInput, "", &need));
+    char declaration[] = "bridge=1.25\nbridge-uses=\nbridge-optional=hud\n";
+    char *input = declaration;
+    assert(!nbt_bridge_requirement_parse(&input, "", &need));
+    assert(nbt_permissions(&need) == NBT_PERM_MOST_SEND);
+    nbt_app_environment env;
+    memset(&env, 0, sizeof(env));
+    Hud gauges, nav, renderer, legacy;
+    gauges.prepare(dir, "gauges", need, "hud", &env);
+    nav.prepare(dir, "nav", need, "hud", &env);
+    assert(gauges.child() >= 0 && nav.child() >= 0);
+    strcpy(need.uses, "hud");
+    need.optional[0] = 0;
+    strcpy(need.someip, "kombi:b006:0002-0004");
+    renderer.prepare(dir, "renderer", need, "someip,hud", &env);
+    assert(renderer.child() >= 0);
+    nbt_hud_frame drive = nbt_hud_make(NBT_HUD_DRIVE, 1000, 3200, 6);
+    nbt_hud_frame turn = nbt_hud_make(NBT_HUD_TURN, 1000, 200, 7);
+    strcpy(turn.label, "Avenue");
+    nbt_hud_frame features = nbt_hud_make(NBT_HUD_FEATURES, 1000, 0, 7);
+    const auto put = [](Hud &h, const nbt_hud_frame &f) {
+        assert(send(h.child(), &f, sizeof(f), 0) == sizeof(f));
+    };
+    const auto get = [](Hud &h) {
+        nbt_hud_frame f;
+        assert(recv(h.child(), &f, sizeof(f), 0) == sizeof(f));
+        return f;
+    };
+    assert(!nbt_hud_valid(drive, 999) && !nbt_hud_valid(drive, 2201));
+    nbt_hud_frame bad = turn;
+    bad.label[8] = 'x';
+    assert(!nbt_hud_valid(bad, 1000));
+    memset(bad.label, 'x', sizeof(bad.label));
+    assert(!nbt_hud_valid(bad, 1000));
+    put(gauges, drive);
+    put(gauges, bad);
+    put(gauges, nbt_hud_make(NBT_HUD_YIELD, 1000));
+    gauges.poll(1000, true);
+    assert(!get(gauges).detail);
+    put(renderer, features);
+    renderer.poll(1000, true);
+    assert(get(renderer).kind == NBT_HUD_DRIVE);
+    gauges.poll(1200, true);
+    assert(get(gauges).detail == 7);
+    put(nav, turn);
+    nav.poll(1200, true);
+    renderer.poll(1200, true);
+    assert(get(renderer).kind == NBT_HUD_TURN);
+    legacy.prepare(dir, "legacy", need, "someip", &env);
+    legacy.poll(1400, true);
+    renderer.poll(1400, true);
+    assert(get(renderer).kind == NBT_HUD_YIELD);
+    legacy.stop();
+    nav.poll(1600, false);
+    renderer.poll(1600, true);
+    assert(get(renderer).kind == NBT_HUD_DRIVE);
+    put(gauges, nbt_hud_make(NBT_HUD_CLEAR, 1800));
+    gauges.poll(1800, true);
+    renderer.poll(1800, true);
+    assert(get(renderer).kind == NBT_HUD_CLEAR);
+    put(gauges, drive);
+    gauges.poll(2000, true);
+    renderer.poll(2300, true);
+    assert(get(renderer).kind == NBT_HUD_CLEAR);
+    nbt_hud_packet image = nbt_hud_packet();
+    image.frame = nbt_hud_make(NBT_HUD_IMAGE, 2500);
+    memset(image.pixels, 0xab, sizeof(image.pixels));
+    put(renderer, nbt_hud_make(NBT_HUD_FEATURES, 2500, 0, NBT_HUD_MAP));
+    put(nav, image.frame); // truncated map
+    nav.poll(2500, true);
+    renderer.poll(2500, true);
+    assert(get(renderer).kind == NBT_HUD_CLEAR);
+    assert(send(nav.child(), &image, sizeof(image), 0) == sizeof(image));
+    nav.poll(2700, true);
+    renderer.poll(2700, true);
+    nbt_hud_packet copy;
+    assert(recv(renderer.child(), &copy, sizeof(copy), 0) == sizeof(copy));
+    assert(!memcmp(&image, &copy, sizeof(image)));
+    gauges.stop();
+    nav.stop();
+    renderer.stop();
+    char path[128];
+    snprintf(path, sizeof(path), "%s/hud.lock", dir);
+    unlink(path);
+    assert(!rmdir(dir));
+}
+
 int main(void) {
+    hud_channel();
     status_lines();
     companion_declarations_and_files();
     mic_declarations_and_wire();
@@ -1971,12 +2068,12 @@ int main(void) {
     assert(!nbt_bridge_caps_valid(text));
     nbt_bridge_current(&provider);
     assert(provider.count == 1 && provider.versions[0].major == 1 &&
-           provider.versions[0].minor == 24 &&
+           provider.versions[0].minor == 25 &&
            provider.versions[0].oldest == NBT_BRIDGE_OLDEST_MINOR &&
            !strcmp(provider.versions[0].caps, "show,status,live-settings,most,gamepad,controller,"
                                               "files,hold,car-data,net,runner,diag,service,"
                                               "companion,touch,mic,panel,someip,dsi,accessory,wifi,"
-                                              "spp,tap,capture"));
+                                              "spp,tap,capture,hud"));
     /* Bridge 1.7: an application built without the QNX SDP requires runner. */
     memset(&need, 0, sizeof(need));
     need.major = 1;

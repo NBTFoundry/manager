@@ -26,7 +26,8 @@
  *  - `wifi`, `spp` and `tap` (1.21): the application's sockets (the child's
  *    fds 17, 18 and 19) and their services (process/car_link_services.hpp);
  *  - `capture` (1.22): the application's socket (fd 20) and its service
- *    (process/capture_service.hpp), allowed once the panel is granted. */
+ *    (process/capture_service.hpp), allowed once the panel is granted.
+ *  - `hud` (1.25): the shared display socket (fd 21) and host arbitration. */
 
 #include "nbt/app_settings.h"
 #include "nbt/bridge.h"
@@ -39,6 +40,7 @@
 #include "nbt/process/car_link_services.hpp"
 #include "nbt/process/diag_service.hpp"
 #include "nbt/process/dsi_service.hpp"
+#include "nbt/process/hud.hpp"
 #include "nbt/process/someip_service.hpp"
 
 #include <stdint.h>
@@ -94,7 +96,10 @@ public:
     void allowCapture(bool panel) {
         capture_.allow(panel);
     }
-    void poll(uint64_t nowMs, bool ready);
+    int hudFd() const {
+        return hud_.child();
+    }
+    void poll(uint64_t nowMs, bool ready, bool paused = false);
     void stop();
     /* Whether iDrive is held for the application now: its request is `hold` or
      * `peek` and the plugin answered `held` to it (as of the last poll). */
@@ -133,6 +138,7 @@ private:
     SppService spp_;
     TapService tap_;
     CaptureService capture_;
+    Hud hud_;
     char net_[NBT_NET_POLICY_MAX + 1];
     uint64_t requestSequence_, relayMs_, recordMs_, holdSinceMs_;
     nbt_hold_word requestWord_;

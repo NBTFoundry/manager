@@ -22,7 +22,7 @@ any permission: the driver decides.
 | MOST bus | `most` `rx`; `dsi` (what iDrive's services tell); `tap` (copies of traffic on the car's Ethernet) | Uses |
 | clear fault codes | `diag` `clear` | Can |
 | control the car | `diag` `control`: writes, input/output control, routines | Can |
-| send car commands | `most` `tx`; `someip` (requests to control units on the car's Ethernet); `dsi` (requests to iDrive's services) | Can |
+| send car commands | `hud` (shared cluster display), `most` `tx`; `someip` (requests to control units on the car's Ethernet); `dsi` (requests to iDrive's services) | Can |
 | send any car command | `most` `tx:*.*.*`, or a reserved function | Can |
 | (when parked) / (even while driving) | `diag` without / with `drive` | after Can |
 

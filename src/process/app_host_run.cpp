@@ -106,7 +106,7 @@ int AppHostSupervisor::superviseLoop() {
         stallForTests();
 #endif
         channels_.poll(now, ready[0].revents);
-        bridge_.poll(now, child_.ready != 0);
+        bridge_.poll(now, child_.ready != 0, pause_.paused());
         mixerHold_.poll(now);
         heldTouch_.setOwned(bridge_.onScreen());
         channels_.setHeld(bridge_.onScreen());

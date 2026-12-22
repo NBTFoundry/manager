@@ -38,7 +38,7 @@ int signalTarget(pid_t pid, int sig) {
 
 // Copies for the child stay open across exec, as the descriptors NBT-AAD maps.
 int ProcessGroup::duplicatePrivate(int fd, bool closeOnExec) {
-    int copy = fcntl(fd, F_DUPFD, 10);
+    int copy = fcntl(fd, F_DUPFD, kSpawnDescriptorsMax);
     if (copy >= 0 && closeOnExec && fcntl(copy, F_SETFD, FD_CLOEXEC) < 0) {
         closeIfOpen(copy);
     }
@@ -89,13 +89,13 @@ int ProcessGroup::start(nbt_fs *fs, const char *app, nbt_fs_path_kind kind, cons
                         char *const *environment, int statusFd, int mostFd, nbt_process *child,
                         uint64_t nowMs, int gamepadFd, int controllerFd, int holdFd, int diagFd,
                         int companionFd, int touchFd, int micFd, int someipFd, int dsiFd,
-                        int accessoryFd, int wifiFd, int sppFd, int tapFd, int captureFd,
+                        int accessoryFd, int wifiFd, int sppFd, int tapFd, int captureFd, int hudFd,
                         nbt_fs_path_kind leaseKind) {
     const ChildSandbox sandbox = defaultAppSandbox();
     return start(fs, app, kind, slot, environment, statusFd, mostFd, -1,
                  kind == NBT_FS_ACTIVE ? &sandbox : NULL, child, nowMs, gamepadFd, controllerFd,
                  holdFd, diagFd, companionFd, touchFd, micFd, someipFd, dsiFd, accessoryFd, wifiFd,
-                 sppFd, tapFd, captureFd, leaseKind);
+                 sppFd, tapFd, captureFd, hudFd, leaseKind);
 }
 
 int ProcessGroup::start(nbt_fs *fs, const char *app, nbt_fs_path_kind kind, const char *slot,
@@ -103,7 +103,7 @@ int ProcessGroup::start(nbt_fs *fs, const char *app, nbt_fs_path_kind kind, cons
                         const ChildSandbox *sandbox, nbt_process *child, uint64_t nowMs,
                         int gamepadFd, int controllerFd, int holdFd, int diagFd, int companionFd,
                         int touchFd, int micFd, int someipFd, int dsiFd, int accessoryFd,
-                        int wifiFd, int sppFd, int tapFd, int captureFd,
+                        int wifiFd, int sppFd, int tapFd, int captureFd, int hudFd,
                         nbt_fs_path_kind leaseKind) {
     char path[NBT_PATH_MAX];
     char *argv[16];
@@ -113,7 +113,7 @@ int ProcessGroup::start(nbt_fs *fs, const char *app, nbt_fs_path_kind kind, cons
     int readyParent = -1, readyChild = -1;
     MappedChannels channels(statusFd, mostFd, gamepadFd, controllerFd, outputFd, holdFd, diagFd,
                             companionFd, touchFd, micFd, someipFd, dsiFd, accessoryFd, wifiFd,
-                            sppFd, tapFd, captureFd);
+                            sppFd, tapFd, captureFd, hudFd);
     pid_t pid = 0;
     if (!channels.valid() || !child || child->pid > 0 ||
         nbt_fs_path(fs, kind, app, slot, path, sizeof(path))) {
@@ -155,8 +155,8 @@ int ProcessGroup::start(nbt_fs *fs, const char *app, nbt_fs_path_kind kind, cons
     {
         // Standard streams as the caller's (or outputFd), then ready 3, lease 4, status 5,
         // MOST 6, gamepad 7, controller 8, hold 9, diag 10, companion 11, touch 12, mic 13,
-        // SOME/IP 14, DSI 15, accessory 16, Wi-Fi 17, SPP 18, tap 19, capture 20; up to the last
-        // one present.
+        // SOME/IP 14, DSI 15, accessory 16, Wi-Fi 17, SPP 18, tap 19, capture 20, HUD 21; up to the
+        // last one present.
         const int out = channels.output() >= 0 ? channels.output() : 1;
         const int err = channels.output() >= 0 ? channels.output() : 2;
         const int fds[] = {0,
@@ -179,7 +179,8 @@ int ProcessGroup::start(nbt_fs *fs, const char *app, nbt_fs_path_kind kind, cons
                            channels.wifi(),
                            channels.spp(),
                            channels.tap(),
-                           channels.capture()};
+                           channels.capture(),
+                           channels.hud()};
         unsigned count = sizeof(fds) / sizeof(fds[0]);
         while (count > 5 && fds[count - 1] < 0) {
             --count;

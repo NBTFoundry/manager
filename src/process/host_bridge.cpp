@@ -91,6 +91,7 @@ bool HostBridge::prepare(nbt_fs *fs, const char *app, const char *grantCaps,
         return false;
     }
     prepareCarLinks(need, grantCaps, environment);
+    hud_.prepare(dir_, app_, need, grantCaps, environment);
     nbt_net_policy policy;
     if (need.net[0] && nbt_bridge_cap_has(grantCaps, "net") &&
         !nbt_net_policy_parse(need.net, &policy)) {
@@ -211,7 +212,8 @@ void HostBridge::relay(uint64_t now, nbt_hold_word word) {
     relayMs_ = now;
 }
 
-void HostBridge::poll(uint64_t now, bool ready) {
+void HostBridge::poll(uint64_t now, bool ready, bool paused) {
+    hud_.poll(now, ready && !paused);
     if (holdFd_ >= 0 && ready) {
         char line[NBT_HOLD_LINE_MAX + 1];
         uint64_t sequence = 0;
@@ -255,6 +257,7 @@ void HostBridge::poll(uint64_t now, bool ready) {
 }
 
 void HostBridge::stop() {
+    hud_.stop();
     onScreen_ = false;
     if (!app_[0]) {
         return;

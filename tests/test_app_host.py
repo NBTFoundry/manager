@@ -705,7 +705,7 @@ while not stopping:
         self.wait_for(lambda: show_holder(self.host_lock))
         host, application = lock_holder(self.host_lock), lock_holder(self.lease)
         self.assertEqual(show_holder(self.host_lock), host)
-        self.assertIn("bridge=1.24", self.events())
+        self.assertIn("bridge=1.25", self.events())
         self.assertIn("caps=show", self.events())
         # The one application surface, held by this host for its life.
         self.assertIn("surface=1291", self.events())
@@ -2681,6 +2681,26 @@ event("exit")
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: "exit" in self.events())
         self.assertEqual(command("QUIT"), "OK")
+
+    def test_hud_bridge_grants_only_the_channel_and_removes_the_last_frame(self):
+        self.script_app(
+            "import socket, struct\n"
+            "assert os.environ['NBT_HUD_FD'] == '21' and 'NBT_MOST_FD' not in os.environ\n"
+            "c = socket.socket(fileno=21)\n"
+            "while True:\n"
+            "    os.write(3, b'R')\n"
+            "    c.send(struct.pack('<BBBBQI97s', 1, 2, 6, 0, time.monotonic_ns()//1000000, 3200, b''))\n"
+            "    time.sleep(0.1)\n")
+        record = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE2\n")
+        (self.root / "state/test/installed").write_text(
+            record + "bridge=1.25\nbridge-uses=\nbridge-optional=hud\n")
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        slot = self.root / "nbt-bridge1-test.hud"
+        self.wait_for(lambda: slot.exists() and slot.stat().st_size == 113)
+        self.assertEqual(slot.read_bytes()[:4], bytes([1, 2, 6, 0]))
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: not slot.exists())
 
     def test_bridge_122_capture_copies_the_favourites_bar_band(self):
         """Bridge 1.22: `capture` with the panel. COPY hands over a read-only

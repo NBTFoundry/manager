@@ -1350,3 +1350,10 @@ Applications granted `wifi` receive `NBT_WIFI_PHONE_COUNT=0..4` at user launch,
 counting pairings known to support Wi-Fi, without names or identifiers. The count
 is a launch snapshot. Older managers omit it; applications retain their historical
 default then. Listening availability never depends on this count.
+
+### Application HUD output (bridge 1.25)
+
+The host handles the optional native `hud` channel on descriptor 21 and
+arbitrates the shared display. The installed bridge declaration carries the
+capability. The review uses the existing send-car-commands permission.
+See [HUD bridge](docs/hud-bridge.md) for message types, ownership and expiry.

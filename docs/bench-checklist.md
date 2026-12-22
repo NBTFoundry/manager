@@ -505,3 +505,16 @@ from these physical acceptance checks.
 - Android Auto Connection=auto starts on USB with zero Manager Wi-Fi pairings,
   and Wi-Fi Direct with one; explicit choices survive pairing changes. Check after
   restarting Android Auto so its launch snapshot is refreshed.
+
+## Shared HUD (bridge 1.25)
+
+With the vehicle parked, select only the matching renderer profile. Confirm
+no output while off, during a health check, or in Gauges demo mode. Verify
+RPM and gear against the cluster, including P, R and N. Check turns,
+distance updates and UTF-8 road names on compatible profiles. On 6WB test
+a static navigation image and check both orientation and clear. Start
+factory guidance before and during a request, then try a direct cluster
+writer. Verify no competing output or cancellation of the incoming route.
+Pause, disable, stop and kill the client. Check that the last item expires.
+Disconnect the display and stop the renderer. Check that Manager and the
+app remain responsive. Record the firmware, layout and observed latency.
