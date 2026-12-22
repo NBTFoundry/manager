@@ -1064,6 +1064,9 @@ class TransactionTests(unittest.TestCase):
         result = run(CLIENT, "keepalive")
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_idle_list_error_keeps_a_ready_worker_alive(self):
+        result = run(CLIENT, "list-error")
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_worker_channel_stops_promptly_while_busy(self):
         left, right = socket.socketpair()

@@ -30,7 +30,7 @@ static bool readLine(int fd, char *line, size_t size) {
  * prepared Wi-Fi Direct (dev62): with the request on the channel's thread, the
  * UI loop keeps turning and the heartbeat may go on (the launcher stops a GUI
  * silent for 3 s). */
-static int keepAlive() {
+static int keepAlive(bool failIdleList = false) {
     int ends[2];
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, ends)) {
         return 1;
@@ -48,10 +48,13 @@ static int keepAlive() {
             _exit(1);
         }
         // The channel asks for the list when it starts and when idle.
+        bool listed = false;
         while (readLine(ends[1], line, sizeof(line)) && !strcmp(line, "LIST")) {
-            if (write(ends[1], "APPS\t0\n", 7) != 7) {
+            const char *reply = listed && failIdleList ? "ERR list\n" : "APPS\t0\n";
+            if (write(ends[1], reply, strlen(reply)) != static_cast<ssize_t>(strlen(reply))) {
                 _exit(1);
             }
+            listed = true;
         }
         if (strcmp(line, "SESSION wfd0 8080")) {
             _exit(1);
@@ -78,6 +81,17 @@ static int keepAlive() {
                 return 1;
             }
             nanosleep(&tick, NULL);
+        }
+        if (failIdleList) {
+            // Go past the heartbeat deadline while the idle LIST requests fail.
+            for (unsigned i = 0; i < 35; ++i) {
+                nanosleep(&tick, NULL);
+                const nbt::core::Result<uint64_t> now = nbt::core::monotonicMs();
+                if (!now.get() || !channel.alive(now.value())) {
+                    fprintf(stderr, "lost a responsive worker after an idle LIST error\n");
+                    return 1;
+                }
+            }
         }
         nbt::gui::Request request;
         snprintf(request.command, sizeof(request.command), "SESSION wfd0 8080");
@@ -191,6 +205,9 @@ int main(int argc, char **argv) {
     char reply[512];
     if (argc == 2 && !strcmp(argv[1], "keepalive")) {
         return keepAlive();
+    }
+    if (argc == 2 && !strcmp(argv[1], "list-error")) {
+        return keepAlive(true);
     }
     if (argc == 2 && !strcmp(argv[1], "stop")) {
         return stopWhileBusy();

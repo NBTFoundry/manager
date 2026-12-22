@@ -781,10 +781,11 @@ The GUI reads the iDrive controller over MOST ([docs/controller-input.md](docs/c
 
 The manager GUI accepts `--ready-fd`, `--lease-fd` and `--worker-fd` from the
 launcher. It holds the lease and emits a heartbeat only after the worker
-handshake and a successful `LIST` request, repeating the request before each
-heartbeat. It never starts or restarts a worker: when the channel fails (no
-reply, a malformed reply, end of file) it closes it and exits with status 1, and
-the launcher stops the worker and restarts both. It also exits when the readiness
+handshake and a successful `LIST` request. It repeats `LIST` while the channel
+is idle. Once ready, a worker's `ERR list` reply to that idle check still
+counts as a response for the heartbeat. The GUI exits with status 1 if the
+worker stops responding, sends a malformed reply or closes the channel. The
+launcher stops the worker and restarts both. The GUI also exits when the readiness
 pipe closes. The ordinary unsupervised preview closes after 15
 seconds; the supervised preview currently closes after 45 seconds.
 

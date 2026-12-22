@@ -269,15 +269,21 @@ bool WorkerChannel::ping(uint64_t nowMs, bool &cancelled) {
         connected_ = false;
         return false;
     }
-    const bool ok = status.ok() && !strncmp(reply, "APPS\t", 5);
+    const bool listed = status.ok() && !strncmp(reply, "APPS\t", 5);
+    bool ok;
+    {
+        core::LockGuard guard(mutex_);
+        // A list error from an already healthy worker is a valid reply.
+        // Startup still needs a successful list before it can report ready.
+        ok = listed || (answered_ && status.ok() && !strcmp(reply, "ERR list"));
+        connected_ = ok;
+        if (ok) {
+            lastOkMs_ = nowOr(nowMs);
+            answered_ = true;
+        }
+    }
     if (!ok) {
         client_.terminate();
-    }
-    core::LockGuard guard(mutex_);
-    connected_ = ok;
-    if (ok) {
-        lastOkMs_ = nowOr(nowMs);
-        answered_ = true;
     }
     return ok;
 }
