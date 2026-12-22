@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/qnx_screen.h"
+#include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -35,6 +36,30 @@ static void trace(const char *event) {
     }
     fprintf(file, "%s\n", event);
     fclose(file);
+}
+
+/* A call that does not come back, once: NBT_FAKE_SCREEN_STALL names a file holding
+ * "post 4.0" or "destroy 4.0" (the call and its seconds), taken by the call. A
+ * signal does not end it, as in a server that is not answering. */
+static void stall(const char *call) {
+    const char *path = getenv("NBT_FAKE_SCREEN_STALL");
+    FILE *file;
+    char name[16];
+    double seconds = 0;
+    int fields;
+    struct timespec left;
+    if (!path || !(file = fopen(path, "r"))) {
+        return;
+    }
+    fields = fscanf(file, "%15s %lf", name, &seconds);
+    fclose(file);
+    if (fields != 2 || strcmp(name, call) || remove(path)) {
+        return;
+    }
+    left.tv_sec = (time_t)seconds;
+    left.tv_nsec = (long)((seconds - (double)left.tv_sec) * 1e9);
+    while (nanosleep(&left, &left) && errno == EINTR) {
+    }
 }
 
 static FakeScreenSlot *slotFromContext(nbt_screen_context c) {
@@ -116,6 +141,7 @@ int screen_create_window(nbt_screen_window *p, nbt_screen_context c) {
 
 int screen_destroy_window(nbt_screen_window p) {
     FakeScreenSlot *s = slotFromWindow(p);
+    stall("destroy");
     trace("destroy-window");
     if (!s) {
         return -1;
@@ -234,6 +260,7 @@ int screen_post_window(nbt_screen_window w, nbt_screen_buffer b, int n, const in
         r[1] < 0 || r[2] <= 0 || r[3] <= 0 || r[0] + r[2] > s->width || r[1] + r[3] > s->height) {
         return -1;
     }
+    stall("post");
     pixels = s->pixels[index];
     s->front = index;
     s->posted = 1;

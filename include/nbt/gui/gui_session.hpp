@@ -67,7 +67,8 @@ public:
     }
     /* The step a status-1 exit failed at (`start.worker`, `run.frame`,
      * `main.lock`, ...): closeSession() writes `closing.done (<step>)` as the
-     * last stage, which a crash report keeps. The first one counts. */
+     * last stage, which a crash report keeps. The first one counts. A GUI
+     * told to stop names the step the signal found it in instead (guiStoppedIn()). */
     void noteFailure(const char *step);
     /* The GUI ended for an approved manager update (NBT_MANAGER_GUI_EXIT_UPDATE). */
     bool updating() const {

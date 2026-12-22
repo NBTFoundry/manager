@@ -1108,9 +1108,21 @@ application's locks are released, so it no longer counts as running, the host
 runs `sloginfo` for at most 10 s and keeps the newest 8 lines that tell of a
 fault (the dumper's `run fault pid`, the process manager's `terminated SIG`),
 from any process, since a guest's pid is not the host's to know. The
-manager's own report holds the GUI's crash record (`manager/crash.gui`) and,
+manager's own report holds the GUI's crash record (`manager/crash.gui`), the
+last stage the GUI reached (`[manager] stage: <stage>`, with the launcher's
+fault after it: `(heartbeat)`, `(lease)`, `(not-ready)`, `(protocol)`) and,
 while the debug log is on, its newest 16 KiB. Every report is a regular file
 of mode 0600; failures to write one go to the debug log and stop nothing.
+
+The stage is read once the GUI has ended. After a lost heartbeat the launcher
+stops the GUI first, so one that was only held up closes and leaves
+`closing.done (<step>) (heartbeat)`: `<step>` is where the stop found it
+(`run.frame`, `run.volume`, `closing.screen`, ...; `run.wait`: waiting for
+input, so it had just come back or the launcher was late). A bare
+`closing.done (heartbeat)` is a GUI that had closed and did not exit. Any other
+stage is where a GUI that never came back was killed. In a report that ends
+`exited with status 1`, `<step>` is the step that failed. Managers up to 0.51.1
+left the bare form in every case.
 
 `POST /v1/crashes` reads only the headers (the first 1024 bytes of each
 report); `time`, `version` and `ended` are printable ASCII without tabs, at

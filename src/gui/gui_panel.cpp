@@ -7,6 +7,7 @@
 #include "nbt/capture/protocol.h"
 #include "nbt/display/layer_manager.hpp"
 #include "nbt/gui/gui_session.hpp"
+#include "nbt/gui/gui_stage.hpp"
 #include "nbt/gui/hmi_hold.hpp"
 #include "nbt/log.h"
 #include "nbt/most_input.h"
@@ -45,12 +46,15 @@ void GuiSession::serviceHeldApp(bool &shouldExit) {
 }
 
 int GuiSession::servicePanel(bool &shouldExit) {
+    guiStep("run.panel");
     serviceHeldApp(shouldExit);
     if (shouldExit) {
         return 0;
     }
     const display::Placement::State state = panel_.service(nowMs_);
+    guiStep("run.volume");
     volumeOsd_.service(nowMs_, panel_);
+    guiStep("run.panel");
     const bool failed = state == display::Placement::Failed;
     const bool lost = failed || state == display::Placement::Lost;
     const bool panelConfirmed =

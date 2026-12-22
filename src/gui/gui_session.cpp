@@ -6,6 +6,7 @@
 #include "nbt/core/system.hpp"
 #include "nbt/display/layer_manager.hpp"
 #include "nbt/display/wal.hpp"
+#include "nbt/gui/gui_stage.hpp"
 #include "nbt/gui/selftest_ui.hpp"
 #include "nbt/gui/shortcut_ui.hpp"
 #include "nbt/gui/ui_renderer.hpp"
@@ -165,6 +166,7 @@ int GuiSession::stepWorkerAndUi() {
         noteFailure("run.worker");
         return -1;
     }
+    guiStep("run.input");
     const bool live = panel_.onPanel(display::kManagerSurface);
     if (!live) {
         ui_.holding = 0;
@@ -190,6 +192,7 @@ int GuiSession::stepWorkerAndUi() {
     serviceTouch();
     shortcutStartPoll(ui_, nowMs_);
     selfTestStartPoll(ui_, nowMs_);
+    guiStep("run.screen");
     gatherStatus(ui_, captureWatch_, gamepad_, inputFd_ >= 0);
     language_.poll(ui_, nowMs_);
     theme_.poll(nowMs_);
@@ -213,6 +216,7 @@ int GuiSession::stepWorkerAndUi() {
         ui_.launching[0] = 0; // its picture has the panel: the list when the manager shows again
     }
     if ((!hidden_ || startShown()) && view_ != shown_ && pacer_.due(nowMs_)) {
+        guiStep("run.frame");
         if (drawFrame(view_)) {
             noteFailure("run.frame");
             return -1;
@@ -242,6 +246,7 @@ int GuiSession::run(int inputFd, const volatile sig_atomic_t &stopping) {
         // Each way out on an error says which (car, 0.10.0: a bare "exit (error)").
         const core::Result<uint64_t> now = core::monotonicMs();
         errno = 0;
+        guiStep("run.liveness");
         if (!now.get() || !plugin_.beat(now.value())) {
             nbt_logf("GUI loop: %s (errno %d)", now.get() ? "liveness not written" : "no clock",
                      errno);
@@ -250,6 +255,7 @@ int GuiSession::run(int inputFd, const volatile sig_atomic_t &stopping) {
         nowMs_ = now.value();
         bool shouldExit = false;
         errno = 0;
+        guiStep("run.signal"); // the steps below name themselves
         // The step names what failed in the crash record (closeSession()).
         const char *failed = pollHoldSignal(shouldExit)                  ? "run.signal"
                              : (!shouldExit && servicePanel(shouldExit)) ? "run.panel"
@@ -275,10 +281,12 @@ int GuiSession::run(int inputFd, const volatile sig_atomic_t &stopping) {
             break;
         }
         errno = 0;
+        guiStep("run.ready");
         if (sendReadyHeartbeat()) {
             nbt_logf("GUI loop: heartbeat not written (errno %d)", errno);
             return failRun("run.ready");
         }
+        guiStep("run.wait");
         if (waitInput()) {
             nbt_logf("GUI loop: wait failed (errno %d)", errno);
             return failRun("run.wait");
@@ -286,43 +294,6 @@ int GuiSession::run(int inputFd, const volatile sig_atomic_t &stopping) {
     }
     exitReason_ = stopping ? "signal" : (ui_.wantsExit() ? "closed by the user" : exitReason_);
     return finishRun(0);
-}
-
-void GuiSession::closeSession() {
-    if (closed_) {
-        return;
-    }
-    closed_ = true;
-    closing_ = true;
-    refreshShutdownHeartbeat();
-    endTouch();
-    setStage("closing.gamepad");
-    (void)gamepad_.stop(500);
-    refreshShutdownHeartbeat();
-    capture_.setOff();
-    ui_.clearSecrets();
-    if (inputFd_ >= 0) {
-        close(inputFd_);
-        inputFd_ = -1;
-    }
-    setStage("closing.panel");
-    panel_.clear();
-    display::setWaitHook(NULL, NULL);
-    setStage("closing.screen");
-    volumeOsd_.stop();
-    screen_.close();
-    refreshShutdownHeartbeat();
-    setStage("closing.worker");
-    channel_.stop();
-    client_.close();
-    // A status-1 exit says which step failed (crash-intake #32: "closing.done"
-    // alone could be any of them; the phone's scrub keeps this line).
-    char done[40];
-    if (failedAt_ && snprintf(done, sizeof(done), "closing.done (%s)", failedAt_) > 0) {
-        setStage(done);
-    } else {
-        setStage("closing.done");
-    }
 }
 
 } // namespace gui

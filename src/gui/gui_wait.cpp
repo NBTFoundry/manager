@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
-/* The GUI session's heartbeats and its wait between loop turns. */
+/* The GUI session's heartbeats, its wait between loop turns and its end. */
 #include "nbt/gui/gui_session.hpp"
 
 #include "nbt/core/system.hpp"
+#include "nbt/display/layer_manager.hpp"
 #include "nbt/gui/gui_stage.hpp"
+#include "nbt/log.h"
 
 #include <errno.h>
+#include <stdio.h>
 #include <sys/select.h>
 #include <unistd.h>
 
@@ -29,6 +32,7 @@ int GuiSession::sendReadyHeartbeat() {
 }
 
 void GuiSession::setStage(const char *stage) {
+    guiStep(stage);
     guiStageWrite(config_.root, getpid(), stage);
 }
 
@@ -65,6 +69,52 @@ int GuiSession::finishRun(int result) {
     setStage("closing.input");
     refreshShutdownHeartbeat();
     return result;
+}
+
+void GuiSession::closeSession() {
+    if (closed_) {
+        return;
+    }
+    closed_ = true;
+    closing_ = true;
+    refreshShutdownHeartbeat();
+    endTouch();
+    setStage("closing.gamepad");
+    (void)gamepad_.stop(500);
+    refreshShutdownHeartbeat();
+    capture_.setOff();
+    ui_.clearSecrets();
+    if (inputFd_ >= 0) {
+        close(inputFd_);
+        inputFd_ = -1;
+    }
+    setStage("closing.panel");
+    panel_.clear();
+    display::setWaitHook(NULL, NULL);
+    setStage("closing.screen");
+    volumeOsd_.stop();
+    screen_.close();
+    refreshShutdownHeartbeat();
+    setStage("closing.worker");
+    channel_.stop();
+    client_.close();
+    // A status-1 exit says which step failed (crash-intake #32: "closing.done"
+    // alone could be any of them; the phone's scrub keeps this line). A stop says
+    // where it found the GUI: the launcher reads the stage after it stopped a GUI
+    // whose heartbeat was lost, and one that had come back and closed left a bare
+    // "closing.done" whatever had held it up (crash-intake #46).
+    const char *stopped = guiStoppedIn();
+    const char *step = stopped ? stopped : failedAt_;
+    if (stopped) {
+        nbt_logf("told to stop in %s", stopped);
+    }
+    char done[40];
+    if (step && snprintf(done, sizeof(done), "closing.done (%s)", step) > 0) {
+        guiStageWrite(config_.root, getpid(), done);
+        guiStep("closing.done");
+    } else {
+        setStage("closing.done");
+    }
 }
 
 void GuiSession::beatWhileWaiting(void *session) {

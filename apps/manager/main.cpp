@@ -7,6 +7,7 @@
 #include "nbt/fs.h"
 #include "nbt/gui/car_language.hpp"
 #include "nbt/gui/gui_session.hpp"
+#include "nbt/gui/gui_stage.hpp"
 #include "nbt/gui/hmi_hold.hpp"
 #include "nbt/gui/update_lease.hpp"
 #include "nbt/log.h"
@@ -35,8 +36,8 @@
 #define SESSION_PORT 8080u
 
 static volatile sig_atomic_t stopping;
-static void on_signal(int number) {
-    (void)number;
+static void on_signal(int) {
+    nbt::gui::guiStopped();
     stopping = 1;
 }
 

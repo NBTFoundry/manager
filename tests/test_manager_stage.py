@@ -1476,6 +1476,48 @@ else:
                 process.send_signal(signal.SIGTERM)
                 process.wait(timeout=10)
 
+    def held_up_gui_report(self, call, signal_word):
+        """The crash report of the real GUI held up 4 s in one Screen call (`post`,
+        `destroy`) after the plugin's `signal_word`: over the launcher's 3 s, then
+        ending by itself within the 5 s its stop allows."""
+        from fake_hold import FakeHold
+        from test_layer_manager import fake_layer_manager
+        self.baseline()
+        debug = self.root / "manager/debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        stall = Path(self.tmp.name) / "screen-stall"
+        hold = FakeHold(self.tmp.name)
+        env = dict(os.environ, NBT_TEST_MANAGER_ROOT=str(self.root), NBT_TEST_MANAGER_GUI=str(GUI),
+                   NBT_TEST_MANAGER_WORKER=str(self.worker(True)), NBT_FAKE_SCREEN_STALL=str(stall),
+                   **hold.env, **fake_layer_manager(self.tmp.name, bound_after=1))
+        process = subprocess.Popen([LAUNCHER, "--open"], env=env, stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL)
+        report = self.root / "state/manager/crash.0"
+        try:
+            self.wait_for(lambda: "GUI ready after" in debug.read_text())
+            stall.write_text(call + " 4.0")
+            hold.send(signal_word)
+            self.wait_for(report.exists, timeout=15)
+            self.wait_for(lambda: debug.read_text().count("GUI ready after") == 2)  # started again
+        finally:
+            process.send_signal(signal.SIGTERM)
+            process.wait(timeout=15)
+        text = report.read_text()
+        self.assertIn("Ended: manager GUI heartbeat or lease lost", text.splitlines())
+        self.assertIn("exit (", text)  # it ended by itself, not killed
+        return [line for line in text.splitlines() if line.startswith("[manager] stage:")]
+
+    # crash-intake #46: the launcher stops a GUI whose heartbeat is lost before it reads
+    # the stage, so a GUI that came back and closed left a bare "closing.done".
+    def test_heartbeat_lost_in_the_loop_names_the_step_the_gui_was_in(self):
+        self.assertEqual(self.held_up_gui_report("post", "show"),
+                         ["[manager] stage: closing.done (run.signal) (heartbeat)"])
+
+    def test_heartbeat_lost_while_closing_names_the_step_the_gui_was_in(self):
+        self.assertEqual(self.held_up_gui_report("destroy", "aside"),
+                         ["[manager] stage: closing.done (closing.screen) (heartbeat)"])
+
 
 if __name__ == "__main__":
     unittest.main()

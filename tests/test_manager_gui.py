@@ -796,8 +796,10 @@ while True:
             process.terminate()
             self.assertEqual(process.wait(timeout=4), 0)
             self.assertLess(time.monotonic() - started, 1.5)
-            self.assertEqual((self.root / "gui-stage").read_text(),
-                             f"{process.pid} closing.done\n")
+            # A stop names the step it found the GUI in (crash-intake #46): waiting,
+            # or one of the loop's short steps.
+            self.assertRegex((self.root / "gui-stage").read_text(),
+                             rf"^{process.pid} closing\.done \(run\.[a-z]+\)\n$")
         finally:
             for fd in (reader, writer, lease):
                 if fd >= 0:
