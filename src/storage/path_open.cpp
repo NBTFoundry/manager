@@ -62,8 +62,7 @@ int SafePathOpen::checkOwnedDir(dev_t device, uid_t owner, ino_t rootInode, cons
     return 0;
 }
 
-int SafePathOpen::checkOwnedFile(dev_t device, uid_t owner, const char *path) {
-    struct stat st;
+static int ownedFile(dev_t device, uid_t owner, const char *path, struct stat &st) {
     if (lstat(path, &st)) {
         return -1;
     }
@@ -73,6 +72,11 @@ int SafePathOpen::checkOwnedFile(dev_t device, uid_t owner, const char *path) {
         return -1;
     }
     return 0;
+}
+
+int SafePathOpen::checkOwnedFile(dev_t device, uid_t owner, const char *path) {
+    struct stat st;
+    return ownedFile(device, owner, path, st);
 }
 
 int SafePathOpen::openOwnedFile(dev_t device, uid_t owner, const char *path, int flags,
@@ -86,8 +90,8 @@ int SafePathOpen::openOwnedFile(dev_t device, uid_t owner, const char *path, int
     if (fd < 0) {
         return -1;
     }
-    if (fcntl(fd, F_SETFD, FD_CLOEXEC) || checkOwnedFile(device, owner, path) ||
-        lstat(path, &before) || fstat(fd, &after)) {
+    if (fcntl(fd, F_SETFD, FD_CLOEXEC) || ownedFile(device, owner, path, before) ||
+        fstat(fd, &after)) {
         const int saved = errno;
         close(fd);
         errno = saved ? saved : EPERM;

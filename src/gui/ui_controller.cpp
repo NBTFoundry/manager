@@ -62,6 +62,7 @@ void UiController::go(Screen nextScreen) {
         stopNote[0] = 0;
     }
     screen = nextScreen;
+    appIconsRefresh();
     ++viewSerial;
     focus = 0;
     holding = 0;

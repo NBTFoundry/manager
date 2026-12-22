@@ -16,7 +16,7 @@ namespace worker {
  * (a new application, a new permission, NBT Manager) is reviewed as always.
  * It ends with its last package, after ten minutes, when the driver refuses a
  * package or when another phone sends one. */
-static const unsigned kUpdateRunMax = 16;        // as many as applications
+static const unsigned kUpdateRunMax = 16;        // more: each reviewed
 static const uint64_t kUpdateRunMs = 10 * 60000; // from its announcement
 
 struct UpdateRun {

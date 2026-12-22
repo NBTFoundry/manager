@@ -41,6 +41,7 @@ int UiController::reply(const char *replyText, uint64_t nowMs) {
         if (ReplyParser::parseApps(*this, replyText)) {
             break;
         }
+        appIconsRefresh();
         appMenu.reconcile(*this);
         queued = R_RUNNING;
         if (startAfterList && !strcmp(launching, target)) { // Open on an install's result

@@ -3,6 +3,7 @@ import fcntl
 import hashlib
 import os
 from pathlib import Path
+import shutil
 import socket
 import stat
 import subprocess
@@ -331,6 +332,24 @@ class AppUninstallTests(AppFixture):
             fcntl.lockf(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
             self.assertEqual(self.commands("REMOVE test"), ["OK"])
         self.assertEqual(self.app_paths(), [])
+
+    def test_more_applications_than_are_listed(self):
+        # 16 was the limit once: with 17 installed LIST failed and the manager closed at every start.
+        self.assertEqual(self.provision().returncode, 0)
+        for i in range(70):
+            name = f"copy-{i:02}"
+            for part in ("trust/apps/{}.conf", "apps/{}", "state/{}", "data/{}"):
+                source, copy = self.root / part.format("test"), self.root / part.format(name)
+                (shutil.copytree if source.is_dir() else shutil.copy2)(source, copy)
+            if i == 62:  # with "test": 64
+                self.assertEqual(self.commands("LIST")[0].split("\t")[1:],
+                                 ["64", *(f"copy-{j:02}" for j in range(63)), "test"])
+        # More, as an operator could provision: the first by name, and one can go.
+        reply = self.commands("LIST", "REMOVE copy-10", "LIST", "RUNNING")
+        self.assertEqual(reply[0].split("\t")[1:], ["64", *(f"copy-{j:02}" for j in range(64))])
+        self.assertEqual(reply[1], "OK")
+        self.assertEqual(reply[2].split("\t")[1:], ["64", *(f"copy-{j:02}" for j in range(65) if j != 10)])
+        self.assertEqual(reply[3], "RUNNING\t0")
 
     def test_an_interrupted_uninstall_completes_when_run_again(self):
         self.assertEqual(self.provision().returncode, 0)

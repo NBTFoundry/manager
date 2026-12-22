@@ -5,6 +5,7 @@
 #define NBT_GUI_UI_VIEW_HPP
 
 #include "nbt/bridge.h"
+#include "nbt/fs.h"
 
 #include <stddef.h>
 
@@ -23,7 +24,7 @@ static const size_t kItemTextMax =
 /* Display columns of a line before a long reason wraps (ViewBuilder). */
 static const size_t kWrapColumns = 52;
 static const size_t kLines = 6;
-static const size_t kAppsMax = 16;
+static const size_t kAppsMax = NBT_APP_LIST_MAX;
 static const size_t kItems = kAppsMax + 3;
 static const size_t kModalItems = 2;
 static const size_t kValueMax = 95; // what a row says at its right end

@@ -80,18 +80,19 @@ bool presentationDigest(nbt_fs *fs, const char *app, unsigned char (&hash)[32]) 
     hex[64] = 0;
     return !nbt_hex_decode(hex, hash, 32);
 }
-bool installedPresentation(nbt_fs *fs, const char *app, package::Presentation &out) {
-    out = package::Presentation();
+void installedName(nbt_fs *fs, const char *app, char (&out)[65]) {
+    out[0] = 0;
     core::UniqueFd label(nbt_fs_open(fs, NBT_FS_APP_NAME, app, NULL, NBT_FS_READ));
     std::vector<uint8_t> text;
     if (readFile(label.get(), text, 65)) {
-        (void)name(text.data(), text.size(), out.name);
+        (void)name(text.data(), text.size(), out);
     }
+}
+void installedIcon(nbt_fs *fs, const char *app, std::vector<uint8_t> &out) {
     core::UniqueFd icon(nbt_fs_open(fs, NBT_FS_APP_ICON, app, NULL, NBT_FS_READ));
-    if (!readFile(icon.get(), out.icon, package::kIconMax)) {
-        out.icon.clear();
+    if (!readFile(icon.get(), out, package::kIconMax)) {
+        out.clear();
     }
-    return out.name[0] || !out.icon.empty();
 }
 } // namespace storage
 } // namespace nbt

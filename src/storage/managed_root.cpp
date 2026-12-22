@@ -276,15 +276,19 @@ int nbt_fs_list_apps(nbt_fs *fs, char names[NBT_APP_LIST_MAX][NBT_APP_NAME_MAX +
             nbt_app_bundled(name)) {
             continue;
         }
-        const int fd = nbt_fs_open(fs, NBT_FS_PROFILE, name, NULL, NBT_FS_READ);
-        if (fd < 0) {
+        // Its file as an open would check it, without the open: asked every second.
+        char profile[NBT_PATH_MAX];
+        if (nbt_fs_path(fs, NBT_FS_PROFILE, name, NULL, profile, sizeof(profile)) ||
+            nbt::storage::SafePathOpen::safeExisting(fs, profile)) {
             result = -1;
             goto done;
         }
-        close(fd);
+        errno = 0;
         if (count == NBT_APP_LIST_MAX) {
-            errno = ENOSPC;
-            goto done;
+            if (strcmp(names[count - 1], name) < 0) {
+                continue;
+            }
+            --count; // the last by name makes room
         }
         int i = count;
         for (; i > 0 && strcmp(names[i - 1], name) > 0; --i) {
@@ -292,7 +296,6 @@ int nbt_fs_list_apps(nbt_fs *fs, char names[NBT_APP_LIST_MAX][NBT_APP_NAME_MAX +
         }
         memcpy(names[i], name, strlen(name) + 1);
         ++count;
-        errno = 0;
     }
     if (!errno) {
         result = count;

@@ -30,7 +30,21 @@ void closeOwned(int &fd) {
     }
 }
 
+// One more application than are listed would be out of reach: not listed, not uninstalled.
+bool roomForNew(TaskContext &c) {
+    char names[NBT_APP_LIST_MAX][NBT_APP_NAME_MAX + 1];
+    if (nbt_fs_list_apps(c.fs, names) < NBT_APP_LIST_MAX) {
+        return true;
+    }
+    snprintf(c.error, sizeof(c.error), "%d applications are installed: uninstall one first",
+             NBT_APP_LIST_MAX);
+    return false;
+}
+
 int verifyNew(TaskContext &c) {
+    if (!roomForNew(c)) {
+        return -1;
+    }
     nbt_bridge_provider provider;
     nbt_bridge_current(&provider);
     closeOwned(c.keyFd);
@@ -52,6 +66,9 @@ int verifyNew(TaskContext &c) {
 }
 
 int installNew(TaskContext &c) {
+    if (!roomForNew(c)) { // a batch verified its packages before it installed any
+        return -1;
+    }
     // What an uninstall or a first install cut short left of it goes first.
     if (nbt_fs_app_present(c.fs, c.app) == 1 && nbt_app_remove(c.fs, c.app) != NBT_APP_REMOVED) {
         snprintf(c.error, sizeof(c.error), "an earlier copy cannot be removed");

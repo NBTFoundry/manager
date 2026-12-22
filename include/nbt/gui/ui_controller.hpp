@@ -24,7 +24,7 @@
 namespace nbt {
 namespace gui {
 
-static const size_t kReplyMax = 2048;
+static const size_t kReplyMax = 4096;
 static const size_t kCommandMax = 192; // SHORTCUTS SET with three 48-character ids
 static const unsigned kPollMs = 1000;
 static const unsigned kDeferMs = 3000;       // a press kept while a poll is answered

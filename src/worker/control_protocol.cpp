@@ -211,7 +211,7 @@ core::Status IpcDispatcher::handleUnblock(const char *app) {
 
 core::Status IpcDispatcher::handleList() {
     char names[NBT_APP_LIST_MAX][NBT_APP_NAME_MAX + 1];
-    char list[1024];
+    char list[4096]; // the GUI's kReplyMax
     const int count = nbt_fs_list_apps(root_.legacy(), names);
     if (count < 0) {
         return control_.respond("ERR list\n");
@@ -241,7 +241,7 @@ core::Status IpcDispatcher::handleList() {
 // The applications whose service runs (docs/service-bridge.md), as RUNNING names them.
 core::Status IpcDispatcher::handleServices() {
     char names[NBT_APP_LIST_MAX][NBT_APP_NAME_MAX + 1];
-    char list[1024];
+    char list[4096]; // the GUI's kReplyMax
     const int count = nbt_fs_list_apps(root_.legacy(), names);
     if (count < 0) {
         return control_.respond("ERR list\n");
@@ -272,7 +272,7 @@ core::Status IpcDispatcher::handleServices() {
 core::Status IpcDispatcher::handleRunning(char *cursor) {
     // The manager's own applications too, while a self test runs them (nbt/bundled.h).
     char names[NBT_APP_LIST_MAX + NBT_BUNDLED_COUNT][NBT_APP_NAME_MAX + 1];
-    char list[2048];
+    char list[4096];
     const bool withStatus = cursor != NULL;
     const int count = nbt_fs_list_apps(root_.legacy(), names);
     int runningCount = 0;
@@ -298,7 +298,9 @@ core::Status IpcDispatcher::handleRunning(char *cursor) {
     size_t used = static_cast<size_t>(length);
     for (int i = 0; i < runningCount; ++i) {
         char appStatus[NBT_BRIDGE_STATUS_MAX + 1] = "";
-        if (withStatus) {
+        // Statuses while they leave room for the names after them.
+        const size_t rest = static_cast<size_t>(runningCount - i) * (NBT_APP_NAME_MAX + 2);
+        if (withStatus && used + NBT_BRIDGE_STATUS_MAX + 1 + rest < sizeof(list)) {
             (void)nbt_app_host_status(root_.legacy(), names[i], appStatus);
         }
         length = snprintf(list + used, sizeof(list) - used, "\t%s%s%s", names[i],

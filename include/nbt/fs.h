@@ -8,7 +8,9 @@
 #include <sys/types.h>
 
 #define NBT_PATH_MAX 1024
-#define NBT_APP_LIST_MAX 16
+/* The applications listed: more are not installed (worker_tasks.cpp). LIST with the longest names
+ * fits the GUI's kReplyMax. */
+#define NBT_APP_LIST_MAX 64
 #define NBT_APP_NAME_MAX 48
 
 typedef struct {
@@ -399,6 +401,8 @@ int nbt_fs_manager_operation_lock(nbt_fs *fs);
 int nbt_fs_manager_operation_parent(nbt_fs *fs);
 /* The installed applications (their profiles), sorted, without the manager's
  * own (nbt/bundled.h). */
+/* Sorted by name; of more than NBT_APP_LIST_MAX, the first ones: a manager that still opens can
+ * uninstall. The count, or -1. */
 int nbt_fs_list_apps(nbt_fs *fs, char names[NBT_APP_LIST_MAX][NBT_APP_NAME_MAX + 1]);
 
 #endif

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/worker/phone_routes.hpp"
 #include "nbt/app_settings.h"
+#include "nbt/log.h"
 #include "nbt/manager_refresh.h"
 #include "nbt/manager_store.h"
 #include "nbt/package.h"
@@ -14,31 +15,47 @@
 #include <string.h>
 namespace nbt {
 namespace worker {
+namespace {
+const size_t kPhoneReplyMax = 4096; // PROTOCOL.md: what a phone takes
+}
 int phoneApplications(Worker &worker, core::Span<char> out) {
     char names[NBT_APP_LIST_MAX][NBT_APP_NAME_MAX + 1];
     const int count = nbt_fs_list_apps(worker.root().legacy(), names);
     if (count < 0) {
         return 503;
     }
-    int n = snprintf(out.data(), out.size(), "APPS\t%d\n", count);
-    if (n < 0 || static_cast<size_t>(n) >= out.size()) {
-        return 500;
-    }
-    size_t used = static_cast<size_t>(n);
-    for (int i = 0; i < count; ++i) {
+    // The rows first, behind room for the head: as many as the reply holds (4096 bytes: 64 of
+    // the usual length), so a long list is cut short and never a failure.
+    char row[NBT_APP_NAME_MAX + NBT_VERSION_MAX + 32], head[16];
+    const size_t room = out.size() < kPhoneReplyMax ? out.size() : kPhoneReplyMax;
+    size_t used = 0;
+    int listed = 0;
+    for (; listed < count; ++listed) {
         nbt_installed installed;
-        core::Result<bool> running = worker.running(names[i]);
-        if (!running.ok() || nbt_tx_installed(worker.root().legacy(), names[i], &installed)) {
+        core::Result<bool> running = worker.running(names[listed]);
+        if (!running.ok() || nbt_tx_installed(worker.root().legacy(), names[listed], &installed)) {
             return 503;
         }
-        n = snprintf(out.data() + used, out.size() - used, "%s\t%s\t%llu\t%d\n", names[i],
-                     installed.version, static_cast<unsigned long long>(installed.sequence),
-                     running.value() ? 1 : 0);
-        if (n < 0 || static_cast<size_t>(n) >= out.size() - used) {
+        const int n =
+            snprintf(row, sizeof(row), "%s\t%s\t%llu\t%d\n", names[listed], installed.version,
+                     static_cast<unsigned long long>(installed.sequence), running.value() ? 1 : 0);
+        if (n < 0 || static_cast<size_t>(n) >= sizeof(row)) {
             return 500;
         }
+        if (sizeof(head) + used + static_cast<size_t>(n) > room) {
+            nbt_logf("phone: %d of %d applications fit its list", listed, count);
+            break;
+        }
+        memcpy(out.data() + sizeof(head) + used, row, static_cast<size_t>(n));
         used += static_cast<size_t>(n);
     }
+    const int n = snprintf(head, sizeof(head), "APPS\t%d\n", listed);
+    if (n < 0 || static_cast<size_t>(n) >= sizeof(head) || sizeof(head) + used >= out.size()) {
+        return 500;
+    }
+    memcpy(out.data(), head, static_cast<size_t>(n));
+    memmove(out.data() + n, out.data() + sizeof(head), used);
+    out.data()[static_cast<size_t>(n) + used] = 0;
     return 200;
 }
 int phoneAutostart(Worker &worker, const char *body, core::Span<char> out) {

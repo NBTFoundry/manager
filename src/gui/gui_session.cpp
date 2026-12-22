@@ -6,6 +6,7 @@
 #include "nbt/core/system.hpp"
 #include "nbt/display/layer_manager.hpp"
 #include "nbt/display/wal.hpp"
+#include "nbt/gui/app_icons.hpp"
 #include "nbt/gui/gui_stage.hpp"
 #include "nbt/gui/selftest_ui.hpp"
 #include "nbt/gui/shortcut_ui.hpp"
@@ -22,7 +23,7 @@
 
 namespace nbt {
 namespace gui {
-static const uint64_t kPreviewMs = 15000u, kHealthCheckMs = 45000u;
+static const uint64_t kPreviewMs = 15000u, kHealthCheckMs = 45000u, kQuietMs = 1000u;
 
 GuiSession::GuiSession()
     : config_(), client_(), channel_(client_), ui_(), view_(), shown_(), screen_(), volumeOsd_(),
@@ -222,6 +223,8 @@ int GuiSession::stepWorkerAndUi() {
             return -1;
         }
         shown_ = view_;
+    } else if (!hidden_ && deadlineMs_ >= kIdleMs && nowMs_ >= deadlineMs_ - kIdleMs + kQuietMs) {
+        appIconsPrepare(); // no key for a moment: the icons further down the menu
     }
     return 0;
 }

@@ -67,6 +67,24 @@ int main() {
                   image->data[3] == 255);
         }
     }
+    // A record is read again only after a refresh; a changed one brings its new name.
+    CHECK(writeFile(root + "/apps/app1/assets/nbt/name.txt", "Renamed\n", 8));
+    const char updated[] =
+        "NBTSTATE1\nsequence=00000000000000000002\nhighwater=00000000000000000002\nversion="
+        "v2\nsha256=0000000000000000000000000000000000000000000000000000000000000000\n"
+        "assets=1111111111111111111111111111111111111111111111111111111111111111\n";
+    CHECK(writeFile(root + "/state/app1/installed", updated, sizeof(updated) - 1));
+    CHECK(!strcmp(gui::appDisplayName("app1"), "Example"));
+    gui::appIconsRefresh();
+    CHECK(!strcmp(gui::appDisplayName("app1"), "Renamed") &&
+          gui::appIconPreview(gui::appIcon("app1")));
+    // A picture is decoded when first shown, or ahead of it in a quiet moment.
+    gui::appIconsStart(root.c_str());
+    const unsigned char early = gui::appIcon("app2"), late = gui::appIcon("app3");
+    gui::appIconsPrepare();
+    CHECK(!unlink((root + "/apps/app2/assets/nbt/icon.png").c_str()));
+    CHECK(!unlink((root + "/apps/app3/assets/nbt/icon.png").c_str()));
+    CHECK(gui::appIconPreview(early) && !gui::appIconPreview(late));
     CHECK(!unlink((root + "/state/app0/installed").c_str()));
     const unsigned char replacement = gui::appIcon("app16");
     CHECK(replacement && gui::appIconPreview(replacement));

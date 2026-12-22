@@ -98,6 +98,11 @@ void appMenuSteps(int theme, std::vector<Step> &steps) {
     v.appIcons[15] = appIcon("snes9x");
     v.focus = 15;
     steps.push_back(Step{"grid scrolls at sixteen apps", v, false});
+    v = menu(theme, kAppsMax + 2);
+    v.appViewSelector = v.appGrid = true;
+    v.appTiles = kAppsMax;
+    v.focus = kAppsMax - 1;
+    steps.push_back(Step{"grid with as many apps as fit", v, false});
 }
 
 void installSteps(int theme, std::vector<Step> &steps) {
