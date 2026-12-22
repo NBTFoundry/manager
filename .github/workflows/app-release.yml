@@ -34,6 +34,13 @@
 # pinned to an SDK from before the NBT, whose NBT EVO package must not change):
 # that SDK and its toolchain replace ../sdk after the NBT EVO build.
 #
+# assets names a folder of files installed next to the executable. It is taken
+# after each unit's build, so a file made for one CPU goes in that unit's
+# package. The build ran the application's code, so its archive is checked by
+# tools/check_assets.py of this workflow's commit before anything is unpacked:
+# in the assets job, which also makes a trial package (publish: false too, so a
+# bad folder fails a pull request's check), and again in the sign job.
+#
 # The caller's release/package.args describes the package (tools/package.py @FILE).
 # Next to it, notes/X.Y.Z.md (release/notes/X.Y.Z.md) says what changed for a car
 # owner: it tops the GitHub release, and a repository's own release fails without
@@ -49,8 +56,11 @@
 # inherit passes those too. Each job holds only what it needs:
 #   build    private QNX image (or none, qnx: false), no secret; produces the
 #            unsigned executable
+#   assets   only with assets: checks the folder's archive and packages it with a
+#            throwaway key; its summary gives the file count and size; no secret
 #   sign     the release environment; runs only the sign-package action and
-#            tools/package.py from this workflow's commit, never build output
+#            tools (package.py, check_assets.py) from this workflow's commit, never
+#            build output
 #   verify   nbt-verify built from this workflow's commit; holds nothing
 #   publish  contents:write; runs nothing from the build
 #   catalog  the caller's "catalog" environment (secrets CATALOG_APP_CLIENT_ID and
@@ -106,7 +116,7 @@ on:
         type: string
         default: ""
       assets:
-        description: A folder the build fills with files to install next to the executable (NBT_ASSETS_DIR, NBT Manager 0.20.1 and later), relative to the application's root; empty for none
+        description: A folder the build fills with files to install next to the executable (NBT_ASSETS_DIR, NBT Manager 0.20.1 and later), relative to the application's root; taken after build and again after build-x86; empty for none
         type: string
         default: ""
       qnx:
@@ -280,8 +290,10 @@ jobs:
           bash -eo pipefail -c "$BUILD"
           mkdir -p ../out
           cp "$PAYLOAD" ../out/
-          # A tar keeps the files' modes, which artifacts drop.
-          [[ -z "$ASSETS" ]] || tar -C "$ASSETS" -cf ../out/assets.tar .
+          # A tar keeps the files' modes, which artifacts drop. Everything but the
+          # folders, which their files' paths name (tools/check_assets.py reads it).
+          [[ -z "$ASSETS" ]] || (cd -- "$ASSETS" && find . ! -type d -print0 | tar --null --no-recursion \
+            --hard-dereference --format=ustar --owner=0 --group=0 --numeric-owner -cf - -T -) >../out/assets.tar
           sha256sum ../out/*
       # An SDK of its own for the NBT: the NBT EVO payload is already in out/.
       - name: The NBT's SDK in place of the NBT EVO's
@@ -306,6 +318,7 @@ jobs:
         env:
           BUILD: ${{ inputs.build-x86 }}
           PAYLOAD: ${{ inputs.payload-x86 }}
+          ASSETS: ${{ inputs.assets }}
           APP_VERSION: ${{ steps.meta.outputs.version }}
           APP_SEQ: ${{ steps.meta.outputs.sequence }}
           NBT_SDK_DIR: ../sdk
@@ -313,6 +326,8 @@ jobs:
           bash -eo pipefail -c "$BUILD"
           mkdir -p ../out/x86
           cp "$PAYLOAD" ../out/x86/
+          [[ -z "$ASSETS" ]] || (cd -- "$ASSETS" && find . ! -type d -print0 | tar --null --no-recursion \
+            --hard-dereference --format=ustar --owner=0 --group=0 --numeric-owner -cf - -T -) >../out/x86/assets.tar
           sha256sum ../out/x86/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -320,6 +335,66 @@ jobs:
           path: out
           if-no-files-found: error
           retention-days: 3
+
+  # Not in the other jobs' needs: without assets it is skipped, which would skip
+  # them too. The sign job repeats the check that protects it.
+  assets:
+    needs: build
+    if: ${{ inputs.assets != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repository || github.repository }}
+          ref: ${{ inputs.ref }}
+          path: app
+          persist-credentials: false
+          sparse-checkout: |
+            release/
+            ${{ inputs.package-args }}
+            ${{ inputs.package-args-x86 || inputs.package-args }}
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: manager
+          persist-credentials: false
+          sparse-checkout: |
+            tools/check_assets.py
+            tools/package.py
+            tools/bridge.py
+            tools/presentation.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-${{ needs.build.outputs.app }}
+          path: unsigned
+      - name: Check the asset files and try the package
+        env:
+          APP: ${{ needs.build.outputs.app }}
+          VERSION: ${{ needs.build.outputs.version }}
+          SEQUENCE: ${{ needs.build.outputs.sequence }}
+          ASSETS: ${{ inputs.assets }}
+          PAYLOAD: ${{ needs.build.outputs.payload }}
+          PAYLOAD_X86: ${{ needs.build.outputs.payload-x86 }}
+          ARGS: app/${{ inputs.package-args }}
+          ARGS_X86: app/${{ inputs.package-args-x86 || inputs.package-args }}
+        run: |
+          # The key signs nothing that leaves this job: the packager's own limits
+          # (the package's size, a path the icon uses) then fail here, not at the release.
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out throwaway.pem 2>/dev/null
+          try() {  # <unsigned folder> <payload> <package description> <unit> <platform>
+            python3 manager/tools/check_assets.py "$1/assets.tar" --extract "assets-$5" \
+              --summary "$GITHUB_STEP_SUMMARY" --title "$APP $VERSION, assets folder \`$ASSETS\` ($4)"
+            python3 manager/tools/package.py "@$3" --version "$VERSION" --sequence "$SEQUENCE" \
+              --key throwaway.pem --output "$5.nbt" --assets "assets-$5" --platform "$5" "$1/$2"
+          }
+          try unsigned "$PAYLOAD" "$ARGS" "NBT EVO" qnx6.5-armv7le
+          [[ -z "$PAYLOAD_X86" ]] || try unsigned/x86 "$PAYLOAD_X86" "$ARGS_X86" "NBT, x86" qnx6.5-x86
 
   sign:
     needs: build
@@ -352,6 +427,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             .github/actions/sign-package
+            tools/check_assets.py
             tools/package.py
             tools/bridge.py
             tools/presentation.py
@@ -361,11 +437,15 @@ jobs:
         with:
           name: unsigned-${{ needs.build.outputs.app }}
           path: unsigned
+      # The archive is the build's, so not trusted: read whole and checked by this
+      # workflow's commit before a file of it is written. Never tar -x here.
       - name: Asset files
         if: ${{ inputs.assets != '' }}
+        env:
+          PAYLOAD_X86: ${{ needs.build.outputs.payload-x86 }}
         run: |
-          mkdir assets
-          tar -C assets --no-same-owner -xf unsigned/assets.tar
+          python3 manager/tools/check_assets.py unsigned/assets.tar --extract assets
+          [[ -z "$PAYLOAD_X86" ]] || python3 manager/tools/check_assets.py unsigned/x86/assets.tar --extract assets-x86
       - name: Sign
         id: sign
         uses: ./manager/.github/actions/sign-package
@@ -382,7 +462,7 @@ jobs:
         if: ${{ needs.build.outputs.payload-x86 != '' }}
         uses: ./manager/.github/actions/sign-package
         with:
-          assets: ${{ inputs.assets != '' && 'assets' || '' }}
+          assets: ${{ inputs.assets != '' && 'assets-x86' || '' }}
           signing-key: ${{ secrets.APPS_SIGNING_KEY }}
           public-key: ${{ inputs.public-key && format('app/{0}', inputs.public-key) || '' }}
           package-args: app/${{ inputs.package-args-x86 || inputs.package-args }}

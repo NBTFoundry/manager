@@ -70,6 +70,24 @@ ASSET_PATH_MAX = 160
 ASSET_DEPTH_MAX = 8
 
 
+def check_asset_path(path):
+    """Refuses a path the car would (PROTOCOL.md "Assets")."""
+    parts = path.split("/")
+    if (len(path) > ASSET_PATH_MAX or len(parts) > ASSET_DEPTH_MAX or
+            not all(ASSET_NAME.fullmatch(part) for part in parts)):
+        raise ValueError(f"{path!r}: asset paths are at most {ASSET_DEPTH_MAX} names of "
+                         "1-64 characters A-Z a-z 0-9 . _ + -, none starting with a dot, "
+                         f"{ASSET_PATH_MAX} characters in all")
+
+
+def check_asset_folders(files, folders=()):
+    """Refuses a file path that another path needs as a folder."""
+    needed = {"/".join(p.split("/")[:i]) for p in (*files, *folders) for i in range(1, p.count("/") + 1)}
+    clash = needed.intersection(files)
+    if clash:
+        raise ValueError(f"{sorted(clash)[0]}: a file where another needs a folder")
+
+
 def asset_files(folders):
     """(path in the package, source file, executable) for each file under the
     folders, sorted by path; a folder's own name is not part of the paths."""
@@ -85,22 +103,14 @@ def asset_files(folders):
             for name in names:
                 source = Path(directory, name)
                 path = source.relative_to(folder).as_posix()
-                parts = path.split("/")
-                if (len(path) > ASSET_PATH_MAX or len(parts) > ASSET_DEPTH_MAX or
-                        not all(ASSET_NAME.fullmatch(part) for part in parts)):
-                    raise ValueError(f"{path}: asset paths are at most {ASSET_DEPTH_MAX} names of "
-                                     "1-64 characters A-Z a-z 0-9 . _ + -, none starting with a dot, "
-                                     f"{ASSET_PATH_MAX} characters in all")
+                check_asset_path(path)
                 if source.is_symlink() or not source.is_file():
                     raise ValueError(f"{path}: not a regular file")
                 if path in found:
                     raise ValueError(f"{path}: in two asset folders")
                 found[path] = (source, bool(source.stat().st_mode & 0o100))
     paths = sorted(found)
-    folders_needed = {"/".join(p.split("/")[:i]) for p in paths for i in range(1, p.count("/") + 1)}
-    clash = folders_needed.intersection(paths)
-    if clash:
-        raise ValueError(f"{sorted(clash)[0]}: a file where another needs a folder")
+    check_asset_folders(paths)
     if not paths or len(paths) > ASSETS_MAX:
         raise ValueError(f"--assets: 1 to {ASSETS_MAX} files")
     return [(path, *found[path]) for path in paths]

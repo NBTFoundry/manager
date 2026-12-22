@@ -161,6 +161,11 @@ checks the package with `nbt-verify` built from that commit. By default the buil
 runs on a plain runner with the SDK's own toolchain and never touches the private
 image; only a build that needs the QNX SDP passes `qnx: true` (none does today).
 One whose build embeds Git LFS files (Doom's shareware data) passes `lfs: true`.
+`assets` names a folder of files to install next to the executable, taken after
+each unit's build. The build ran the application's code, so `tools/check_assets.py`
+of the workflow's own commit reads and checks the whole archive (PROTOCOL.md,
+"Assets") before it writes a file of it: in the `assets` job, which also tries the
+package with a throwaway key and runs with `publish: false` too, and in the sign job.
 Every application release is published as a pre-release (a beta), whatever its
 version; a maintainer marks it stable by hand later, on its GitHub release page. A
 caller passes `prerelease: false` only to publish a stable release at once.
