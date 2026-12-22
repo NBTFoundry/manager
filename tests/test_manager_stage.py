@@ -99,7 +99,13 @@ class ManagerStageTests(unittest.TestCase):
         return run(STAGE, self.root, action, env=env)
 
     def state(self):
+        # The launcher under test holds the state's lock while it writes a transition
+        # and syncs it, and a load does not wait: only that answer (3) is asked again.
+        deadline = time.monotonic() + 5
         result = run(STORE, self.root, "load", 1)
+        while result.returncode == 3 and time.monotonic() < deadline:
+            time.sleep(0.02)
+            result = run(STORE, self.root, "load", 1)
         self.assertEqual(result.returncode, 0, result.stderr)
         return dict(line.split("=", 1) for line in result.stdout.decode().splitlines()[1:])
 

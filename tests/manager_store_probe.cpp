@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/manager_store.h"
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -50,6 +51,9 @@ int main(int argc, char **argv) {
         result = nbt_manager_store_clear_restarts(&fs);
     } else if (!strcmp(argv[2], "load")) {
         result = nbt_manager_store_load(&fs, &state);
+        if (result && errno == EAGAIN) {
+            return 3; // another process holds the state's lock (lockNonBlocking())
+        }
         if (!result) {
             length = nbt_manager_state_format(&state, text, sizeof(text));
             if (length < 0 || fwrite(text, 1, (size_t)length, stdout) != (size_t)length) {
