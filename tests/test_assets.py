@@ -235,6 +235,24 @@ class AssetPackageTests(KeyFixture):
                 self.assertEqual(self.verify(build(self.key, elf(b"exe"), tar, assets=lines)).returncode, 1)
 
 
+class DescriptionTests(KeyFixture):
+    """The package description comes from the application's repository and is
+    read beside the signing key: it cannot name files of the runner."""
+
+    def test_a_description_names_no_folder_or_other_file(self):
+        folder = self.folder("runner", {"nbt-signing.key": b"secret"})
+        other = self.dir / "other.args"
+        other.write_text(f"--assets\n{folder}\n")
+        for lines in (f"--assets\n{folder}", f"--assets={folder}", f"--asset\n{folder}", f"--asset={folder}",
+                      f"@{other}"):
+            with self.subTest(lines=lines):
+                description = self.dir / "package.args"
+                description.write_text(lines + "\n")
+                output = self.dir / "refused.nbt"
+                self.assertNotEqual(self.pack(output, elf(b"exe"), 1, f"@{description}").returncode, 0)
+                self.assertFalse(output.exists())
+
+
 class AssetTransactionTests(KeyFixture):
     """Updates through transaction-probe, as test_transaction.py."""
 

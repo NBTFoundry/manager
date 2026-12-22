@@ -16,6 +16,7 @@ import secrets
 import shutil
 import struct
 import subprocess
+import sys
 import tarfile
 import tempfile
 
@@ -134,7 +135,12 @@ def append_assets(files, stored):
 
 
 def file_argument(line):
-    """One argument per line of an @file; blank lines and # comments are skipped."""
+    """One argument per line of an @file; blank lines and # comments are skipped.
+    The description of someone else's application is read beside the signing
+    key: it names no folder to package (the release passes the one it
+    checked) and no other file of arguments."""
+    if line.startswith("@") or line.split("=")[0] == "--assets":
+        sys.exit(f"package.py: {line!r}: not in a package description; give --assets on the command line")
     return [] if not line.strip() or line.lstrip().startswith("#") else [line]
 
 
@@ -179,7 +185,7 @@ def main():
     # @FILE reads arguments from FILE, one per line: an application keeps its
     # package description (app, compatibility, bridge, settings) in one file that
     # its Makefile and its release workflow both pass.
-    parser = argparse.ArgumentParser(description=__doc__, fromfile_prefix_chars="@")
+    parser = argparse.ArgumentParser(description=__doc__, fromfile_prefix_chars="@", allow_abbrev=False)
     parser.convert_arg_line_to_args = file_argument
     parser.add_argument("--app", required=True)
     parser.add_argument("--version", required=True)
@@ -225,7 +231,6 @@ def main():
     parser.add_argument("executable", type=Path)
     args = parser.parse_args()
     # Icon paths in an @file are relative to that file's repository, as in local Makefiles.
-    import sys
     description = next((Path(arg[1:]) for arg in sys.argv[1:] if arg.startswith("@")), None)
     if args.icon and not args.icon.is_absolute() and description:
         args.icon = description.parent.parent / args.icon

@@ -456,7 +456,8 @@ extracts it:
 - `tools/package.py --assets <folder>` (repeatable) archives every file under
   the folder: sorted, owner and time zero, mode 0755 or 0644, so the same files
   give the same archive. Workers before 0.20.1 refuse such packages ("invalid
-  manifest").
+  manifest"). Command line only: a package description (`@file`) cannot name
+  a folder or another file of arguments.
 
 ## Install progress
 
