@@ -26,6 +26,8 @@
 #ifdef __QNX__
 #include <devctl.h>
 #include <sys/dcmd_blk.h>
+#else
+#include <mntent.h>
 #endif
 
 namespace nbt {
@@ -63,8 +65,23 @@ void describeMount(const char *root, char *out, size_t size) {
     snprintf(atText, sizeof(atText), "? (errno %d)", atError);
     snprintf(out, size, "on %s at %s", onError ? onText : on, atError ? atText : at);
 #else
-    (void)root;
-    snprintf(out, size, "on ? at ?");
+    // The last mount of the longest path above the root is the one in use.
+    snprintf(out, size, "? on ? at ?");
+    FILE *mounts = setmntent("/proc/self/mounts", "r");
+    size_t best = 0;
+    while (struct mntent *entry = mounts ? getmntent(mounts) : NULL) {
+        const size_t length = strlen(entry->mnt_dir);
+        const bool above = !strncmp(root, entry->mnt_dir, length) &&
+                           (length == 1 || !root[length] || root[length] == '/');
+        if (above && length >= best) {
+            best = length;
+            snprintf(out, size, "%s on %s at %s", entry->mnt_type, entry->mnt_fsname,
+                     entry->mnt_dir);
+        }
+    }
+    if (mounts) {
+        endmntent(mounts);
+    }
 #endif
 }
 
@@ -106,12 +123,13 @@ void logStorage(const char *root) {
     const unsigned long long totalMiB =
         static_cast<unsigned long long>((static_cast<uint64_t>(vfs.f_blocks) * unit) >> 20);
 #ifdef __QNX__
-    const char *type = vfs.f_basetype;
+    char typed[sizeof(mount) + 17];
+    snprintf(typed, sizeof(typed), "%.15s %s", vfs.f_basetype, mount);
 #else
-    const char *type = "?";
+    const char *typed = mount;
 #endif
-    nbt_logf("storage %s: %.15s %s, real path %s; %llu MiB free of %llu MiB%s; %s", root, type,
-             mount, real, freeMiB, totalMiB, (vfs.f_flag & ST_RDONLY) ? ", read-only" : "", var);
+    nbt_logf("storage %s: %s, real path %s; %llu MiB free of %llu MiB%s; %s", root, typed, real,
+             freeMiB, totalMiB, (vfs.f_flag & ST_RDONLY) ? ", read-only" : "", var);
 }
 
 } // namespace worker
