@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # Shared cluster and head-up display
 
-Native applications declare `--bridge 1.25 --bridge-optional hud`. The
+Applications declare `--bridge 1.25 --bridge-optional hud`, or bridge
+1.26 with `runner` (`nbt-runner` passes the frames on). The
 install review includes **send car commands**. This grants display requests
 only. MOST and SOME/IP require their own signed policies. The oldest
 supported bridge minor stays unchanged. Health checks and the second

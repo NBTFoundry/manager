@@ -31,7 +31,8 @@ allows as permissions ([permissions.md](permissions.md)).
 ## Wire
 
 AF_UNIX datagrams on `NBT_DIAG_FD=10` (`include/nbt/diag_wire.h`, copied into
-the SDK): one request, one reply, in order.
+the SDK): one request, one reply, in order. Applications with `runner` declare bridge
+1.26: before it, `nbt-runner` passed no diagnostics on.
 
 | | Bytes |
 | --- | --- |

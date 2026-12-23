@@ -4,7 +4,7 @@ import re
 
 VERSION = re.compile(r"([1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\Z")
 NAME = re.compile(r"[a-z][a-z0-9-]{0,23}\Z")
-CURRENT = ("1.25|show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel,someip,dsi,accessory,wifi,spp,tap,capture,hud",)  # nbt_bridge_current
+CURRENT = ("1.26|show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel,someip,dsi,accessory,wifi,spp,tap,capture,hud",)  # nbt_bridge_current
 # One rule of a MOST policy (src/model/most_policy.cpp, docs/most-bridge.md).
 MOST_RULE = re.compile(r"(?:(?:rx|tx):\*\.\*\.\*|(?:rx|tx):[0-9A-F]{2}\.(?:\*|[0-9A-F]{2})\.(?:\*|[0-9A-F]{3})"
                        r"|ctl:[0-9A-F]{2}\.[0-9A-F]{2}|sub:[0-9A-F]{2}\.[0-9A-F]{2}\.[0-9A-F]{3})\Z")
@@ -275,8 +275,8 @@ def requirement(ver, uses, optional, most="", files="", cds="", net="", diag="",
         raise ValueError("a tap policy (--bridge-tap) is required exactly when tap is declared")
     if tap and major == 1 and minor < 21:
         raise ValueError("tap requires bridge 1.21")
-    if "hud" in required | wanted and ((major == 1 and minor < 25) or "runner" in required | wanted):
-        raise ValueError("hud requires a native application on bridge 1.25")
+    if "hud" in required | wanted and major == 1 and minor < (26 if "runner" in required | wanted else 25):
+        raise ValueError("hud requires bridge 1.25, or 1.26 with runner")
     if "capture" in required | wanted and ((major == 1 and minor < 22) or "panel" not in required | wanted):
         raise ValueError("capture requires bridge 1.22 and panel")
     if "companion" in required | wanted and major == 1 and minor < 9:
