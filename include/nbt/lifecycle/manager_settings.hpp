@@ -11,6 +11,8 @@ namespace nbt {
 namespace lifecycle {
 
 /* SET manager phone_open / connection (manager_phone_settings.cpp). */
+/* The Connection setting, with USB only where a phone's USB is reached. */
+const char *managerConnectionDeclaration();
 int managerPhoneSettingSet(nbt_fs *fs, const char *key, const char *value);
 
 class ManagerSettings {

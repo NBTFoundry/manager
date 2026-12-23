@@ -1672,6 +1672,21 @@ static void test_pairing_connection_mode(void) {
         }
         CHECK(view_contains(&ui, modes[m].line));
     }
+    /* A unit whose USB the manager does not reach offers Wi-Fi alone. */
+    nbt::platform::selectUnit(nbt::platform::kEntryNav2);
+    {
+        UiController ui;
+        loaded(&ui, "APPS\t1\ttest", "RUNNING\t0");
+        manager_settings(&ui);
+        open_entry(&ui, nbt::gui::EntryPair);
+        press(&ui, nbt::gui::KeySelect, 1);
+        const UiView v = view(&ui);
+        CHECK(ui.screen == nbt::gui::PairMethod && v.itemCount == 1);
+        CHECK(!strcmp(v.items[0], "Wi-Fi"));
+        press(&ui, nbt::gui::KeySelect, 1);
+        CHECK(!ui.phoneUsb);
+    }
+    nbt::platform::selectUnit(nbt::platform::kEvo);
     /* The worker's refusal, when the mode changed under the GUI. */
     UiController ui;
     loaded(&ui, "APPS\t1\ttest", "RUNNING\t0");

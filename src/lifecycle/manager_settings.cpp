@@ -28,7 +28,6 @@ const char *const kDeclarations[] = {
     "hud|HUD / KOMBI|off|off,6wa,6wb,6wb-nbt,j29,g30",
     "hud_layout|6WA|f20|f20,f15,f30",
     "phone_open|Open from phone|on|off,on",
-    "connection|Connection|auto|auto,wifi,usb,off",
 };
 
 int barrier(nbt_fs *fs) {
@@ -77,7 +76,7 @@ int declare(nbt_settings *settings) {
             return -1;
         }
     }
-    return 0;
+    return nbt_settings_add(settings, managerConnectionDeclaration());
 }
 
 const char *const kOnOff[] = {"off", "on"};

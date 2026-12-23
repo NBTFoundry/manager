@@ -3,6 +3,7 @@
  * (auto/wifi/usb/off; docs/usb-phone-access.md). */
 #include "nbt/lifecycle/manager_settings.hpp"
 
+#include "nbt/platform/unit.hpp"
 #include "nbt/storage/phone_store.hpp"
 
 #include <errno.h>
@@ -10,6 +11,11 @@
 
 namespace nbt {
 namespace lifecycle {
+
+const char *managerConnectionDeclaration() {
+    return platform::unit().usbPhones ? "connection|Connection|auto|auto,wifi,usb,off"
+                                      : "connection|Connection|auto|auto,wifi,off";
+}
 
 int managerPhoneSettingSet(nbt_fs *fs, const char *key, const char *value) {
     storage::ManagedRoot root(*fs);

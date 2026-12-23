@@ -7,6 +7,7 @@
 #include "nbt/gui/setup_ui.hpp"
 #include "nbt/gui/shortcut_ui.hpp"
 #include "nbt/gui/tools_ui.hpp"
+#include "nbt/platform/unit.hpp"
 #include "nbt/util.h"
 #include <stdio.h>
 #include <string.h>
@@ -28,7 +29,8 @@ const char *connectionValue(const UiController &ui) {
 }
 bool pairUsbShown(const UiController &ui) {
     const char *mode = connectionValue(ui);
-    return !mode || !strcmp(mode, "auto") || !strcmp(mode, "usb");
+    return platform::unit().usbPhones &&
+           (!mode || !strcmp(mode, "auto") || !strcmp(mode, "usb"));
 }
 bool pairWifiShown(const UiController &ui) {
     const char *mode = connectionValue(ui);
