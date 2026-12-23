@@ -54,7 +54,7 @@ Build macro: `NBT_ENTRYNAV2` (`linux.mk`), as `__X86__` names the NBT.
 | Applications | Its own, or the NBT EVO's when nbt-runner runs them (capability `runner`) |
 | Programs | Hard-float ARM (`e_flags` 0x400); modules and guests are soft-float, as on the NBT EVO |
 | Packet filter | iptables; one chain of ours per label (`src/worker/iptables.cpp`), since the kernel has no rule comments. iDrive's own rules stay as they are |
-| Phone's Wi-Fi | `wlan0`, iDrive's access point; an application's `uap0` ports open there |
+| Phone's Wi-Fi | `wlan0`, iDrive's access point; an application's `uap0` ports open there. Its name and passphrase, for the pairing code, come from `/tmp/wland/ap.conf`, the hostapd configuration iDrive's Wi-Fi service writes (`src/worker/access_point.cpp`) |
 | Head unit restart, system log | `systemctl reboot`, `journalctl -b` |
 | Window | A Wayland surface with buffers in shared memory (`src/display/screen_wayland.cpp`), placed by LayerManager as on the NBT EVO; iDrive's own surface is 0 there, 256 on the NBT EVO |
 | Controller | MOST through `vmostd` ([controller-input.md](controller-input.md#vmostd)) |
@@ -62,7 +62,7 @@ Build macro: `NBT_ENTRYNAV2` (`linux.mk`), as `__X86__` names the NBT.
 | Sound | The mixer, on the unit's ALSA name `entertainment` (the car's music channels); the car's own audio connections are not asked for yet |
 | Car data | As on the NBT EVO, from the plugin |
 | Diagnostics, head-up display | As on the NBT EVO: modules and guests reach them through nbt-runner (bridge 1.26) |
-| Not written yet | The car's volume, touch, USB phones and gamepads, the microphone, the access point's name and passphrase, restarting iDrive alone |
+| Not written yet | The car's volume, touch, USB phones and gamepads, the microphone, restarting iDrive alone |
 
 The NBT EVO's packages that declare `runner` start unchanged. One that is a QNX program itself is
 refused at the upload ("this application is for another head unit"): it needs a module build.

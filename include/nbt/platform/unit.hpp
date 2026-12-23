@@ -57,6 +57,9 @@ struct Unit {
     /* The unit's tool that reads its access point's name and passphrase (Marvell's
      * uaputl, docs/original-nbt.md); NULL: none. */
     const char *apTool;
+    /* Else the hostapd configuration of that access point, which iDrive's Wi-Fi service
+     * writes when it starts (docs/entrynav2.md); NULL: none. */
+    const char *apConfig;
     MostClient mostClient;
     /* DSYSMOSTServer, the controller's way to the manager (docs/controller-input.md): the
      * role it is reached by and the minor version asked for (major 4). */

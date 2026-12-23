@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
-/* The original NBT's WLAN access point for Pair a phone (access_point.hpp): read through
- * the unit's Marvell uAP tool, never changed. The tool's two reads run as children of the
- * Wi-Fi job's thread, a second each at most. */
+/* iDrive's WLAN access point for Pair a phone (access_point.hpp), read, never changed: on the
+ * NBT through the unit's Marvell uAP tool, whose two reads run as children of the Wi-Fi job's
+ * thread, a second each at most; on the EntryNav2 from hostapd's configuration. */
 #include "nbt/worker/access_point.hpp"
 
 #include "nbt/core/secure.hpp"
@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/select.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -30,6 +31,7 @@ namespace {
 
 const uint64_t kToolMs = 1000;
 const size_t kOutputMax = 1024; // uaputl prints a line or two
+const size_t kConfigMax = 8192;
 
 uint64_t now() {
     const core::Result<uint64_t> ms = core::monotonicMs();
@@ -44,6 +46,45 @@ const char *tool() {
     }
 #endif
     return platform::unit().apTool;
+}
+
+const char *config() {
+#ifdef NBT_TESTING
+    const char *test = getenv("NBT_TEST_AP_CONFIG");
+    if (test && *test) {
+        return test;
+    }
+#endif
+    return platform::unit().apConfig;
+}
+
+/* hostapd's configuration: a file of the account the manager runs as (root), whole. */
+bool readConfig(char *out, size_t capacity, size_t *length) {
+    const int fd = open(config(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    struct stat info;
+    ssize_t n = -1;
+    if (fd >= 0 && !fstat(fd, &info) && S_ISREG(info.st_mode) && info.st_uid == geteuid()) {
+        do {
+            n = read(fd, out, capacity);
+        } while (n < 0 && errno == EINTR);
+    }
+    if (fd >= 0) {
+        close(fd);
+    }
+    *length = n > 0 ? static_cast<size_t>(n) : 0;
+    return n > 0 && *length < capacity;
+}
+
+bool configCredentials(char ssid[kWifiSsidMax + 1], char pass[kWifiPassMax + 1]) {
+    char text[kConfigMax];
+    size_t length = 0;
+    const bool ok = readConfig(text, sizeof(text), &length) &&
+                    accessPointSetting(text, length, "ssid", ssid, kWifiSsidMax + 1) &&
+                    validWfdSsid(ssid) &&
+                    accessPointSetting(text, length, "wpa_passphrase", pass, kWifiPassMax + 1) &&
+                    validWfdPassphrase(pass, strlen(pass));
+    core::secureClear(text, sizeof(text));
+    return ok;
 }
 
 /* `tool command`'s standard output, at most `capacity` - 1 bytes, read by `endMs`; false
@@ -127,13 +168,11 @@ bool accessPointCredentials(uint64_t deadlineMs, char ssid[kWifiSsidMax + 1],
     }
     ssid[0] = 0;
     pass[0] = 0;
-    if (!tool()) {
-        return false;
-    }
     char text[kOutputMax];
     char rawPass[kWifiPassMax + 2] = {0};
     uint64_t endMs = now() + kToolMs;
-    bool ok = run("sys_cfg_ssid", text, sizeof(text), endMs < deadlineMs ? endMs : deadlineMs) &&
+    bool ok = tool() &&
+              run("sys_cfg_ssid", text, sizeof(text), endMs < deadlineMs ? endMs : deadlineMs) &&
               accessPointField(text, strlen(text), "SSID", ssid, kWifiSsidMax + 1) &&
               validWfdSsid(ssid);
     endMs = now() + kToolMs;
@@ -145,6 +184,7 @@ bool accessPointCredentials(uint64_t deadlineMs, char ssid[kWifiSsidMax + 1],
     if (ok) {
         memcpy(pass, rawPass, strlen(rawPass) + 1);
     }
+    ok = ok || (!tool() && config() && configCredentials(ssid, pass));
     core::secureClear(text, sizeof(text));
     core::secureClear(rawPass, sizeof(rawPass));
     if (!ok) {
@@ -203,7 +243,8 @@ const char *accessPointInterface() {
         return test;
     }
 #endif
-    return platform::unit().apTool ? platform::unit().phoneWifi : NULL;
+    const platform::Unit &unit = platform::unit();
+    return unit.apTool || unit.apConfig ? unit.phoneWifi : NULL;
 }
 
 bool accessPointField(const char *text, size_t size, const char *label, char *out,
@@ -238,6 +279,27 @@ bool accessPointField(const char *text, size_t size, const char *label, char *ou
     return false;
 }
 
+bool accessPointSetting(const char *text, size_t size, const char *name, char *out,
+                        size_t capacity) {
+    const size_t nameLength = strlen(name);
+    bool found = false;
+    for (size_t line = 0; line < size;) {
+        const char *newline = static_cast<const char *>(memchr(text + line, '\n', size - line));
+        const size_t end = newline ? static_cast<size_t>(newline - text) : size;
+        if (end - line > nameLength && !memcmp(text + line, name, nameLength) &&
+            text[line + nameLength] == '=') {
+            const size_t length = end - line - nameLength - 1;
+            found = length < capacity;
+            if (found) {
+                memcpy(out, text + line + nameLength + 1, length);
+                out[length] = 0;
+            }
+        }
+        line = end + 1;
+    }
+    return found;
+}
+
 bool accessPointSession(const char *iface, uint64_t deadlineMs, ReadyWifiCredentials *out) {
     static bool downLogged = false, unreadLogged = false; // once per process each
     out->clear();
@@ -248,11 +310,13 @@ bool accessPointSession(const char *iface, uint64_t deadlineMs, ReadyWifiCredent
         }
         return false;
     }
-    if (!tool() || !readCredentials(deadlineMs, out)) {
+    if (!readCredentials(deadlineMs, out)) {
         if (!unreadLogged) {
             unreadLogged = true;
             nbt_logf("car Wi-Fi: %s is up; its name and key were not readable (%s)", iface,
-                     tool() ? tool() : "no tool");
+                     tool()     ? tool()
+                     : config() ? config()
+                                : "no tool");
         }
         return true;
     }

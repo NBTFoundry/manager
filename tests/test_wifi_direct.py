@@ -514,5 +514,42 @@ class AccessPointTests(unittest.TestCase):
         self.assertEqual(len(self.session(extra_env=env)), 2)
 
 
+class EntryNav2AccessPointTests(unittest.TestCase):
+    """The EntryNav2: iDrive's access point (wlan0), its name and key read from the hostapd
+    configuration that iDrive's Wi-Fi service writes."""
+
+    setUp = WifiDirectTests.setUp
+    tearDown = WifiDirectTests.tearDown
+    debug_log = WifiDirectTests.debug_log
+    session = WifiDirectTests.session
+
+    def config(self, text, name="ap.conf"):
+        path = Path(self.tmp.name) / name
+        path.write_text(text)
+        return {"NBT_TEST_PLATFORM": "linux3.12-armv7hf", "NBT_TEST_AP_CONFIG": str(path),
+                "NBT_TEST_AP_IFACE": "lo", "NBT_TEST_WFD_LIVE": str(Path(self.tmp.name) / "live")}
+
+    def test_name_and_key_from_the_configuration(self):
+        debug = self.debug_log()
+        fields = self.session(extra_env=self.config(
+            f"interface=wlan0\nignore_broadcast_ssid=0\nssid=BMW 12345\nwpa=2\nwpa_passphrase={PASS}\n"))
+        self.assertEqual(fields[2:], ["BMW 12345", PASS])
+        log = debug.read_text()
+        self.assertIn("car Wi-Fi ready on lo", log)
+        self.assertNotIn(PASS, log)
+
+    def test_listens_without_a_code_when_it_cannot_read(self):
+        good = f"ssid=BMW\nwpa_passphrase={PASS}\n"
+        link = Path(self.tmp.name) / "link.conf"
+        link.symlink_to(self.config(good, "target.conf")["NBT_TEST_AP_CONFIG"])
+        for env in (self.config("ssid=BMW\nwpa_passphrase=short\n", "short.conf"),
+                    self.config(f"wpa_passphrase={PASS}\n", "nameless.conf"),
+                    self.config(good + "#" * 9000, "large.conf"),
+                    dict(self.config(good), NBT_TEST_AP_CONFIG=str(link)),
+                    dict(self.config(good), NBT_TEST_AP_CONFIG=str(Path(self.tmp.name) / "absent"))):
+            with self.subTest(env=env["NBT_TEST_AP_CONFIG"]):
+                self.assertEqual(len(self.session(extra_env=env)), 2)  # SESSION and host only
+
+
 if __name__ == "__main__":
     unittest.main()

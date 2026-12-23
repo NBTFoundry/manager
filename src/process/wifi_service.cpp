@@ -117,7 +117,7 @@ bool wifiFacts(uint8_t network, nbt_wifi_ap *out) {
     worker::phoneBssid(iface, mac);
     (void)parseMac(mac, out->bssid);
     if (network == NBT_WIFI_HOTSPOT) {
-        if (platform::unit().apTool != NULL) {
+        if (platform::unit().apTool || platform::unit().apConfig) {
             if (out->up == NBT_WIFI_UP) {
                 const core::Result<uint64_t> at = core::monotonicMs();
                 if (at.ok() &&

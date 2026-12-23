@@ -10,12 +10,13 @@
 namespace nbt {
 namespace worker {
 
-/* The original NBT's only Wi-Fi: iDrive's WLAN access point (uap0, Marvell 88W8688,
- * docs/original-nbt.md), which only iDrive switches on. Its name and WPA passphrase come
- * from the unit's own Marvell uAP tool (platform::Unit::apTool): `sys_cfg_ssid` and
- * `sys_cfg_wpa_passphrase`, which only read when given no value. Never logged. */
+/* The only Wi-Fi of the NBT (uap0, Marvell 88W8688, docs/original-nbt.md) and the EntryNav2
+ * (wlan0, docs/entrynav2.md): iDrive's WLAN access point, which only iDrive switches on. On
+ * the NBT its name and WPA passphrase come from the unit's own Marvell uAP tool
+ * (platform::Unit::apTool): `sys_cfg_ssid` and `sys_cfg_wpa_passphrase`, which only read when
+ * given no value; on the EntryNav2 from hostapd's configuration (apConfig). Never logged. */
 
-/* The interface whose credentials that tool reads; NULL: none on this unit (tests:
+/* The interface whose credentials can be read; NULL: none on this unit (tests:
  * NBT_TEST_AP_IFACE). */
 const char *accessPointInterface();
 
@@ -23,9 +24,14 @@ const char *accessPointInterface();
  * bytes; false when it has no such line. */
 bool accessPointField(const char *text, size_t size, const char *label, char *out, size_t capacity);
 
+/* The value of `name=` in hostapd's configuration `text` (the last one counts, as for hostapd),
+ * at most `capacity` - 1 bytes; false when it has none or it is longer. */
+bool accessPointSetting(const char *text, size_t size, const char *name, char *out,
+                        size_t capacity);
+
 /* Reads the access point's live name and WPA passphrase through the unit's
- * Marvell uAP tool by `deadlineMs`; false when this unit has no tool, or
- * either read failed or was invalid. Passphrase is never logged. */
+ * Marvell uAP tool by `deadlineMs`, or from hostapd's configuration; false when this unit has
+ * neither, or either read failed or was invalid. Passphrase is never logged. */
 bool accessPointCredentials(uint64_t deadlineMs, char ssid[kWifiSsidMax + 1],
                             char pass[kWifiPassMax + 1]);
 
@@ -44,8 +50,8 @@ struct AccessPointDetails {
 bool accessPointDetails(uint64_t deadlineMs, AccessPointDetails *out);
 
 /* A Pair a phone session on the access point `iface`: false when it is not up (iDrive's
- * WLAN off); else true, and `out` holds its name and passphrase (managed) when the tool
- * read both by `deadlineMs`. */
+ * WLAN off); else true, and `out` holds its name and passphrase (managed) when
+ * both were read by `deadlineMs`. */
 bool accessPointSession(const char *iface, uint64_t deadlineMs, ReadyWifiCredentials *out);
 
 } // namespace worker

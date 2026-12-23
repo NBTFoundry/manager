@@ -36,6 +36,7 @@ const Unit kEvo = {"qnx6.5-armv7le",
                    "uap0", // the CarPlay hotspot
                    true,
                    NULL,
+                   NULL,
                    kDsiClasses,
                    "MOSTSubSystem",
                    5};
@@ -61,6 +62,7 @@ const Unit kOriginalNbt = {"qnx6.5-x86",
                            NULL,
                            false,
                            "/opt/conn/bin/uaputl",
+                           NULL,
                            kDsiFunctions,
                            "MOSTSubSystemIntel",
                            4};
@@ -86,6 +88,7 @@ const Unit kEntryNav2 = {"linux3.12-armv7hf",
                          NULL,
                          false,
                          NULL,
+                         "/tmp/wland/ap.conf",
                          kVmost,
                          "MOSTSubSystem",
                          5};
