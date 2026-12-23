@@ -28,6 +28,17 @@ uint64_t clockMs() {
     return static_cast<uint64_t>(ts.tv_sec) * 1000u + static_cast<uint64_t>(ts.tv_nsec) / 1000000u;
 }
 
+// The id to ask iDrive for: on the NBT, each use of 50, 51 or 52 takes the next of its turns.
+unsigned turnOf(unsigned event) {
+#if defined(__X86__)
+    static unsigned uses[3] = {0, 0, 0};
+    if (event >= kHoldEvent && event <= kOpenEvent) {
+        return event + uses[event - kHoldEvent]++ % kFocusTurns * kFocusTurnStep;
+    }
+#endif
+    return event;
+}
+
 void fire(bmw::PluginApp *app, unsigned event) {
     const uint64_t start = clockMs();
     const unsigned id = event & ~kPopupClose;
@@ -39,7 +50,7 @@ void fire(bmw::PluginApp *app, unsigned event) {
         const bmw::Parcel closed(false);
         app->triggerEvent(id, closed);
     } else {
-        app->triggerEvent(event);
+        app->triggerEvent(turnOf(event));
     }
     nbt_logf("focus event %u%s returned after %u ms", id, what,
              static_cast<unsigned>(clockMs() - start));

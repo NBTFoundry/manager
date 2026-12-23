@@ -234,8 +234,26 @@ class PluginResourcesTest(unittest.TestCase):
                              ["10", "15", "14", "18"])
             hold = {e.get("id"): e.get("target") for e in menu.findall("events/focusEvent")}
             self.assertEqual((hold["52"], hold["50"]), ("15", "14"))
-            # Only the pluginApp start tags, that value and that order differ.
+            # Each focusEvent takes ten uses there: declared once per turn the plugin takes.
+            turns, step = (int(re.search(r"const unsigned %s = (\d+);" % name, source).group(1))
+                           for name in ("kFocusTurns", "kFocusTurnStep"))
+            events = {int(e.get("id")): (e.get("target"), e.get("targetModel"))
+                      for e in menu.findall("events/focusEvent")}
+            self.assertEqual(sorted(events), sorted([54] + [first + turn * step for first in (50, 51, 52)
+                                                            for turn in range(turns)]))
+            for turn in range(turns):
+                for first in (50, 51, 52):
+                    self.assertEqual(events[first + turn * step], events[first])
+            ids = [e.get("id") for e in ET.fromstring(nbt).iter()
+                   if e.get("id") and e.tag not in ("property", "raAction")]
+            self.assertEqual(len(ids), len(set(ids)))
+            actions = {e.get("id") for e in ET.fromstring(nbt).iter("raAction")}
+            self.assertFalse(actions & set(ids))
+
+            # Only the pluginApp start tags, that value, that order and the turns differ.
             def strip(text):
+                text = re.sub(r' *<focusEvent id="(\d+)" [^>]*/>\n',
+                              lambda e: "" if int(e.group(1)) > step else e.group(0), text)
                 text = re.sub(r'modelType="NativeStateID" value="\d+"', "NativeStateID", text)
                 return re.sub(r"<pluginApp [^>]*>", "<pluginApp>", text)
             preview = re.search(r'^ *<hmiState id="10" .*?</hmiState>\n', evo, re.S | re.M).group(0)

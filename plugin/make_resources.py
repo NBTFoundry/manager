@@ -51,6 +51,26 @@ EVO_LIST_STATE = "20"
 ORIGINAL_NBT_LIST_STATE = "617"
 
 
+# The NBT's iDrive refuses a focusEvent after ten uses ("FocusEvent counter > 10",
+# docs/original-nbt.md) until it restarts, each id with a count of its own: 50, 51 and 52 are
+# declared FOCUS_TURNS times, FOCUS_TURN_STEP apart, and the plugin uses them in turn
+# (kFocusTurns, plugin/focus_events.hpp).
+FOCUS_TURNS = 20
+FOCUS_TURN_STEP = 100
+
+
+def focus_turns(text):
+    """The events 50, 51 and 52 once per turn."""
+    def turns(match):
+        return "".join(match.group(0).replace(f'id="{match.group(1)}"',
+                                              f'id="{int(match.group(1)) + turn * FOCUS_TURN_STEP}"')
+                       for turn in range(FOCUS_TURNS))
+    text, count = re.subn(r'^ *<focusEvent id="(5[012])" [^>]*/>\n', turns, text, flags=re.M)
+    if count != 3:
+        raise SystemExit("NbtManager.xml: expected the focus events 50, 51 and 52")
+    return text
+
+
 def hold_states_first(text):
     """The App Manager's hold states 15 and 14 before its preview state 10. From the list holding
     the entry, the original NBT's iDrive opens a pluginApp's first declared state and that state's
@@ -66,7 +86,7 @@ def hold_states_first(text):
 
 def original_nbt_xml(text):
     """NbtManager.xml for the original NBT: each pluginApp's Custom placement replaced, the
-    list iDrive returns to, and the hold states first."""
+    list iDrive returns to, the hold states first, and the focus events once per turn."""
     def entry(match):
         tag = match.group(0).replace('applicationType="Custom"',
                                      f'applicationType="{ORIGINAL_NBT_TYPE}"')
@@ -77,7 +97,7 @@ def original_nbt_xml(text):
     if text.count(native) != 1:
         raise SystemExit("NbtManager.xml: expected one NativeStateID model of the entry's list")
     text = text.replace(native, f'modelType="NativeStateID" value="{ORIGINAL_NBT_LIST_STATE}"')
-    return re.sub(r"<pluginApp [^>]*>", entry, hold_states_first(text))
+    return re.sub(r"<pluginApp [^>]*>", entry, focus_turns(hold_states_first(text)))
 
 
 def original_nbt_manifest(text):
