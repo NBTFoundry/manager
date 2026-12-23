@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-/* iDrive's WLAN access point for Pair a phone (access_point.hpp), read, never changed: on the
- * NBT through the unit's Marvell uAP tool, whose two reads run as children of the Wi-Fi job's
- * thread, a second each at most; on the EntryNav2 from hostapd's configuration. */
+/* iDrive's WLAN access point for Pair a phone, read, never changed: on the NBT with the unit's
+ * Marvell uAP tool (two reads, a second each at most), on the EntryNav2 from hostapd's file. */
 #include "nbt/worker/access_point.hpp"
 
 #include "nbt/core/secure.hpp"
@@ -24,6 +23,9 @@
 #include <unistd.h>
 
 extern char **environ;
+#ifndef O_NOFOLLOW // QNX 6.5, which reads no such file
+#define O_NOFOLLOW 0
+#endif
 
 namespace nbt {
 namespace worker {
@@ -60,7 +62,7 @@ const char *config() {
 
 /* hostapd's configuration: a file of the account the manager runs as (root), whole. */
 bool readConfig(char *out, size_t capacity, size_t *length) {
-    const int fd = open(config(), O_RDONLY | O_NONBLOCK);
+    const int fd = open(config(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     struct stat info;
     ssize_t n = -1;
     if (fd >= 0 && !fstat(fd, &info) && S_ISREG(info.st_mode) && info.st_uid == geteuid()) {
