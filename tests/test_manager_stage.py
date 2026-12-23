@@ -1007,6 +1007,29 @@ sys.exit(''' + str(exit_code) + ''')
         self.assertFalse((self.root / "autostart-ran").exists())
         self.assertEqual(self.state()["phase"], "pending")
 
+    def test_open_waits_for_the_boots_automatic_starts(self):
+        # A press on the entry while they held the lock was lost: iDrive's holding page for 10 s.
+        self.baseline()
+        worker = Path(self.tmp.name) / "worker-open"
+        worker.write_text('''#!/usr/bin/python3
+import sys
+open(sys.argv[4] + "/worker-started", "w").close()
+sys.exit(1)
+''')
+        worker.chmod(0o700)
+        with (self.root / "state/manager/operation.lock").open("r+") as lock:
+            fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            process = self.launch(worker)
+            time.sleep(0.6)
+            self.assertIsNone(process.poll())
+            self.assertFalse((self.root / "worker-started").exists())
+            fcntl.lockf(lock, fcntl.LOCK_UN)
+        try:
+            self.wait_for(lambda: (self.root / "worker-started").exists())
+        finally:
+            process.terminate()
+            process.wait()
+
     def test_launcher_owns_the_worker_and_restarts_both_after_its_death(self):
         self.baseline()
         worker = Path(self.tmp.name) / "worker-dies-once"

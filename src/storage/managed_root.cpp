@@ -13,6 +13,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <time.h>
 #include <unistd.h>
 
 namespace nbt {
@@ -111,8 +112,13 @@ core::Result<core::UniqueFd> ManagedRoot::lease(const char *app) const {
     return checkedFd(valid_, fd, "application lease failed");
 }
 
-core::Result<core::UniqueFd> ManagedRoot::managerOperationLock() const {
-    const int fd = valid_ ? nbt_fs_manager_operation_lock(const_cast<nbt_fs *>(&root_)) : -1;
+core::Result<core::UniqueFd> ManagedRoot::managerOperationLock(unsigned waitMs) const {
+    const struct timespec step = {0, 50 * 1000 * 1000};
+    int fd = valid_ ? nbt_fs_manager_operation_lock(const_cast<nbt_fs *>(&root_)) : -1;
+    for (unsigned waited = 0; valid_ && fd < 0 && waited < waitMs; waited += 50) {
+        (void)nanosleep(&step, NULL);
+        fd = nbt_fs_manager_operation_lock(const_cast<nbt_fs *>(&root_));
+    }
     return checkedFd(valid_, fd, "manager operation lock failed");
 }
 

@@ -22,8 +22,8 @@ namespace launcher {
 namespace {
 
 const uint64_t kAutostartDispatchMs = 15000; // the worker starts hosts and returns
-const unsigned kAutostartLockTries = 40;     // 10 s for the manager operation lock
-const unsigned kShortcutLockTries = 4;       // 1 s, then the open session's worker
+const unsigned kAutostartLockMs = 10000;     // for the manager operation lock
+const unsigned kShortcutLockMs = 1000;       // then the open session's worker
 const uint64_t kShortcutDispatchMs = 10000;
 
 /* The known-good worker, verified: the active slot, or the previous one while
@@ -147,13 +147,8 @@ int returnApp(nbt_fs *fs) {
 
 int runAutostart(nbt_fs *fs) {
     storage::ManagedRoot root(*fs);
-    // Taken without waiting: the boot's door job may hold it for a few seconds.
-    core::Result<core::UniqueFd> operation = root.managerOperationLock();
-    for (unsigned tries = 0; !operation.ok() && tries < kAutostartLockTries; ++tries) {
-        const struct timespec step = {0, 250 * 1000 * 1000};
-        (void)nanosleep(&step, NULL);
-        operation = root.managerOperationLock();
-    }
+    // The boot's door job may hold it for a few seconds.
+    core::Result<core::UniqueFd> operation = root.managerOperationLock(kAutostartLockMs);
     if (!operation.ok()) {
         // An open manager session holds it for its whole life: its worker
         // starts the applications (gui/phone_wake.hpp, kAutostartHandoverPath).
@@ -192,12 +187,7 @@ int runShortcut(nbt_fs *fs, unsigned slot) {
     storage::ManagedRoot root(*fs);
     // Short: a press waits for little. An open manager session keeps the lock
     // for its whole life and gets the press instead.
-    core::Result<core::UniqueFd> operation = root.managerOperationLock();
-    for (unsigned tries = 0; !operation.ok() && tries < kShortcutLockTries; ++tries) {
-        const struct timespec step = {0, 250 * 1000 * 1000};
-        (void)nanosleep(&step, NULL);
-        operation = root.managerOperationLock();
-    }
+    core::Result<core::UniqueFd> operation = root.managerOperationLock(kShortcutLockMs);
     if (!operation.ok()) {
         const bool handed =
             gui::flagRecordSet(gui::shortcutHandoverPath(), static_cast<char>('0' + slot));

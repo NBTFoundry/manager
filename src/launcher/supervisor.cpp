@@ -25,6 +25,8 @@ namespace nbt {
 namespace launcher {
 namespace {
 
+const unsigned kOpenLockMs = 5000; // for the manager operation lock
+
 core::Result<core::UniqueFd> waitGuiLock(const storage::ManagedRoot &root) {
     core::Result<core::UniqueFd> opened =
         root.open(NBT_FS_MANAGER_LOCK, "manager", NULL, NBT_FS_OPEN_LOCK);
@@ -187,7 +189,8 @@ core::Status Supervisor::run(storage::ManagedRoot &root) {
     if (!root.valid()) {
         return core::Status::error(EINVAL, "manager root is not initialized");
     }
-    core::Result<core::UniqueFd> operationResult = root.managerOperationLock();
+    // The boot's door or automatic starts may hold it just as the driver opens the manager.
+    core::Result<core::UniqueFd> operationResult = root.managerOperationLock(kOpenLockMs);
     if (!operationResult.ok()) {
         return operationResult.status();
     }
