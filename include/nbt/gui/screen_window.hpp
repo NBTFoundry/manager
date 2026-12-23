@@ -39,7 +39,7 @@ public:
      * (display::Placement): setVisible() leaves its Screen visibility alone.
      * `buffers` 2: drawn into one while Screen shows the other (one when
      * Screen refuses two).
-     * On a unit without QNX Screen (platform::Unit::qnxScreen) it opens no
+     * On a unit without QNX Screen (platform::Unit::screen) it opens no
      * window: frame() is width x height, post() and setVisible() show nothing
      * and succeed (headless()). There, on the original NBT, a surface window
      * without alpha is a KD window on the surface's WAL id instead, the size

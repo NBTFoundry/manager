@@ -106,6 +106,25 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(evo.returncode, 0, evo.stderr)
         self.assertEqual(run(VERIFY, "--platform", "x86", *args).returncode, 2)
 
+    def test_entrynav2_platform(self):
+        """Its programs are hard-float; it also takes the NBT EVO's applications nbt-runner runs."""
+        folder = Path(tempfile.mkdtemp(dir=self.path))
+        native = bytearray(self.elf)
+        native[36:40] = (0x05000400).to_bytes(4, "little")
+        (folder / "native").write_bytes(native)
+        output = folder / "native.nbt"
+        base = (sys.executable, ROOT / "tools/package.py", "--app", "test", "--version", "v1", "--sequence", "1",
+                "--compat", "demo-1", "--key", self.path / "key.pem", "--platform", "linux3.12-armv7hf")
+        refused = run(*base, "--output", output, self.path / "app")
+        self.assertIn(b"hard-float ARM ELF", refused.stderr)
+        made = run(*base, "--output", output, folder / "native")
+        self.assertEqual(made.returncode, 0, made.stderr)
+        args = (self.path / "key.pub", "test", "demo-1")
+        entrynav2 = (VERIFY, "--platform", "linux3.12-armv7hf")
+        self.assertEqual(run(*entrynav2, output, *args).returncode, 0)
+        self.assertEqual(run(VERIFY, output, *args).returncode, 1)  # an NBT EVO manager
+        self.assertEqual(run(*entrynav2, self.good, *args).returncode, 1)  # the NBT EVO's own program
+
     def test_prepare_bundle_uses_only_verified_release(self):
         output = self.path / "bundle"
         args = ("python3", BUNDLE, "--app", "test", "--compat", "demo-1",

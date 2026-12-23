@@ -6,7 +6,9 @@
 #include <stdio.h>
 #include <string.h>
 
-#ifdef __QNX__
+#if defined(NBT_ENTRYNAV2)
+/* firewall_linux.cpp */
+#elif defined(__QNX__)
 #include <fcntl.h>
 #include <net/if.h>
 #include <net/pfvar.h>

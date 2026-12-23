@@ -28,10 +28,10 @@ enum {
     NBT_SCREEN_FORMAT_RGBX8888 = 9
 };
 
-#if defined(__QNX__) && defined(__X86__)
-/* The original NBT has no QNX Screen (NVIDIA OpenKODE/WAL, docs/original-nbt.md): its
- * programs link no libscreen. ScreenWindow opens no window there (platform::Unit::qnxScreen);
- * these fail as a missing Screen would, should anything call them. */
+#if (defined(__QNX__) && defined(__X86__)) || defined(NBT_ENTRYNAV2)
+/* The original NBT (NVIDIA OpenKODE/WAL, docs/original-nbt.md) and EntryNav2 have no QNX Screen:
+ * their programs link no libscreen. ScreenWindow opens no such window there
+ * (platform::Unit::screen); these fail as a missing Screen would, should anything call them. */
 static inline int nbt_screen_none(const void *unused) {
     (void)unused;
     return -1;

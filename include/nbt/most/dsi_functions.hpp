@@ -3,6 +3,7 @@
 #define NBT_MOST_DSI_FUNCTIONS_HPP
 
 #include "nbt/dsi.h"
+#include "nbt/platform/build.hpp"
 #include "nbt/platform/unit.hpp"
 
 #include <stddef.h>
@@ -22,10 +23,10 @@ namespace dsi_functions {
 /* True when this build drives DSI through the C functions: never on NBT Evo's
  * CPU, so that its builds keep BMW's C++ classes alone. */
 inline bool used() {
-#if defined(__QNX__) && !defined(__X86__)
-    return false;
-#else
+#if NBT_WAL_CODE
     return platform::unit().dsiFunctions;
+#else
+    return false;
 #endif
 }
 int start(DsiClient *owner, const char *library, const char *interface, const char *role, int major,

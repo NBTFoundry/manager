@@ -7,12 +7,9 @@
  * SDK's nbt/app/video_kd.hpp) on the WAL ids of its surface numbers (1290 -> 0x1290); WalControl
  * shows and hides them and sets their z, always behind the camera's and the videos' windows.
  * Behind nbt/display/layer_manager.hpp's calls, which use it on a unit without QNX Screen.
- * Only in the builds that can run there (x86, and the host's for tests): NBT Evo's have none. */
-#if !defined(__QNX__) || defined(__X86__)
-#define NBT_WAL_DISPLAY 1
-#else
-#define NBT_WAL_DISPLAY 0
-#endif
+ * Only in the builds that can run there (nbt/platform/build.hpp). */
+#include "nbt/platform/build.hpp"
+#define NBT_WAL_DISPLAY NBT_WAL_CODE
 
 #if NBT_WAL_DISPLAY
 
@@ -23,7 +20,7 @@
 namespace nbt {
 namespace display {
 
-/* True on a unit whose screen WalServer composes (platform::Unit::qnxScreen false). */
+/* True on a unit whose screen WalServer composes (platform::Unit::screen kWal). */
 bool walScreen();
 
 /* A KD window of this process realized on `surface`'s WAL id, then closed: what

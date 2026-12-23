@@ -118,6 +118,15 @@ bool isHmi(pid_t pid) {
     return !strcmp(base ? base + 1 : map.info.path, "HmiMain3D"); // as the capture shim checks
 }
 
+#endif
+
+#if defined(__QNX__) || defined(NBT_ENTRYNAV2)
+#ifdef NBT_ENTRYNAV2
+bool isHmi(pid_t pid) {
+    return processIsHmi(pid);
+}
+#endif
+
 pid_t findHmi(void *) {
     DIR *proc = opendir("/proc");
     pid_t found = 0;
@@ -133,7 +142,13 @@ pid_t findHmi(void *) {
     }
     return found;
 }
+#else
+pid_t findHmi(void *) {
+    return 0;
+}
+#endif
 
+#ifdef __QNX__
 int request(void *, uint32_t command) {
     const uint32_t message[3] = {kHmiDomain, kHmiPackage, command};
     core::UniqueFd fd(open("/dev/starter/start", O_RDWR));
@@ -143,9 +158,7 @@ int request(void *, uint32_t command) {
     return devctl(fd.get(), 0x800c050f, const_cast<uint32_t *>(message), sizeof(message), NULL);
 }
 #else
-pid_t findHmi(void *) {
-    return 0;
-}
+// EntryNav2: how systemd's service takes a stop is not known (docs/entrynav2.md).
 int request(void *, uint32_t) {
     return ENOSYS;
 }
@@ -208,7 +221,7 @@ bool processHasLibrary(pid_t pid, const char *fileName) {
     }
     return false;
 }
-#else
+#elif !defined(NBT_ENTRYNAV2) // hmi_process_linux.cpp
 bool processHasLibrary(pid_t, const char *) {
     return false;
 }
@@ -226,7 +239,7 @@ uint64_t processStartNs(pid_t pid) {
     }
     return info.start_time;
 }
-#else
+#elif !defined(NBT_ENTRYNAV2)
 uint64_t processStartNs(pid_t) {
     return 0;
 }

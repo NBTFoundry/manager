@@ -8,7 +8,8 @@
  * then in the folders the car inventory found them in. `nbt_system_enable_ssh`
  * asks the process manager directly instead: package 0, OPT_DEBUG, hosts inetd
  * (sshd and telnetd) and qconn, as an SSH unlock has them until a restart
- * (docs/system-tools.md). */
+ * (docs/system-tools.md). EntryNav2 has Linux's tools: mount, systemctl
+ * and journalctl; its SSH is the owner's unlock (docs/entrynav2.md). */
 #include "nbt/log.h"
 #include "nbt/manager_refresh.h"
 #include "nbt/platform/unit.hpp"
@@ -46,7 +47,17 @@ int testCall(const char *what) {
     return failing && !strcmp(failing, what) ? -1 : 0;
 }
 #else
-const char *const kRestartFolders[] = {"/opt/core/bin", "/opt/car/bin"};
+#ifdef NBT_ENTRYNAV2
+char kLogTool[] = "journalctl";
+char *const kLogArgs[] = {kLogTool, const_cast<char *>("--no-pager"), const_cast<char *>("-b"),
+                          NULL};
+char kRestartTool[] = "systemctl", kRestartAction[] = "reboot";
+#else
+char kLogTool[] = "sloginfo";
+char *const kLogArgs[] = {kLogTool, NULL};
+char kRestartTool[] = "OnOffDSICommander", kRestartAction[] = "appreset";
+#endif
+const char *const kRestartFolders[] = {"/opt/core/bin", "/opt/car/bin", "/bin"};
 const char *const kMountFolders[] = {"/bin", "/sbin", "/usr/bin", "/proc/boot"};
 
 /* An executable `name` in an absolute PATH entry, else in `folders`. */
@@ -114,10 +125,10 @@ int run(const char *name, const char *const *folders, size_t count, char *const 
 } // namespace
 
 int nbt_system_log_start(int out_fd, pid_t *pid) {
-    char tool[] = "sloginfo";
-    char *const argv[] = {tool, NULL};
     const int fds[3] = {-1, out_fd, -1};
 #ifdef NBT_TESTING
+    char tool[] = "sloginfo";
+    char *const argv[] = {tool, NULL};
     const char *fake = getenv("NBT_TEST_SLOGINFO");
     if (!fake) {
         errno = ENOENT;
@@ -126,13 +137,13 @@ int nbt_system_log_start(int out_fd, pid_t *pid) {
     const int error = nbt::process::spawnChild(fake, argv, environ, fds, 3, pid);
 #else
     char path[256];
-    if (!find(tool, kMountFolders, sizeof(kMountFolders) / sizeof(kMountFolders[0]), path,
+    if (!find(kLogTool, kMountFolders, sizeof(kMountFolders) / sizeof(kMountFolders[0]), path,
               sizeof(path))) {
-        nbt_logf("sloginfo not found");
+        nbt_logf("%s not found", kLogTool);
         errno = ENOENT;
         return -1;
     }
-    const int error = nbt::process::spawnChild(path, argv, environ, fds, 3, pid);
+    const int error = nbt::process::spawnChild(path, kLogArgs, environ, fds, 3, pid);
 #endif
     if (error) {
         errno = error;
@@ -149,11 +160,18 @@ int nbt_system_remount(int writable) {
     if (!partition) { // the plugin folder is always writable there
         return 0;
     }
-    char mount[] = "mount", option[] = "-uw", point[32];
-    option[2] = writable ? 'w' : 'r';
+    char mount[] = "mount", point[32];
     snprintf(point, sizeof(point), "%s", partition);
+#ifdef NBT_ENTRYNAV2
+    char flag[] = "-o", option[] = "remount,rw";
+    option[9] = writable ? 'w' : 'o';
+    char *const argv[] = {mount, flag, option, point, NULL};
+#else
+    char option[] = "-uw";
+    option[2] = writable ? 'w' : 'r';
     char *const argv[] = {mount, option, point, NULL};
-    nbt_logf("%s %s", writable ? "mount -uw" : "mount -ur", point);
+#endif
+    nbt_logf("mount %s %s", writable ? "writable" : "read-only", point);
     return run("mount", kMountFolders, sizeof(kMountFolders) / sizeof(kMountFolders[0]), argv, true,
                30);
 #endif
@@ -163,11 +181,10 @@ int nbt_system_restart_idrive(void) {
 #ifdef NBT_TESTING
     return testCall("restart idrive");
 #else
-    char tool[] = "OnOffDSICommander", action[] = "appreset";
-    char *const argv[] = {tool, action, NULL};
-    nbt_logf("restarting the head unit (OnOffDSICommander appreset)");
-    return run(tool, kRestartFolders, sizeof(kRestartFolders) / sizeof(kRestartFolders[0]), argv,
-               false, 0);
+    char *const argv[] = {kRestartTool, kRestartAction, NULL};
+    nbt_logf("restarting the head unit (%s %s)", kRestartTool, kRestartAction);
+    return run(kRestartTool, kRestartFolders, sizeof(kRestartFolders) / sizeof(kRestartFolders[0]),
+               argv, false, 0);
 #endif
 }
 
@@ -196,7 +213,7 @@ int nbt_system_enable_ssh(void) {
     nbt_logf("ssh enabled (OPT_DEBUG runs) until the head unit restarts");
     return 0;
 #else
-    return -1; // no process manager on the host
+    return -1; // no such process manager here
 #endif
 #endif
 }

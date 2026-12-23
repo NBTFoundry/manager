@@ -5,6 +5,7 @@
 #include "nbt/gui/gamepad_input.hpp"
 #include "nbt/gui/ui_controller.hpp"
 #include "nbt/gui/view_builder.hpp"
+#include "nbt/platform/build.hpp"
 #include "nbt/platform/unit.hpp"
 
 #include <string.h>
@@ -103,7 +104,7 @@ void gatherStatus(UiController &ui, const CaptureWatch &capture, const GamepadIn
     StatusFacts &f = ui.facts;
     ViewBuilder::formatText(ui.captureNote, sizeof(ui.captureNote), "%s", capture.note());
     textf(f.keys, sizeof(f.keys), T_KEYS, capture.describe());
-#if !defined(__QNX__) || defined(__X86__) // NBT EVO's car build stays as it was
+#if !NBT_EVO_ONLY // NBT EVO's car build stays as it was
     if (!platform::unit().starterCfg) {
         f.keys[0] = 0; // no capture shim on this unit: no line for it
     }
@@ -156,7 +157,7 @@ void statusView(const UiController &ui, UiView &v) {
         return;
     }
     textf(v.title, sizeof(v.title), T_STATUS);
-#if !defined(__QNX__) || defined(__X86__) // NBT EVO's car build stays as it was
+#if !NBT_EVO_ONLY // NBT EVO's car build stays as it was
     // None on a unit with no capture shim.
     if (f.keys[0]) {
         line(v, f.keys);

@@ -10,7 +10,9 @@
  * (DIOCCHANGERULE), as BMW's own services open ports at run time. Nothing is
  * written to disk: /etc/pf.conf is never touched, and a reboot or a ruleset
  * reload drops the rule; the door refreshes its own nbt-door rule. The filter is never switched on
- * or off. QNX only; elsewhere both calls do nothing. Not thread safe. */
+ * or off. EntryNav2 has iptables instead: the same rules, a label being a
+ * chain (nbt/worker/iptables.hpp). On a desktop both calls do nothing. Not
+ * thread safe. */
 
 #include <stdint.h>
 

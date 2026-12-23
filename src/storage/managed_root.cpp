@@ -43,6 +43,15 @@ core::Status initRoot(nbt_fs *fs, const char *root) {
         }
     }
 #endif
+#ifdef NBT_ENTRYNAV2
+    {
+        struct statvfs v; // not mounted there: the system partition (nbt/storage/unit_storage.hpp)
+        if (statvfs(root, &v) || (v.f_flag & (ST_RDONLY | ST_NOEXEC))) {
+            errno = ENOTSUP;
+            return core::Status::error(ENOTSUP, "the manager's files are not mounted");
+        }
+    }
+#endif
     memcpy(fs->root, root, strlen(root) + 1);
     fs->device = st.st_dev;
     fs->inode = st.st_ino;

@@ -1,8 +1,9 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # EntryNav2 (Linux)
 
-NBT Manager on the EntryNav2: a Linux head unit. In progress: the plugin runs in the unit's
-own software in an emulator; nothing has run on a unit and no release carries it.
+NBT Manager on the EntryNav2: a Linux head unit. In progress: installed, started and used by a
+phone in the unit's own software in an emulator, without a screen; nothing has run on a unit and
+no release carries it.
 
 ## The unit
 
@@ -23,7 +24,11 @@ Build macro: `NBT_ENTRYNAV2` (`linux.mk`), as `__X86__` names the NBT.
   `/var/opt/nbt-manager`.
 - Everything else is in `/var/local/data/nbt-manager`. As iDrive loads the
   plugin, it mounts that folder at `/var/opt/nbt-manager`, where programs may
-  run (`plugin/unit_storage.cpp`). Paths are then those of the other units.
+  run (`src/storage/unit_storage.cpp`), and links `/dev/shmem` to `/dev/shm`.
+  Paths are then those of the other units.
+- `--bootstrap-manager` does the same at the installation and makes both folders: the
+  installer only makes `/` writable before and read-only after.
+- The applications' files folders are in `/var/local/data/nbt-files`, where nothing can run.
 - The folder must be root's own, writable by root alone; otherwise the plugin mounts nothing.
 
 ## Plugin
@@ -37,12 +42,35 @@ Build macro: `NBT_ENTRYNAV2` (`linux.mk`), as `__X86__` names the NBT.
 - `pluginSpawn` uses `vfork` and `exec`: glibc 2.15's `posix_spawn` reports success for a
   program that did not start.
 
+- It counts its starts in `plugin-starts`, forgotten after two minutes or when iDrive stops
+  it. After three that iDrive did not survive, the next start goes without the plugin's work,
+  then one more is tried.
+
+## Manager
+
+| | EntryNav2 |
+| --- | --- |
+| Platform | `linux3.12-armv7hf` (`src/platform/unit.cpp`): its own releases, never another unit's |
+| Applications | Its own, or the NBT EVO's when nbt-runner runs them (capability `runner`) |
+| Programs | Hard-float ARM (`e_flags` 0x400); modules and guests are soft-float, as on the NBT EVO |
+| Packet filter | iptables; one chain of ours per label (`src/worker/iptables.cpp`), since the kernel has no rule comments. iDrive's own rules stay as they are |
+| Phone's Wi-Fi | `wlan0`, iDrive's access point; an application's `uap0` ports open there |
+| Head unit restart, system log | `systemctl reboot`, `journalctl -b` |
+| Not written yet | Window, controller and the rest of MOST, sound, USB phones and gamepads, the access point's name and passphrase, restarting iDrive alone |
+
+Every application of the catalog declares the controller, so none starts yet: it is refused with
+"needs controller".
+
 ## Build and check
 
 ```sh
-make linux-plugin NBT_TOOLCHAIN=<toolchain with the Linux target>
+make linux NBT_TOOLCHAIN=<toolchain with the Linux target>
 ```
 
-The result is `build/entrynav2/NbtManager`. `build/entrynav2/plugin-host` loads it into the
-unit's own framework libraries in an emulator: created, started, activated by its menu entry,
-stopped and unloaded, twice.
+The programs and `NbtManager` are in `build/entrynav2`. `tools/package_release.py --platform
+linux3.12-armv7hf` signs them as a release. In the unit's system in an emulator:
+
+- `plugin-host` loads the plugin into BMW's framework libraries: created, started, activated by
+  its menu entry, stopped and unloaded; `NBT_HOST_CRASH` ends it as a crashing iDrive.
+- `vm-manager-probe` asks the worker what the car's screen would: a session, a phone paired, its
+  package approved, the application started and stopped.

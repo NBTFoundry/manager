@@ -15,7 +15,8 @@ namespace log {
 
 enum { kFirmwareMax = 47 };
 
-/* The build in /opt/sys/etc/nbt_version.txt, its first line ("NBTevo_Y21432J"):
+/* The build in /opt/sys/etc/nbt_version.txt, its first line ("NBTevo_Y21432J";
+ * EntryNav2: /etc/version, "202306092158"):
  * letters, digits, '_', '.' and '-' only, 1 to kFirmwareMax of them. False
  * when the file is missing, unreadable or holds anything else. The firmware
  * images carry other NBTevo_ strings as constants; only this file names the

@@ -4,7 +4,8 @@
 // Nothing of it builds for NBT Evo's CPU.
 #include "nbt/most/dsi_functions.hpp"
 
-#if !defined(__QNX__) || defined(__X86__)
+#include "nbt/platform/build.hpp"
+#if NBT_WAL_CODE
 
 #include "nbt/core/mutex.hpp"
 #include "nbt/log.h"

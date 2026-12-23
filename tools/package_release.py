@@ -7,7 +7,7 @@ a manager reading NBTRLS4 installs (docs/manager-release.md)."""
 
 import argparse
 import bridge
-from package import PLATFORM, PLATFORMS, elf_machine, zstd_compress
+from package import PLATFORM, PLATFORMS, elf_of, zstd_compress
 from contextlib import ExitStack
 import hashlib
 import os
@@ -43,7 +43,7 @@ def main():
     parser.add_argument("--bridge", action="append", help="served major.minor|capabilities (repeat in major order)")
     parser.add_argument("--no-bridge", action="store_true", help="legacy release serving no bridge")
     parser.add_argument("--platform", choices=sorted(PLATFORMS), default=PLATFORM,
-                        help="the head unit: qnx6.5-armv7le (NBT Evo, the default) or qnx6.5-x86 (the original NBT)")
+                        help="the head unit: qnx6.5-armv7le (NBT EVO, the default), qnx6.5-x86 (the NBT) or linux3.12-armv7hf (EntryNav2)")
     parser.add_argument("--compress", choices=("none", "zstd"), default="none",
                         help="zstd: every component compressed (NBTRLS4: only managers listing it in /v1/manager read it)")
     args = parser.parse_args()
@@ -102,7 +102,7 @@ def main():
                 name = components[index]
                 if index < 4 or name in KNOWN_ELF:
                     expected_types = (b"\x03\x00",) if index == 3 else KNOWN_ELF.get(name, (b"\x02\x00", b"\x03\x00"))
-                    if len(first) < 52 or first[:7] != b"\x7fELF\x01\x01\x01" or first[18:20] != elf_machine(args.platform) or first[16:18] not in expected_types:
+                    if not elf_of(args.platform, first) or first[16:18] not in expected_types:
                         raise ValueError(f"invalid {args.platform} ELF: {components[index]}")
                 total += size
                 snapshots.append(snapshot)

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/storage/files_root.hpp"
+#include "nbt/platform/unit.hpp"
 
 #include "nbt/storage/files_listing.hpp"
 #include "nbt/storage/path_open.hpp"
@@ -17,8 +18,6 @@
 namespace nbt {
 namespace storage {
 namespace {
-
-const char kLocation[] = "/mnt/share/nbt-manager";
 
 bool fits(int n, core::Span<char> out) {
     return n >= 0 && static_cast<size_t>(n) < out.size();
@@ -47,7 +46,7 @@ const char *FilesRoot::location() {
         return path;
     }
 #endif
-    return kLocation;
+    return platform::unit().filesRoot;
 }
 
 core::Status FilesRoot::open(const char *path, bool create) {

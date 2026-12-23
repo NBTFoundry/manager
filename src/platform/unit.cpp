@@ -14,16 +14,23 @@ const char *const kEvoDsi[] = {"/opt/sys/lib/libsys_dsi_colibry.gpp.so.8",
                                "/fs/sda0/opt/sys/lib/libsys_dsi_colibry.gpp.so.8", NULL};
 /* The original NBT's: the C functions under its DSI classes (docs/controller-input.md). */
 const char *const kOriginalNbtDsi[] = {"/opt/sys/lib/libsys_dsi_base.so.2", NULL};
+const char *const kNoDsi[] = {NULL};
 
 } // namespace
 
 const Unit kEvo = {"qnx6.5-armv7le",
                    40,
+                   0,
+                   NULL,
+                   "QNX",
+                   "6.5",
+                   "/opt/sys/etc/nbt_version.txt",
                    "NBTevo_",
                    "/opt/hmi/ID5/data/ro",
                    "/fs/sda0",
                    "/opt/sys/etc/starter.cfg",
-                   true, // QNX Screen
+                   kQnxScreen,
+                   "/mnt/share/nbt-manager",
                    kEvoDsi,
                    "wfd0", // Wi-Fi Direct group, brought up over MOST
                    "uap0", // the CarPlay hotspot
@@ -38,11 +45,17 @@ const Unit kEvo = {"qnx6.5-armv7le",
  * Wi-Fi Direct), on when iDrive's WLAN is: read, never switched. */
 const Unit kOriginalNbt = {"qnx6.5-x86",
                            3,
+                           0,
+                           NULL,
+                           "QNX",
+                           "6.5",
+                           "/opt/sys/etc/nbt_version.txt",
                            "NBT_",
                            "/var/opt/hmi/data/rw",
                            NULL,
                            NULL,
-                           false, // no QNX Screen
+                           kWal,
+                           "/mnt/share/nbt-manager",
                            kOriginalNbtDsi,
                            "uap0",
                            NULL,
@@ -51,23 +64,51 @@ const Unit kOriginalNbt = {"qnx6.5-x86",
                            true, // BMW's C DSI functions
                            "MOSTSubSystemIntel",
                            4};
+/* Linux (docs/entrynav2.md). Its system partition, "/", is read-only and holds
+ * the plugin alone; the manager is on the data partition, mounted at the other
+ * units' path. The applications' files stay outside that mount, where nothing
+ * can run. Its Wi-Fi is iDrive's access point. */
+const Unit kEntryNav2 = {"linux3.12-armv7hf",
+                         40,
+                         0x400, // EF_ARM_ABI_FLOAT_HARD
+                         "qnx6.5-armv7le",
+                         "Linux",
+                         "3.12",
+                         "/etc/version",
+                         "",
+                         "/opt/hmi/data/ro",
+                         "/",
+                         NULL, // no capture shim
+                         kWayland,
+                         "/var/local/data/nbt-files",
+                         kNoDsi, // MOST: vmostd, not written yet
+                         "wlan0",
+                         NULL,
+                         false,
+                         NULL,
+                         false,
+                         "MOSTSubSystem",
+                         5};
 
 namespace {
 
-#if defined(__QNX__) && defined(__X86__)
+#if defined(NBT_ENTRYNAV2)
+constexpr const Unit *kBuilt = &kEntryNav2;
+#elif defined(__QNX__) && defined(__X86__)
 constexpr const Unit *kBuilt = &kOriginalNbt;
 #else
 constexpr const Unit *kBuilt = &kEvo;
 #endif
 
-#ifndef __QNX__
+#if !defined(__QNX__) && !defined(NBT_ENTRYNAV2)
+#define NBT_SELECT_UNIT 1
 const Unit *selected = kBuilt;
 #endif
 
 } // namespace
 
 const Unit &unit() {
-#ifndef __QNX__
+#ifdef NBT_SELECT_UNIT
     return *selected;
 #else
     return *kBuilt;
@@ -75,13 +116,16 @@ const Unit &unit() {
 }
 
 const Unit *unitOf(const char *platform) {
-    if (platform && !strcmp(platform, kEvo.platform)) {
-        return &kEvo;
+    const Unit *const units[] = {&kEvo, &kOriginalNbt, &kEntryNav2};
+    for (size_t i = 0; platform && i < sizeof(units) / sizeof(units[0]); ++i) {
+        if (!strcmp(platform, units[i]->platform)) {
+            return units[i];
+        }
     }
-    return platform && !strcmp(platform, kOriginalNbt.platform) ? &kOriginalNbt : NULL;
+    return NULL;
 }
 
-#ifndef __QNX__
+#ifdef NBT_SELECT_UNIT
 void selectUnit(const Unit &unit) {
     selected = &unit;
 }

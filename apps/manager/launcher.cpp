@@ -15,6 +15,7 @@
 #include "nbt/manager_receive.h"
 #include "nbt/manager_refresh.h"
 #include "nbt/manager_supervisor.h"
+#include "nbt/platform/build.hpp"
 #include "nbt/platform/unit.hpp"
 #include "nbt/storage/capture_install.hpp"
 #include "nbt/util.h"
@@ -90,7 +91,7 @@ int main(int argc, char **argv) {
         }
         return nbt::launcher::pluginStatusReport(hmi, stdout);
     }
-#if !defined(__QNX__) || defined(__X86__)
+#if NBT_WAL_CODE
     /* --display-probe [options]: the original NBT's display stack, read-only unless asked
      * (src/display/kd_probe.cpp, docs/original-nbt.md); the installer's Display test runs it.
      * Not in NBT Evo's launcher, which answers 2 as for any unknown verb. */
@@ -107,6 +108,8 @@ int main(int argc, char **argv) {
     if (argc == 2 && nbt::launcher::isDisplayVerb(argv[1])) {
         return nbt::launcher::displayVerb(argv[1], root, stdout);
     }
+#endif
+#if !NBT_EVO_ONLY
     /* --pair-phone usb|wifi [--timeout S], --pair-phone-answer <id> yes|no: pairing a phone
      * with the installer showing what the car's screen would (src/launcher/phone_pair.cpp). */
     if (argc >= 2 && !strcmp(argv[1], "--pair-phone")) {

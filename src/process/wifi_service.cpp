@@ -22,7 +22,7 @@ namespace process {
 namespace {
 
 const char *interfaceOf(uint8_t network) {
-    const char *name = network == NBT_WIFI_DIRECT ? "wfd0" : "uap0";
+    const char *name = network == NBT_WIFI_DIRECT ? "wfd0" : platform::accessPoint();
 #ifdef NBT_TESTING
     const char *test =
         getenv(network == NBT_WIFI_DIRECT ? "NBT_TEST_WIFI_DIRECT_IF" : "NBT_TEST_WIFI_HOTSPOT_IF");

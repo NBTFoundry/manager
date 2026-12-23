@@ -21,9 +21,11 @@ import tarfile
 import tempfile
 
 MAX_PAYLOAD = 64 * 1024 * 1024
-# Each head unit's `platform=`, with the QNX_CPU building for it and its programs'
-# ELF machine, EM_ARM or EM_386 (include/nbt/platform/unit.hpp).
-PLATFORMS = {"qnx6.5-armv7le": ("armle-v7", 40), "qnx6.5-x86": ("x86", 3)}
+# Each head unit's `platform=`, with the QNX_CPU building for it (EntryNav2: linux.mk)
+# and its programs' ELF machine, EM_ARM or EM_386, and flags, the hard-float bit
+# (include/nbt/platform/unit.hpp).
+PLATFORMS = {"qnx6.5-armv7le": ("armle-v7", 40, 0), "qnx6.5-x86": ("x86", 3, 0),
+             "linux3.12-armv7hf": ("linux", 40, 0x400)}
 PLATFORM = "qnx6.5-armv7le"  # NBT Evo
 # zstd as the car decompresses it (PROTOCOL.md "Compressed packages"): one
 # frame, its window at most 8 MiB (NBT_ZSTD_WINDOW_LOG_MAX), the same bytes
@@ -33,12 +35,21 @@ ZSTD_ARGS = ("-19", "--zstd=wlog=23", "--single-thread", "--no-progress", "-q", 
 
 def platform_of(cpu):
     """The platform QNX_CPU `cpu` (armle-v7 or x86) builds for."""
-    return next(name for name, (target, _) in PLATFORMS.items() if target == cpu)
+    return next(name for name, (target, *_) in PLATFORMS.items() if target == cpu)
 
 
 def elf_machine(platform):
     """e_machine of the platform's programs, as an ELF header holds it."""
     return struct.pack("<H", PLATFORMS[platform][1])
+
+
+def elf_of(platform, first, payload=False):
+    """Whether an ELF32's first 52 bytes name a program of the platform; `payload`:
+    one nbt-runner runs, soft-float on every ARM unit."""
+    flags = 0 if payload else PLATFORMS[platform][2]
+    return (len(first) >= 52 and first[:7] == b"\x7fELF\x01\x01\x01" and
+            first[18:20] == elf_machine(platform) and
+            struct.unpack_from("<I", first, 36)[0] & flags == flags)
 
 
 def zstd_compress(source, output):
@@ -306,12 +317,13 @@ def main():
                 head = (head + block)[:NOTE_READ]
             digest.update(block)
             payload.write(block)
-        if (len(first) < 52 or first[:7] != b"\x7fELF\x01\x01\x01" or
-                first[18:20] != elf_machine(args.platform) or first[16:18] not in (b"\x02\x00", b"\x03\x00")):
-            parser.error("executable must be a 32-bit little-endian %s ELF" %
-                         ("x86" if args.platform == "qnx6.5-x86" else "ARM"))
         # Built without the QNX SDP: only a manager with the runner runs it.
         runner = "runner" in (args.bridge_uses or "").split(",")
+        if (not elf_of(args.platform, first, runner) or
+                first[16:18] not in (b"\x02\x00", b"\x03\x00")):
+            parser.error("executable must be a 32-bit little-endian %s ELF" %
+                         {"qnx6.5-x86": "x86", "linux3.12-armv7hf": "hard-float ARM"}.get(
+                             args.platform, "ARM"))
         note = nbt_note(head, args.platform)
         if note and not runner:
             parser.error("the payload carries the NBT ABI note (a %s): declare --bridge 1.7 --bridge-uses runner"

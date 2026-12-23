@@ -8,9 +8,12 @@
 #include <string.h>
 #include <sys/socket.h>
 
-#ifdef __QNXNTO__
+#if defined(__QNXNTO__) || defined(NBT_ENTRYNAV2)
+#define NBT_CAR_LINKS 1
 #include <ifaddrs.h>
 #include <net/if.h>
+#endif
+#ifdef __QNXNTO__
 #include <net/route.h>
 #include <sys/sysctl.h>
 #endif
@@ -19,7 +22,7 @@ namespace nbt {
 namespace diag {
 namespace {
 
-#if defined(NBT_TESTING) || defined(__QNXNTO__)
+#if defined(NBT_TESTING) || defined(NBT_CAR_LINKS)
 void add(LinkFacts *out, uint32_t address, bool loopback = false) {
     const uint32_t host = ntohl(address);
     if (!address || address == out->address || host == 0xffffffffu ||
@@ -83,6 +86,36 @@ void scan(int operation, int flags, unsigned index, int which, LinkFacts *out) {
     }
     free(table);
 }
+#elif defined(NBT_CAR_LINKS)
+/* Column `which` of a /proc/net table's lines for `interface`: the gateway in
+ * route (hexadecimal, the interface first), the neighbour in arp (dotted, the
+ * interface last). */
+void scan(const char *table, const char *interface, int which, LinkFacts *out) {
+    FILE *in = fopen(table, "re");
+    char line[256];
+    while (in && fgets(line, sizeof(line), in)) {
+        char *column[8] = {NULL}, *save = NULL;
+        int count = 0;
+        for (char *part = strtok_r(line, " \t\n", &save); part && count < 8;
+             part = strtok_r(NULL, " \t\n", &save)) {
+            column[count++] = part;
+        }
+        const char *owner = which ? column[0] : count ? column[count - 1] : NULL;
+        if (count <= which || !owner || strcmp(owner, interface)) {
+            continue;
+        }
+        struct in_addr address;
+        if (which) {
+            address.s_addr = static_cast<uint32_t>(strtoul(column[which], NULL, 16));
+        } else if (!inet_aton(column[which], &address)) {
+            continue;
+        }
+        add(out, address.s_addr);
+    }
+    if (in) {
+        fclose(in);
+    }
+}
 #endif
 
 #ifdef NBT_TESTING
@@ -110,7 +143,7 @@ bool testLink(const char *interface, char *spec, size_t size) {
 }
 #endif
 
-#if defined(NBT_TESTING) || defined(__QNXNTO__)
+#if defined(NBT_TESTING) || defined(NBT_CAR_LINKS)
 // A link to the car, not to a phone, the other processor or the head unit itself.
 bool wiredCarLink(const char *name) {
     static const char *const kOthers[] = {"lo", "uap", "wfd", "en", "veom", "ppp", "bt", "wl"};
@@ -162,7 +195,7 @@ size_t carLinks(LinkName *out, size_t max) {
         return count;
     }
 #endif
-#ifdef __QNXNTO__
+#ifdef NBT_CAR_LINKS
     struct ifaddrs *list = NULL;
     if (!getifaddrs(&list)) {
         for (int pass = 0; pass < 2; ++pass) { // dwc0 first
@@ -206,7 +239,7 @@ bool linkFacts(const char *interface, LinkFacts *out) {
         return out->present;
     }
 #endif
-#ifdef __QNXNTO__
+#ifdef NBT_CAR_LINKS
     struct ifaddrs *list = NULL;
     if (!getifaddrs(&list)) {
         for (struct ifaddrs *i = list; i; i = i->ifa_next) {
@@ -227,11 +260,18 @@ bool linkFacts(const char *interface, LinkFacts *out) {
         }
         freeifaddrs(list);
     }
+#ifdef __QNXNTO__
     const unsigned index = out->present ? if_nametoindex(interface) : 0;
     if (index) {
         scan(NET_RT_FLAGS, RTF_GATEWAY, index, 1, out); // a router first
         scan(NET_RT_FLAGS, RTF_LLINFO, index, 0, out);  // then who it has talked to
     }
+#else
+    if (out->present) {
+        scan("/proc/net/route", interface, 2, out); // a router first
+        scan("/proc/net/arp", interface, 0, out);   // then who it has talked to
+    }
+#endif
     return out->present;
 #else
     return false;

@@ -165,7 +165,8 @@ core::Result<nbt_package> PackageVerifier::verify(int fd, int publicKeyFd, const
             return core::Result<nbt_package>::failure(decodedStatus);
         }
     }
-    if (!PackageStream::validElf(core::Span<const uint8_t>(first.data(), firstSize), false)) {
+    if (!PackageStream::validElf(core::Span<const uint8_t>(first.data(), firstSize), false,
+                                 nbt_bridge_cap_has(out.bridge.uses, "runner"))) {
         return core::Result<nbt_package>::failure(failure("invalid payload hash or ARM ELF"));
     }
     return core::Result<nbt_package>::success(out);

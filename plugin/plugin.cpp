@@ -22,12 +22,13 @@
 #include "launcher_spawn.hpp"
 #include "media_focus.hpp"
 #include "phone_runtime.hpp"
+#include "plugin_life.hpp"
 #include "shortcut.hpp"
-#include "unit_storage.hpp"
 
 using nbt::plugin::guiRunning;
 using nbt::plugin::logError;
 using nbt::plugin::nowMs;
+using nbt::plugin::signalGui;
 using nbt::plugin::spawnLauncher;
 
 namespace {
@@ -35,22 +36,18 @@ const unsigned kOpenAction = 2;
 const unsigned kBlankState = 14;
 const unsigned kParentState = 15;
 const unsigned kFocusHandler = 1;
-const size_t kObjectBytes =
-    0x200; // the constructor writes up to 0x178 on EntryNav2, 0x15C on Evo, 0x130 on NBT
+const size_t kObjectBytes = 0x200; // used: 0x178 on EntryNav2, 0x15C on EVO, 0x130 on NBT
 uint64_t objectStorage[kObjectBytes / sizeof(uint64_t)];
 void *vtable[bmw::kPluginAppEntries + 2];
 bmw::PluginApp *instance = NULL;
 uint64_t holdStorage[(sizeof(nbt::gui::HmiHold) + sizeof(uint64_t) - 1) / sizeof(uint64_t)];
 nbt::gui::HmiHold *hold = NULL;
-uint64_t signalSequence = 0;
-// An application's hold (capability `hold`), next to the manager's own.
 uint64_t appHoldStorage[(sizeof(nbt::gui::AppHold) + sizeof(uint64_t) - 1) / sizeof(uint64_t)];
-nbt::gui::AppHold *appHold = NULL;
+nbt::gui::AppHold *appHold = NULL; // an application's (capability `hold`)
 
 struct PollRunnable {
     void **vptr;
-};
-PollRunnable pollRunnable;
+} pollRunnable;
 void *pollVtable[5];
 bool polling = false;
 nbt::plugin::PhoneRuntime phoneRuntime;
@@ -61,17 +58,6 @@ nbt::plugin::MediaFocus mediaFocus;
 bool requestOpen(bmw::PluginApp *app, bool phone = false);
 bool openToReturn() { // an application the manager shows comes back (app_return_poll.hpp)
     return requestOpen(instance, false);
-}
-
-void signalGui(nbt::gui::HoldSignal signal) {
-    uint64_t now = nowMs();
-    signalSequence = now > signalSequence ? now : signalSequence + 1;
-    if (nbt::gui::holdSignalWrite(nbt::gui::kHoldSignalPath, signalSequence, signal)) {
-        logError("cannot signal the manager window", errno);
-    }
-    if (signal == nbt::gui::SignalAside) {
-        nbt::plugin::appReturnAside(now); // the GUI names what it paused
-    }
 }
 
 // The focus events and the next poll, for the manager's hold and an application's.
@@ -104,12 +90,11 @@ void apply(bmw::PluginApp *app, unsigned actions) {
 
 // Focus events for an application's hold; its answers are written by pollAppHold.
 void applyApp(bmw::PluginApp *app, unsigned actions) {
-    if (actions & (nbt::gui::HoldReopen | nbt::gui::HoldToParent | nbt::gui::HoldFocus |
-                   nbt::gui::HoldRelease)) {
+    const unsigned told = actions & (nbt::gui::HoldReopen | nbt::gui::HoldToParent |
+                                     nbt::gui::HoldFocus | nbt::gui::HoldRelease);
+    if (told) {
         char text[96];
-        nbt::plugin::holdActionsText(actions & (nbt::gui::HoldReopen | nbt::gui::HoldToParent |
-                                                nbt::gui::HoldFocus | nbt::gui::HoldRelease),
-                                     text, sizeof(text));
+        nbt::plugin::holdActionsText(told, text, sizeof(text));
         nbt_logf("application hold %s:%s", appHold->app(), text);
     }
     sendFocus(app, actions);
@@ -132,13 +117,15 @@ void runnableNoop(void *) {
 }
 
 void runnablePoll(void *) {
+    const nbt::plugin::Working work;
     polling = false;
-    if (instance && hold) {
+    if (!work.stopped() && instance && hold) {
         if (nbt::plugin::holdsStuck(*hold, *appHold)) {
             signalGui(nbt::gui::SignalAside);
         }
         const uint64_t now = nowMs();
         const bool running = guiRunning();
+        nbt::plugin::lifePoll(now);
         if (phoneRuntime.doorDue(now, running)) {
             (void)spawnLauncher("--door", false);
         }
@@ -209,10 +196,15 @@ bool requestOpen(bmw::PluginApp *app, bool phone) {
 }
 
 bool openManager(void *object, const bmw::Parcel &) {
-    return requestOpen(static_cast<bmw::PluginApp *>(object), false);
+    const nbt::plugin::Working work;
+    return !work.stopped() && requestOpen(static_cast<bmw::PluginApp *>(object), false);
 }
 
 bool onBlankFocus(void *, const bmw::Parcel &parcel) {
+    const nbt::plugin::Working work;
+    if (work.stopped()) {
+        return true;
+    }
     bool focused = false;
     parcel.readBool(focused);
     const uint64_t now = nowMs();
@@ -223,6 +215,10 @@ bool onBlankFocus(void *, const bmw::Parcel &parcel) {
 }
 
 bool onParentFocus(void *object, const bmw::Parcel &parcel) {
+    const nbt::plugin::Working work;
+    if (work.stopped()) {
+        return true;
+    }
     bool focused = false;
     parcel.readBool(focused);
     nbt::plugin::parentFocus(focused, nowMs());
@@ -238,7 +234,9 @@ bool onParentFocus(void *object, const bmw::Parcel &parcel) {
 }
 
 bool onInit(bmw::PluginApp *app) {
-    (void)nbt::plugin::openStorage(); // without it no program starts, and iDrive runs on
+    if (!nbt::plugin::lifeOpen(nowMs())) {
+        return app->onInit();
+    }
     bmw::ActionDelegate action = {app, &openManager};
     void **base = reinterpret_cast<void **>(dlsym(RTLD_DEFAULT, "_ZTVN3bmw8RunnableE"));
     if (base) {
@@ -268,6 +266,7 @@ bool onInit(bmw::PluginApp *app) {
 }
 
 void onFinalize(bmw::PluginApp *app) {
+    nbt::plugin::lifeFinish();
     carData.stop();
     carLanguage.stop();
     phoneRuntime.stop();
@@ -289,6 +288,7 @@ bmw::PluginApp *create(bmw::IDispatcher &dispatcher, const char *name, const bmw
     if (instance) {
         return NULL;
     }
+    nbt::plugin::lifeBegin();
     memset(objectStorage, 0, sizeof(objectStorage));
     bmw::PluginApp *app = new (objectStorage)
         bmw::PluginApp(dispatcher, bmw::BasicString<char>(name ? name : "NbtManager"),

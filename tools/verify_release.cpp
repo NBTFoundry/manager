@@ -9,7 +9,7 @@
 int main(int argc, char **argv) {
     nbt_release release;
     char error[160], hash[65];
-#ifndef __QNX__
+#if !defined(__QNX__) && !defined(NBT_ENTRYNAV2)
     if (!nbt::platform::selectUnitOption(argc, argv)) {
         argc = 0;
     }

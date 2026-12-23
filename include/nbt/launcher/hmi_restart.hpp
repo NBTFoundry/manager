@@ -42,14 +42,19 @@ int runHmiRestart(const HmiRestartOps &ops, FILE *out, pid_t *started = NULL);
  * request fails with ENOSYS), ctx and hooks NULL. */
 HmiRestartOps carRestartOps();
 int restartHmi(FILE *out);
-/* True when the process has an ELF object of that file name mapped (QNX;
- * false elsewhere). */
+/* True when the process has an ELF object of that file name mapped (false on
+ * a desktop). */
 bool processHasLibrary(pid_t pid, const char *fileName);
 
 /* The process's start time in nanoseconds since the epoch, or 0 when it cannot
- * be read (always 0 off QNX). Used to tell whether HmiMain3D has restarted
+ * be read (always 0 on a desktop). Used to tell whether HmiMain3D has restarted
  * since the plugin was installed. */
 uint64_t processStartNs(pid_t pid);
+
+#ifdef NBT_ENTRYNAV2
+/* The process runs iDrive's HmiMain3D. */
+bool processIsHmi(pid_t pid);
+#endif
 
 } // namespace launcher
 } // namespace nbt

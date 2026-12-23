@@ -3,6 +3,7 @@
 
 #include "nbt/firewall.h"
 #include "nbt/log.h"
+#include "nbt/platform/unit.hpp"
 #include "nbt/worker/phone_network.hpp"
 
 #include <arpa/inet.h>
@@ -34,7 +35,8 @@ bool allowedInterface(const char *interfaceName) {
     if (!interfaceName) {
         return false;
     }
-    if (!strcmp(interfaceName, "uap0") || !strcmp(interfaceName, "wfd0")) {
+    if (!strcmp(interfaceName, "uap0") || !strcmp(interfaceName, "wfd0") ||
+        !strcmp(interfaceName, platform::unit().phoneWifi)) {
         return true;
     }
 #ifdef NBT_TESTING

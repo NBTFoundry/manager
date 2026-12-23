@@ -3,6 +3,7 @@
  * runtime writes the note, nbt-runner reads it again before running. */
 #include "nbt/package/payload_note.hpp"
 
+#include "nbt/package/manifest_scanner.hpp"
 #include "nbt/platform/unit.hpp"
 
 #include <stdlib.h>
@@ -51,6 +52,25 @@ bool noteIn(const uint8_t *d, uint32_t off, uint32_t len, PayloadNote *out) {
 }
 
 } // namespace
+
+bool PackageStream::validElf(core::Span<const uint8_t> bytes, bool sharedLibraryOnly,
+                             bool payload) {
+    if (bytes.size() < 52 ||
+        memcmp(bytes.data(),
+               "\x7f"
+               "ELF\x01\x01\x01",
+               7) ||
+        rd16(bytes.data() + 18) != platform::unit().elfMachine) {
+        return false;
+    }
+    const uint32_t flags = rd32(bytes.data() + 36);
+    const uint32_t needed = payload ? 0 : platform::unit().elfFlags;
+    if ((flags & needed) != needed) {
+        return false;
+    }
+    const uint16_t type = rd16(bytes.data() + 16);
+    return sharedLibraryOnly ? (type == 3) : (type == 2 || type == 3);
+}
 
 bool parsePayloadNote(const uint8_t *d, size_t size, PayloadNote *out) {
     if (!d || !out || size < 52 || memcmp(d, "\177ELF", 4) || d[4] != 1 || d[5] != 1 ||

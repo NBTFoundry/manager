@@ -13,6 +13,7 @@
 #include "nbt/gui/ui_renderer.hpp"
 #include "nbt/log.h"
 #include "nbt/most_input.h"
+#include "nbt/platform/build.hpp"
 #include "nbt/platform/unit.hpp"
 #include "nbt/ui/qr.hpp"
 
@@ -108,7 +109,7 @@ core::Status GuiSession::startWorker() {
 
 int GuiSession::start(bool &workerStarted) {
     setStage("start.init");
-#if !defined(__QNX__) || defined(__X86__) // NBT EVO's car build stays as it was
+#if !NBT_EVO_ONLY // NBT EVO's car build stays as it was
     // A unit with no capture shim (the NBT, docs/original-nbt.md): no ring to watch, so
     // never the "shim not loaded" note. The focus hold keeps the knob and BACK there.
     if (!platform::unit().starterCfg) {

@@ -5,7 +5,12 @@
  * private channel (ManagerWorker), then the GUI's client on the other end
  * (WorkerClient: HELLO, STATUS, LIST, QUIT) and the worker's own exit.
  * tests/vm_manager_unit.sh runs it after the bootstrap (make vm-manager-test).
- * Usage: vm-manager-probe [<manager root>]; prints "vm-manager-probe: PASS". */
+ * Usage: vm-manager-probe [<manager root> [<request>...]]; prints
+ * "vm-manager-probe: PASS". The requests replace STATUS and LIST, as somebody at the
+ * car's screen would make them: "@pair" says yes to the phone that asks to be paired,
+ * "@approve" to the installation of what it sent,
+ * "@until <text>|<request>" repeats a request until its answer holds the text,
+ * "@wait <seconds>" (docs/entrynav2.md). */
 #include "nbt/fs.h"
 #include "nbt/gui/worker_client.hpp"
 #include "nbt/launcher/manager_worker.hpp"
@@ -15,7 +20,9 @@
 #include "nbt/util.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 namespace {
 
@@ -25,12 +32,16 @@ int fail(const char *step, const nbt::core::Status &status) {
 }
 
 /* One request; the reply printed with its tabs as spaces. */
-bool ask(nbt::gui::WorkerClient &client, const char *command, char *reply, size_t size) {
+bool ask(nbt::gui::WorkerClient &client, const char *command, char *reply, size_t size,
+         bool quiet = false) {
     const nbt::core::Status status =
         client.request(command, nbt::core::Span<char>(reply, size), 5000);
     if (!status.ok()) {
         fail(command, status);
         return false;
+    }
+    if (quiet) {
+        return true;
     }
     char shown[256];
     snprintf(shown, sizeof(shown), "%s", reply);
@@ -41,13 +52,66 @@ bool ask(nbt::gui::WorkerClient &client, const char *command, char *reply, size_
     return true;
 }
 
+const unsigned kPatience = 80; // half seconds; an emulated unit is slow
+
+bool until(nbt::gui::WorkerClient &client, const char *text, const char *command, char *reply,
+           size_t size) {
+    for (unsigned i = 0; i < kPatience; ++i) {
+        if (!ask(client, command, reply, size, true)) {
+            return false;
+        }
+        if (strstr(reply, text)) {
+            return ask(client, command, reply, size);
+        }
+        usleep(500000);
+    }
+    printf("vm-manager-probe: FAIL %s never said %s: %s\n", command, text, reply);
+    return false;
+}
+
+bool step(nbt::gui::WorkerClient &client, char *command, char *reply, size_t size) {
+    if (!strncmp(command, "@wait ", 6)) {
+        sleep(static_cast<unsigned>(atoi(command + 6)));
+        return true;
+    }
+    if (!strncmp(command, "@until ", 7)) {
+        char *request = strchr(command, '|');
+        if (!request) {
+            return false;
+        }
+        *request++ = 0;
+        return until(client, command + 7, request, reply, size);
+    }
+    if (!strcmp(command, "@pair")) {
+        char action[80], yes[96];
+        if (!ask(client, "PHONE OPEN", reply, size) ||
+            !until(client, "PHONE\tpair\t", "PHONE STATUS", reply, size) ||
+            sscanf(reply, "PHONE pair %79s", action) != 1) {
+            return false;
+        }
+        snprintf(yes, sizeof(yes), "PHONE YES %s", action);
+        return ask(client, yes, reply, size) && !strcmp(reply, "OK paired");
+    }
+    if (!strcmp(command, "@approve")) { // the package the phone sent, by its hash
+        char hash[65], approve[96];
+        if (!until(client, "approve in iDrive", "STATUS", reply, size) ||
+            sscanf(reply, "STATUS\t%*[^\t]\t%*[^\t]\t%*[^\t]\t%*[^\t]\t%*[^\t]\t%64s", hash) != 1) {
+            return false;
+        }
+        snprintf(approve, sizeof(approve), "APPROVE %s normal", hash);
+        return ask(client, approve, reply, size) && !strcmp(reply, "OK installing");
+    }
+    return ask(client, command, reply, size) && strncmp(reply, "ERR", 3);
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
     const char *path = argc > 1 ? argv[1] : "/var/opt/nbt-manager";
     nbt_fs fs;
     char error[160];
-    if (argc > 2 || nbt_child_reaping_init() || nbt_fs_init(&fs, path, error, sizeof(error))) {
+    setvbuf(stdout, NULL, _IOLBF, 0); // the test follows what it prints
+    if (nbt_child_reaping_init() || nbt_fs_init(&fs, path, error, sizeof(error))) {
         printf("vm-manager-probe: FAIL manager root %s\n", path);
         return 1;
     }
@@ -82,9 +146,15 @@ int main(int argc, char **argv) {
             return fail("HELLO", status);
         }
         printf("vm-manager-probe: worker pid %d answered HELLO\n", static_cast<int>(worker.pid()));
-        if (!ask(client, "STATUS", reply, sizeof(reply)) || strncmp(reply, "STATUS\t", 7) ||
-            !ask(client, "LIST", reply, sizeof(reply)) || strncmp(reply, "APPS\t", 5) ||
-            !ask(client, "QUIT", reply, sizeof(reply)) || strcmp(reply, "OK")) {
+        bool good = true;
+        for (int i = 2; good && i < argc; ++i) {
+            good = step(client, argv[i], reply, sizeof(reply));
+        }
+        if (argc <= 2) {
+            good = ask(client, "STATUS", reply, sizeof(reply)) && !strncmp(reply, "STATUS\t", 7) &&
+                   ask(client, "LIST", reply, sizeof(reply)) && !strncmp(reply, "APPS\t", 5);
+        }
+        if (!good || !ask(client, "QUIT", reply, sizeof(reply)) || strcmp(reply, "OK")) {
             printf("vm-manager-probe: FAIL unexpected answer\n");
             return 1;
         }

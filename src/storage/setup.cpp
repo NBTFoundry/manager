@@ -151,7 +151,16 @@ int nbt_fs_setup_root(nbt_fs *fs, const char *root, uint64_t required, char *err
         return nbt::storage::setupRefuse(error, error_size,
                                          "parent folder writable by other users");
     }
-    if (statvfs(parent, &volume)) {
+#ifdef NBT_ENTRYNAV2
+    // A folder of the data partition, mounted there (nbt/storage/unit_storage.hpp).
+    const char *filesystem = root;
+    if (stat(root, &st)) {
+        return nbt::storage::setupRefuse(error, error_size, "folder not mounted");
+    }
+#else
+    const char *filesystem = parent;
+#endif
+    if (statvfs(filesystem, &volume)) {
         return nbt::storage::setupRefuse(error, error_size, "filesystem cannot be queried");
     }
     if (const char *volErr = nbt::storage::checkSetupVolume(volume, required)) {

@@ -4,12 +4,15 @@
 // unit's Linux system under an emulator (docs/entrynav2.md).
 //   plugin-host PLUGIN_DIR [ROUNDS]
 // PLUGIN_DIR holds NbtManager.xml and libNbtManager.so. Prints "plugin-host: PASS".
+// NBT_HOST_CRASH in the environment: ends right after the start, as an iDrive that crashes.
 #include <dlfcn.h>
 #include <new>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ucontext.h>
 #include <unistd.h>
 
 #include "../plugin/framework.hpp"
@@ -43,6 +46,21 @@ void *symbol(const char *name) {
         exit(1);
     }
     return found;
+}
+
+void crashed(int signal, siginfo_t *info, void *context) {
+    const mcontext_t &at = static_cast<ucontext_t *>(context)->uc_mcontext;
+    const unsigned long places[] = {at.arm_pc, at.arm_lr};
+    printf("plugin-host: FAIL signal %d, address %p\n", signal, info->si_addr);
+    for (unsigned i = 0; i < 2; ++i) {
+        Dl_info where = {};
+        (void)dladdr(reinterpret_cast<void *>(places[i]), &where);
+        printf("  %s %08lx %s+0x%lx %s\n", i ? "lr" : "pc", places[i],
+               where.dli_fname ? where.dli_fname : "?",
+               places[i] - reinterpret_cast<unsigned long>(where.dli_fbase),
+               where.dli_sname ? where.dli_sname : "");
+    }
+    _exit(3);
 }
 
 int fail(const char *what) {
@@ -114,6 +132,12 @@ int main(int argc, char **argv) {
         return fail("no plugin folder");
     }
     const int rounds = argc > 2 ? atoi(argv[2]) : 2;
+    struct sigaction action = {};
+    action.sa_sigaction = &crashed;
+    action.sa_flags = SA_SIGINFO;
+    (void)sigaction(SIGSEGV, &action, NULL);
+    (void)sigaction(SIGBUS, &action, NULL);
+    (void)sigaction(SIGABRT, &action, NULL);
     // iDrive links both libraries: their symbols are global.
     if (!dlopen("libCoreFramework.A.so", RTLD_NOW | RTLD_GLOBAL) ||
         !dlopen("libAppFramework.A.so", RTLD_NOW | RTLD_GLOBAL)) {
@@ -156,6 +180,9 @@ int main(int argc, char **argv) {
             return fail("start");
         }
         printf("started\n");
+        if (getenv("NBT_HOST_CRASH")) { // iDrive ends without stopping its plugins
+            _exit(1);
+        }
         printf("activate %d\n", call(app, kActivate));
         sleep(3); // its polls run, on the dispatcher's threads
         {
@@ -166,12 +193,13 @@ int main(int argc, char **argv) {
                 table[kInvokeCommand])(app, 2, none);
             printf("entry selected: %d\n", taken);
         }
-        sleep(2);
+        usleep(2000000 + round * 13000); // each round stops it at another point of its polls
         (void)call(app, kDeactivate);
         printf("deactivated\n");
         (void)call(app, kFinalize);
         (void)call(app, kStop);
         printf("stopped\n");
+        usleep(50000); // BMW's dispatcher may still be taking the app's last timer from its queue
         info->destroy(app);
         printf("destroyed\n");
         if (dlclose(library)) {

@@ -2,6 +2,7 @@
 /* The panel's layer as LayerManagerControl prints it, for the phone wake's
  * display probe (plugin/phone_display.cpp; nbt/gui/phone_wake.hpp). */
 #include "nbt/gui/phone_wake.hpp"
+#include "nbt/platform/build.hpp"
 
 #include <ctype.h>
 #include <errno.h>
@@ -67,7 +68,7 @@ bool phoneSurfaceHidden(const char *output) {
     return v[0] == '0' && (v[1] < '0' || v[1] > '9');
 }
 
-#if !defined(__QNX__) || defined(__X86__)
+#if NBT_WAL_CODE
 int phoneScreenCheck(const char *output, unsigned *window) {
     *window = 0;
     if (!output) {

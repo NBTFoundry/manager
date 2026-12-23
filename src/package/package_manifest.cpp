@@ -135,7 +135,9 @@ core::Result<nbt_package> parsePackageManifest(char *manifest, const PackageHead
         return core::Result<nbt_package>::failure(failure("invalid manifest"));
     }
     s = nbt_field(&p, "platform");
-    if (!s || strcmp(s, platform::unit().platform)) {
+    const char *also = platform::unit().alsoPlatform;
+    const bool foreign = s && also && !strcmp(s, also);
+    if (!s || (!foreign && strcmp(s, platform::unit().platform))) {
         return core::Result<nbt_package>::failure(failure("invalid manifest"));
     }
     s = nbt_field(&p, "compat");
@@ -172,6 +174,9 @@ core::Result<nbt_package> parsePackageManifest(char *manifest, const PackageHead
     }
     if (nbt_bridge_requirement_parse(&p, "", &out.bridge)) {
         return core::Result<nbt_package>::failure(failure("invalid manifest"));
+    }
+    if (foreign && !nbt_bridge_cap_has(out.bridge.uses, "runner")) {
+        return core::Result<nbt_package>::failure(failure("application is for another head unit"));
     }
     while (*p && nextIs(p, "setting")) {
         s = nbt_field(&p, "setting");

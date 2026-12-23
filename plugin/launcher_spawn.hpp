@@ -4,6 +4,8 @@
 #ifndef NBT_PLUGIN_LAUNCHER_SPAWN_HPP
 #define NBT_PLUGIN_LAUNCHER_SPAWN_HPP
 
+#include "nbt/gui/hmi_hold.hpp"
+
 #include <stdint.h>
 
 namespace nbt {
@@ -14,6 +16,8 @@ uint64_t nowMs();
 void logError(const char *message, int error);
 /* gui.lock write-locked and the window's liveness file fresh. */
 bool guiRunning();
+/* Tells the window what iDrive needs of it. */
+void signalGui(nbt::gui::HoldSignal signal);
 /* NBT-AAD's spawn environment: own process group, default signals, empty
  * mask, its PATH plus iDrive's environment. Output goes to the enabled debug
  * log, else nowhere. */

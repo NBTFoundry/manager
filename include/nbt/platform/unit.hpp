@@ -2,22 +2,40 @@
 #ifndef NBT_PLATFORM_UNIT_HPP
 #define NBT_PLATFORM_UNIT_HPP
 
+#include <stdint.h>
+
 namespace nbt {
 namespace platform {
 
-/* What differs between the head units, in one place (docs/original-nbt.md).
- * A build is for one unit, chosen by its CPU: x86 is the original NBT, any
- * other NBT Evo, host builds too, so that their tests check Evo's rules. */
+/* What composes the unit's screen, so how the manager's window is made. */
+enum Screen {
+    kQnxScreen, // a QNX Screen window that LayerManager places
+    kWal,       // NVIDIA OpenKODE/WAL (docs/original-nbt.md)
+    kWayland    // a Wayland surface that LayerManager places: not written yet, no window
+};
+
+/* What differs between the head units, in one place (docs/original-nbt.md,
+ * docs/entrynav2.md). A build is for one unit: NBT_ENTRYNAV2 names EntryNav2, an
+ * x86 QNX build is the original NBT, any other NBT Evo, host builds too, so
+ * that their tests check Evo's rules. */
 struct Unit {
-    const char *platform;       // `platform=` of its releases and packages
-    unsigned elfMachine;        // e_machine of their programs: EM_ARM, EM_386
-    const char *firmwarePrefix; // its builds in nbt_version.txt (docs/head-unit-builds.md)
-    const char *hmiRoot;        // iDrive's folder whose Plugins/NbtManager is the plugin
-    const char *hmiPartition;   // remounted writable around a plugin write; NULL: writable
-    const char *starterCfg;     // iDrive's start-up file the capture shim edits; NULL: no shim
-    /* The manager's window: a QNX Screen window that LayerManager places. False: none yet
-     * (NVIDIA OpenKODE/WAL, docs/original-nbt.md): the GUI runs without one. */
-    bool qnxScreen;
+    const char *platform; // `platform=` of its releases and packages
+    unsigned elfMachine;  // e_machine of their programs: EM_ARM, EM_386
+    uint32_t elfFlags;    // e_flags bits its own programs carry (hard-float ARM)
+    /* Another unit's `platform=` whose packages run here too when nbt-runner runs them
+     * (capability runner: no system call or library of that unit in them); NULL: none. */
+    const char *alsoPlatform;
+    const char *system; // uname's sysname, and what its release starts with
+    const char *systemRelease;
+    /* The file naming its software's build, and how those names start
+     * (docs/head-unit-builds.md); "": digits alone. */
+    const char *firmwareFile;
+    const char *firmwarePrefix;
+    const char *hmiRoot;      // iDrive's folder whose Plugins/NbtManager is the plugin
+    const char *hmiPartition; // remounted writable around a plugin write; NULL: writable
+    const char *starterCfg;   // iDrive's start-up file the capture shim edits; NULL: no shim
+    Screen screen;
+    const char *filesRoot; // the applications' files folders (nbt/storage/files_root.hpp)
     /* BMW's DSI client library (MOST: controller, car data, Wi-Fi Direct group), the paths
      * tried in order, NULL-terminated; empty: no MOST yet, every MOST feature off. */
     const char *const *dsiLibraries;
@@ -44,12 +62,17 @@ struct Unit {
 
 extern const Unit kEvo;
 extern const Unit kOriginalNbt;
+extern const Unit kEntryNav2;
 
 /* This build's unit. */
 const Unit &unit();
+/* The interface of the car's access point: uap0, on EntryNav2 wlan0. */
+inline const char *accessPoint() {
+    return unit().phoneGroup ? unit().phoneWifiAlso : unit().phoneWifi;
+}
 /* The unit whose releases and packages carry `platform`, or NULL. */
 const Unit *unitOf(const char *platform);
-#ifndef __QNX__
+#if !defined(__QNX__) && !defined(NBT_ENTRYNAV2)
 /* Host tests and tools: act as `unit` from now on. */
 void selectUnit(const Unit &unit);
 /* Host tools (nbt-verify, nbt-verify-release): a leading `--platform ID`

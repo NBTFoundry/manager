@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifndef NBT_ENTRYNAV2
 /* "nbt-manager" or "nbt-door", alone (a listener's first interface) or followed by
  * "-<interface>" (its second one, as "nbt-door-uap0"). */
 static int valid_label(const char *label) {
@@ -15,8 +16,11 @@ static int valid_label(const char *label) {
     return base && (!label[base] ||
                     (label[base] == '-' && label[base + 1] && strlen(label + base + 1) < 16));
 }
+#endif
 
-#ifdef __QNX__
+#if defined(NBT_ENTRYNAV2)
+/* firewall_linux.cpp */
+#elif defined(__QNX__)
 #include <fcntl.h>
 #include <net/if.h>
 #include <net/pfvar.h>

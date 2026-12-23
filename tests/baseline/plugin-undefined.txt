@@ -82,6 +82,7 @@
          U strstr
          U strtol
          U unlink
+         U usleep
          U vsnprintf
          U waitpid
          U write

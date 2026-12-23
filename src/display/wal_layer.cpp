@@ -45,7 +45,7 @@ void text(unsigned value, char *out, size_t size) {
 } // namespace
 
 bool walScreen() {
-    return !platform::unit().qnxScreen;
+    return platform::unit().screen == platform::kWal;
 }
 
 void walOpened(int surface) {

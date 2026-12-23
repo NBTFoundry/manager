@@ -109,13 +109,14 @@ bool HostBridge::prepare(nbt_fs *fs, const char *app, const char *grantCaps,
                     }
                     continue;
                 }
-                const int refused =
-                    nbt_firewall_app_add(app, nbt_net_interface_name(bit), policy.rules[i].port);
+                const char *interface =
+                    bit == NBT_NET_UAP0 ? platform::accessPoint() : nbt_net_interface_name(bit);
+                const int refused = nbt_firewall_app_add(app, interface, policy.rules[i].port);
                 const int error = errno;
-                wirelessPacketFilter(app, nbt_net_interface_name(bit), port, refused, error);
+                wirelessPacketFilter(app, interface, port, refused, error);
                 if (refused) {
                     nbt_logf("host %s: packet filter rule TCP %u on %s refused (errno %d)", app,
-                             port, nbt_net_interface_name(bit), error);
+                             port, interface, error);
                     opened = false;
                 } else {
                     ++added;

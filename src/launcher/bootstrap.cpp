@@ -8,6 +8,7 @@
 #include "nbt/package.h"
 #include "nbt/platform/unit.hpp"
 #include "nbt/release.h"
+#include "nbt/storage/unit_storage.hpp"
 #include "nbt/target.h"
 #include "nbt/util.h"
 #include <errno.h>
@@ -124,8 +125,8 @@ int nbt_manager_platform_supported(void) {
 #ifndef NBT_TESTING
     struct utsname platform;
     int cpu = 0;
-#if defined(__QNX__) && defined(__X86__)
-    cpu = 1; // i386 code runs: the original NBT's Atom
+#if defined(NBT_ENTRYNAV2) || (defined(__QNX__) && defined(__X86__))
+    cpu = 1; // this code runs: hard-float ARMv7, i386 on the original NBT's Atom
 #elif defined(__QNX__) && defined(ARM_CPU_FLAG_V7)
     cpu = (__cpu_flags & ARM_CPU_FLAG_V7) != 0;
 #endif
@@ -196,6 +197,17 @@ int nbt_manager_bootstrap(const char *root, int input, uint64_t key_size, uint64
                verified.components[2].size +
                nbt_release_named_size(&verified, NBT_RELEASE_CAPTURE_NAME) +
                nbt_release_named_size(&verified, NBT_RELEASE_RUNNER_NAME) + BOOTSTRAP_KEY_MAX;
+#ifndef NBT_TESTING
+    {
+        const char *problem = nbt::storage::createUnitStorage();
+        if (problem) {
+            char text[96];
+            snprintf(text, sizeof(text), "%s (errno %d)", problem, errno);
+            fail(error, error_size, text);
+            goto done;
+        }
+    }
+#endif
     if (nbt_fs_setup_root(&fs, root, required, error, error_size) ||
         nbt_manager_setup(&fs, fileno(release), fileno(key), compat, digest, error, error_size)) {
         goto done;

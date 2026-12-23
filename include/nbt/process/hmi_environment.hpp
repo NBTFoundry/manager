@@ -146,7 +146,7 @@ inline bool hmiEnvironmentFrom(char *const *source, char *out[kHmiEnvironmentMax
  * LD_PRELOAD and our programs there use none (docs/original-nbt.md): what is preloaded into
  * iDrive stays with it, since a library that only loads inside HmiMain3D ends our launcher at
  * its start (ldd: unresolved symbols), entry and applications with it. */
-#if defined(__QNX__) && defined(__X86__)
+#if (defined(__QNX__) && defined(__X86__)) || defined(NBT_ENTRYNAV2)
 static const bool kHmiPreloadInherited = false;
 #else
 static const bool kHmiPreloadInherited = true;
