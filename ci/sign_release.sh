@@ -5,10 +5,11 @@
 #
 #   ci/sign_release.sh KEY UNSIGNED OUTPUT
 #
-# UNSIGNED holds the build job's unsigned components, armle-v7/ (NBT Evo) and x86/
-# (the original NBT); OUTPUT receives nbt-manager-$VERSION.nbtr (NBT Evo, with
-# the capture shim and the self test's applications, signed with the same key)
-# and nbt-manager-$VERSION-x86.nbtr (neither: docs/original-nbt.md). VERSION,
+# UNSIGNED holds the build job's unsigned components, armle-v7/ (NBT EVO), x86/
+# (the NBT) and entrynav2/; OUTPUT receives nbt-manager-$VERSION.nbtr (NBT EVO, with
+# the capture shim and the self test's applications, signed with the same key),
+# nbt-manager-$VERSION-x86.nbtr and nbt-manager-$VERSION-entrynav2.nbtr (neither:
+# docs/original-nbt.md, docs/entrynav2.md). VERSION,
 # SEQUENCE and MANAGER_COMPAT come from the environment. Runs only
 # tools/package_release.py and tools/bundled_apps.py, never build output; KEY is
 # never printed or copied.
@@ -16,7 +17,7 @@ set -euo pipefail
 
 key="$1" unsigned="$2" output="$3"
 : "${VERSION:?}" "${SEQUENCE:?}" "${MANAGER_COMPAT:?}"
-evo="$unsigned/armle-v7" x86="$unsigned/x86"
+evo="$unsigned/armle-v7"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$output"
@@ -27,15 +28,18 @@ common=(--key "$key" --version "$VERSION" --sequence "$SEQUENCE" --compat "$MANA
 mapfile -t bundled < <(python3 tools/bundled_apps.py --programs "$evo/selftest" \
   --version "$VERSION" --sequence "$SEQUENCE" --key "$key" --output "$work/bundled")
 (( ${#bundled[@]} == 3 )) || { echo "::error::the bundled applications were not signed"; exit 1; }
-python3 tools/package_release.py --launcher "$evo/nbt-manager-launcher" \
-  --gui "$evo/nbt-manager-gui" --worker "$evo/nbt-managerd-qnx" \
-  --plugin-dir "$evo/NbtManager" --capture-lib "$evo/libnbt-capture.so" \
-  --component runner="$evo/nbt-runner" "${bundled[@]}" \
-  --output "$output/nbt-manager-$VERSION.nbtr" "${common[@]}"
-python3 tools/package_release.py --platform qnx6.5-x86 --launcher "$x86/nbt-manager-launcher" \
-  --gui "$x86/nbt-manager-gui" --worker "$x86/nbt-managerd-qnx" \
-  --plugin-dir "$x86/NbtManager" --component runner="$x86/nbt-runner" \
-  --output "$output/nbt-manager-$VERSION-x86.nbtr" "${common[@]}"
+# FOLDER PLATFORM SUFFIX WORKER [more options]: one unit's release.
+release() {
+  local built="$unsigned/$1" platform="$2" suffix="$3" worker="$4"
+  shift 4
+  python3 tools/package_release.py --platform "$platform" --launcher "$built/nbt-manager-launcher" \
+    --gui "$built/nbt-manager-gui" --worker "$built/$worker" --plugin-dir "$built/NbtManager" \
+    --component runner="$built/nbt-runner" "$@" \
+    --output "$output/nbt-manager-$VERSION$suffix.nbtr" "${common[@]}"
+}
+release armle-v7 qnx6.5-armv7le "" nbt-managerd-qnx --capture-lib "$evo/libnbt-capture.so" "${bundled[@]}"
+release x86 qnx6.5-x86 -x86 nbt-managerd-qnx
+release entrynav2 linux3.12-armv7hf -entrynav2 nbt-managerd
 
 # No line of the private key may appear in the output, nor in what went into
 # it: a compressed component would hide it.

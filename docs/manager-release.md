@@ -16,7 +16,7 @@ ordered `version`, `sequence`, `platform`, `compat`, optional `bridge` lines
 `plugin_manifest`, `plugin_xml`, `plugin_text`, `plugin_images`. Each field is
 `name=value\n`; duplicate, extra, malformed and out-of-order fields are rejected.
 `platform` is the head unit's: `qnx6.5-armv7le` (NBT EVO), `qnx6.5-x86` (the
-NBT, `docs/original-nbt.md`) or `linux3.12-armv7hf` (EntryNav2, not released yet,
+NBT, `docs/original-nbt.md`) or `linux3.12-armv7hf` (EntryNav2,
 `docs/entrynav2.md`); a manager takes only its own, with its
 CPU's ELF programs (`package_release.py --platform`).
 
@@ -124,7 +124,8 @@ build/nbt-verify-release manager-v1.nbtr manager-public.pem demo-1
 ```
 
 **CI releases.** Pushing a tag `vX.Y.Z` (each part below 1000) runs
-`.github/workflows/release.yml` and publishes `nbt-manager-X.Y.Z.nbtr`, the manager
+`.github/workflows/release.yml` and publishes one release per head unit
+(`nbt-manager-X.Y.Z.nbtr` for NBT EVO, `-x86.nbtr` for the NBT, `-entrynav2.nbtr`), the manager
 public key and `SHA256SUMS` as a GitHub release (a pre-release while X is 0). The
 release sequence is `X*1000000 + Y*1000 + Z`, so every later tag updates an earlier
 release; a local kit (sequence from its keys directory) cannot replace a CI release

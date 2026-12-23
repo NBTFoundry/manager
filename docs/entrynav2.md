@@ -3,7 +3,7 @@
 
 NBT Manager on the EntryNav2: a Linux head unit. In progress: installed, started and used by a
 phone in the unit's own software in an emulator, its menu and applications on the screen and moved
-with the controller; nothing has run on a unit and no release carries it.
+with the controller; nothing has run on a unit.
 
 ## The unit
 
@@ -61,6 +61,7 @@ Build macro: `NBT_ENTRYNAV2` (`linux.mk`), as `__X86__` names the NBT.
 | Applications' windows | nbt-runner's: a Wayland surface with OpenGL ES 2 (the SDK's `src/video_wayland.cpp`), LayerManager surface 1291 |
 | Sound | The mixer, on the unit's ALSA name `entertainment` (the car's music channels); the car's own audio connections are not asked for yet |
 | Car data | As on the NBT EVO, from the plugin |
+| Diagnostics, head-up display | As on the NBT EVO: modules and guests reach them through nbt-runner (bridge 1.26) |
 | Not written yet | The car's volume, touch, USB phones and gamepads, the microphone, the access point's name and passphrase, restarting iDrive alone |
 
 The NBT EVO's packages that declare `runner` start unchanged. One that is a QNX program itself is
@@ -73,7 +74,8 @@ make linux NBT_TOOLCHAIN=<toolchain with the Linux target>
 ```
 
 The programs and `NbtManager` are in `build/entrynav2`. `tools/package_release.py --platform
-linux3.12-armv7hf` signs them as a release. In the unit's system in an emulator:
+linux3.12-armv7hf` signs them as a release; CI's is `nbt-manager-<version>-entrynav2.nbtr`
+(`.github/workflows/release.yml`), without the self test's applications. In the unit's system in an emulator:
 
 - `plugin-host` loads the plugin into BMW's framework libraries: created, started, activated by
   its menu entry, stopped and unloaded; `NBT_HOST_CRASH` ends it as a crashing iDrive.
