@@ -310,6 +310,24 @@ class LayerManagerTests(unittest.TestCase):
         self.assertEqual(self.process.wait(timeout=10), 0)
         self.assertEqual(self.state()["order"], [256])
 
+    def test_entrynav2_never_asks_about_one_surface(self):
+        # There `get surface <id>` of a window that is closing ends the unit's
+        # compositor (docs/entrynav2.md): the list tells whether it is there.
+        self.hold.start()
+        worker, env = self.app_env(2500)
+        self.start(worker, dict(env, NBT_TEST_PLATFORM="linux3.12-armv7hf", NBT_FAKE_VMOST_PUSH_MS="1500",
+                                NBT_TEST_INPUT_LIBRARY=str(BUILD / "libfake_vmost.so")))
+        self.wait_for(lambda: "surface 1291: on the panel" in self.debug.read_text(), timeout=10)
+        time.sleep(2.5)  # watched while it is shown
+        self.assertEqual(self.state()["order"], [1291])
+        state = self.state()
+        state.update(windows=[1290], order=[])
+        self.put_state(state)
+        self.wait_for(self.back)
+        calls = self.calls_made()
+        self.assertIn("get surfaces", calls)
+        self.assertEqual([call for call in calls if call.startswith("get surface ")], [])
+
     def test_gui_closes_for_the_chosen_application_holding_idrive(self):
         # Android Auto (`hold`, `panel`): START answers a plain OK and its host
         # composes the layer itself once its hold begins (0.23.0 in the car: it

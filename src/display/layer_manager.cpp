@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/display/layer_manager.hpp"
 #include "layer_tool.hpp"
+#include "nbt/platform/unit.hpp"
 #include "wal_layer.hpp"
 
 #include <errno.h>
@@ -105,19 +106,22 @@ bool panelAcceptsSwap(const long *ids, int count) {
 } // namespace
 
 long long nativeSurface(int surface) {
-    char id[16], output[1024];
+    char id[16], output[4096];
     snprintf(id, sizeof(id), "%d", surface);
+    if (platform::unit().screen == platform::kWayland) {
+        // Never `get surface` there: about a window that is closing, it ends the unit's
+        // compositor and iDrive with it (docs/entrynav2.md). A listed surface has its window.
+        const char *const list[] = {"get", "surfaces", NULL};
+        char line[32];
+        snprintf(line, sizeof(line), "- Surface %d (", surface);
+        return control(list, output, sizeof(output)) >= 0 && strstr(output, line) ? surface : -1;
+    }
     const char *const args[] = {"get", "surface", id, NULL};
     if (control(args, output, sizeof(output)) < 0) {
         return -1;
     }
-#ifdef NBT_ENTRYNAV2
-    // No native surface over Wayland: the process whose window it is, 0 while there is none.
-    const char field[] = "created by pid:";
-#else
     // 4294967295 (or nothing) means no window is bound yet.
     const char field[] = "native surface:";
-#endif
     const char *native = strstr(output, field);
     const long long value = native ? strtoll(native + sizeof(field) - 1, NULL, 10) : -1;
     return value > 0 && value != 4294967295LL ? value : -1;

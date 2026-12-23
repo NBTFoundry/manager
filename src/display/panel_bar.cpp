@@ -14,6 +14,7 @@ using namespace layer_tool;
 int panelBar(bool visible, long long *native) {
     const long long now = nativeSurface(kPanelBar);
     if (now <= 0) {
+        *native = 0;
         return -1;
     }
     char id[16];

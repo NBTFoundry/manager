@@ -42,6 +42,9 @@ if args[:2] == ["get", "surface"]:
              and state["queries"] >= state.get("bound_after", 1))
     native = state.get("native", {}).get(args[2], 4242)  # a new window: another number
     print("surface %s:\n    - native surface:       %s" % (args[2], native if bound else 4294967295))
+elif args == ["get", "surfaces"]:  # the EntryNav2's: those with a window
+    listed = state.get("windows", [1290, 1291])
+    print("%d Surface(s):\n%s" % (len(listed), "".join("- Surface %d (0x%x)\n" % (i, i) for i in listed)))
 elif args == ["get", "screen", "0"]:
     print("screen 0 (0x0)\n---------------------------------------\n"
           "    - resolution:           x=1440, y=540")

@@ -59,6 +59,7 @@ Build macro: `NBT_ENTRYNAV2` (`linux.mk`), as `__X86__` names the NBT.
 | MENU, OPTION | iDrive has them too, as on the NBT: either closes the manager. Holding the knob on an application, then a push without moving it, opens its settings (`src/gui/app_menu.cpp`) |
 | Head unit restart, system log | `systemctl reboot`, `journalctl -b` |
 | Window | A Wayland surface with buffers in shared memory (`src/display/screen_wayland.cpp`), placed by LayerManager as on the NBT EVO; iDrive's own surface is 0 there, 256 on the NBT EVO |
+| Is a window there | `LayerManagerControl get surfaces`, never `get surface <id>`: the unit's `libwlxs-genivi.so` follows a null pointer when asked for the statistics of a surface whose window has just closed (`control_surface_send_stats`), and the compositor and iDrive end |
 | Controller | MOST through `vmostd` ([controller-input.md](controller-input.md#vmostd)) |
 | Applications' windows | nbt-runner's: a Wayland surface with OpenGL ES 2 (the SDK's `src/video_wayland.cpp`), LayerManager surface 1291 |
 | Sound | The mixer, on the unit's ALSA name `entertainment` (the car's music channels); the car's own audio connections are not asked for yet |

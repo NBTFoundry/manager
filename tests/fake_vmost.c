@@ -1,10 +1,13 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 /* vmostd's client library (libvmostclient) as tests/test_vmost.cpp needs it: it keeps what the
- * manager sent and passes on what the test makes the bus say. */
+ * manager sent and passes on what the test makes the bus say. NBT_FAKE_VMOST_PUSH_MS: the knob is
+ * pushed that long after the connection. */
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 struct message {
     uint16_t device;
@@ -43,6 +46,19 @@ void fake_say(const struct message *message) {
     receive(message, receiver);
 }
 
+static void *push(void *wait_ms) {
+    const long ms = atol(wait_ms);
+    const struct timespec wait = {ms / 1000, ms % 1000 * 1000000};
+    uint8_t knob[] = {1, 0, 100, 0, 0, 0, 0, 0xFF};
+    const struct message report = {0x0101, 0xe5, 3, 0xc46, 12, sizeof(knob), knob, 0};
+    nanosleep(&wait, NULL);
+    for (int i = 0; i < 3; ++i) {
+        knob[3] = i == 1;
+        fake_say(&report);
+    }
+    return NULL;
+}
+
 int vmostConnect(void (*received)(const struct message *, void *), void *user, int own_thread) {
     if (connected) {
         return 27;
@@ -56,6 +72,11 @@ int vmostConnect(void (*received)(const struct message *, void *), void *user, i
     receiver = user;
     note(own_thread ? "connect\n" : "connect without a thread\n");
     connected = 1;
+    pthread_t thread;
+    char *wait_ms = getenv("NBT_FAKE_VMOST_PUSH_MS");
+    if (wait_ms && !pthread_create(&thread, NULL, push, wait_ms)) {
+        pthread_detach(thread);
+    }
     return 0;
 }
 
