@@ -60,7 +60,7 @@ const char *config() {
 
 /* hostapd's configuration: a file of the account the manager runs as (root), whole. */
 bool readConfig(char *out, size_t capacity, size_t *length) {
-    const int fd = open(config(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    const int fd = open(config(), O_RDONLY | O_NONBLOCK);
     struct stat info;
     ssize_t n = -1;
     if (fd >= 0 && !fstat(fd, &info) && S_ISREG(info.st_mode) && info.st_uid == geteuid()) {
