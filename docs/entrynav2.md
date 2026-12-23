@@ -2,8 +2,8 @@
 # EntryNav2 (Linux)
 
 NBT Manager on the EntryNav2: a Linux head unit. In progress: installed, started and used by a
-phone in the unit's own software in an emulator, without a screen; nothing has run on a unit and
-no release carries it.
+phone in the unit's own software in an emulator, its menu and applications on the screen and moved
+with the controller; nothing has run on a unit and no release carries it.
 
 ## The unit
 
@@ -56,10 +56,15 @@ Build macro: `NBT_ENTRYNAV2` (`linux.mk`), as `__X86__` names the NBT.
 | Packet filter | iptables; one chain of ours per label (`src/worker/iptables.cpp`), since the kernel has no rule comments. iDrive's own rules stay as they are |
 | Phone's Wi-Fi | `wlan0`, iDrive's access point; an application's `uap0` ports open there |
 | Head unit restart, system log | `systemctl reboot`, `journalctl -b` |
-| Not written yet | Window, controller and the rest of MOST, sound, USB phones and gamepads, the access point's name and passphrase, restarting iDrive alone |
+| Window | A Wayland surface with buffers in shared memory (`src/display/screen_wayland.cpp`), placed by LayerManager as on the NBT EVO; iDrive's own surface is 0 there, 256 on the NBT EVO |
+| Controller | MOST through `vmostd` ([controller-input.md](controller-input.md#vmostd)) |
+| Applications' windows | nbt-runner's: a Wayland surface with OpenGL ES 2 (the SDK's `src/video_wayland.cpp`), LayerManager surface 1291 |
+| Sound | The mixer, on the unit's ALSA name `entertainment` (the car's music channels); the car's own audio connections are not asked for yet |
+| Car data | As on the NBT EVO, from the plugin |
+| Not written yet | The car's volume, touch, USB phones and gamepads, the microphone, the access point's name and passphrase, restarting iDrive alone |
 
-Every application of the catalog declares the controller, so none starts yet: it is refused with
-"needs controller".
+The NBT EVO's packages that declare `runner` start unchanged. One that is a QNX program itself is
+refused at the upload ("this application is for another head unit"): it needs a module build.
 
 ## Build and check
 

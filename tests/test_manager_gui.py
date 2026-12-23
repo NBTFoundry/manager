@@ -828,7 +828,7 @@ while True:
         text = debug.read_text()
         self.assertEqual(text.count("no window: this unit's screen (qnx6.5-x86) is not used"), 1)
         self.assertIn("car screen: no window:", text)
-        self.assertLessEqual(text.count("DSI: none on this unit"), 1)
+        self.assertLessEqual(text.count("DSI library not loaded"), 1)
         # No capture shim there: no ring watched, never the "shim not loaded" note.
         self.assertEqual(text.count("capture: no shim on this unit"), 1)
         self.assertNotIn("capture: controller keys", text)

@@ -14,7 +14,7 @@ const char *const kEvoDsi[] = {"/opt/sys/lib/libsys_dsi_colibry.gpp.so.8",
                                "/fs/sda0/opt/sys/lib/libsys_dsi_colibry.gpp.so.8", NULL};
 /* The original NBT's: the C functions under its DSI classes (docs/controller-input.md). */
 const char *const kOriginalNbtDsi[] = {"/opt/sys/lib/libsys_dsi_base.so.2", NULL};
-const char *const kNoDsi[] = {NULL};
+const char *const kVmostClient[] = {"/usr/local/lib/libvmostclient.so.1", NULL};
 
 } // namespace
 
@@ -36,7 +36,7 @@ const Unit kEvo = {"qnx6.5-armv7le",
                    "uap0", // the CarPlay hotspot
                    true,
                    NULL,
-                   false, // BMW's DSI classes
+                   kDsiClasses,
                    "MOSTSubSystem",
                    5};
 /* HmiMain3D reads BMW's /opt/hmi/data/ro/Plugins (read-only), then this
@@ -61,7 +61,7 @@ const Unit kOriginalNbt = {"qnx6.5-x86",
                            NULL,
                            false,
                            "/opt/conn/bin/uaputl",
-                           true, // BMW's C DSI functions
+                           kDsiFunctions,
                            "MOSTSubSystemIntel",
                            4};
 /* Linux (docs/entrynav2.md). Its system partition, "/", is read-only and holds
@@ -81,12 +81,12 @@ const Unit kEntryNav2 = {"linux3.12-armv7hf",
                          NULL, // no capture shim
                          kWayland,
                          "/var/local/data/nbt-files",
-                         kNoDsi, // MOST: vmostd, not written yet
+                         kVmostClient,
                          "wlan0",
                          NULL,
                          false,
                          NULL,
-                         false,
+                         kVmost,
                          "MOSTSubSystem",
                          5};
 

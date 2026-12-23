@@ -3,7 +3,7 @@
 
 #include "nbt/log.h"
 #include "nbt/most.h"
-#include "nbt/most/dsi_functions.hpp"
+#include "nbt/most/dsi_backend.hpp"
 #include "nbt/platform/unit.hpp"
 
 #include <dlfcn.h>
@@ -86,22 +86,20 @@ DsiClient *DsiClient::find(void *self) {
 }
 
 bool DsiClient::attached() {
-    if (dsi_functions::used()) {
-        return dsi_functions::attached(this);
+    if (const DsiBackend *backend = dsiBackend()) {
+        return backend->attached(this);
     }
     core::LockGuard lock(sendLock_);
     return attached_;
 }
 
 bool DsiClient::load(const char *path) {
-    const char *const *libraries = platform::unit().dsiLibraries; // empty: no MOST on this unit
+    const char *const *libraries = platform::unit().mostLibraries;
     for (size_t i = 0; !library_ && (path ? i == 0 : libraries[i] != NULL); ++i) {
         library_ = dlopen(path ? path : libraries[i], RTLD_NOW | RTLD_LOCAL);
     }
-    static volatile int toldNone = 0; // a unit without one: said once, not once per client
-    if (!library_ && (path || libraries[0] || !__sync_lock_test_and_set(&toldNone, 1))) {
-        nbt_logf(path || libraries[0] ? "DSI library not loaded"
-                                      : "DSI: none on this unit; MOST features off");
+    if (!library_) {
+        nbt_logf("DSI library not loaded");
     }
     return library_ != NULL;
 }
@@ -127,7 +125,7 @@ bool DsiClient::resolveSymbols() {
 }
 
 int DsiClient::start(const char *path, const nbt_dsi_handlers *handlers) {
-    if (dsi_functions::used()) { // the unit's own way to DSYSMOSTServer
+    if (dsiBackend()) { // the unit's own way to DSYSMOSTServer
         const platform::Unit &unit = platform::unit();
         return start(path, NBT_MOST_INTERFACE, unit.mostRole, NBT_MOST_MAJOR, unit.mostMinor,
                      handlers);
@@ -137,8 +135,8 @@ int DsiClient::start(const char *path, const nbt_dsi_handlers *handlers) {
 
 int DsiClient::start(const char *path, const char *interface, const char *role, int major,
                      int minor, const nbt_dsi_handlers *handlers) {
-    if (dsi_functions::used()) {
-        return dsi_functions::start(this, path, interface, role, major, minor, handlers);
+    if (const DsiBackend *backend = dsiBackend()) {
+        return backend->start(this, path, interface, role, major, minor, handlers);
     }
     if (started_ || !handlers || !interface || !role) {
         return -1;
@@ -214,8 +212,8 @@ int DsiClient::start(const char *path, const char *interface, const char *role, 
 int DsiClient::request(unsigned requestId, const unsigned char *payload, size_t length) {
     uint64_t storage[kStreamBytes / 8 + 1];
     int result = -1;
-    if (dsi_functions::used()) {
-        return dsi_functions::request(this, requestId, payload, length);
+    if (const DsiBackend *backend = dsiBackend()) {
+        return backend->request(this, requestId, payload, length);
     }
     if ((length && !payload) || length > NBT_DSI_PAYLOAD_MAX) {
         return -1;
@@ -238,8 +236,8 @@ int DsiClient::request(unsigned requestId, const unsigned char *payload, size_t 
 }
 
 int DsiClient::notify(uint32_t attribute) {
-    if (dsi_functions::used()) {
-        return dsi_functions::notify(this, attribute);
+    if (const DsiBackend *backend = dsiBackend()) {
+        return backend->notify(this, attribute);
     }
     core::LockGuard lock(sendLock_);
     if (!attached_ || !client_) {

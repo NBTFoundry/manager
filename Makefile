@@ -231,10 +231,10 @@ GUI_LVGL_QNX_LIBS = $(SDK_LIB)/libnbt-ui-qnx-sdp.a $(BUILD_DIR)/libgui-fonts-qnx
 HOST_BINS = phone-test most-monitor core-test bridge-test most-test target-test nbt-verify nbt-verify-release release-copy-probe manager-state-test manager-store-probe manager-stage-probe manager-setup-probe manager-plugin-probe manager-plugin-swap-probe manager-refresh-probe fs-probe transaction-probe frame-test ui-test hold-test app-return-test focus-loss-test controller-config-test log-test test-app-host session-test http-test process-probe manager-probe managerd-test client-probe ui-probe qr-probe most-input-probe manager-gui-host launcher-host
 HOST_BINS += apple-mux-test touch-test app-log-test crash-report-test controller-feed-test gamepad-test usb-gamepad-test focus-test app-pause-test input-trace-test capture-test capture-shim-test capture-install-probe hmi-restart-test language-test theme-test redraw-test plugin-texts
 HOST_BINS += phone-usb-probe usb-ownership-probe phone-usb-lifecycle-probe apple-port-probe
-HOST_BINS += app-menu-test focus-order-test
+HOST_BINS += app-menu-test focus-order-test vmost-test
 HOST_BINS += app-artwork-test presentation-probe spawn-started-probe
 
-host: $(addprefix $(BUILD_DIR)/,$(HOST_BINS)) $(BUILD_DIR)/libfake_dsi.so $(BUILD_DIR)/libfake_dsi_services.so $(BUILD_DIR)/libfake_dsi_base.so $(BUILD_DIR)/libfake_usbdi.so $(BUILD_DIR)/libnbt-capture-observer.so $(BUILD_DIR)/libnbt-capture-active.so
+host: $(addprefix $(BUILD_DIR)/,$(HOST_BINS)) $(BUILD_DIR)/libfake_dsi.so $(BUILD_DIR)/libfake_dsi_services.so $(BUILD_DIR)/libfake_dsi_base.so $(BUILD_DIR)/libfake_vmost.so $(BUILD_DIR)/libfake_usbdi.so $(BUILD_DIR)/libnbt-capture-observer.so $(BUILD_DIR)/libnbt-capture-active.so
 
 define HOST_LINK
 $(CXX) $(LDFLAGS) -o $@ $^ $(LDLIBS)
@@ -402,6 +402,10 @@ $(BUILD_DIR)/libfake_dsi_services.so: tests/fake_dsi_services.c | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(NBT_CFLAGS) -fPIC $< $(LDFLAGS) -shared -pthread -o $@
 $(BUILD_DIR)/libfake_dsi_base.so: tests/fake_dsi_base.c | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(NBT_CFLAGS) -fPIC $< $(LDFLAGS) -shared -pthread -o $@
+$(BUILD_DIR)/libfake_vmost.so: tests/fake_vmost.c | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(NBT_CFLAGS) -fPIC $< $(LDFLAGS) -shared -pthread -o $@
+$(BUILD_DIR)/vmost-test: $(OBJ_DIR)/host/tests/test_vmost.o $(HOST_LIB)
+	$(HOST_LINK) -pthread -ldl
 $(BUILD_DIR)/libfake_usbdi.so: tests/fake_usbdi.cpp tests/fake_usb/sys/usbdi.h | $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) -Itests/fake_usb $(CXXFLAGS) $(NBT_CXXFLAGS) -fPIC $< $(LDFLAGS) -shared -pthread -o $@
 $(BUILD_DIR)/libnbt-capture-observer.so: src/capture/control.c src/capture/classifier.c src/capture/route.c src/capture/key.c src/capture/shim_env.c src/capture/shim_diag.c src/capture/back.c src/capture/shim_key.c src/capture/shim_back.c src/capture/shim.c | $(BUILD_DIR)
@@ -433,6 +437,7 @@ test: host check-cxx verify-sdkless
 	$(BUILD_DIR)/usb-gamepad-test
 	$(BUILD_DIR)/hmi-restart-test
 	$(BUILD_DIR)/target-test
+	$(BUILD_DIR)/vmost-test
 	$(BUILD_DIR)/manager-state-test
 	$(BUILD_DIR)/frame-test
 	$(BUILD_DIR)/ui-test

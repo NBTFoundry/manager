@@ -74,7 +74,7 @@ void testUnits() {
     assert(kEntryNav2.elfMachine == kEvo.elfMachine &&
            !strcmp(kEntryNav2.alsoPlatform, kEvo.platform));
     assert(!strcmp(kEntryNav2.hmiRoot, "/opt/hmi/data/ro") && !kEntryNav2.starterCfg);
-    assert(kEntryNav2.dsiLibraries && !kEntryNav2.dsiLibraries[0]); // no MOST yet
+    assert(kEntryNav2.mostClient == nbt::platform::kVmost && kEntryNav2.mostLibraries[0]);
 
     char name[] = "verify", option[] = "--platform", x86[] = "qnx6.5-x86", file[] = "file",
          other[] = "qnx6.6-x86";

@@ -67,7 +67,7 @@ flowchart LR
 ## NBT (x86)
 
 Same client, same messages, through BMW's C functions instead of its C++
-classes (`src/most/dsi_functions.cpp`, unit profile `dsiFunctions`):
+classes (`src/most/dsi_functions.cpp`, unit profile `kDsiFunctions`):
 
 - Library `/opt/sys/lib/libsys_dsi_base.so.2`: `DSIInit`, `DSIClientInit`,
   `DSIClientRun` (one client's loop, on our detached thread),
@@ -106,6 +106,28 @@ classes (`src/most/dsi_functions.cpp`, unit profile `dsiFunctions`):
   exit; an emulator running the unit's HmiMain3D and MOST services: attach,
   registration, rotation, push, BACK and MENU, the hold, event 51 landing on
   the Multimedia list (`original-nbt.md`). Needs a unit: the same in a car.
+
+<a id="vmostd"></a>
+
+## EntryNav2 (vmostd)
+
+No DSI there: BMW's daemon `vmostd` has the MOST bus, and programs talk to it through
+`/usr/local/lib/libvmostclient.so.1` (`src/most/vmost.cpp`, `src/most/vmost_bus.cpp`, unit
+profile `kVmost`). They answer DSYSMOSTServer's requests in its payloads, so what is above them
+is the same on every unit.
+
+- Calls used: `vmostConnect` (with a thread of its own), `vmostFblockShadowRegister` (hand us
+  this FBlock's messages), `vmostMostMsgSend`, `vmostOwnAddrGet`, and the variable `connected`.
+- Every program has the unit's one address, iDrive's too. A request to end reports
+  (`Notification`, control 2 or 3) would end iDrive's: it is not sent.
+- The registry comes from the network master on request (`02.00.A01`, Get): asked at 0x0400,
+  then at 0x03C8, each second until it answers.
+- vmostd passes on a function's messages to the programs that asked for them alone. For each
+  registered controller in the registry the manager sends `Notification` Set with FFFF as the
+  address, as iDrive does: 0xC46, 0xC47 and 0xC4F, or 0xC10 and 0xC20 for instances 1 and 2.
+  Sent again with every registry.
+- The controller is E5.03 with the NBT EVO's messages. iDrive receives them as well; its focus
+  hold is the NBT EVO's.
 
 ## Controller mapping
 

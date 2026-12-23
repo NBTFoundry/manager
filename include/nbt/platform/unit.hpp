@@ -14,6 +14,13 @@ enum Screen {
     kWayland    // a Wayland surface that LayerManager places (src/display/screen_wayland.cpp)
 };
 
+/* How the unit's MOST service is reached (nbt/most/dsi_client.hpp). */
+enum MostClient {
+    kDsiClasses,   // BMW's C++ classes (CDSIClient)
+    kDsiFunctions, // its C functions (DSIClientInit): the original NBT, nbt/most/dsi_functions.hpp
+    kVmost         // vmostd's client library: EntryNav2, nbt/most/vmost.hpp
+};
+
 /* What differs between the head units, in one place (docs/original-nbt.md,
  * docs/entrynav2.md). A build is for one unit: NBT_ENTRYNAV2 names EntryNav2, an
  * x86 QNX build is the original NBT, any other NBT Evo, host builds too, so
@@ -36,9 +43,9 @@ struct Unit {
     const char *starterCfg;   // iDrive's start-up file the capture shim edits; NULL: no shim
     Screen screen;
     const char *filesRoot; // the applications' files folders (nbt/storage/files_root.hpp)
-    /* BMW's DSI client library (MOST: controller, car data, Wi-Fi Direct group), the paths
-     * tried in order, NULL-terminated; empty: no MOST yet, every MOST feature off. */
-    const char *const *dsiLibraries;
+    /* The library mostClient names (MOST: controller; by DSI also car data and the Wi-Fi
+     * Direct group), the paths tried in order, NULL-terminated. */
+    const char *const *mostLibraries;
     /* The car's Wi-Fi a phone joins for the manager (docs/phone-access.md): the GUI's
      * SESSION, the worker's and the door's first listener. */
     const char *phoneWifi;
@@ -50,10 +57,7 @@ struct Unit {
     /* The unit's tool that reads its access point's name and passphrase (Marvell's
      * uaputl, docs/original-nbt.md); NULL: none. */
     const char *apTool;
-    /* dsiLibraries is driven through BMW's C functions (DSIClientInit, libsys_dsi_base),
-     * not its C++ classes (CDSIClient), whose library needs another C++ runtime than ours
-     * (the original NBT); nbt/most/dsi_functions.hpp. */
-    bool dsiFunctions;
+    MostClient mostClient;
     /* DSYSMOSTServer, the controller's way to the manager (docs/controller-input.md): the
      * role it is reached by and the minor version asked for (major 4). */
     const char *mostRole;

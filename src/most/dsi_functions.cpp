@@ -111,7 +111,7 @@ bool load(const char *path) {
     if (library.handle) {
         return library.ready;
     }
-    const char *const *paths = platform::unit().dsiLibraries;
+    const char *const *paths = platform::unit().mostLibraries;
     for (size_t i = 0; !library.handle && (path ? i == 0 : paths[i] != NULL); ++i) {
         const char *name = path ? path : paths[i];
         library.handle = dlopen(name, kOpenFlags);
@@ -121,9 +121,6 @@ bool load(const char *path) {
         }
     }
     if (!library.handle) {
-        if (!path && !paths[0]) {
-            nbt_logf("DSI: none on this unit; MOST features off");
-        }
         return false;
     }
     library.ready =

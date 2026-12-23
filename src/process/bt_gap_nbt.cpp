@@ -34,8 +34,9 @@ bool isStockProfile(const char *name) {
 } // namespace
 
 bool btGapNbtApplies(const nbt_dsi_rule &rule) {
-    return platform::unit().dsiFunctions && !strcmp(rule.name, kBtGapServiceName) &&
-           rule.major == kBtGapEvoMajor && rule.minor == kBtGapEvoMinor;
+    return platform::unit().mostClient == platform::kDsiFunctions &&
+           !strcmp(rule.name, kBtGapServiceName) && rule.major == kBtGapEvoMajor &&
+           rule.minor == kBtGapEvoMinor;
 }
 
 uint32_t btGapNbtRequestId(uint32_t evoId) {
