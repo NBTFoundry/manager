@@ -145,7 +145,11 @@ int GuiSession::start(bool &workerStarted) {
         if (status.code() == ENODEV) {
             return 1;
         }
-        noteFailure("start.screen");
+        // The retained stage fits 32 characters including "closing.done (...)".
+        const int code = status.code();
+        snprintf(screenFailure_, sizeof(screenFailure_), "start.screen.%d",
+                 code > 0 && code <= 9999 ? code : 0);
+        noteFailure(screenFailure_);
         return -1;
     }
     if (firstFrame()) {

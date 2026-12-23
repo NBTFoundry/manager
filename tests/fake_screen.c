@@ -126,12 +126,23 @@ int screen_destroy_context(nbt_screen_context p) {
         return -1;
     }
     s->used = 0;
+    if (getenv("NBT_FAKE_SCREEN_BUSY")) {
+        errno = EIO; /* cleanup can change errno */
+    }
     return 0;
 }
 
 int screen_create_window(nbt_screen_window *p, nbt_screen_context c) {
     FakeScreenSlot *s = slotFromContext(c);
     if (!p || !s || s->has_window) {
+        return -1;
+    }
+    const char *busy = getenv("NBT_FAKE_SCREEN_BUSY");
+    static int refused;
+    if (busy && (!refused || !strcmp(busy, "always"))) {
+        refused = 1;
+        trace("window-busy");
+        errno = EBUSY;
         return -1;
     }
     s->has_window = 1;

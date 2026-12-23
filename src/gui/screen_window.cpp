@@ -100,15 +100,22 @@ core::Status ScreenWindow::open(int width, int height, int surface, bool alpha, 
         screen_set_window_property_iv(window_, NBT_SCREEN_PROPERTY_FORMAT, &format) ||
         screen_set_window_property_iv(window_, NBT_SCREEN_PROPERTY_BUFFER_SIZE, size) ||
         screen_set_window_property_iv(window_, NBT_SCREEN_PROPERTY_SIZE, size)) {
-        close();
-        return core::Status::fromErrno("screen window creation failed");
+        const core::Status failure = core::Status::fromErrno("screen window creation failed");
+        close(); // destroying the partial window can overwrite errno
+        const int code = failure.code();
+        // Reuse the single-buffer fallback once, without another LayerManager wait.
+        if (buffers == 2 && (code == EBUSY || code == EAGAIN || code == EINTR)) {
+            return open(askedWidth, askedHeight, surface, alpha, windowWidth, windowHeight, density,
+                        1);
+        }
+        return failure;
     }
     target_.width = static_cast<size_t>(windowWidth);
     target_.height = static_cast<size_t>(windowHeight);
     core::Status status = openBuffers(buffers);
     if (!status.ok() && buffers == 2) { // Screen may refuse a second buffer: one, as before
         close();
-        return open(askedWidth, askedHeight, surface, alpha, panelWidth, panelHeight, density, 1);
+        return open(askedWidth, askedHeight, surface, alpha, windowWidth, windowHeight, density, 1);
     }
     if (!status.ok()) {
         close();

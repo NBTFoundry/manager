@@ -166,7 +166,8 @@ private:
     bool closing_;
     bool closed_;
     const char *exitReason_;
-    const char *failedAt_; // a static step name, NULL while nothing failed
+    char screenFailure_[18] = {}; // start.screen. plus up to four digits
+    const char *failedAt_;        // static or session-owned, NULL while nothing failed
 };
 
 } // namespace gui

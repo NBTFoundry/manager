@@ -2,6 +2,7 @@
 """The manager GUI on the panel: LayerManager surface 1290 in place of the
 iDrive HMI (surface 256), an application's surface 1291 handed the panel by
 the GUI, and the HMI put back only when the layer is ours."""
+import errno
 import json
 import os
 from pathlib import Path
@@ -211,6 +212,23 @@ class LayerManagerTests(unittest.TestCase):
         self.assertIn("surface 1290: no longer on the panel", text)
         self.assertIn("another surface took the panel", text)
         self.assertIn("surface 1290: iDrive already had the panel", text)
+
+    def test_screen_busy_once(self):
+        self.start(env=dict(self.env, NBT_FAKE_SCREEN_BUSY="once"))
+        self.wait_for(lambda: self.process.poll() is not None or
+                      (self.screen.exists() and "post\n" in self.screen.read_text()))
+        self.assertIn("window-busy\ndestroy-context\n", self.screen.read_text())
+        self.assertIn("post\n", self.screen.read_text())
+        self.assertEqual(self.calls_made(), ["get screen 0"])
+
+    def test_screen_busy_persistent(self):
+        self.start(env=dict(self.env, NBT_FAKE_SCREEN_BUSY="always"))
+        self.assertEqual(self.process.wait(timeout=10), 1)
+        self.assertEqual((self.root / "gui-stage").read_text(),
+                         f"{self.process.pid} closing.done (start.screen.{errno.EBUSY})\n")
+        self.assertEqual(self.screen.read_text().count("window-busy"), 2)
+        self.assertEqual(self.screen.read_text().count("destroy-context"), 2)
+        self.assertEqual(self.calls_made(), ["get screen 0"])
 
     def test_gui_ends_without_a_restart_when_layer_manager_is_silent(self):
         # dev79, 33 s after a boot: no answer, so no panel size; the launcher
