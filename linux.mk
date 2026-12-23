@@ -7,6 +7,9 @@
 # No file of the unit is needed.
 LINUX_BUILD = $(BUILD_DIR)/entrynav2
 LINUX_OBJ_DIR = $(OBJ_DIR)/entrynav2
+# Outside OBJ_DIR as the QNX plugin's: check-static-init covers the programs, and
+# the plugin's focus sender has a constructor on every unit.
+LINUX_PLUGIN_OBJ_DIR = $(BUILD_DIR)/plugin-obj-entrynav2
 LINUX_UNSTRIPPED = $(LINUX_BUILD)/unstripped
 NBT_LINUX = $(NBT_TOOLCHAIN)/armv7a-nbt/linux
 -include $(if $(NBT_TOOLCHAIN),$(NBT_LINUX)/target.mk)
@@ -23,13 +26,13 @@ LINUX_CFLAGS = $(NBT_LINUX_CFLAGS) $(LINUX_FLAGS) -std=c99
 # --- the plugin: hidden symbols, no unwinding through iDrive; stays mapped once loaded, as its
 # last thread may still be returning when iDrive closes it ---
 LINUX_PLUGIN_SOURCES = $(PLUGIN_SOURCES) plugin/hmi_threads_linux.cpp $(PLUGIN_SHARED_CXX) $(PLUGIN_SHARED_C)
-LINUX_PLUGIN_OBJ = $(patsubst %,$(LINUX_OBJ_DIR)/plugin/%.o,$(LINUX_PLUGIN_SOURCES))
+LINUX_PLUGIN_OBJ = $(patsubst %,$(LINUX_PLUGIN_OBJ_DIR)/%.o,$(LINUX_PLUGIN_SOURCES))
 LINUX_PLUGIN_FLAGS = -fvisibility=hidden -fvisibility-inlines-hidden
 
-$(LINUX_OBJ_DIR)/plugin/%.cpp.o: %.cpp $(call stamp,linux)
+$(LINUX_PLUGIN_OBJ_DIR)/%.cpp.o: %.cpp $(call stamp,linux)
 	@mkdir -p $(dir $@)
 	$(LINUX_CXX) $(LINUX_CXXFLAGS) $(LINUX_PLUGIN_FLAGS) -c $< -o $@
-$(LINUX_OBJ_DIR)/plugin/%.c.o: %.c $(call stamp,linux)
+$(LINUX_PLUGIN_OBJ_DIR)/%.c.o: %.c $(call stamp,linux)
 	@mkdir -p $(dir $@)
 	$(LINUX_CC) $(LINUX_CFLAGS) -fvisibility=hidden -c $< -o $@
 
