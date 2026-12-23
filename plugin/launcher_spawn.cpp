@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "launcher_spawn.hpp"
+#include "plugin_spawn.hpp"
 
 #include "nbt/gui/hmi_hold.hpp"
 #include "nbt/log.h"
@@ -7,11 +8,13 @@
 
 #include <errno.h>
 #include <fcntl.h>
-#include <signal.h>
-#include <spawn.h>
 #include <string.h>
+#ifdef __QNX__
 #include <sys/slog.h>
 #include <sys/slogcodes.h>
+#else
+#include <syslog.h>
+#endif
 #include <time.h>
 #include <unistd.h>
 
@@ -23,7 +26,11 @@ const char kGuiLock[] = "/var/opt/nbt-manager/manager/gui.lock";
 } // namespace
 
 void logError(const char *message, int error) {
+#ifdef __QNX__
     slogf(_SLOG_SETCODE(_SLOGC_TEST, 1), _SLOG_ERROR, "NbtManager: %s (errno %d)", message, error);
+#else
+    syslog(LOG_USER | LOG_ERR, "NbtManager: %s (errno %d)", message, error);
+#endif
     nbt_logf("%s (errno %d)", message, error);
 }
 
@@ -63,15 +70,9 @@ bool spawnLauncher(const char *mode, bool includePreload) {
     }
     int outfd = nbt_log_enabled() ? open(NBT_LOG_PATH, O_WRONLY | O_APPEND) : -1;
     int fdmap[3] = {nullfd, outfd >= 0 ? outfd : nullfd, outfd >= 0 ? outfd : nullfd};
-    struct inheritance inherit;
-    memset(&inherit, 0, sizeof(inherit));
-    inherit.flags = SPAWN_NOZOMBIE | SPAWN_SETSIGDEF | SPAWN_SETSIGMASK | SPAWN_SETGROUP;
-    inherit.pgroup = SPAWN_NEWPGROUP;
-    sigfillset(&inherit.sigdefault);
-    sigemptyset(&inherit.sigmask);
     char *argv[] = {const_cast<char *>(kLauncher), const_cast<char *>(mode), NULL};
     nbt_logf("launcher spawn begin (%s)", mode);
-    pid_t pid = spawn(kLauncher, 3, fdmap, &inherit, argv, env);
+    pid_t pid = pluginSpawn(kLauncher, fdmap, argv, env, true);
     int spawnError = errno;
     close(nullfd);
     if (outfd >= 0) {

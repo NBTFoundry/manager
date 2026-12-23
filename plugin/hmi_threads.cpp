@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 // Thread snapshot of the HMI process for the debug log (hmi_threads.hpp).
-// QNX 6.5: DCMD_PROC_TIDSTATUS on /proc/<pid>/as returns the next thread's
-// debug_thread_t; the HMI's own threads are readable from inside it. dladdr and
+// QNX 6.5 (Linux: hmi_threads_linux.cpp): DCMD_PROC_TIDSTATUS on /proc/<pid>/as returns the next
+// thread's debug_thread_t; the HMI's own threads are readable from inside it. dladdr and
 // pthread_getname_np/setname_np are looked up at run time, so a libc without
 // them leaves the names out instead of failing the plugin's load.
+#ifdef __QNX__
 #include "hmi_threads.hpp"
 
 #include "nbt/log.h"
@@ -153,3 +154,4 @@ void logHmiThreads(const char *why) {
 
 } // namespace plugin
 } // namespace nbt
+#endif

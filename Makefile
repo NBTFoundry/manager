@@ -725,7 +725,7 @@ plugin-resources: | $(BUILD_DIR)
 
 # The PluginApp library (plugin/README.md): its own sources and the parts of src/ it shares with
 # the manager, in link order, against the unit's framework libraries (RHMI_LIBDIR).
-PLUGIN_SOURCES = plugin/plugin.cpp plugin/launcher_spawn.cpp plugin/phone_runtime.cpp plugin/phone_car_values.cpp plugin/phone_display.cpp plugin/focus_events.cpp plugin/hmi_threads.cpp plugin/car_language.cpp plugin/car_data.cpp plugin/shortcut.cpp plugin/entry_guard.cpp plugin/hmi_key.cpp plugin/app_hold_poll.cpp plugin/app_return_poll.cpp plugin/focus_loss_poll.cpp
+PLUGIN_SOURCES = plugin/plugin.cpp plugin/launcher_spawn.cpp plugin/plugin_spawn.cpp plugin/unit_storage.cpp plugin/phone_runtime.cpp plugin/phone_car_values.cpp plugin/phone_display.cpp plugin/focus_events.cpp plugin/hmi_threads.cpp plugin/car_language.cpp plugin/car_data.cpp plugin/shortcut.cpp plugin/entry_guard.cpp plugin/hmi_key.cpp plugin/app_hold_poll.cpp plugin/app_return_poll.cpp plugin/focus_loss_poll.cpp
 PLUGIN_SHARED_CXX = src/gui/phone_wake.cpp src/gui/phone_layer.cpp src/gui/shortcut_record.cpp src/gui/car_language.cpp src/gui/car_data_relay.cpp src/sdk/bridge_hold.cpp src/model/cds_policy.cpp src/model/net_policy.cpp src/gui/hmi_hold.cpp src/gui/hmi_focus.cpp src/gui/app_hold.cpp src/gui/app_return.cpp src/gui/focus_loss.cpp src/gui/focus_sender.cpp src/log/log.cpp
 PLUGIN_SHARED_C = src/capture/control.c src/capture/diag.c
 PLUGIN_CXXFLAGS = -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -Iinclude
@@ -744,6 +744,9 @@ qnx-plugin: plugin-resources
 	for src in $(PLUGIN_SHARED_C); do $(QCC) $(QNX_C_VARIANT) $(PLUGIN_CFLAGS) -c $$src -o $(PLUGIN_OBJ_DIR)/$$(basename $$src .c).o || exit 1; done
 	$(QCC) $(QNX_PLUGIN_VARIANT) $(PLUGIN_OWN_FLAGS) -shared -Wl,-soname,libNbtManager.so -o $(QNX_UNSTRIPPED)/libNbtManager.so $(foreach src,$(PLUGIN_SOURCES),$(PLUGIN_OBJ_DIR)/own/$(basename $(notdir $(src))).o) $(foreach src,$(PLUGIN_SHARED_CXX) $(PLUGIN_SHARED_C),$(PLUGIN_OBJ_DIR)/$(basename $(notdir $(src))).o) $(RHMI_LIBDIR)/libAppFramework.A.so $(RHMI_LIBDIR)/libCoreFramework.A.so -Wl,--allow-shlib-undefined -Wl,-z,defs -Wl,--exclude-libs,ALL $(QNX_LDFLAGS) -lang-c++
 	$(QNX_STRIP) -o $(BUILD_DIR)/NbtManager/libNbtManager.so $(QNX_UNSTRIPPED)/libNbtManager.so
+
+# The EntryNav2 (Linux): its programs, with the NBT toolchain's Linux target.
+include linux.mk
 
 DEPS = $(shell find $(OBJ_DIR) -name '*.d' 2>/dev/null)
 -include $(DEPS)

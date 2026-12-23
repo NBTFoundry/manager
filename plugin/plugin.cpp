@@ -23,6 +23,7 @@
 #include "media_focus.hpp"
 #include "phone_runtime.hpp"
 #include "shortcut.hpp"
+#include "unit_storage.hpp"
 
 using nbt::plugin::guiRunning;
 using nbt::plugin::logError;
@@ -34,7 +35,8 @@ const unsigned kOpenAction = 2;
 const unsigned kBlankState = 14;
 const unsigned kParentState = 15;
 const unsigned kFocusHandler = 1;
-const size_t kObjectBytes = 0x200; // the constructor writes up to 0x15C on Evo, 0x130 on NBT
+const size_t kObjectBytes =
+    0x200; // the constructor writes up to 0x178 on EntryNav2, 0x15C on Evo, 0x130 on NBT
 uint64_t objectStorage[kObjectBytes / sizeof(uint64_t)];
 void *vtable[bmw::kPluginAppEntries + 2];
 bmw::PluginApp *instance = NULL;
@@ -236,6 +238,7 @@ bool onParentFocus(void *object, const bmw::Parcel &parcel) {
 }
 
 bool onInit(bmw::PluginApp *app) {
+    (void)nbt::plugin::openStorage(); // without it no program starts, and iDrive runs on
     bmw::ActionDelegate action = {app, &openManager};
     void **base = reinterpret_cast<void **>(dlsym(RTLD_DEFAULT, "_ZTVN3bmw8RunnableE"));
     if (base) {

@@ -1,0 +1,5 @@
+# libCoreFramework.A.so: the functions of BMW's plugin framework the plugin and its test host call (names only), for a link stub
+_ZN3bmw11BasicStringIcED1Ev
+_ZN3bmw6ParcelC1Eb
+_ZN3bmw6ParcelD1Ev
+_ZNK3bmw6Parcel8readBoolERb
