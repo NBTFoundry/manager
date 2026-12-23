@@ -29,6 +29,8 @@
 #include "nbt/gui/touch_input.hpp"
 #include "nbt/gui/worker_text.hpp"
 #include "nbt/hud_wire.h"
+#include "nbt/kombi/gate.hpp"
+#include "nbt/kombi/pip.hpp"
 #include "nbt/lifecycle/transactions.hpp"
 #include "nbt/model/installed_record.hpp"
 #include "nbt/model/language.hpp"
@@ -122,6 +124,7 @@ enum Target {
     TapWire,
     TapPolicy,
     TapFrame,
+    KombiWire,
     CaptureWire,
     HudWire,
     CaptureBand
@@ -177,6 +180,7 @@ const TargetName kTargets[] = {{"gamepad-wire", GamepadWire},
                                {"tap-wire", TapWire},
                                {"tap-policy", TapPolicy},
                                {"tap-frame", TapFrame},
+                               {"kombi-wire", KombiWire},
                                {"capture-wire", CaptureWire},
                                {"hud-wire", HudWire},
                                {"capture-band", CaptureBand}};
@@ -604,6 +608,10 @@ std::vector<std::vector<uint8_t>> seeds(Target target) {
                               0x44, 0x55, 192, 168, 9,   1,   4,   'u', 'a',  'p',  '0'};
         out.push_back(std::vector<uint8_t>(ask, ask + sizeof(ask)));
         out.push_back(std::vector<uint8_t>(ap, ap + sizeof(ap)));
+        break;
+    }
+    case KombiWire: {
+        out.push_back(std::vector<uint8_t>(29, 0));
         break;
     }
     case HudWire: {
@@ -1187,6 +1195,19 @@ void runOne(Target target, const std::vector<uint8_t> &input, FILE *scratch,
             if (n != static_cast<int>(input.size()) || memcmp(again, &input[0], input.size())) {
                 abort();
             }
+        }
+        break;
+    }
+    case KombiWire: {
+        if (!input.empty() && input.size() <= 512) {
+            nbt::kombi::Packet p;
+            p.size = input.size();
+            memcpy(p.data, &input[0], p.size);
+            if (p.sink() && (p.size != 29 || !p.valid())) {
+                abort();
+            }
+            (void)nbt::kombi::Gate::parse(reinterpret_cast<const char *>(p.data), p.size, 10000,
+                                          5000);
         }
         break;
     }

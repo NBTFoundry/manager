@@ -210,7 +210,7 @@ public:
     bool settled() const override {
         return !owed_;
     }
-    bool tick(const nbt_hud_packet &p, uint64_t now) override {
+    bool tick(const nbt_hud_packet &p, uint64_t now, const uint8_t *) override {
         const nbt_hud_frame &f = p.frame;
         if (owed_ && f.kind != NBT_HUD_YIELD) {
             if (now >= retry_) {

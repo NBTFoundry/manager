@@ -138,16 +138,16 @@ struct GuidanceBody {
         word(0);
         word(0);
     }
-    void maneuver(unsigned arrow) {
+    void maneuver(unsigned arrow, bool picture = false) {
         model(15, 1);
         half(0);
         word(UINT32_MAX);
         byte(1);
         word(UINT32_MAX);
         byte(arrow);
-        word(39u << 24);
-        word(UINT32_MAX);
-        word(UINT32_MAX);
+        word(picture ? UINT32_MAX : 39u << 24);
+        word(picture ? 34u << 24 : UINT32_MAX);
+        word(picture ? 7u << 24 : UINT32_MAX);
         word(29u << 24);
         word(0);
         word(0);

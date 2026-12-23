@@ -520,3 +520,13 @@ writer. Verify no competing output or cancellation of the incoming route.
 Pause, disable, stop and kill the client. Check that the last item expires.
 Disconnect the display and stop the renderer. Check that Manager and the
 app remain responsive. Record the firmware, layout and observed latency.
+
+### Parked picture tests
+
+| Test | Expected result |
+| --- | --- |
+| Shared HUD PiP on NBT Evo (1.25), stationary bench | Select G30 or J29. Check that the matching plugin reports Park, the dedicated address is available and the car selects a known sink. Show a map, a drawing and a full-colour frame. Check the edges and verify that the other display shows no spurious turn. Send a turn, then let it expire. Check that a fresh map returns. Verify that navigation takeover leaves the successor intact and normal stop removes the image. |
+| Supra J29 PiP, stationary bench | With HUD navigation enabled, confirm that both auto-fit and 460 × 237 frames appear only in the cluster. Verify that a 277 × 160 video request leaves a native turn intact. Stop and restart the cluster stream. |
+| Reverse camera or PDC during PiP | The new owner keeps the display. After the camera closes and the car is parked, check that a fresh request can show a picture, then RPM and gear. Repeat twice. |
+| CarPlay and factory guidance, tested separately | Start guidance over the picture, then end it. Check the actual panel for fresh RPM and gear after iDrive reports idle. Repeat with a new picture. Record any delay or blank panel even if all messages were acknowledged. |
+| Clear, Stop, application crash and display process restart | Check expiry, removal of the last picture and successful reacquisition. Check that the next route is never cleared. |

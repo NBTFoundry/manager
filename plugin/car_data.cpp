@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "car_data.hpp"
+#include "launcher_spawn.hpp"
 #include "nbt/gui/car_data_relay.hpp"
 #include "nbt/gui/hmi_hold.hpp"
 #include "nbt/log.h"
@@ -30,6 +31,8 @@ bool shared(const char *name) {
 void CarData::start(bmw::PluginApp *instance) {
     memset(slots_, 0, sizeof(slots_));
     app_ = instance;
+    video_ = false;
+    conditions_ = kombi::Conditions();
     nextScan_ = 0;
     full_ = false;
     running = this;
@@ -82,11 +85,22 @@ void CarData::poll(uint64_t now) {
     for (unsigned i = 0; i < kSlots; ++i) {
         slots_[i].wanted = false;
     }
+    bool watch = false;
     DIR *dir = opendir(gui::kCarDataDir);
     if (dir) {
         struct dirent *entry;
         while ((entry = readdir(dir)) != NULL) {
             char file[160], names[NBT_CDS_POLICY_MAX + 1];
+            if (gui::appRecordEntry(entry->d_name, "kvideo")) {
+                char request[16];
+                int n = snprintf(file, sizeof(file), "%s/%s", gui::kCarDataDir, entry->d_name);
+                if (n > 0 && static_cast<size_t>(n) < sizeof(file) &&
+                    gui::appRecordRead(file, now, request, sizeof(request)) &&
+                    !strcmp(request, "watch")) {
+                    watch = true;
+                }
+                continue;
+            }
             nbt_cds_policy policy;
             if (!gui::carDataWantEntry(entry->d_name) ||
                 snprintf(file, sizeof(file), "%s/%s", gui::kCarDataDir, entry->d_name) >=
@@ -99,6 +113,14 @@ void CarData::poll(uint64_t now) {
             }
         }
         closedir(dir);
+    }
+    if (watch != video_) {
+        conditions_ = kombi::Conditions();
+        video_ = watch;
+        (void)gui::appRecordWrite(gui::kCarDataDir, "manager", "kstate", now, "unknown");
+    }
+    if (video_) {
+        want("navigation.guidanceStatus");
     }
     for (unsigned i = 0; i < kSlots; ++i) {
         Slot &slot = slots_[i];
@@ -117,6 +139,11 @@ void CarData::poll(uint64_t now) {
             app_->cdsGetPropertyAsync(name, handler);
             slot.subscribed = true;
             nbt_logf("car data %s: subscribed", slot.name);
+        } else if (video_ && slot.subscribed && !strcmp(slot.name, "navigation.guidanceStatus")) {
+            // The phone watcher already samples speed, gear and PDC once a second.
+            // A navigation change event alone cannot establish continued freshness.
+            bmw::CdsDelegate handler = {&slot, &CarData::onValue};
+            app_->cdsGetPropertyAsync(name, handler);
         } else if (!slot.wanted) {
             if (slot.subscribed) {
                 app_->cdsRemovePropertyChangedEventHandler(name);
@@ -126,6 +153,20 @@ void CarData::poll(uint64_t now) {
             full_ = false;
         }
     }
+}
+
+void CarData::videoSample(const char *name, const bmw::BasicString<unsigned short> &value) {
+    if (!video_) {
+        return;
+    }
+    char text[65];
+    uint64_t oldest = nowMs();
+    const char *json = gui::phoneCarText(value.data(), text, sizeof(text)) ? text : NULL;
+    if (!conditions_.update(name, json, oldest)) {
+        return;
+    }
+    const char *status = conditions_.decision(oldest);
+    (void)gui::appRecordWrite(gui::kCarDataDir, "manager", "kstate", oldest, status);
 }
 
 void CarData::publish(Slot &slot, const bmw::BasicString<unsigned short> &value) {
@@ -152,6 +193,7 @@ void CarData::publish(Slot &slot, const bmw::BasicString<unsigned short> &value)
 bool CarData::onValue(void *object, const bmw::BasicString<unsigned short> &value) {
     Slot &slot = *static_cast<Slot *>(object);
     if (slot.used && slot.wanted && slot.owner) {
+        slot.owner->videoSample(slot.name, value);
         slot.owner->publish(slot, value);
     }
     return true;
@@ -161,6 +203,7 @@ void CarData::offer(const char *name, const bmw::BasicString<unsigned short> &va
     if (!running) {
         return;
     }
+    running->videoSample(name, value);
     for (unsigned i = 0; i < kSlots; ++i) {
         Slot &slot = running->slots_[i];
         if (slot.used && slot.wanted && slot.shared && !strcmp(slot.name, name)) {

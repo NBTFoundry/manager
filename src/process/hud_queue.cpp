@@ -2,11 +2,34 @@
 #include "nbt/gui/car_data_relay.hpp"
 #include "nbt/gui/hmi_hold.hpp"
 #include "nbt/process/hud.hpp"
+#include "nbt/util.h"
 #include <dirent.h>
 #include <errno.h>
+#include <new>
 #include <stdio.h>
 namespace nbt {
 namespace process {
+// Only load the full frame for the winner. Its slot may have been replaced
+// since the scan, so validate its length, timestamp and format again.
+bool Hud::readVideo(const char *path, std::unique_ptr<VideoFrame> &video, nbt_hud_frame &frame,
+                    uint64_t &now) {
+    if (!video) {
+        video.reset(new (std::nothrow) VideoFrame);
+    }
+    if (!video) {
+        return false;
+    }
+    const int n =
+        gui::shmemReadLine(path, reinterpret_cast<char *>(video.get()), sizeof(VideoFrame));
+    const nbt_hud_frame &f = video->header;
+    if (n <= int(sizeof(f)) || nbt_monotonic_ms(&now) || f.kind != NBT_HUD_VIDEO ||
+        nbt_hud_number(f) || !nbt_hud_valid(f, now) || nbt_hud_time(f) < nbt_hud_time(frame) ||
+        size_t(n) != sizeof(f) + nbt_hud_video_bytes(f.detail)) {
+        return false;
+    }
+    frame = f;
+    return true;
+}
 // Only the output host scans. Keep an upper bound even with unrelated files.
 // Each app owns one replaceable slot. Within a class, keep its display
 // time until the slice ends, then choose its lexical successor with wrap.
@@ -47,15 +70,21 @@ void Hud::selectFrame(const char *dir_, uint64_t now, nbt_hud_packet &best, unsi
         }
         nbt_hud_frame f;
         memcpy(&f, bytes, sizeof(f));
-        if (!nbt_hud_valid(f, now) || nbt_hud_size(f) != static_cast<size_t>(size)) {
+        // Video records exceed the scan buffer. Only read the winner in full.
+        const bool video = f.kind == NBT_HUD_VIDEO;
+        if (!nbt_hud_valid(f, now) || (video ? (size != int(sizeof(bytes)) || nbt_hud_number(f) ||
+                                                !(features & NBT_HUD_STREAM))
+                                             : nbt_hud_size(f) != static_cast<size_t>(size))) {
             continue;
         }
         if (f.kind == NBT_HUD_YIELD) {
             best.frame = yield;
             break;
         }
-        const unsigned rank = f.kind == NBT_HUD_DRAW ? 5u : f.kind == NBT_HUD_IMAGE ? 4u : f.kind;
-        if (f.kind == NBT_HUD_FEATURES) {
+        const unsigned rank = f.kind == NBT_HUD_DRAW               ? 5u
+                              : (video || f.kind == NBT_HUD_IMAGE) ? 4u
+                                                                   : f.kind;
+        if (f.kind == NBT_HUD_FEATURES || f.kind == NBT_HUD_VIDEO_QUERY) {
             continue;
         }
         if (!rank || rank > 5 || !(features & (1u << (rank - 1)))) {
@@ -69,7 +98,7 @@ void Hud::selectFrame(const char *dir_, uint64_t now, nbt_hud_packet &best, unsi
              (order > preference || (order == preference && strcmp(path, winner) < 0)))) {
             priority = score;
             preference = order;
-            memcpy(&best, bytes, static_cast<size_t>(size));
+            memcpy(&best, bytes, video ? sizeof(f) : static_cast<size_t>(size));
             memcpy(winner, path, static_cast<size_t>(n) + 1);
         }
     }

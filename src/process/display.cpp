@@ -2,17 +2,24 @@
 #include "nbt/process/display.hpp"
 #include "nbt/gui/car_data_relay.hpp"
 #include "nbt/gui/hmi_hold.hpp"
+#include "nbt/kombi/gate.hpp"
 #include "nbt/log.h"
 #include "nbt/manager_settings.h"
 #include "nbt/process/child_spawn.hpp"
+#include "nbt/process/display_pip.hpp"
 #include "nbt/process/hud.hpp"
 #include "nbt/process/sandbox_limits.hpp"
+#ifdef NBT_KOMBI_PIP
+#include "nbt/kombi/pip.hpp"
+#include "nbt/kombi/screen.hpp"
+#endif
 #include "nbt/util.h"
 #include <errno.h>
 #include <signal.h>
 #include <stdio.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <utility>
 extern char **environ;
 namespace nbt {
 namespace process {
@@ -88,7 +95,8 @@ public:
         last_ = now;
         lines_++;
         nbt_logf("display: guidance %s, features %u, applications send %s",
-                 idle ? "idle" : "active or unknown", mask, kKinds[kind & 7]);
+                 idle ? "idle" : "active or unknown", mask,
+                 kind == NBT_HUD_VIDEO ? "video" : kKinds[kind & 7]);
     }
 };
 } // namespace
@@ -115,7 +123,13 @@ void Hud::shutdown() {
         return;
     }
     kill(pid_, SIGTERM);
-    for (unsigned i = 0; i < 120; i++) { // it takes its text off the car first
+#ifdef NBT_KOMBI_PIP
+    // Allow bounded discovery, setup and teardown to finish on SIGTERM.
+    const unsigned attempts = 200;
+#else
+    const unsigned attempts = 120;
+#endif
+    for (unsigned i = 0; i < attempts; i++) {
         pid_t result = waitpid(pid_, NULL, WNOHANG);
         if (result == pid_ || (result < 0 && errno == ECHILD)) {
             pid_ = -1;
@@ -185,7 +199,27 @@ int Hud::run(const char *dir) {
         (void)nbt_log_open(&fs, "display");
     }
     nbt_logf("display: profile %s", profile);
+    kombi::Gate state(dir);
+#ifdef NBT_KOMBI_PIP
+    // Dedicated, platform-provisioned source. Never use the factory identity.
+    const kombi::Endpoints local = {"160.48.199.120", "160.48.199.96", 30502, 30503, 30490};
+    const bool j29 = !strcmp(profile, "j29");
+    kombi::Screen surface(state);
+    kombi::Pip device(state, surface, local, j29);
+#endif
     std::unique_ptr<Display> driver = profile[0] == '6' ? mostDisplay(profile) : ipDisplay(dir);
+    bool videoProfile = !strncmp(profile, "6wb", 3);
+#ifdef NBT_KOMBI_PIP
+    if (j29 || !strcmp(profile, "g30")) {
+        driver = pipDisplay(std::move(driver), state, device, j29);
+        videoProfile = true;
+    }
+#endif
+    char watch[256] = {};
+    if (videoProfile && gui::appRecordPath(dir, "display", "kvideo", watch, sizeof(watch))) {
+        return 2;
+    }
+    std::unique_ptr<VideoFrame> video;
     if (!driver) {
         nbt_logf("display: no connection to the car's bus");
         return 1;
@@ -207,7 +241,8 @@ int Hud::run(const char *dir) {
         if (now >= refresh) {
             char current[24];
             if (!setting(dir, current) || strcmp(current, profile) ||
-                gui::carDataWantWrite(dir, "display", now, route)) {
+                gui::carDataWantWrite(dir, "display", now, route) ||
+                (watch[0] && gui::appRecordWrite(dir, "display", "kvideo", now, "watch"))) {
                 exiting = 1;
             }
             refresh = now + 800;
@@ -216,7 +251,10 @@ int Hud::run(const char *dir) {
             exiting = 1;
         }
         if (now >= next || exiting) {
-            const unsigned mask = driver->capabilities();
+            unsigned mask = driver->capabilities();
+            if ((mask & NBT_HUD_STREAM) && state.read() != kombi::Vehicle::Parked) {
+                mask &= ~unsigned(NBT_HUD_STREAM);
+            }
             selectFrame(dir, now, packet, mask, queue);
             const bool idle = guidanceIdle(dir);
             if (now - start >= 2000) {
@@ -225,18 +263,24 @@ int Hud::run(const char *dir) {
             if (now - start < 2000 || !idle) {
                 packet.frame = nbt_hud_make(NBT_HUD_YIELD, now);
             }
+            if (packet.frame.kind == NBT_HUD_VIDEO &&
+                !readVideo(queue.current, video, packet.frame, now)) {
+                packet.frame = nbt_hud_make(NBT_HUD_CLEAR, now);
+            }
             const bool yield = packet.frame.kind == NBT_HUD_YIELD;
             if (exiting && !yield) {
                 packet.frame = nbt_hud_make(NBT_HUD_CLEAR, now);
             }
-            const nbt_hud_frame f =
-                nbt_hud_make(NBT_HUD_FEATURES, now, 0, uint8_t(yield ? 0 : mask));
+            const nbt_hud_frame f = nbt_hud_make(
+                NBT_HUD_FEATURES, now, !yield && (mask & NBT_HUD_STREAM) ? driver->target() : 0,
+                uint8_t(yield ? 0 : mask));
             if (gui::shmemWriteLine(features, reinterpret_cast<const char *>(&f), sizeof(f))) {
                 break;
             }
-            next = now + 100;
+            next = now + (packet.frame.kind == NBT_HUD_VIDEO ? 24 : 100);
         }
-        if (!driver->tick(packet, now)) {
+        const bool streaming = packet.frame.kind == NBT_HUD_VIDEO;
+        if (!driver->tick(packet, now, streaming ? video->pixels : nullptr)) {
             status = 1;
             break;
         }
@@ -246,6 +290,10 @@ int Hud::run(const char *dir) {
             break;
         }
         usleep(12000);
+    }
+    driver.reset();
+    if (watch[0]) {
+        unlink(watch);
     }
     unlink(features);
     unlink(want);

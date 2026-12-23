@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/process/terminal.hpp"
+#include "nbt/kombi/native.hpp"
 #include "nbt/process/display.hpp"
 #include <stdio.h>
 #include <stdlib.h>
@@ -102,6 +103,24 @@ void instruments(const nbt_hud_frame &frame, uint8_t *pixels) {
     }
 }
 } // namespace
+bool Transaction::changed(nbt_hud_packet &last, const nbt_hud_packet &p, bool bitmap) {
+    nbt_hud_frame prev = last.frame, next = p.frame;
+    const uint32_t rpm = nbt_hud_number(next);
+    if (bitmap && next.kind == NBT_HUD_DRIVE && rpm != UINT32_MAX) {
+        // Each change sends a whole image: follow the RPM in steps of 50.
+        next = nbt_hud_make(NBT_HUD_DRIVE, nbt_hud_time(next), (rpm + 25) / 50 * 50, next.detail);
+    }
+    if (next.kind != NBT_HUD_VIDEO) {
+        memcpy(prev.time, next.time, sizeof(prev.time));
+    }
+    if (!memcmp(&prev, &next, sizeof(prev)) &&
+        (p.frame.kind != NBT_HUD_IMAGE || !memcmp(last.pixels, p.pixels, sizeof(p.pixels)))) {
+        return false;
+    }
+    last = p;
+    last.frame = next;
+    return true;
+}
 void Transaction::vector(const nbt_hud_frame &f, bool f15, bool compact) {
     const unsigned buffer = f15 ? 5 : 6;
     if (f.kind == NBT_HUD_CLEAR) {
@@ -155,7 +174,7 @@ void Transaction::vector(const nbt_hud_frame &f, bool f15, bool compact) {
     visible(buffer, true);
 }
 // Runs never cross scanlines. Retry noisy images with reduced horizontal detail.
-void Transaction::bitmap(const nbt_hud_packet &p, bool nbt, unsigned shown) {
+void Transaction::bitmap(const nbt_hud_packet &p, bool nbt, unsigned shown, const uint8_t *video) {
     const unsigned width = nbt ? 184 : 250, height = nbt ? 89 : 116, frame = nbt ? 38 : 16;
     const unsigned first = nbt ? 44 : 19, buffer = first + (shown == first);
     if (p.frame.kind == NBT_HUD_CLEAR) {
@@ -168,9 +187,10 @@ void Transaction::bitmap(const nbt_hud_packet &p, bool nbt, unsigned shown) {
     uint8_t pixels[NBT_HUD_BYTES];
     if (p.frame.kind == NBT_HUD_DRIVE) {
         instruments(p.frame, pixels);
-    } else {
+    } else if (!video) {
         hudPixels(p, pixels);
     }
+    const kombi::Image canvas = {video, 620, 313};
     const unsigned fit = height * 160 / 96, left = (width - fit) / 2;
     const unsigned colors[] = {0xff000000, 0xffffffff, 0xffffee00, 0xff00baff};
     unsigned used = 0;
@@ -196,15 +216,23 @@ void Transaction::bitmap(const nbt_hud_packet &p, bool nbt, unsigned shown) {
         for (unsigned y = 0; y < height; y++) {
             unsigned run = 0, last = 0;
             for (unsigned x = 0; x <= width; x++) {
-                unsigned color = 0;
-                if (x >= left && x < left + fit) {
+                unsigned color = colors[0];
+                if (video && x < width) {
+                    const unsigned col = x / stride * stride;
+                    const uint8_t *b = p.frame.detail ? video + 4 * (y * width + col)
+                                                      : canvas.pixel(col, y, width, height);
+                    color = (unsigned(b[3]) << 24) | (unsigned(b[0]) << 16) |
+                            (unsigned(b[1]) << 8) | b[2];
+                } else if (!video && x >= left && x < left + fit) {
                     const unsigned col = (x - left) / stride * stride * 160 / fit;
-                    color = (pixels[(y * 96 / height) * 40 + col / 4] >> (6 - 2 * (col % 4))) & 3;
+                    color =
+                        colors[(pixels[(y * 96 / height) * 40 + col / 4] >> (6 - 2 * (col % 4))) &
+                               3];
                 }
                 if (run && (color != last || run == 127 || x == width)) {
                     put(128 + run);
                     for (int bit = 24; bit >= 0; bit -= 8) {
-                        put(colors[last] >> bit);
+                        put(last >> bit);
                     }
                     run = 0;
                 }

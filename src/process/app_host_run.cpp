@@ -90,11 +90,12 @@ int AppHostSupervisor::superviseLoop() {
     uint64_t now = 0;
     while (!hostStopping()) {
         // The microphone's two ends too, so that its sound goes on at once.
-        struct pollfd ready[4] = {{channels_.wakeFd(), POLLIN, 0},
+        struct pollfd ready[5] = {{channels_.wakeFd(), POLLIN, 0},
                                   {output_.fd(), POLLIN, 0},
                                   {channels_.micAppFd(), POLLIN, 0},
-                                  {channels_.micMixerFd(), POLLIN, 0}};
-        if ((poll(ready, 4, kHostPollMs) < 0 && errno != EINTR) || nbt_monotonic_ms(&now)) {
+                                  {channels_.micMixerFd(), POLLIN, 0},
+                                  {bridge_.hudInput(), POLLIN, 0}};
+        if ((poll(ready, 5, kHostPollMs) < 0 && errno != EINTR) || nbt_monotonic_ms(&now)) {
             return 1;
         }
         if (ready[1].revents) {
