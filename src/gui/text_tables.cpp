@@ -7,7 +7,7 @@ namespace nbt {
 namespace gui {
 namespace {
 
-const char* const kRows[407 * 7] = {
+const char* const kRows[409 * 7] = {
     "running", "en cours", "l\303\244uft", "in esecuzione", "en ejecuci\303\263n", "\350\277\220\350\241\214\344\270\255", "\345\256\237\350\241\214\344\270\255",  // running
     "starting", "d\303\251marrage", "startet", "in avvio", "iniciando", "\346\255\243\345\234\250\345\220\257\345\212\250", "\350\265\267\345\213\225\344\270\255",  // row_starting
     "stopping", "arr\303\252t en cours", "wird beendet", "in arresto", "deteni\303\251ndose", "\346\255\243\345\234\250\345\201\234\346\255\242", "\345\201\234\346\255\242\344\270\255",  // row_stopping
@@ -380,6 +380,8 @@ const char* const kRows[407 * 7] = {
     "OPTION: settings", "OPTION : r\303\251glages", "OPTION: Einstellungen", "OPTION: impostazioni", "OPTION: ajustes", "OPTION\357\274\232\350\256\276\347\275\256", "OPTION\357\274\232\350\250\255\345\256\232",  // app_settings_hint
     "Keep holding OPTION to stop it", "Maintenez OPTION pour arr\303\252ter", "OPTION weiter halten zum Stoppen", "Continua a tenere OPTION per arrestare", "Sigue manteniendo OPTION para detener", "\347\273\247\347\273\255\351\225\277\346\214\211 OPTION \344\273\245\345\201\234\346\255\242", "\345\201\234\346\255\242\343\201\231\343\202\213\343\201\253\343\201\257 OPTION \343\202\222\351\225\267\346\212\274\343\201\227",  // hold_option_stop
     "Turn to move \302\267 Push to place \302\267 BACK to cancel", "Tourner : d\303\251placer \302\267 Appuyer : placer \302\267 BACK : annuler", "Drehen: verschieben \302\267 Dr\303\274cken: ablegen \302\267 BACK: abbrechen", "Ruota: sposta \302\267 Premi: posiziona \302\267 BACK: annulla", "Gira: mueve \302\267 Pulsa: coloca \302\267 BACK: cancela", "\346\227\213\350\275\254\347\247\273\345\212\250\357\274\214\346\214\211\344\270\213\346\224\276\347\275\256\357\274\214BACK \345\217\226\346\266\210", "\345\233\236\343\201\227\343\201\246\347\247\273\345\213\225\343\200\201\346\212\274\343\201\227\343\201\246\351\205\215\347\275\256\343\200\201BACK \343\201\247\345\217\226\346\266\210",  // app_move_hint
+    "Hold knob: move or settings", "Maintenir molette : d\303\251placer ou r\303\251glages", "Knopf halten: bewegen oder Einstellungen", "Tieni manopola: sposta o impostazioni", "Mant\303\251n el mando: mover o ajustes", "\351\225\277\346\214\211\346\227\213\351\222\256\357\274\232\347\247\273\345\212\250 \302\267 \350\256\276\347\275\256", "\343\203\216\343\203\226\351\225\267\346\212\274\343\201\227\357\274\232\347\247\273\345\213\225 \302\267 \350\250\255\345\256\232",  // app_knob_hint
+    "Turn to move \302\267 Push for settings \302\267 BACK to cancel", "Tourner : d\303\251placer \302\267 Appuyer : r\303\251glages \302\267 BACK : annuler", "Drehen: verschieben \302\267 Dr\303\274cken: Einstellungen \302\267 BACK: abbrechen", "Ruota: sposta \302\267 Premi: impostazioni \302\267 BACK: annulla", "Gira: mueve \302\267 Pulsa: ajustes \302\267 BACK: cancela", "\346\227\213\350\275\254\347\247\273\345\212\250\357\274\214\346\214\211\344\270\213\346\211\223\345\274\200\350\256\276\347\275\256\357\274\214BACK \345\217\226\346\266\210", "\345\233\236\343\201\227\343\201\246\347\247\273\345\213\225\343\200\201\346\212\274\343\201\227\343\201\246\350\250\255\345\256\232\343\200\201BACK \343\201\247\345\217\226\346\266\210",  // app_picked_hint
     "Moving {1}", "D\303\251placement de {1}", "{1} verschieben", "Spostamento di {1}", "Moviendo {1}", "\346\255\243\345\234\250\347\247\273\345\212\250 {1}", "{1} \343\202\222\347\247\273\345\213\225\344\270\255",  // app_moving
     "{1} \302\267 {2}", "{1} \302\267 {2}", "{1} \302\267 {2}", "{1} \302\267 {2}", "{1} \302\267 {2}", "{1}\357\274\232{2}", "{1}\357\274\232{2}",  // app_with_status
     "Reset apps order", "R\303\251initialiser l\342\200\231ordre des applis", "App-Reihenfolge zur\303\274cksetzen", "Ripristina ordine app", "Restablecer orden de apps", "\351\207\215\347\275\256\345\272\224\347\224\250\351\241\272\345\272\217", "\343\202\242\343\203\227\343\203\252\343\201\256\351\240\206\345\272\217\343\202\222\343\203\252\343\202\273\343\203\203\343\203\210",  // reset_app_order
@@ -419,7 +421,7 @@ const char* const kRows[407 * 7] = {
 
 }  // namespace
 
-const ::nbt::ui::Catalog kTexts = {kRows, 407u};
+const ::nbt::ui::Catalog kTexts = {kRows, 409u};
 
 }  // namespace gui
 }  // namespace nbt

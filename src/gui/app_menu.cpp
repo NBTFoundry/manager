@@ -3,8 +3,10 @@
 
 #include "nbt/gui/app_hint.hpp"
 #include "nbt/gui/app_icons.hpp"
+#include "nbt/gui/menu_keys.hpp"
 #include "nbt/gui/ui_controller.hpp"
 #include "nbt/log.h"
+#include "nbt/platform/unit.hpp"
 #include "nbt/storage/durable_text.hpp"
 #include "nbt/util.h"
 
@@ -167,8 +169,16 @@ bool AppMenu::reset(UiController &ui) {
     return save();
 }
 
+bool AppMenu::settingsPush(size_t focus) const {
+    return !platform::unit().starterCfg && pickedFrom_ == focus;
+}
+
+bool AppMenu::canPick(size_t apps) const {
+    return apps >= (platform::unit().starterCfg ? 2u : 1u);
+}
+
 bool AppMenu::pick(UiController &ui) {
-    if (!enabled_ || ui.appCount < 2 || ui.focus >= ui.appCount || picked()) {
+    if (!enabled_ || !canPick(ui.appCount) || ui.focus >= ui.appCount || picked()) {
         return false;
     }
     pickedFrom_ = ui.focus;
@@ -236,7 +246,11 @@ bool AppMenu::press(UiController &ui, Key key) {
                     ui.showToast(text(T_CANNOT_SAVE_SETTING));
                 }
             }
+            const bool settings = settingsPush(focus);
             pickedFrom_ = kAppsMax;
+            if (settings) {
+                (void)optionKey(ui);
+            }
         }
         return true;
     }

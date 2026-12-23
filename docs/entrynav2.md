@@ -56,7 +56,7 @@ Build macro: `NBT_ENTRYNAV2` (`linux.mk`), as `__X86__` names the NBT.
 | Packet filter | iptables; one chain of ours per label (`src/worker/iptables.cpp`), since the kernel has no rule comments. iDrive's own rules stay as they are |
 | Phone's Wi-Fi | `wlan0`, iDrive's access point; an application's `uap0` ports open there. Its name and passphrase, for the pairing code, come from `/tmp/wland/ap.conf`, the hostapd configuration iDrive's Wi-Fi service writes (`src/worker/access_point.cpp`) |
 | Phone's USB | Not reached: **Add phone** and **Connection** offer Wi-Fi alone (`usbPhones`) |
-| MENU, OPTION | iDrive has them too, as on the NBT: either closes the manager. An application's settings are then the phone's |
+| MENU, OPTION | iDrive has them too, as on the NBT: either closes the manager. Holding the knob on an application, then a push without moving it, opens its settings (`src/gui/app_menu.cpp`) |
 | Head unit restart, system log | `systemctl reboot`, `journalctl -b` |
 | Window | A Wayland surface with buffers in shared memory (`src/display/screen_wayland.cpp`), placed by LayerManager as on the NBT EVO; iDrive's own surface is 0 there, 256 on the NBT EVO |
 | Controller | MOST through `vmostd` ([controller-input.md](controller-input.md#vmostd)) |

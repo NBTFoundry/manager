@@ -3,6 +3,7 @@
 #include "nbt/gui/menu_keys.hpp"
 #include "nbt/gui/settings_sections.hpp"
 #include "nbt/gui/ui_controller.hpp"
+#include "nbt/platform/unit.hpp"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -96,6 +97,22 @@ int main() {
     ui.release(KeyOption);
     CHECK(ui.queued == R_STOP && !strcmp(ui.target, "android-auto"));
     ui.queued = R_NONE;
+
+    // Where OPTION is iDrive's, the knob reaches the settings: held, then pushed in place.
+    nbt::platform::selectUnit(nbt::platform::kOriginalNbt);
+    CHECK(ui.view(view).ok() && !strstr(view.appControls, "OPTION") &&
+          strstr(view.appControls, "Hold knob: move or settings"));
+    hold(ui, KeySelect);
+    CHECK(ui.appMenu.picked() && ui.view(view).ok() &&
+          strstr(view.appControls, "Push for settings"));
+    CHECK(ui.press(KeyDown) == 1 && ui.view(view).ok() &&
+          strstr(view.appControls, "Push to place"));
+    CHECK(ui.press(KeyUp) == 1 && ui.press(KeySelect) == 1 && !ui.appMenu.picked());
+    CHECK(ui.queued == R_SETTINGS && !strcmp(ui.settingsApp, "android-auto"));
+    ui.queued = R_NONE;
+    CHECK(ui.appMenu.canPick(1));
+    nbt::platform::selectUnit(nbt::platform::kEvo);
+    CHECK(!ui.appMenu.canPick(1));
 
     CHECK(ui.press(KeyUp) == 1 && ui.focus == 3);
     CHECK(ui.press(KeyUp) == 1 && ui.focus == 4);

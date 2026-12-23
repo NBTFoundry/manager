@@ -25,6 +25,10 @@ public:
     bool picked() const {
         return pickedFrom_ < kAppsMax;
     }
+    /* Picked up, not moved yet: where OPTION is iDrive's, a push opens its settings. */
+    bool settingsPush(size_t focus) const;
+    /* Holding the knob does something with so many applications. */
+    bool canPick(size_t apps) const;
     size_t items(size_t apps) const;
     size_t appAt(size_t position, size_t count) const;
     size_t positionOf(size_t index, size_t count) const;

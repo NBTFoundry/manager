@@ -3,6 +3,7 @@
 #include "nbt/gui/menu_keys.hpp"
 #include "nbt/gui/ui_controller.hpp"
 #include "nbt/gui/view_builder.hpp"
+#include "nbt/platform/unit.hpp"
 #include "nbt/ui/page.hpp"
 
 namespace nbt {
@@ -73,7 +74,8 @@ void appMenuView(const UiController &ui, UiView &view) {
         if (view.appPicked && focusedName) {
             textf(view.lines[0], sizeof(view.lines[0]), T_APP_MOVING, focusedName);
             view.lineCount = 1;
-            textf(view.appControls, sizeof(view.appControls), T_APP_MOVE_HINT);
+            textf(view.appControls, sizeof(view.appControls),
+                  ui.appMenu.settingsPush(ui.focus) ? T_APP_PICKED_HINT : T_APP_MOVE_HINT);
         } else if (optionStop) {
             appLine(view, text(T_HOLD_OPTION_STOP));
             view.holdMs = kHoldMs - kHoldLineMs;
@@ -91,12 +93,13 @@ void appMenuView(const UiController &ui, UiView &view) {
             if (ui.focus < ui.appCount && ui.appMenu.hint()) {
                 const bool running = focusedIndex < ui.appCount && ui.runs(focusedIndex);
                 textf(view.appControls, sizeof(view.appControls),
-                      running            ? T_APP_HOLD_HINT
-                      : ui.appCount >= 2 ? T_APP_MOVE_ONLY_HINT
-                                         : T_APP_SETTINGS_HINT);
+                      !platform::unit().starterCfg ? T_APP_KNOB_HINT // OPTION is iDrive's
+                      : running                    ? T_APP_HOLD_HINT
+                      : ui.appCount >= 2           ? T_APP_MOVE_ONLY_HINT
+                                                   : T_APP_SETTINGS_HINT);
             }
             // A held push picks the application up: a line fills on its tile.
-            if (ui.holding && ui.holdKey == KeySelect && ui.appCount >= 2 &&
+            if (ui.holding && ui.holdKey == KeySelect && ui.appMenu.canPick(ui.appCount) &&
                 ui.holdIndex < ui.appCount && !ui.inputBusy() &&
                 ui.clockMs >= ui.holdMs + kHoldLineMs) {
                 view.holdMs = kHoldMs - kHoldLineMs;
