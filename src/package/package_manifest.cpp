@@ -138,7 +138,8 @@ core::Result<nbt_package> parsePackageManifest(char *manifest, const PackageHead
     const char *also = platform::unit().alsoPlatform;
     const bool foreign = s && also && !strcmp(s, also);
     if (!s || (!foreign && strcmp(s, platform::unit().platform))) {
-        return core::Result<nbt_package>::failure(failure("invalid manifest"));
+        return core::Result<nbt_package>::failure(
+            failure(platform::unitOf(s) ? "this application " NBT_OTHER_UNIT : "invalid manifest"));
     }
     s = nbt_field(&p, "compat");
     if (!nbt_token_valid(s, NBT_ID_MAX, NBT_TOKEN_DOT)) {
@@ -176,7 +177,7 @@ core::Result<nbt_package> parsePackageManifest(char *manifest, const PackageHead
         return core::Result<nbt_package>::failure(failure("invalid manifest"));
     }
     if (foreign && !nbt_bridge_cap_has(out.bridge.uses, "runner")) {
-        return core::Result<nbt_package>::failure(failure("application is for another head unit"));
+        return core::Result<nbt_package>::failure(failure("this application " NBT_OTHER_UNIT));
     }
     while (*p && nextIs(p, "setting")) {
         s = nbt_field(&p, "setting");

@@ -760,6 +760,14 @@ class TransactionTests(unittest.TestCase):
             self.assertEqual(upload(b"x" * 600)[0], 400)
             self.assertEqual(command("STATUS").split("\t")[7], "Package rejected: not an NBT Manager package")
             self.assertFalse(staging.exists())
+            # Another head unit's says so.
+            x86 = bytearray(self.new)
+            x86[18:20] = b"\x03\x00"  # e_machine: EM_386
+            foreign = self.package_for("foreign", payload=bytes(x86), extra=("--platform", "qnx6.5-x86"))
+            self.assertEqual(upload(foreign)[0], 400)
+            self.assertEqual(command("STATUS").split("\t")[7],
+                             "Package rejected: this application is for another head unit")
+            self.assertFalse(staging.exists())
             # The manager itself is never a session application.
             self.assertEqual(upload(self.package_for("manager"))[0], 400)
             self.assertFalse(staging.exists())
@@ -791,7 +799,7 @@ class TransactionTests(unittest.TestCase):
             calls = firewall.read_text().splitlines()
             self.assertEqual(calls[0], "close", calls)
             opens, closes = calls[1::2], calls[2::2]
-            self.assertEqual(len(opens), 7, calls)  # seven sessions above
+            self.assertEqual(len(opens), 8, calls)  # eight sessions above
             self.assertTrue(all(re.fullmatch(r"open lo 127\.0\.0\.1 [1-9][0-9]*", line) for line in opens), calls)
             self.assertEqual(closes, ["close"] * len(opens), calls)
         finally:

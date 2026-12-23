@@ -153,9 +153,11 @@ core::Status Worker::bindUpload() {
     core::Result<nbt_package> named = package::PackageVerifier::peekApp(upload.value().get());
     (void)upload.value().reset();
     if (!named.get()) {
-        return reject(strstr(named.status().message(), NBT_NEWER_MANAGER)
-                          ? "this package " NBT_NEWER_MANAGER ": update NBT Manager first"
-                          : "not an NBT Manager package");
+        const char *why = named.status().message();
+        return reject(strstr(why, NBT_NEWER_MANAGER) ? "this package " NBT_NEWER_MANAGER
+                                                       ": update NBT Manager first"
+                      : strstr(why, NBT_OTHER_UNIT) ? "this application " NBT_OTHER_UNIT
+                                                    : "not an NBT Manager package");
     }
     const char *app = named.value().app;
     const int installed = nbt_fs_exists(root_.legacy(), NBT_FS_PROFILE, app, NULL);

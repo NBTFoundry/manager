@@ -29,6 +29,8 @@
 #define NBT_ZSTD_WINDOW_LOG_MAX 23
 #define NBT_PACKAGE_FORMAT_MAX 2u
 #define NBT_NEWER_MANAGER "needs a newer NBT Manager"
+/* A package of a unit this one runs nothing of. */
+#define NBT_OTHER_UNIT "is for another head unit"
 /* Asset files (NBTMGR2 only; PROTOCOL.md "Assets"): a POSIX ustar archive, one
  * zstd frame after the executable's, extracted next to it in
  * apps/<app>/assets. At most NBT_ASSETS_MAX entries and NBT_ASSETS_SIZE_MAX
