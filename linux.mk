@@ -98,6 +98,7 @@ define linux_program
 $(LINUX_UNSTRIPPED)/$(1): $(LINUX_OBJ_DIR)/manager/$(2).cpp.o $(LINUX_LIB) $(LINUX_BUILD)/libgui-fonts.a $(LINUX_SDK_LIBS)
 	@mkdir -p $$(dir $$@)
 	$(LINUX_LD) $$(NBT_LINUX_LDFLAGS) -o $$@ $$< --start-group $$(filter %.a,$$^) --end-group \
+		$(if $(filter nbt-manager-gui,$(1)),-lwayland-client -lilmClient -lilmControl -lilmCommon) \
 		-lcrypto -lz $$(NBT_LINUX_LDLIBS)
 	$(LINUX_STRIP) -o $(LINUX_BUILD)/$(1) $$@
 LINUX_PROGRAMS += $(LINUX_UNSTRIPPED)/$(1)

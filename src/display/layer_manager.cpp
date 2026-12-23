@@ -88,7 +88,7 @@ int hmiLayer(long *ids, int max) {
 }
 
 bool panelAcceptsSwap(const long *ids, int count) {
-    if (count == 1 && ids[0] == 256) {
+    if (count == 1 && ids[0] == NBT_HMI_SURFACE) {
         return true;
     }
     if (count < 1) {
@@ -111,9 +111,15 @@ long long nativeSurface(int surface) {
     if (control(args, output, sizeof(output)) < 0) {
         return -1;
     }
+#ifdef NBT_ENTRYNAV2
+    // No native surface over Wayland: the process whose window it is, 0 while there is none.
+    const char field[] = "created by pid:";
+#else
     // 4294967295 (or nothing) means no window is bound yet.
-    const char *native = strstr(output, "native surface:");
-    const long long value = native ? strtoll(native + 15, NULL, 10) : -1;
+    const char field[] = "native surface:";
+#endif
+    const char *native = strstr(output, field);
+    const long long value = native ? strtoll(native + sizeof(field) - 1, NULL, 10) : -1;
     return value > 0 && value != 4294967295LL ? value : -1;
 }
 
@@ -172,9 +178,9 @@ core::Status show(int surface, int *replaced, int overlay) {
     // NBT-AAD's order for its own surface: the picture goes up first.
     run("set", "layer", kLayer, "render", "order", order);
     setSurfaceRegions(id, panelWidth, panelHeight);
-    run("set", "surface", "256", "visibility", "0");
+    run("set", "surface", NBT_HMI_SURFACE_ID, "visibility", "0");
     for (int i = 0; i < count; ++i) {
-        if (ids[i] != 256 && ids[i] != surface && ids[i] != overlay) {
+        if (ids[i] != NBT_HMI_SURFACE && ids[i] != surface && ids[i] != overlay) {
             char other[16];
             snprintf(other, sizeof(other), "%ld", ids[i]);
             run("set", "surface", other, "visibility", "0");
@@ -238,7 +244,7 @@ bool restore() {
     }
     bool mine = count == 0;
     for (int i = 0; i < count; ++i) {
-        if (!ours(ids[i]) && ids[i] != 256) {
+        if (!ours(ids[i]) && ids[i] != NBT_HMI_SURFACE) {
             return false; // Android Auto, or anything else, keeps the panel
         }
         mine = mine || ours(ids[i]);
@@ -246,8 +252,8 @@ bool restore() {
     if (!mine) {
         return false;
     }
-    run("set", "layer", kLayer, "render", "order", "0x100");
-    run("set", "surface", "256", "visibility", "1");
+    run("set", "layer", kLayer, "render", "order", NBT_HMI_SURFACE_ORDER);
+    run("set", "surface", NBT_HMI_SURFACE_ID, "visibility", "1");
     for (int i = 0; i < count; ++i) {
         if (ours(ids[i])) {
             char id[16];

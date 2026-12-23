@@ -40,7 +40,7 @@ core::Status ScreenWindow::open(int width, int height, int surface, bool alpha, 
     if (width <= 0 || height <= 0 || width > 4096 || height > 4096 || surface < 0) {
         return core::Status::error(EINVAL, "invalid window size");
     }
-    if (platform::unit().screen != platform::kQnxScreen) {
+    if (platform::unit().screen == platform::kWal) {
 #if NBT_WAL_DISPLAY
         if (display::walScreen() && surface && !alpha &&
             openKd(width, height, surface, density).ok()) {

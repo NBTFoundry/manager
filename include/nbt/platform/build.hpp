@@ -18,4 +18,16 @@
 #define NBT_WAL_CODE 1
 #endif
 
+/* iDrive's own surface on LayerManager's layer 0x80000000, as a number and as
+ * LayerManagerControl takes it. */
+#ifdef NBT_ENTRYNAV2
+#define NBT_HMI_SURFACE 0
+#define NBT_HMI_SURFACE_ID "0"
+#define NBT_HMI_SURFACE_ORDER "0x0"
+#else
+#define NBT_HMI_SURFACE 256
+#define NBT_HMI_SURFACE_ID "256"
+#define NBT_HMI_SURFACE_ORDER "0x100"
+#endif
+
 #endif

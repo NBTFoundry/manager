@@ -11,7 +11,7 @@ namespace platform {
 enum Screen {
     kQnxScreen, // a QNX Screen window that LayerManager places
     kWal,       // NVIDIA OpenKODE/WAL (docs/original-nbt.md)
-    kWayland    // a Wayland surface that LayerManager places: not written yet, no window
+    kWayland    // a Wayland surface that LayerManager places (src/display/screen_wayland.cpp)
 };
 
 /* What differs between the head units, in one place (docs/original-nbt.md,

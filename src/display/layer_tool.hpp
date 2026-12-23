@@ -5,6 +5,8 @@
 /* What layer_manager.cpp, panel_composer.cpp and the WAL side (wal_layer.cpp) share.
  * Private to src/display. */
 
+#include "nbt/platform/build.hpp"
+
 #include <stddef.h>
 #include <stdint.h>
 #include <sys/types.h>

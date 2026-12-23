@@ -12,8 +12,8 @@ namespace display {
 /* GENIVI LayerManagerService composes this head unit's panel: a Screen window
  * is drawn only once it is bound to a numbered LayerManager surface, which
  * LayerManager creates from the window's id string on its first post. The
- * iDrive HMI is surface 256, alone on layer 0x80000000. These calls run
- * /opt/sys/bin/LayerManagerControl as NBT-AAD does (docs/head-unit-interfaces.md). */
+ * iDrive HMI is surface 256 (0 on the EntryNav2: NBT_HMI_SURFACE), alone on layer 0x80000000. These
+ * calls run /opt/sys/bin/LayerManagerControl as NBT-AAD does (docs/head-unit-interfaces.md). */
 
 /* The manager GUI's surface, and the one surface for the application it shows
  * (NBT_SURFACE, held by one application host at a time): unused by the

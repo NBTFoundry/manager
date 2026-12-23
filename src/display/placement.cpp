@@ -86,7 +86,7 @@ Placement::State Placement::service(uint64_t nowMs) {
     state_ = OnPanel;
     unbound_ = 0;
     nextMs_ = nowMs + kCheckMs;
-    if (replaced == 256) {
+    if (replaced == NBT_HMI_SURFACE) {
         nbt_logf("surface %d: on the panel in place of iDrive", surface_);
     } else {
         nbt_logf("surface %d: on the panel in place of surface %d", surface_, replaced);

@@ -28,10 +28,10 @@ enum {
     NBT_SCREEN_FORMAT_RGBX8888 = 9
 };
 
-#if (defined(__QNX__) && defined(__X86__)) || defined(NBT_ENTRYNAV2)
-/* The original NBT (NVIDIA OpenKODE/WAL, docs/original-nbt.md) and EntryNav2 have no QNX Screen:
- * their programs link no libscreen. ScreenWindow opens no such window there
- * (platform::Unit::screen); these fail as a missing Screen would, should anything call them. */
+#if defined(__QNX__) && defined(__X86__)
+/* The original NBT (NVIDIA OpenKODE/WAL, docs/original-nbt.md) has no QNX Screen: its programs
+ * link no libscreen. ScreenWindow opens no such window there (platform::Unit::screen); these
+ * fail as a missing Screen would, should anything call them. */
 static inline int nbt_screen_none(const void *unused) {
     (void)unused;
     return -1;
@@ -94,6 +94,7 @@ static inline int screen_post_window(nbt_screen_window window, nbt_screen_buffer
     return nbt_screen_none(window);
 }
 #else
+/* On the EntryNav2 our own, over Wayland (src/display/screen_wayland.cpp). */
 int screen_create_context(nbt_screen_context *context, int flags);
 int screen_destroy_context(nbt_screen_context context);
 int screen_create_window(nbt_screen_window *window, nbt_screen_context context);

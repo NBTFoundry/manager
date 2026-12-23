@@ -4,6 +4,7 @@
 #include "layer_tool.hpp"
 #include "nbt/core/system.hpp"
 #include "nbt/core/unique_fd.hpp"
+#include "nbt/platform/unit.hpp"
 #include "nbt/process/child_spawn.hpp"
 
 #include <errno.h>
@@ -34,7 +35,8 @@ const char *controlPath() {
         return path;
     }
 #endif
-    return "/opt/sys/bin/LayerManagerControl";
+    return platform::unit().screen == platform::kWayland ? "/usr/bin/LayerManagerControl"
+                                                         : "/opt/sys/bin/LayerManagerControl";
 }
 
 struct Kept {

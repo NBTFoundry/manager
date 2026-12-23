@@ -28,7 +28,7 @@ int phoneRenderOthers(const char *output, int *others, int max) {
         if (end == p) {
             break;
         }
-        if (id == 256) {
+        if (id == NBT_HMI_SURFACE) {
             iDrive = true;
         } else if (id <= 0 || count == max) {
             return -1;
