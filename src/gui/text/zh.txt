@@ -16,7 +16,7 @@ recovered = 已从故障中恢复
 controller_config_invalid = 控制器配置无效，已改用默认值
 
 # Settings
-apply_manager_next = 下次打开管理器时生效
+apply_manager_next = 下次打开 NBT Manager 时生效
 apply_now = 立即生效
 apply_app_next = {1} 下次启动时生效
 no_settings = {1} 没有设置
@@ -190,7 +190,7 @@ blocked_faults = {1} 因故障已被禁用
 cannot_start = 无法启动 {1}
 needs_update = 需要更新
 service_running = 服务运行中
-app_needs_update = {1} 需要更新才能在此管理器中运行
+app_needs_update = {1} 需要更新才能在此版本的 NBT Manager 中运行
 app_not_shown = {1} 未能显示
 app_unblocked = {1} 已解除禁用
 cannot_unblock = 无法解除禁用 {1}
@@ -340,7 +340,7 @@ controller = iDrive 控制器：{1}
 controller_most = 通过 MOST 读取
 controller_none = 未读取（无 MOST 输入）
 last_error = 上次错误：{1}
-no_error = 管理器打开后无错误
+no_error = 自打开 NBT Manager 后无错误
 test_gamepad = 测试手柄
 pad_unavailable = 手柄：不可用
 pad_found = 手柄：{1}（{2}）

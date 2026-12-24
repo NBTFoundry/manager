@@ -15,7 +15,7 @@ recovered = nach einem Fehler wiederhergestellt
 controller_config_invalid = Controller-Konfiguration ungültig; Standardwerte aktiv
 
 # Settings
-apply_manager_next = Gilt ab dem nächsten Öffnen des Managers
+apply_manager_next = Gilt ab dem nächsten Öffnen von NBT Manager
 apply_now = Gilt sofort
 apply_app_next = Gilt ab dem nächsten Start von {1}
 no_settings = {1} hat keine Einstellungen
@@ -339,7 +339,7 @@ controller = iDrive-Controller: {1}
 controller_most = über MOST gelesen
 controller_none = nicht gelesen (kein MOST-Eingang)
 last_error = Letzter Fehler: {1}
-no_error = keiner seit dem Öffnen des Managers
+no_error = keiner seit dem Öffnen von NBT Manager
 test_gamepad = Gamepad testen
 pad_unavailable = Gamepad: nicht verfügbar
 pad_found = Gamepad: {1} ({2})

@@ -16,6 +16,7 @@
 #include "nbt/model/theme.hpp"
 #include "nbt/ui/motion.hpp"
 #include "nbt/ui/qr.hpp"
+#include <lvgl.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -545,6 +546,51 @@ static void test_pill_blend(void) {
 }
 #endif
 
+// Whether a label under `parent` was cut to its width.
+static bool cut(lv_obj_t *parent) {
+    for (uint32_t i = 0; i < lv_obj_get_child_count(parent); ++i) {
+        lv_obj_t *child = lv_obj_get_child(parent, static_cast<int32_t>(i));
+        if (lv_obj_check_type(child, &lv_label_class) && strstr(lv_label_get_text(child), "...")) {
+            fprintf(stderr, "cut: %s\n", lv_label_get_text(child));
+            return true;
+        }
+        if (cut(child)) {
+            return true;
+        }
+    }
+    return false;
+}
+/* The install card's buttons and the application page's hint show whole in
+ * every language (Japanese "Install" and the Italian hint were cut). */
+static void test_nothing_is_cut() {
+    for (int language = 0; language < static_cast<int>(nbt::model::kLanguageCount); ++language) {
+        setCurrentLanguage(static_cast<nbt::model::Language>(language));
+        std::vector<Step> all;
+        installSteps(0, all);
+        UiView card = all[0].view;
+        snprintf(card.items[0], sizeof(card.items[0]), "%s", text(T_CANCEL));
+        snprintf(card.items[1], sizeof(card.items[1]), "%s", text(T_INSTALL));
+        card.installVersion[0] = 0;
+        std::vector<Step> apps;
+        appMenuSteps(0, apps);
+        UiView page = apps[0].view;
+        snprintf(page.items[0], sizeof(page.items[0]), "media-player");
+        snprintf(page.lines[0], sizeof(page.lines[0]), "media-player · %s", text(T_RUNNING));
+        snprintf(page.appControls, sizeof(page.appControls), "%s", text(T_APP_HOLD_HINT));
+        const UiView *const views[] = {&card, &page};
+        for (const UiView *view : views) {
+            std::vector<unsigned char> pixels(1440 * 540 * 4);
+            Frame frame = {pixels.data(), pixels.size(), 1440, 540, 1440 * 4};
+            UiRenderer renderer;
+            UiRenderer::invalidate();
+            Area whole = Area();
+            CHECK(renderer.render(*view, NULL, frame, &whole).ok());
+            CHECK(!cut(lv_screen_active()));
+        }
+    }
+    setCurrentLanguage(nbt::model::LangEn);
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "--digests")) {
         print_digests();
@@ -571,6 +617,7 @@ int main(int argc, char **argv) {
     nbt::ui::set_motion(true);
     CHECK(osd.level(1010) < 256u && osd.level(2410) > 0u);
 #endif
+    test_nothing_is_cut();
     test_volume_intent();
 #if NBT_WAL_DISPLAY
     test_pill_blend();

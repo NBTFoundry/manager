@@ -395,7 +395,7 @@ w_no_update_checked = Impossibile verificare gli aggiornamenti
 
 app_icons = Icone
 app_list = Elenco
-app_hold_hint = OPTION: impostazioni · Tieni OPTION: arresta · Tieni manopola: sposta
+app_hold_hint = OPTION: impostazioni, tieni: arresta · Tieni manopola: sposta
 app_move_only_hint = OPTION: impostazioni · Tieni manopola: sposta
 app_settings_hint = OPTION: impostazioni
 hold_option_stop = Tieni premuto OPTION per arrestarla

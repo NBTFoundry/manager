@@ -395,7 +395,7 @@ w_no_update_checked = No se pudo verificar ninguna actualización
 
 app_icons = Iconos
 app_list = Lista
-app_hold_hint = OPTION: ajustes · Mantén OPTION: detener · Controlador: mover
+app_hold_hint = OPTION: ajustes, mantén: detener · Mantén controlador: mover
 app_move_only_hint = OPTION: ajustes · Mantén el controlador: mover
 app_settings_hint = OPTION: ajustes
 hold_option_stop = Mantén OPTION pulsado para detenerla

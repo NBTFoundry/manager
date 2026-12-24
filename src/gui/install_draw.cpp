@@ -112,6 +112,15 @@ int installItemAt(int x, int y) {
     }
     return -1;
 }
+// The buttons' width: wider for a long word (Japanese "Install"), never cut.
+int32_t buttonWidth(const UiView &v, const lv_font_t *font, bool narrow) {
+    int32_t w = px(narrow ? 68 : 86);
+    for (size_t i = 0; i < v.itemCount && i < 2; ++i) {
+        const int32_t needed = ui::draw::text_width(v.items[i], font) + px(8);
+        w = needed > w ? needed : w;
+    }
+    return w;
+}
 int installCard(const ui::DrawContext &where, const UiView &v) {
     lv_obj_t *screen = where.screen;
     const Palette &c = where.colors;
@@ -123,7 +132,8 @@ int installCard(const ui::DrawContext &where, const UiView &v) {
     const int32_t line = lv_font_get_line_height(fonts.line);
     const int32_t titleH = lv_font_get_line_height(fonts.title);
     const int32_t art = px(narrow ? (compact ? 40 : 52) : (compact ? 44 : 64));
-    const int32_t buttonW = px(narrow ? 68 : 86), gap = px(6), pad = px(narrow ? 10 : 12);
+    const int32_t buttonW = buttonWidth(v, fonts.line, narrow), gap = px(6),
+                  pad = px(narrow ? 10 : 12);
     const int32_t steps = px(22) + (compact ? 0 : px(3) + line);
     const int32_t under = px(compact ? 12 : 18);
     // Fixed vertical anchor across phases, strictly inside [where.top, where.bottom].
