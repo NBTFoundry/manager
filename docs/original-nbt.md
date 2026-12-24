@@ -338,6 +338,8 @@ RED glclear|lock <ms> ms
 WAL <args> -> <status>|not run
 HOLD <s> s
 GRADIENT <n> frames in <ms> ms, <fps> fps; frame <avg> ms avg, <max> ms max; CPU <pct>% (<bits>-bit pixels)
+TRY <colour>, <way>: current ok|0x<error>, swap ok|0x<error> | drawn, render buffer 0x<value> | <step> <why>
+GL <renderer> | <version> | <extensions> | shader compiler 0|1, binary formats <n>
 CLEANUP surface|context|window|display ok|failed
 RESULT OK | STOPPED | FAILED <step>: <why> | UNAVAILABLE <why> | TIMEOUT <why> | USAGE <why>
 ```
@@ -349,6 +351,18 @@ RESULT OK | STOPPED | FAILED <step>: <why> | UNAVAILABLE <why> | TIMEOUT <why> |
 | 2 | `UNAVAILABLE`: the libraries are absent (the x86 VM, any non-NVIDIA unit) |
 | 3 | `TIMEOUT`: a call never returned; nothing cleaned up |
 | 64 | `USAGE` |
+
+When the lock drew the red frame and `eglSwapBuffers` refused it, the probe
+tries the other ways to show one, about 1.5 s each, and still ends `FAILED
+red` (`src/display/kd_probe_post.cpp`). NBT_L15184A (issue #21) has one
+lockable config, RGB565, with no client API, and answers `EGL_BAD_SURFACE`:
+
+| Colour | Way |
+| --- | --- |
+| Yellow | the surface current without a context, then the swap |
+| Cyan | current with a GLES config's context, then the swap |
+| Green | a surface with `EGL_SINGLE_BUFFER`: the unlock itself shows the frame |
+| Blue | a GLES config: `glClear`, then the swap; `GL` lines say what could draw a picture |
 
 Not in the ARM launcher (an unknown verb there: status 2).
 

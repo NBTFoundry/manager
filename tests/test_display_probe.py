@@ -113,6 +113,31 @@ class DisplayProbeTests(unittest.TestCase):
         self.assertIn("unlock pixel 0xf800", self.calls())
         self.assertEqual(self.calls()[-1], CLEAN)
 
+    def test_a_refused_swap_tries_the_other_ways(self):
+        """NBT_L15184A (issue #21): the only lockable config has no client API and
+        its swap answers EGL_BAD_SURFACE. Each other way to show a frame leaves a
+        line, in its own colour; the result stays the failure the menu has."""
+        status, out = self.probe("--window", "--show", "--gradient", "5", NBT_FAKE_KD_L15184A="1")
+        self.assertEqual(status, 1, out)
+        self.assertEqual(out[-1], "RESULT FAILED red: swap (EGL error 0x300d)")
+        self.assertEqual([line for line in out if line.startswith(("TRY ", "GL "))], [
+            "TRY yellow, current without a context: current 0x3009, swap 0x300d",
+            "TRY cyan, a GLES config's context: current 0x3009, swap 0x300d",
+            "TRY green, single buffer: drawn, render buffer 0x0",
+            "GL Fake Tegra", "GL fake", "GL fake", "GL shader compiler 0, binary formats 1",
+            "TRY blue, GLES: current ok, swap ok"])
+        self.assertEqual([line.split()[2] for line in out if line.startswith("WINDOW ")],
+                         ["config=1", "config=1", "config=2"])
+        calls = self.calls()
+        self.assertEqual([c for c in calls if c.startswith("unlock pixel")],
+                         ["unlock pixel 0xf800", "unlock pixel 0xffe0", "unlock pixel 0x7ff",
+                          "unlock pixel 0x7e0"])
+        self.assertIn("eglCreateWindowSurface single buffer", calls)
+        self.assertFalse([c for c in calls if c.startswith("ERROR")], calls)
+        self.assertEqual(calls[-1], CLEAN)
+        self.assertEqual(self.wal.read_text().splitlines()[-2:],
+                         ["4752 visible 0", "zorder 4752 4752"])
+
     def test_gradient_reports_its_pace(self):
         status, out = self.probe("--gradient", "1", NBT_FAKE_KD_SWAP_NEEDS_CURRENT="1")
         self.assertEqual(status, 0, out)

@@ -79,6 +79,18 @@ const char *Probe::window(char *why, size_t size) {
         snprintf(why, size, "no window config%s", o_.gradientS ? " with lock surface" : "");
         return "config";
     }
+    const char *failed = open(config, NULL, why, size);
+    if (failed) {
+        return failed;
+    }
+    const EGLint es2[] = {kEglContextClientVersion, 2, kEglNone};
+    if (config_.es2() && api_.eglBindAPI(kEglOpenGlEsApi)) {
+        context_ = api_.eglCreateContext(display_, config, NULL, es2);
+    }
+    return NULL;
+}
+
+const char *Probe::open(EGLConfig config, const EGLint *attributes, char *why, size_t size) {
     char caption[16];
     snprintf(caption, sizeof(caption), "%u", o_.id);
     const KDint size2[2] = {width_, height_};
@@ -90,7 +102,7 @@ const char *Probe::window(char *why, size_t size) {
         snprintf(why, size, "KD window %s", window_ ? "not realized" : "not created");
         return "window";
     }
-    surface_ = api_.eglCreateWindowSurface(display_, config, native, NULL);
+    surface_ = api_.eglCreateWindowSurface(display_, config, native, attributes);
     EGLint w = 0, h = 0;
     if (!surface_ || !api_.eglQuerySurface(display_, surface_, kEglWidth, &w) ||
         !api_.eglQuerySurface(display_, surface_, kEglHeight, &h)) {
@@ -101,11 +113,18 @@ const char *Probe::window(char *why, size_t size) {
             height_, w, h);
     width_ = w > 0 && w <= 4096 ? w : width_;
     height_ = h > 0 && h <= 4096 ? h : height_;
-    const EGLint es2[] = {kEglContextClientVersion, 2, kEglNone};
-    if (config_.es2() && api_.eglBindAPI(kEglOpenGlEsApi)) {
-        context_ = api_.eglCreateContext(display_, config, NULL, es2);
-    }
     return NULL;
+}
+
+void Probe::show() {
+    if (!o_.show) {
+        return;
+    }
+    shown_ = true; // put back in cleanup() whatever these did
+    char id[16];
+    snprintf(id, sizeof(id), "%u", o_.id);
+    (void)tool(id, "visible", "1");
+    (void)tool("zorder", id, "0");
 }
 
 const char *Probe::red(char *why, size_t size) {
@@ -115,7 +134,8 @@ const char *Probe::red(char *why, size_t size) {
         api_.glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
         api_.glClear(kGlColorBufferBit);
         api_.glFinish();
-    } else if (!drawLocked(api_, display_, surface_, config_, width_, height_, -1, why, size)) {
+    } else if (!drawLocked(api_, display_, surface_, config_, width_, height_, FillRed, why,
+                           size)) {
         return "red";
     }
     const bool swapped = byGl ? api_.eglSwapBuffers(display_, surface_) != 0 : swap();
@@ -124,17 +144,12 @@ const char *Probe::red(char *why, size_t size) {
     }
     if (!swapped) {
         snprintf(why, size, "swap (EGL error 0x%x)", static_cast<unsigned>(api_.eglGetError()));
+        notPosted_ = !byGl;
         return "red";
     }
     fprintf(out_, "RED %s %llu ms\n", byGl ? "glclear" : "lock",
             static_cast<unsigned long long>(nowMs() - startMs));
-    if (o_.show) {
-        shown_ = true; // put back in cleanup() whatever these did
-        char id[16];
-        snprintf(id, sizeof(id), "%u", o_.id);
-        (void)tool(id, "visible", "1");
-        (void)tool("zorder", id, "0");
-    }
+    show();
     return NULL;
 }
 
@@ -202,6 +217,9 @@ const char *Probe::run(char *why, size_t size) {
     const char *failed = window(why, size);
     failed = failed ? failed : red(why, size);
     if (failed) {
+        if (notPosted_) {
+            tryPosting();
+        }
         return failed;
     }
     if (o_.gradientS) {
@@ -220,6 +238,15 @@ void Probe::cleanup() {
         (void)tool(id, "visible", "0");
         (void)tool("zorder", id, z);
     }
+    closeWindow();
+    if (display_) {
+        fprintf(out_, "CLEANUP display %s\n", api_.eglTerminate(display_) ? "ok" : "failed");
+    }
+    display_ = NULL;
+    shown_ = false;
+}
+
+void Probe::closeWindow() {
     if (display_) {
         (void)api_.eglMakeCurrent(display_, NULL, NULL, NULL);
     }
@@ -234,11 +261,7 @@ void Probe::cleanup() {
     if (window_) {
         fprintf(out_, "CLEANUP window %s\n", api_.kdDestroyWindow(window_) ? "failed" : "ok");
     }
-    if (display_) {
-        fprintf(out_, "CLEANUP display %s\n", api_.eglTerminate(display_) ? "ok" : "failed");
-    }
-    surface_ = context_ = window_ = display_ = NULL;
-    shown_ = false;
+    surface_ = context_ = window_ = NULL;
 }
 
 } // namespace kd
