@@ -3,6 +3,7 @@
 #include "nbt/core/system.hpp"
 #include "nbt/launcher/door.hpp"
 #include "nbt/log.h"
+#include "nbt/process/audio_mixer.hpp"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -85,7 +86,8 @@ int stopAll(nbt_fs *fs, FILE *out) {
         asked = ask ? now.value() : asked;
         left = running(fs, ask);
     }
-    nbt_logf("stop all: %u left", left);
+    const bool mixer = !process::endIdleMixer(); // its last application has gone
+    nbt_logf("stop all: %u left%s", left, mixer ? ", and the audio mixer" : "");
     if (left) {
         fprintf(out, "STOP_ALL LEFT %u\n", left);
     } else {

@@ -230,6 +230,11 @@ const char *mixerAddress() {
     return "127.0.0.1:42863";
 }
 
+bool endIdleMixer() {
+    const char *address = mixerAddress();
+    return !answers(address) || endMixer(address);
+}
+
 bool mixerState(MixerState *out) {
     const char *path = NULL;
 #ifdef NBT_TESTING

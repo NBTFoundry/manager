@@ -22,6 +22,8 @@ const char *mixerAddress();
  * NBT_AUDIO_MIXER to the environment. False without a runner, or when the
  * environment is full: the application then opens the output itself. */
 bool grantMixer(nbt_app_environment *environment);
+/* Ends a mixer nobody plays through (it would after 30 s). True when none is left. */
+bool endIdleMixer();
 
 /* A host's hold on the mixer while its application runs ("NBTMIXH", the
  * SDK's audio_mix.hpp): the mixer ends 30 s after its last client, so without
