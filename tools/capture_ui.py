@@ -203,7 +203,7 @@ def capture_site(out, version=None):
 def capture_languages(out):
     """Each language's menu, settings, Language list, review, pairing code and
     status, as `<code>-<screen>.png`; iDrive in German, so Automatic shows it."""
-    for code in ("en", "fr", "de", "it", "es", "zh", "ja"):
+    for code in ("en", "fr", "de", "it", "es", "zh", "ja", "cs", "pl", "pt", "ru", "ko", "zh-TW"):
         s = Session(NBT_LANGUAGE=code, NBT_SIM_CAR_LANGUAGE="1")
         try:
             s.still(out / f"{code}-menu.png")

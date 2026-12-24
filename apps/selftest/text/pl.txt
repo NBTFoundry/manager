@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MPL-2.0
+title = Autotest NBT Manager
+bars = Kolorowe pasy
+bars_tone = Kolorowe pasy i narastający dźwięk
+turn = Obróć kontroler iDrive.
+push = Naciśnij kontroler iDrive.
+tap = Dotknij ekranu lub naciśnij BACK, aby pominąć.
+swipe = Przesuń palcem w prawo lub naciśnij BACK, aby pominąć.
+tap_here = Dotknij tutaj
+swipe_here = Przesuń w prawo
+checking = Sprawdzanie...
+asking = Odpytywanie samochodu: {1} z {2}
+result = Zaliczone: {1}, niezaliczone: {2}
+progress = Autotest
+answer = Odpowiedz z telefonu
+answered = Telefon odpowiedział.

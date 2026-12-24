@@ -181,7 +181,8 @@ static void sim_language(nbt::gui::UiController &ui) {
     const char *setting = getenv("NBT_LANGUAGE"), *car = getenv("NBT_SIM_CAR_LANGUAGE");
     nbt::model::Language language = nbt::model::LangEn;
     if (setting && !nbt::model::languageSettingParse(setting, ui.languageChoice)) {
-        fprintf(stderr, "NBT_LANGUAGE is one of auto, en, fr, de, it, es, zh, ja\n");
+        fprintf(stderr, "NBT_LANGUAGE is one of auto, en, fr, de, it, es, zh, ja, "
+                        "cs, pl, pt, ru, ko, zh-TW\n");
     }
     ui.carLanguage = car && nbt::model::languageFromCar(static_cast<unsigned>(atoi(car)), language)
                          ? language

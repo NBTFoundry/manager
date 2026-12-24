@@ -38,7 +38,7 @@ then `SELFTEST REPORT` gathers the worker's checks and each app's
    `<form>.args`; `selftest.mk` passes the declared list to the bridge check.
 3. **In the worker** (the manager's own state): `selfTestManagerChecks()` in
    `self_test_checks.cpp`.
-4. **Label**: `stc_<check>` (or `stg_<group>`) in all seven catalogs
+4. **Label**: `stc_<check>` (or `stg_<group>`) in every catalog
    (gui-text skill) and in `checkLabel()` (`selftest_view.cpp`), and
    `selfTest.check.<check>` in the phone app's catalogs and `CHECKS`
    (`src/car/selfTest.ts`); an unknown one shows as its raw name.

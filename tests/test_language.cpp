@@ -60,21 +60,27 @@ static bool utf8Valid(const char *s) {
 
 static void test_model(void) {
     int choice = 0;
-    CHECK(!strcmp(languageCode(LangJa), "ja") && !languageCode(7) && !languageCode(-1));
-    CHECK(!strcmp(languageName(LangDe), "Deutsch") && !strcmp(languageName(LangZh), "中文"));
+    CHECK(!strcmp(languageCode(LangJa), "ja") && !strcmp(languageCode(LangZhTw), "zh-TW") &&
+          !languageCode(13) && !languageCode(-1));
+    CHECK(!strcmp(languageName(LangDe), "Deutsch") && !strcmp(languageName(LangZh), "简体中文"));
+    CHECK(languageSettingParse("zh-TW", choice) && choice == LangZhTw);
     CHECK(languageSettingParse("auto", choice) && choice == kLanguageAuto);
     CHECK(languageSettingParse("es", choice) && choice == LangEs);
     CHECK(!languageSettingParse("nl", choice) && !languageSettingParse("EN", choice) &&
           !languageSettingParse("", choice) && !languageSettingParse(NULL, choice));
     CHECK(!strcmp(languageSettingCode(kLanguageAuto), "auto") &&
           !strcmp(languageSettingCode(LangFr), "fr"));
-    /* iDrive's numbers (AAIdrive, from vehicle.language on the car). */
+    /* iDrive's numbers (AAIdrive, from vehicle.language on the car; the others from the
+     * table iDrive itself turns them into locales with, NBTevo_Y21432J). */
     const struct {
         unsigned value;
         int language;
-    } cars[] = {{1, LangDe}, {2, LangEn},  {3, LangEn},  {4, LangEs},  {16, LangEs}, {5, LangIt},
-                {6, LangFr}, {15, LangFr}, {10, LangZh}, {11, LangZh}, {13, LangJa}, {0, -1},
-                {7, -1},     {8, -1},      {12, -1},     {14, -1},     {24, -1},     {255, -1}};
+    } cars[] = {{1, LangDe},  {2, LangEn},    {3, LangEn},    {4, LangEs},    {16, LangEs},
+                {5, LangIt},  {6, LangFr},    {15, LangFr},   {10, LangZhTw}, {11, LangZh},
+                {13, LangJa}, {12, LangKo},   {14, LangRu},   {17, LangPt},   {24, LangPt},
+                {18, LangPl}, {25, LangZhTw}, {26, LangZhTw}, {28, LangCs},   {0, -1},
+                {7, -1},      {8, -1},        {9, -1},        {19, -1},       {27, -1},
+                {33, -1},     {255, -1}};
     for (size_t i = 0; i < sizeof(cars) / sizeof(cars[0]); ++i) {
         Language language = LangEn;
         const bool known = languageFromCar(cars[i].value, language);
@@ -91,11 +97,12 @@ static void test_texts(void) {
     using namespace nbt::gui;
     char out[64];
     CHECK(!strcmp(textIn(LangFr, T_SETTINGS), "Réglages") &&
-          !strcmp(textIn(LangJa, T_SETTINGS), "設定"));
+          !strcmp(textIn(LangJa, T_SETTINGS), "設定") &&
+          !strcmp(textIn(LangRu, T_SETTINGS), "Настройки"));
     CHECK(!strcmp(textIn(LangEn, static_cast<TextId>(kTextCount)), ""));
     setCurrentLanguage(LangDe);
     CHECK(currentLanguage() == LangDe && !strcmp(text(T_BACK), "Zurück"));
-    volatile int notOne = 9;
+    volatile int notOne = 14;
     setCurrentLanguage(static_cast<Language>(notOne)); // not a language: unchanged
     CHECK(currentLanguage() == LangDe);
     textf(out, sizeof(out), T_INSTALLING_APP, "nav", "v2");
@@ -286,11 +293,12 @@ static void test_language_screen(void) {
     CHECK(ui.focus == ui.managerEntry(EntryLanguage));
     PRESS(ui, KeySelect);
     v = view(ui);
-    CHECK(ui.screen == LanguagePick && ui.focus == 0 && v.itemCount == 8 &&
+    CHECK(ui.screen == LanguagePick && ui.focus == 0 && v.itemCount == 14 &&
           !strcmp(v.title, "Sprache") && !strcmp(v.items[0], "Automatisch (Deutsch)") &&
           !strcmp(v.itemValue[0], "aktuell") && !strcmp(v.items[1], "English") &&
-          !strcmp(v.items[2], "Français") && !strcmp(v.items[6], "中文") &&
-          !strcmp(v.items[7], "日本語"));
+          !strcmp(v.items[2], "Français") && !strcmp(v.items[6], "简体中文") &&
+          !strcmp(v.items[7], "日本語") && !strcmp(v.items[8], "Čeština") &&
+          !strcmp(v.items[11], "Русский") && !strcmp(v.items[13], "繁體中文（台灣）"));
     CHECK(!strcmp(screenName(ui.screen), "language"));
     PRESS(ui, KeyBack);
     CHECK(ui.screen == Settings && ui.focus == ui.managerEntry(EntryLanguage));
@@ -360,8 +368,11 @@ static void test_rendering(void) {
     const struct {
         Language language;
         const char *title;
-    } titles[] = {{LangJa, "設定"},          {LangZh, "设置"},         {LangFr, "Réglages État"},
-                  {LangDe, "Zurück Öffnen"}, {LangZh, "中文 English"}, {LangEn, "日本語"}};
+    } titles[] = {
+        {LangJa, "設定"},          {LangZh, "设置"},         {LangFr, "Réglages État"},
+        {LangDe, "Zurück Öffnen"}, {LangZh, "中文 English"}, {LangEn, "日本語"},
+        {LangCs, "Řízení"},        {LangPl, "Żółć ąę"},      {LangRu, "Настройки"},
+        {LangKo, "설정"},          {LangZhTw, "設定"},       {LangEn, "한국어 繁體 Русский"}};
     for (size_t i = 0; i < sizeof(titles) / sizeof(titles[0]); ++i) {
         UiView v = UiView();
         v.screen = Apps;

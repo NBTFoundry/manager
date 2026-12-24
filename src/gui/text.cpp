@@ -6,7 +6,9 @@ namespace gui {
 
 static_assert(model::kLanguageCount == ui::kLanguages &&
                   static_cast<int>(model::LangZh) == ui::kChinese &&
-                  static_cast<int>(model::LangJa) == ui::kJapanese,
+                  static_cast<int>(model::LangJa) == ui::kJapanese &&
+                  static_cast<int>(model::LangRu) == ui::kRussian &&
+                  static_cast<int>(model::LangZhTw) == ui::kChineseTaiwan,
               "model::Language follows nbt::ui::Language");
 
 model::Language currentLanguage() {

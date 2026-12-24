@@ -45,9 +45,12 @@ class GuiTextTests(unittest.TestCase):
         for size in (14, 18, 24):
             latin = code_points(FONTS / f"nbt_font_latin_{size}.c")
             faces = {"zh": code_points(FONTS / f"nbt_font_sc_{size}.c"),
-                     "ja": code_points(FONTS / f"nbt_font_jp_{size}.c")}
+                     "ja": code_points(FONTS / f"nbt_font_jp_{size}.c"),
+                     "ko": code_points(FONTS / f"nbt_font_kr_{size}.c"),
+                     "zh-TW": code_points(FONTS / f"nbt_font_tc_{size}.c")}
             # The Language list names every language in every language.
-            self.assertTrue({ord(c) for c in "EnglishFrançaisDeutschItalianoEspañol中文日本語"} <= latin)
+            self.assertTrue({ord(c) for c in "EnglishFrançaisDeutschItalianoEspañol简体中文日本語"
+                                                "ČeštinaPolskiPortuguêsРусский한국어繁體中文（台灣）"} <= latin)
             for code, entries in catalogs.items():
                 have = latin | faces.get(code, set())
                 missing = sorted({c for text in entries.values() for c in text if ord(c) not in have})
@@ -61,7 +64,7 @@ class GuiTextTests(unittest.TestCase):
 
     def test_fonts_fall_back_to_latin(self):
         for size in (14, 18, 24):
-            for face in ("sc", "jp"):
+            for face in ("sc", "jp", "kr", "tc"):
                 text = (FONTS / f"nbt_font_{face}_{size}.c").read_text(encoding="utf-8")
                 self.assertIn(f".fallback = &nbt_font_latin_{size},", text)
                 latin = (FONTS / f"nbt_font_latin_{size}.c").read_text(encoding="utf-8")

@@ -106,12 +106,12 @@ $(call code,host): $(OBJ_DIR)/host/%.o: $(DIR)/%.cpp $(HEADERS) $(THIS) $(DIR)/m
 $(HOST): $(call objs,host) $(NBT_SDK_UI_HOST_LIBS)
 	$(HOST_CXX) $(filter %.o,$^) $(NBT_SDK_UI_HOST_LIBS) $(NBT_SDK_HOST_LDLIBS) -o $@
 
-# The texts and their Chinese and Japanese characters (Noto Sans CJK: a
+# The texts and their Chinese, Japanese and Korean characters (Noto Sans CJK: a
 # distribution's fonts-noto-cjk), committed; tests/test_self_test.py checks them.
 NOTO_CJK ?= /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
 text:
 	$(PYTHON) $(NBT_SDK_ROOT)/tools/ui_text.py --catalog $(DIR)/text --header $(DIR)/text.hpp \
-		--source $(DIR)/text.cpp --namespace selftest --guard NBT_SELFTEST_TEXT_HPP
+		--source $(DIR)/text.cpp --namespace selftest --guard NBT_SELFTEST_TEXT_HPP --all
 	$(PYTHON) $(NBT_SDK_ROOT)/tools/make_ui_fonts.py --catalog $(DIR)/text --out $(DIR)/fonts \
 		--kit-latin --cjk "$(NOTO_CJK)" --prefix selftest_fonts
 

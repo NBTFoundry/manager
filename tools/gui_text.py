@@ -12,7 +12,7 @@ A catalog has one `key = text` line per text; `#` starts a comment line.
 en.txt defines the keys and their order; every other catalog has exactly the
 same keys. Texts take `{1}` and `{2}`, replaced by strings at run time
 (nbt::ui::textf); a translation has the same placeholders as English, in any
-order. After changing a Chinese or Japanese text, regenerate the fonts too
+order. After changing a Chinese, Japanese or Korean text, regenerate the fonts too
 (tools/make_fonts.py): they hold only the characters the catalogs use.
 """
 
@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SDK = Path(os.environ.get("NBT_SDK_DIR") or ROOT.parent / "sdk").resolve()
 GENERATOR = SDK / "tools" / "ui_text.py"
 CATALOGS = ROOT / "src" / "gui" / "text"
-ARGS = ["--catalog", "src/gui/text", "--header", "include/nbt/gui/text_id.hpp",
+ARGS = ["--all", "--catalog", "src/gui/text", "--header", "include/nbt/gui/text_id.hpp",
         "--source", "src/gui/text_tables.cpp", "--include", "nbt/gui/text_id.hpp",
         "--namespace", "nbt::gui", "--guard", "NBT_GUI_TEXT_ID_HPP"]
 
@@ -46,7 +46,7 @@ CatalogError = ui_text.CatalogError
 
 def load():
     """{code: {key: text}} and the keys in English order; checks every catalog."""
-    catalogs, keys, _ = ui_text.load(CATALOGS)
+    catalogs, keys, _ = ui_text.load(CATALOGS, every=True)
     return catalogs, keys
 
 

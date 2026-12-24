@@ -9,17 +9,19 @@ pixel. `nbt_font.c` names them as one set for the SDK's UI kit
 
 | Font | Characters | From |
 | --- | --- | --- |
-| `nbt_font_latin_<size>` | Latin-1, Latin Extended-A, common punctuation; the names 中文 and 日本語 | Montserrat Medium (the face of LVGL's built-in fonts), with its kerning; the two names from Noto Sans CJK JP |
+| `nbt_font_latin_<size>` | Latin-1, Latin Extended-A, Russian, common punctuation; the names 简体中文, 日本語, 한국어 and 繁體中文（台灣） | Montserrat Medium (the face of LVGL's built-in fonts), with its kerning; the four names from Noto Sans CJK |
 | `nbt_font_sc_<size>` | The characters of `src/gui/text/zh.txt` and the SDK kit's `zh.txt` outside the Latin font | Noto Sans CJK SC Regular |
 | `nbt_font_jp_<size>` | The characters of `src/gui/text/ja.txt` and the SDK kit's `ja.txt` outside the Latin font | Noto Sans CJK JP Regular |
+| `nbt_font_kr_<size>` | The same for `ko.txt` | Noto Sans CJK KR Regular |
+| `nbt_font_tc_<size>` | The same for `zh-TW.txt` | Noto Sans CJK TC Regular |
 | `nbt_font_code_96` | The pairing code's digits on a car's panel (LVGL's built-in 48 px Montserrat on a smaller frame) | Montserrat Medium |
 
-The Chinese and Japanese fonts fall back to the Latin font of the same size and
+The Chinese, Japanese and Korean fonts fall back to the Latin font of the same size and
 share its line height and baseline. `glyphs.json` records the character sets
 and the source files' SHA-256. `tests/test_gui_text.py` checks that every
 character of every catalog is in a font.
 
-**After changing a Chinese or Japanese text**, regenerate:
+**After changing a Chinese, Japanese or Korean text**, regenerate:
 
 ```sh
 python3 tools/make_fonts.py --montserrat Montserrat-Medium.ttf \

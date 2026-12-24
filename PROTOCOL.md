@@ -705,7 +705,7 @@ malformed), `START <app>` replies `ERR quarantined` and the Settings page offers
 | --- | --- | --- | --- |
 | `debug_log` | Debug log | `off`, `on` | `manager/debug.log` exists. `on` creates it empty (mode 0600) and the worker logs from then on; `off` moves it to `manager/debug.log.1`, replacing the previous copy, so the last log can still be fetched, and every writer stops at its next line. A log file the writers would refuse (wrong owner, mode or type) makes both commands answer `ERR settings`. |
 | `invert` | Invert knob | `off`, `on` | `invert=` in `manager/controller.conf` |
-| `language` | Language | `auto`, `en`, `fr`, `de`, `it`, `es`, `zh`, `ja` | The language of the manager's screen, one line in `manager/language` (mode 0600, replaced through `manager/language.next`); absent or invalid is `auto`. |
+| `language` | Language | `auto`, `en`, `fr`, `de`, `it`, `es`, `zh`, `ja`, `cs`, `pl`, `pt`, `ru`, `ko`, `zh-TW` | The language of the manager's screen, one line in `manager/language` (mode 0600, replaced through `manager/language.next`); absent or invalid is `auto`. |
 | `motion` | Animations | `off`, `on` | Whether the manager's screen moves by itself (cursor, bars, pictures): one line in `manager/motion` (mode 0600, replaced through `manager/motion.next`), absent or invalid is `on`. The GUI checks the file once a second; a screen application started while it is `off` gets `NBT_MOTION=off` (docs/app-bridge.md). Since 0.43.0. |
 | `hud` | HUD / KOMBI | `off`, `6wa`, `6wb`, `6wb-nbt`, `j29`, `g30` | Display driver in `manager/hud`, off by default. See [the display bridge](docs/hud-bridge.md). |
 | `hud_layout` | 6WA | `f20`, `f15`, `f30` | Layout for 6WA in `manager/hud-layout`. Defaults to F20. |
@@ -754,17 +754,19 @@ window, and shows only the Wi-Fi QR. A signed pairing request replaces that code
 with the phone name and the six digits, drawn large on a highlighted panel, with
 No focused. A paired phone's wake request opens the manager ("Door and wake").
 
-The screen shows English, French, German, Italian, Spanish, Simplified Chinese
-or Japanese (`src/gui/text/<code>.txt`, `nbt/model/language.hpp`). Language
+The screen shows English, French, German, Italian, Spanish, Simplified or
+Traditional Chinese, Japanese, Czech, Polish, Portuguese (Portugal's), Russian
+or Korean (`src/gui/text/<code>.txt`, `nbt/model/language.hpp`). Language
 lists Automatic, then each language by its own name; choosing one sends `SET
 manager language <code>` and, on `OK`, shows it at once. Automatic follows
 iDrive: the iDrive plugin reads car data `vehicle.language` and writes its
 number to `/dev/shmem/nbt-manager.language` (`NBTLANG1\nvalue=<n>\n`, a private
 record as the wake records); the GUI reads the setting when it starts and the
 record once a second. iDrive's numbers are mapped as 1 German, 2 and 3 English,
-4 and 16 Spanish, 5 Italian, 6 and 15 French, 10 and 11 Chinese (the manager
-has Simplified Chinese only), 13 Japanese; any other language (Dutch, Korean,
-...) or no record shows English. The worker keeps speaking English: the GUI
+4 and 16 Spanish, 5 Italian, 6 and 15 French, 10 (Taiwan), 25 and 26 (Hong
+Kong) Traditional Chinese, 11 Simplified Chinese, 12 Korean, 13 Japanese, 14
+Russian, 17 and 24 (Brazil) Portuguese, 18 Polish, 28 Czech; any other language
+(Dutch, Slovak, ...) or no record shows English. The worker keeps speaking English: the GUI
 translates its known STATUS messages (the `w_` texts of `src/gui/text/en.txt`)
 and shows others as sent. Application names, their declared setting labels and
 status labels are shown as the application gives them. The debug log is in
@@ -1182,7 +1184,8 @@ is a software test phone for the real host worker, not a car approval channel.
 ## Application language
 
 From 0.21.0, every application launch receives `NBT_LANGUAGE` with the effective
-manager screen language (`en`, `fr`, `de`, `it`, `es`, `zh`, `ja`). The Language
+manager screen language (`en`, `fr`, `de`, `it`, `es`, `zh`, `ja`; since 0.56.0
+also `cs`, `pl`, `pt`, `ru`, `ko`, `zh-TW`). The Language
 setting overrides iDrive; Automatic follows its plugin record with English
 fallback. This applies to user launches, services and health checks. It is a
 snapshot; restart an application to apply a later language change. No capability

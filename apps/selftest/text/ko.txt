@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MPL-2.0
+# The self test applications' texts, ko (en.txt defines the keys).
+title = NBT Manager 자체 테스트
+bars = 컬러 바
+bars_tone = 컬러 바와 점점 높아지는 소리
+turn = iDrive 컨트롤러를 돌리세요.
+push = iDrive 컨트롤러를 누르세요.
+tap = 화면을 탭하세요. 건너뛰려면 BACK을 누르세요.
+swipe = 오른쪽으로 스와이프하세요. 건너뛰려면 BACK을 누르세요.
+tap_here = 여기를 탭하세요
+swipe_here = 오른쪽으로 스와이프
+checking = 확인하는 중...
+asking = 차량에 요청하는 중: {1}/{2}
+result = 통과 {1}, 실패 {2}
+progress = 자체 테스트
+answer = 휴대폰에서 응답하기
+answered = 휴대폰이 응답했습니다.

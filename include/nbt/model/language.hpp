@@ -16,8 +16,23 @@
 namespace nbt {
 namespace model {
 
-enum Language { LangEn, LangFr, LangDe, LangIt, LangEs, LangZh, LangJa };
-static const unsigned kLanguageCount = 7;
+/* nbt::ui::Language's order; LangZh is Simplified Chinese, LangPt Portugal's. */
+enum Language {
+    LangEn,
+    LangFr,
+    LangDe,
+    LangIt,
+    LangEs,
+    LangZh,
+    LangJa,
+    LangCs,
+    LangPl,
+    LangPt,
+    LangRu,
+    LangKo,
+    LangZhTw
+};
+static const unsigned kLanguageCount = 13;
 /* The setting's value for "follow iDrive"; the others are a Language. */
 static const int kLanguageAuto = -1;
 /* At most this many bytes in manager/language, newline included. */
@@ -32,8 +47,10 @@ bool languageSettingParse(const char *text, int &choice);
 /* "auto" or the code. */
 const char *languageSettingCode(int choice);
 /* iDrive's vehicle.language number (1 German, 2 and 3 English, 4 and 16
- * Spanish, 5 Italian, 6 and 15 French, 10 and 11 Chinese, 13 Japanese);
- * false for a language the manager does not have. */
+ * Spanish, 5 Italian, 6 and 15 French, 10 Chinese (Taiwan), 11 Chinese
+ * (China), 12 Korean, 13 Japanese, 14 Russian, 17 and 24 Portuguese, 18
+ * Polish, 25 and 26 Chinese (Hong Kong), 28 Czech); false for a language the
+ * manager does not have. */
 bool languageFromCar(unsigned value, Language &language);
 /* What the screen shows: the chosen language, or iDrive's (`car`: a
  * Language, or -1 when unknown), else English. */

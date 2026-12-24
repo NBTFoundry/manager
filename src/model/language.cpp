@@ -11,9 +11,11 @@ namespace nbt {
 namespace model {
 namespace {
 
-const char *const kCodes[kLanguageCount] = {"en", "fr", "de", "it", "es", "zh", "ja"};
-const char *const kNames[kLanguageCount] = {"English", "Français", "Deutsch", "Italiano",
-                                            "Español", "中文",     "日本語"};
+const char *const kCodes[kLanguageCount] = {"en", "fr", "de", "it", "es", "zh",   "ja",
+                                            "cs", "pl", "pt", "ru", "ko", "zh-TW"};
+const char *const kNames[kLanguageCount] = {
+    "English", "Français", "Deutsch",   "Italiano", "Español", "简体中文",        "日本語",
+    "Čeština", "Polski",   "Português", "Русский",  "한국어",  "繁體中文（台灣）"};
 
 } // namespace
 
@@ -69,12 +71,32 @@ bool languageFromCar(unsigned value, Language &language) {
     case 15: // French (Canada)
         language = LangFr;
         return true;
-    case 10: // Chinese (Taiwan): the manager has Simplified Chinese only
+    case 10: // Chinese (Taiwan)
+    case 25: // Chinese (Hong Kong), both of iDrive's
+    case 26:
+        language = LangZhTw;
+        return true;
     case 11: // Chinese (China)
         language = LangZh;
         return true;
+    case 12:
+        language = LangKo;
+        return true;
     case 13:
         language = LangJa;
+        return true;
+    case 14:
+        language = LangRu;
+        return true;
+    case 17: // Portuguese (Portugal)
+    case 24: // Portuguese (Brazil)
+        language = LangPt;
+        return true;
+    case 18:
+        language = LangPl;
+        return true;
+    case 28:
+        language = LangCs;
         return true;
     default:
         return false;

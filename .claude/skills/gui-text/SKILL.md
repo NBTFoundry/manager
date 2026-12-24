@@ -1,11 +1,12 @@
 ---
 name: gui-text
-description: Add or change a text on NBT Manager's car screen or in the phone app, in all seven languages (en, fr, de, it, es, zh, ja) - catalogs, generated C++, fonts for Chinese and Japanese, panel length limits. Use whenever user-facing wording changes.
+description: Add or change a text on NBT Manager's car screen or in the phone app, in all thirteen languages (en, fr, de, it, es, zh, ja, cs, pl, pt, ru, ko, zh-TW) - catalogs, generated C++, fonts for Chinese, Japanese and Korean, panel length limits. Use whenever user-facing wording changes.
 ---
 <!-- SPDX-License-Identifier: MPL-2.0 -->
-# Texts in seven languages
+# Texts in thirteen languages
 
-English, French, German, Italian, Spanish, Chinese (Simplified), Japanese.
+English, French, German, Italian, Spanish, Chinese (Simplified: zh, Taiwan's:
+zh-TW), Japanese, Czech, Polish, Portuguese (Portugal's), Russian, Korean.
 English is the fallback. Write every translation yourself: short, natural,
 the same placeholders.
 
@@ -34,7 +35,7 @@ iOS uses there? Check the neighbouring texts for the term already in use:
    `src/gui/text_tables.cpp` with the SDK's `tools/ui_text.py` (`../sdk`, or
    `NBT_SDK_DIR`); never edit those by hand. A `#@ max N` line in `en.txt`
    limits the texts after it to N bytes (120 by default).
-3. Chinese or Japanese text changed: regenerate the fonts (needs Pillow and fontTools):
+3. Chinese, Japanese or Korean text changed: regenerate the fonts (needs Pillow and fontTools):
    ```sh
    python3 tools/make_fonts.py --montserrat <Montserrat-Medium.ttf> \
        --cjk /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
@@ -43,7 +44,7 @@ iOS uses there? Check the neighbouring texts for the term already in use:
    `sources` (SHA-256 and revision: Montserrat 9.000 from the master branch
    of github.com/JulietaUla/Montserrat, `fonts/ttf`: the v9.000 tag's file
    differs; Noto Sans CJK 2.004). Then
-   `git diff --stat src/gui/fonts`: only the `sc`/`jp` fonts and
+   `git diff --stat src/gui/fonts`: only the `sc`/`tc`/`jp`/`kr` fonts and
    `glyphs.json` change, unless Latin characters were added. The fonts
    hold the SDK kit's texts too (`make_fonts.py` runs the SDK's
    `make_ui_fonts.py`): regenerate after an `sdk.ref` bump that changed them.
@@ -52,5 +53,6 @@ iOS uses there? Check the neighbouring texts for the term already in use:
 
 ## Phone app (mobile-app)
 
-`src/i18n/<lang>.ts` for the same seven languages; `tests/i18n.test.ts` checks
+`src/i18n/<lang>.ts` (`zhTW.ts`) for the same languages; Czech, Polish and
+Russian counts have a third form (`x.few`, the file's second export); `tests/i18n.test.ts` checks
 that every language has every key.

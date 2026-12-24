@@ -21,6 +21,18 @@ extern const lv_font_t nbt_font_jp_24;
 extern const lv_font_t nbt_font_jp_28;
 extern const lv_font_t nbt_font_jp_36;
 extern const lv_font_t nbt_font_jp_48;
+extern const lv_font_t nbt_font_kr_14;
+extern const lv_font_t nbt_font_kr_18;
+extern const lv_font_t nbt_font_kr_24;
+extern const lv_font_t nbt_font_kr_28;
+extern const lv_font_t nbt_font_kr_36;
+extern const lv_font_t nbt_font_kr_48;
+extern const lv_font_t nbt_font_tc_14;
+extern const lv_font_t nbt_font_tc_18;
+extern const lv_font_t nbt_font_tc_24;
+extern const lv_font_t nbt_font_tc_28;
+extern const lv_font_t nbt_font_tc_36;
+extern const lv_font_t nbt_font_tc_48;
 extern const lv_font_t nbt_font_code_96;
 
 const nbt_ui_font_set nbt_font = {
@@ -28,6 +40,8 @@ const nbt_ui_font_set nbt_font = {
         {&nbt_font_latin_14, &nbt_font_latin_18, &nbt_font_latin_24, &nbt_font_latin_28, &nbt_font_latin_36, &nbt_font_latin_48},
         {&nbt_font_sc_14, &nbt_font_sc_18, &nbt_font_sc_24, &nbt_font_sc_28, &nbt_font_sc_36, &nbt_font_sc_48},
         {&nbt_font_jp_14, &nbt_font_jp_18, &nbt_font_jp_24, &nbt_font_jp_28, &nbt_font_jp_36, &nbt_font_jp_48},
+        {&nbt_font_kr_14, &nbt_font_kr_18, &nbt_font_kr_24, &nbt_font_kr_28, &nbt_font_kr_36, &nbt_font_kr_48},
+        {&nbt_font_tc_14, &nbt_font_tc_18, &nbt_font_tc_24, &nbt_font_tc_28, &nbt_font_tc_36, &nbt_font_tc_48},
     },
     {&lv_font_montserrat_48, &nbt_font_code_96},
 };
@@ -38,6 +52,8 @@ const nbt_ui_font_set nbt_ui_fonts = {
         {&nbt_font_latin_14, &nbt_font_latin_18, &nbt_font_latin_24, &nbt_font_latin_28, &nbt_font_latin_36, &nbt_font_latin_48},
         {&nbt_font_sc_14, &nbt_font_sc_18, &nbt_font_sc_24, &nbt_font_sc_28, &nbt_font_sc_36, &nbt_font_sc_48},
         {&nbt_font_jp_14, &nbt_font_jp_18, &nbt_font_jp_24, &nbt_font_jp_28, &nbt_font_jp_36, &nbt_font_jp_48},
+        {&nbt_font_kr_14, &nbt_font_kr_18, &nbt_font_kr_24, &nbt_font_kr_28, &nbt_font_kr_36, &nbt_font_kr_48},
+        {&nbt_font_tc_14, &nbt_font_tc_18, &nbt_font_tc_24, &nbt_font_tc_28, &nbt_font_tc_36, &nbt_font_tc_48},
     },
     {&lv_font_montserrat_48, &nbt_font_code_96},
 };

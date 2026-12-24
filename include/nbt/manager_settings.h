@@ -19,8 +19,8 @@
  * effect). Instances and key slots are left to the desktop installer: with
  * wrong ones the controller cannot reach this menu anyway.
  *
- * SET also takes language, auto|en|fr|de|it|es|zh|ja, written to
- * manager/language (nbt/model/language.hpp). It is not listed: a declared
+ * SET also takes language, auto or a code (en, fr, ... zh-TW), written
+ * to manager/language (nbt/model/language.hpp). It is not listed: a declared
  * setting has at most six choices, and the GUI has its own Language screen.
  *
  * And shortcut1, shortcut2, shortcut3 <app>|off: which application iDrive's

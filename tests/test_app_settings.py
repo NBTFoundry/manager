@@ -432,13 +432,14 @@ class AppSettingsTests(unittest.TestCase):
 
         self.assertEqual(shown(), b"NBT_LANGUAGE=en")
         for number, code in ((1, "de"), (2, "en"), (3, "en"), (4, "es"), (16, "es"),
-                             (5, "it"), (6, "fr"), (15, "fr"), (10, "zh"), (11, "zh"),
-                             (13, "ja"), (255, "en")):
+                             (5, "it"), (6, "fr"), (15, "fr"), (10, "zh-TW"), (11, "zh"),
+                             (13, "ja"), (12, "ko"), (14, "ru"), (17, "pt"), (24, "pt"), (18, "pl"),
+                             (25, "zh-TW"), (28, "cs"), (8, "en"), (255, "en")):
             with self.subTest(idrive=number):
                 self.private("car-language", f"NBTLANG1\nvalue={number}\n")
                 self.assertEqual(shown(), ("NBT_LANGUAGE=" + code).encode())
         self.private("car-language", "NBTLANG1\nvalue=13\n")
-        for code in ("en", "de", "fr", "it", "es", "zh", "ja"):
+        for code in ("en", "de", "fr", "it", "es", "zh", "ja", "cs", "pl", "pt", "ru", "ko", "zh-TW"):
             self.assertEqual(command("SET manager language " + code), "OK")
             self.assertEqual(shown(), ("NBT_LANGUAGE=" + code).encode())
         self.assertEqual(command("SET manager language auto"), "OK")

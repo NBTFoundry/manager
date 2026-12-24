@@ -74,7 +74,8 @@ NBT are trademarks of BMW AG; QNX is a trademark of BlackBerry Limited.
   Theme chooses one. The palettes are in `src/gui/theme.cpp`; a paired phone
   reads the theme shown (`GET /v1/theme`) and follows it.
 - **Languages.** English, French, German, Italian, Spanish, Chinese
-  (Simplified) and Japanese. Automatic follows iDrive's language, English
+  (Simplified and Traditional), Japanese, Korean, Russian, Polish, Czech and
+  Portuguese. Automatic follows iDrive's language, English
   for any other; Settings → Language chooses one. Texts are in
   `src/gui/text/` and the fonts in `src/gui/fonts/` (PROTOCOL.md, "Manager
   GUI controller").
@@ -195,7 +196,7 @@ back, M for MENU, U to simulate a phone's pairing request or upload
 take that long to arrive), Q to quit. `NBT_SIM_START_MS=1500` makes a started
 application take that long to show, the manager's wait on the screen
 meanwhile. It installs nothing and opens no network session. `NBT_LANGUAGE=fr` (or `auto`, `en`, `de`, `it`,
-`es`, `zh`, `ja`) sets the language and `NBT_SIM_CAR_LANGUAGE=13` iDrive's;
+`es`, `zh`, `ja`, `cs`, `pl`, `pt`, `ru`, `ko`, `zh-TW`) sets the language and `NBT_SIM_CAR_LANGUAGE=13` iDrive's;
 `python3 tools/capture_ui.py --languages --out <dir>` renders the main screens
 in every language. `NBT_THEME=mini` (or `auto`, `bmw`, `supra`) sets the theme
 and `NBT_SIM_CAR_MAKE=supra` the car's make.

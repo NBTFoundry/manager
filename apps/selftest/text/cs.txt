@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MPL-2.0
+title = Autotest NBT Manager
+bars = Barevné pruhy
+bars_tone = Barevné pruhy a stoupající tón
+turn = Otočte ovladačem iDrive.
+push = Stiskněte ovladač iDrive.
+tap = Klepněte na obrazovku, nebo krok přeskočte tlačítkem BACK.
+swipe = Přejeďte prstem doprava, nebo krok přeskočte tlačítkem BACK.
+tap_here = Klepněte sem
+swipe_here = Přejeďte doprava
+checking = Probíhá kontrola...
+asking = Dotaz na auto: {1} z {2}
+result = V pořádku: {1}, selhalo: {2}
+progress = Autotest
+answer = Odpovědět z telefonu
+answered = Telefon odpověděl.
