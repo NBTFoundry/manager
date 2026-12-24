@@ -183,9 +183,16 @@ PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool runnin
         display.reset();
         return PhoneNothing;
     }
-    const gui::PhoneWakeState gate =
-        gui::phoneWakeRule(enabled(), speedKnown, speed, speedMs, true, contextSafe && !parking,
-                           contextMs, shown, now);
+    bool screenSafe = contextSafe;
+    uint64_t screenMs = contextMs;
+#if defined(NBT_PLUGIN_ORIGINAL_NBT)
+    if (!contextMs) { // NBT's iDrive has no hmi.graphicalContext: the windows below decide
+        screenSafe = true;
+        screenMs = now;
+    }
+#endif
+    const gui::PhoneWakeState gate = gui::phoneWakeRule(
+        enabled(), speedKnown, speed, speedMs, true, screenSafe && !parking, screenMs, shown, now);
     if (gate != gui::WakeOpening) {
         answer(wake, gate,
                gate == gui::WakeOff      ? "Open from phone is off"
