@@ -65,6 +65,59 @@ void raster(const nbt_hud_frame &frame, uint8_t *pixels) {
         }
     }
 }
+struct Glyph {
+    char symbol;
+    uint8_t rows[7]; // five columns, the leftmost in bit 4
+};
+const Glyph glyphs[] = {{'0', {14, 17, 17, 17, 17, 17, 14}}, {'1', {4, 12, 4, 4, 4, 4, 14}},
+                        {'2', {14, 17, 1, 6, 8, 16, 31}},    {'3', {14, 17, 1, 6, 1, 17, 14}},
+                        {'4', {2, 6, 10, 18, 31, 2, 2}},     {'5', {31, 16, 30, 1, 1, 17, 14}},
+                        {'6', {14, 16, 16, 30, 17, 17, 14}}, {'7', {31, 1, 2, 4, 4, 4, 4}},
+                        {'8', {14, 17, 17, 14, 17, 17, 14}}, {'9', {14, 17, 17, 15, 1, 1, 14}},
+                        {'D', {30, 17, 17, 17, 17, 17, 30}}, {'M', {17, 27, 21, 21, 17, 17, 17}},
+                        {'N', {17, 25, 21, 19, 17, 17, 17}}, {'P', {30, 17, 17, 30, 16, 16, 16}},
+                        {'R', {30, 17, 17, 30, 20, 18, 17}}};
+// A line of glyphs, each dot `scale` pixels wide and high.
+void letters(uint8_t *pixels, const char *s, unsigned x, unsigned y, unsigned scale,
+             unsigned color) {
+    for (; *s; s++, x += 6 * scale) {
+        for (const Glyph &glyph : glyphs) {
+            if (glyph.symbol != *s) {
+                continue;
+            }
+            for (unsigned i = 0; i < 35 * scale * scale; i++) {
+                const unsigned dx = i % (5 * scale), dy = i / (5 * scale);
+                const unsigned px = x + dx, py = y + dy;
+                if (px < NBT_HUD_WIDTH && py < NBT_HUD_HEIGHT &&
+                    (glyph.rows[dy / scale] & (16u >> (dx / scale)))) {
+                    uint8_t &v = pixels[py * 40 + px / 4];
+                    v = static_cast<uint8_t>(v | (color << (6u - 2u * (px % 4))));
+                }
+            }
+        }
+    }
+}
+// RPM over the gear. A missing value leaves the other one in the middle.
+void instruments(const nbt_hud_frame &frame, uint8_t *pixels) {
+    memset(pixels, 0, NBT_HUD_BYTES);
+    char line[100];
+    displayText(frame, line);
+    const bool rpm = nbt_hud_number(frame) != UINT32_MAX;
+    char *gear = line;
+    if (rpm) {
+        gear = strchr(line, ' ');
+        *gear = 0;
+        gear += gear[4] ? 5 : 4; // past "RPM" and its space
+        const unsigned digits = unsigned(strlen(line)) * 24;
+        const unsigned x = (NBT_HUD_WIDTH - digits - 34) / 2, y = frame.detail ? 8 : 34;
+        letters(pixels, line, x, y, 4, 1);
+        letters(pixels, "RPM", x + digits, y + 14, 2, 2);
+    }
+    const unsigned width = unsigned(strlen(gear)) * 36;
+    if (width) {
+        letters(pixels, gear, (NBT_HUD_WIDTH + 6 - width) / 2, rpm ? 46 : 27, 6, 1);
+    }
+}
 } // namespace
 void Transaction::vector(const nbt_hud_frame &f, bool f15, bool compact) {
     const unsigned buffer = f15 ? 5 : 6;
@@ -132,6 +185,8 @@ void Transaction::bitmap(const nbt_hud_packet &p, bool nbt, unsigned shown) {
     uint8_t pixels[NBT_HUD_BYTES];
     if (p.frame.kind == NBT_HUD_DRAW) {
         raster(p.frame, pixels);
+    } else if (p.frame.kind == NBT_HUD_DRIVE) {
+        instruments(p.frame, pixels);
     } else {
         memcpy(pixels, p.pixels, sizeof(pixels));
     }

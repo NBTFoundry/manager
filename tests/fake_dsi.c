@@ -50,7 +50,7 @@ struct queued {
     uint32_t length;
 };
 static pthread_mutex_t rule_lock = PTHREAD_MUTEX_INITIALIZER;
-static struct rule rules[32];
+static struct rule rules[160];
 static size_t rule_count;
 static struct queued pending[32];
 static size_t pending_count;

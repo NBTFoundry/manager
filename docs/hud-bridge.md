@@ -24,8 +24,8 @@ under **6WA**. The layout setting only applies to that profile.
 | Profile | Native transport | App content |
 | --- | --- | --- |
 | 6WA (F20, F15, F30) | MOST 82/00 vector terminal | Text, instruments, turn and distance, lines and rectangles |
-| 6WB | MOST 82/00 bitmap terminal, 250 × 116 | Maps and graphics |
-| 6WB NBT | MOST 82/02 bitmap terminal, 184 × 89 | Maps and graphics |
+| 6WB | MOST 82/00 bitmap terminal, 250 × 116 | Instruments, maps and graphics |
+| 6WB NBT | MOST 82/02 bitmap terminal, 184 × 89 | Instruments, maps and graphics |
 | J29, G30 | KOMBI B006 over SOME/IP | Text, instruments and guidance |
 
 Profiles are experimental. A profile identifies the terminal layout.
@@ -33,7 +33,9 @@ It does not detect equipment or change vehicle coding. Where the panel
 appears depends on iDrive and the car. Select cluster guidance in iDrive
 for in-cluster use where available. There is one shared field. Graphics
 use the terminal palette on 6WA. Bitmap rendering can reduce horizontal
-detail to keep each transfer within 255 segments. Only a matching reply
+detail to keep each transfer within 255 segments. On 6WB, Manager draws
+RPM and gear as a picture itself. Each change sends a whole picture, so
+the RPM moves in steps of 50. Only a matching reply
 advances the transfer. These drivers do not stream Android Auto video.
 
 ## Ownership

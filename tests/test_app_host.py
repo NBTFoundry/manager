@@ -2827,7 +2827,7 @@ event("exit")
             rules.append(f"ON {match} {reply}")
         self.most_environment(rules)
         command, _, features = self.display_host("6wb-nbt")
-        self.assertEqual(features.read_bytes()[2], 24)
+        self.assertEqual(features.read_bytes()[2], 26)
         slot = self.root / "nbt-bridge1-example.hud"
         slot.write_bytes(struct.pack("<BBBBQI97s", 1, 6, 0, 0, time.monotonic_ns()//1000000, 0, b"")
                          + bytes(3840))
@@ -2836,6 +2836,70 @@ event("exit")
                   if row.startswith("REQUEST 2 ") and "8202050c" in row]
         self.assertEqual([c[7] for c in chunks], list(range(1, chunks[0][8] + 1)))
         self.assertEqual(chunks[0][10:14], struct.pack(">HH", 184, 89))
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: not features.exists())
+
+    def test_display_bitmap_draws_rpm_and_gear_on_6wb(self):
+        self.bitmap_instruments("6wb", 0, (19, 20), (250, 116))
+
+    def test_display_bitmap_draws_rpm_and_gear_on_6wb_nbt(self):
+        self.bitmap_instruments("6wb-nbt", 2, (44, 45), (184, 89))
+
+    def bitmap_instruments(self, profile, inst, buffers, size):
+        """6WB takes pictures only: the instruments' record becomes one."""
+        registry = struct.pack("<IHH", 1, 0x0101, 0x8200 + inst)
+        rules = ["ID c0000001 " + registry.hex()]
+        for buffer in buffers:
+            for part in range(1, 65):
+                reply = self.most_message(0xc05, bytes([0, buffer, 0, part]), fblock=0x82, inst=inst, op=13)
+                rules.append("ON 00%02x0000000081%02x %s" % (buffer, part, reply))
+        self.most_environment(rules)
+        command, _, features = self.display_host(profile)
+        self.assertEqual(features.read_bytes()[2], 26)
+        slot = self.root / "nbt-bridge1-example.hud"
+        shows = lambda: sum("82%02x070c" % inst in row for row in self.dsi_log())
+
+        def show(rpm, gear, pictures):
+            """The record, refreshed as an application does, until `pictures` were shown."""
+            def shown():
+                now = time.monotonic_ns() // 1000000
+                slot.with_suffix(".new").write_bytes(struct.pack("<BBBBQI97s", 1, 2, gear, 0, now, rpm, b""))
+                slot.with_suffix(".new").replace(slot)
+                return shows() == pictures
+            self.wait_for(shown)
+
+        def picture():
+            chunks = [bytes.fromhex(row.split()[2])[36:] for row in self.dsi_log()
+                      if row.startswith("REQUEST 2 ") and "82%02x050c" % inst in row]
+            last = max(i for i, c in enumerate(chunks) if c[7] == 1)
+            data = b"".join(c[10:] for c in chunks[last:])
+            self.assertEqual(struct.unpack(">HH", data[:4]), size)
+            pixels, at = [], 4
+            while len(pixels) < size[0] * size[1]:
+                self.assertGreater(data[at], 128)
+                pixels += [data[at + 1:at + 5].hex()] * (data[at] - 128)
+                at += 5
+            self.assertEqual(len(pixels), size[0] * size[1])
+            return [pixels[y * size[0]:(y + 1) * size[0]] for y in range(size[1])]
+
+        show(3210, 6, 1)
+        both = picture()
+        half = size[1] // 2 - 2  # RPM above, the gear below
+        self.assertEqual({p for row in both[:half] for p in row}, {"ff000000", "ffffffff", "ffffee00"})
+        self.assertEqual({p for row in both[half:] for p in row}, {"ff000000", "ffffffff"})
+        for row in both:  # clear of both sides
+            self.assertEqual(set(row[:10] + row[-10:]), {"ff000000"})
+        for _ in range(5):  # still 3200: no second transfer
+            show(3190, 6, 1)
+            time.sleep(0.1)
+        self.assertEqual(shows(), 1)
+        show(0xFFFFFFFF, 2, 2)  # R alone, in the middle
+        gear = picture()
+        self.assertEqual({p for row in gear for p in row}, {"ff000000", "ffffffff"})
+        self.assertEqual({p for row in gear[:size[1] // 5] + gear[-size[1] // 5:] for p in row}, {"ff000000"})
+        show(12340, 15, 3)  # the widest: 12350 RPM, D12
+        for row in picture():
+            self.assertEqual({row[0], row[-1]}, {"ff000000"})
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: not features.exists())
 

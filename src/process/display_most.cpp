@@ -169,7 +169,10 @@ public:
         return true;
     }
     unsigned capabilities() const override {
-        return self_ && node_ && !factory_ ? NBT_HUD_GRAPHICS | (bitmap_ ? NBT_HUD_MAP : 7) : 0;
+        return self_ && node_ && !factory_
+                   ? (bitmap_ ? NBT_HUD_GRAPHICS | NBT_HUD_MAP | NBT_HUD_INSTRUMENTS
+                              : NBT_HUD_GRAPHICS | 7)
+                   : 0;
     }
     bool tick(const nbt_hud_packet &p, uint64_t now) override {
         if (nbt_most_service_poll(now) || !receive()) {
@@ -218,17 +221,24 @@ public:
             return true;
         }
         if (index_ == batch_.count) {
-            nbt_hud_frame prev = last_.frame;
-            memcpy(prev.time, p.frame.time, sizeof(prev.time));
-            if (!memcmp(&prev, &p.frame, sizeof(prev)) &&
+            nbt_hud_frame prev = last_.frame, next = p.frame;
+            const uint32_t rpm = nbt_hud_number(next);
+            if (bitmap_ && next.kind == NBT_HUD_DRIVE && rpm != UINT32_MAX) {
+                // Each change sends a whole image: follow the RPM in steps of 50.
+                next = nbt_hud_make(NBT_HUD_DRIVE, nbt_hud_time(next), (rpm + 25) / 50 * 50,
+                                    next.detail);
+            }
+            memcpy(prev.time, next.time, sizeof(prev.time));
+            if (!memcmp(&prev, &next, sizeof(prev)) &&
                 (p.frame.kind != NBT_HUD_IMAGE ||
                  !memcmp(last_.pixels, p.pixels, sizeof(p.pixels)))) {
                 return true;
             }
             last_ = p;
+            last_.frame = next;
             batch_.count = index_ = 0;
             if (bitmap_) {
-                batch_.bitmap(p, instance_ != 0, shown_);
+                batch_.bitmap(last_, instance_ != 0, shown_);
             } else {
                 batch_.vector(p.frame, f15_, compact_);
             }
