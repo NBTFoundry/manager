@@ -2151,6 +2151,9 @@ static void test_shortcut_names_question(void) {
     CHECK(starting.reply("RUNNING\t0", now) == 0);
     starting.launching[0] = 0;
     starting.queued = nbt::gui::R_NONE; /* a request of its own */
+    starting.appRun = 2;                /* it still runs */
+    CHECK(!nbt::gui::renameQuestionDue(starting, now));
+    starting.appRun = 0;
     now += nbt::gui::kPollMs;
     CHECK(starting.nextRequest(now, request) == 0 && starting.screen == nbt::gui::RestartIdrive);
     /* Nothing to write (the names were already in): the restart chosen all the same. */

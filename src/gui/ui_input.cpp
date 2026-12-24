@@ -294,7 +294,7 @@ int UiController::nextRequest(uint64_t nowMs, Request &request) {
         if (exitRequested || nowMs < nextPollMs) {
             return 0;
         }
-        if (renameQuestionDue(*this)) {
+        if (renameQuestionDue(*this, nowMs)) {
             renameDue = 0;
             go(RestartIdrive);
             restartRename = 1;

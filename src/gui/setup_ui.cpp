@@ -17,6 +17,7 @@
 #include "nbt/gui/language_ui.hpp"
 #include "nbt/gui/reply_parser.hpp"
 #include "nbt/gui/settings_sections.hpp"
+#include "nbt/gui/shortcut_record.hpp"
 #include "nbt/gui/shortcut_ui.hpp"
 #include "nbt/gui/tools_ui.hpp"
 #include "nbt/log.h"
@@ -25,10 +26,21 @@
 namespace nbt {
 namespace gui {
 
-bool renameQuestionDue(const UiController &ui) {
+namespace {
+
+/* An App shortcut starts its application, now or in a moment: no question in its place. */
+bool shortcutStarts(const UiController &ui, uint64_t nowMs) {
+    ShortcutRecord record;
+    return ui.launching[0] || ui.handover || ui.appRun ||
+           (shortcutRecordRead(shortcutRecordPath(), record) && record.word == ShortcutStart &&
+            shortcutRecordDue(record, 0, nowMs));
+}
+
+} // namespace
+
+bool renameQuestionDue(const UiController &ui, uint64_t nowMs) {
     return ui.renameDue && ui.screen == Apps && !ui.queued && !ui.outstanding && !ui.holding &&
-           !ui.stopping && !ui.trialSinceMs && !ui.setupDue && !ui.launching[0] && !ui.handover &&
-           !ui.appRun;
+           !ui.stopping && !ui.trialSinceMs && !ui.setupDue && !shortcutStarts(ui, nowMs);
 }
 
 bool setupNow(const UiController &ui, uint64_t nowMs) {
@@ -162,7 +174,7 @@ int setupReply(UiController &ui, int kind, const char *reply, uint64_t now) {
     }
     // Asked at once (the restart applies them), but not in place of an application an App
     // shortcut starts: a driver who said Later gets it, and the question after it.
-    if (names && ui.screen == Apps && !ui.trialSinceMs && !ui.launching[0]) {
+    if (names && ui.screen == Apps && !ui.trialSinceMs && !shortcutStarts(ui, now)) {
         ui.go(RestartIdrive);
         ui.restartRename = 1;
     } else if (names) {

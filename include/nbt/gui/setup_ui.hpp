@@ -13,7 +13,7 @@ static const uint64_t kTrialPollMs = 1500;
 /* An App shortcut changed and the list shows, nothing under way: time for
  * "Restart head unit?", which applies the names (SETUP NAMES) only when
  * answered Restart, then restarts. */
-bool renameQuestionDue(const UiController &ui);
+bool renameQuestionDue(const UiController &ui, uint64_t nowMs);
 bool setupNow(const UiController &ui, uint64_t nowMs);
 bool setupPress(UiController &ui, Key key);
 bool setupRequest(int kind, Request &request);
