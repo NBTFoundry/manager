@@ -41,6 +41,35 @@ static int installCheck(const char *rootPath, const char *app) {
     return 0;
 }
 
+/* The child's limit from `from`, looked at every second: running up to
+ * `limitMs`, lost with `fault` 1 ms later. */
+static bool lostAfter(nbt_process *child, uint64_t from, unsigned limitMs, int fault) {
+    for (unsigned ms = 1000; ms <= limitMs; ms += 1000) {
+        if (nbt_process_poll(child, from + ms) != 1 || child->away_ms) {
+            fprintf(stderr, "lost %u ms after %llu, fault %d, away %llu\n", ms,
+                    (unsigned long long)from, child->fault, (unsigned long long)child->away_ms);
+            return false;
+        }
+    }
+    const int result = nbt_process_poll(child, from + limitMs + 1);
+    if (result != -1 || child->fault != fault) {
+        fprintf(stderr, "after the limit: result %d fault %d\n", result, child->fault);
+        return false;
+    }
+    return true;
+}
+
+/* The caller was held up for 20 s: the child is not lost for it, and that is said once. */
+static bool excused(nbt_process *child, uint64_t last) {
+    const int result = nbt_process_poll(child, last + 20000);
+    if (result != 1 || child->away_ms != 20000) {
+        fprintf(stderr, "after an absence: result %d fault %d away %llu\n", result, child->fault,
+                (unsigned long long)child->away_ms);
+        return false;
+    }
+    return true;
+}
+
 int main(int argc, char **argv) {
     nbt_fs fs;
     nbt_process child;
@@ -72,6 +101,13 @@ int main(int argc, char **argv) {
         perror("start");
         return 1;
     }
+    if (!strcmp(mode, "away-start")) {
+        /* Never ready: of its 5 s it had used 2 when nobody looked for 20. */
+        const bool right = nbt_process_poll(&child, 1000) == 1 &&
+                           nbt_process_poll(&child, 2000) == 1 && excused(&child, 2000) &&
+                           lostAfter(&child, 22000, 3000, NBT_PROCESS_FAULT_NOT_READY);
+        return nbt_process_stop(&child) || !right;
+    }
     for (i = 0; i < 40; ++i) {
         int result = nbt_process_poll(&child, (uint64_t)i * 100);
         if (result != 1) {
@@ -102,11 +138,20 @@ int main(int argc, char **argv) {
         close(gamepad[0]);
         close(gamepad[1]);
     }
-    if (!strcmp(mode, "slow-exit") || !strcmp(mode, "hung")) {
+    if (!strcmp(mode, "away")) {
+        /* Ready, then silent: 3 s from the absence's end, no longer. */
+        const uint64_t last = child.looked_ms;
+        const bool right = excused(&child, last) &&
+                           lostAfter(&child, last + 20000, 3000, NBT_PROCESS_FAULT_HEARTBEAT);
+        return nbt_process_stop(&child) || !right;
+    }
+    if (!strcmp(mode, "slow-exit") || !strcmp(mode, "hung") || !strcmp(mode, "away-hung")) {
         /* The child closes its ready pipe and lease, then takes 1 s to exit
          * (slow-exit) or never exits (hung): still running, not lost, until
-         * NBT_PROCESS_EXIT_GRACE_MS after the close. */
-        const bool hung = !strcmp(mode, "hung");
+         * NBT_PROCESS_EXIT_GRACE_MS after the close; away-hung: after the
+         * absence that followed it. */
+        const bool away = !strcmp(mode, "away-hung");
+        const bool hung = away || !strcmp(mode, "hung");
         const uint64_t base = child.last_heartbeat_ms; // its clock stands until the close
         int result = 1;
         for (i = 0; i < 30 && result == 1 && !child.closed; ++i) {
@@ -121,13 +166,10 @@ int main(int argc, char **argv) {
             return 1;
         }
         if (hung) {
-            if (nbt_process_poll(&child, base + NBT_PROCESS_EXIT_GRACE_MS) != 1 ||
-                nbt_process_poll(&child, base + NBT_PROCESS_EXIT_GRACE_MS + 1) != -1 ||
-                child.fault != NBT_PROCESS_FAULT_RELEASED) {
-                nbt_process_stop(&child);
-                return 1;
-            }
-            return nbt_process_stop(&child) ? 1 : 0;
+            const bool right = (!away || excused(&child, base)) &&
+                               lostAfter(&child, away ? base + 20000 : base,
+                                         NBT_PROCESS_EXIT_GRACE_MS, NBT_PROCESS_FAULT_RELEASED);
+            return nbt_process_stop(&child) || !right;
         }
         for (i = 1; i < 30 && result == 1; ++i) {
             nanosleep(&delay, NULL);

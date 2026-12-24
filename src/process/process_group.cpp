@@ -226,11 +226,28 @@ int ProcessGroup::closing(nbt_process *child, uint64_t nowMs) {
     return 1;
 }
 
+void ProcessGroup::look(nbt_process *child, uint64_t nowMs) {
+    const uint64_t last = child->looked_ms;
+    child->away_ms = last && nowMs > last + NBT_PROCESS_AWAY_MS ? nowMs - last : 0;
+    child->looked_ms = nowMs;
+    if (!child->away_ms) {
+        return;
+    }
+    if (child->closed) {
+        child->closed_ms = nowMs;
+    } else if (child->ready) {
+        child->last_heartbeat_ms = nowMs;
+    } else {
+        child->started_ms += child->away_ms; // what it had used of its 5 s stays used
+    }
+}
+
 int ProcessGroup::poll(nbt_process *child, uint64_t nowMs) {
     char bytes[64];
     if (!child || child->pid <= 0 || nowMs < child->started_ms) {
         return -1;
     }
+    look(child, nowMs);
     const int running = ended(child, 1);
     if (running <= 0) {
         return running;

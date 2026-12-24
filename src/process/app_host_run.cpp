@@ -87,7 +87,7 @@ bool AppHostSupervisor::pauseFor(uint64_t ms) {
 }
 
 int AppHostSupervisor::superviseLoop() {
-    uint64_t now = 0, checkedMs = 0;
+    uint64_t now = 0;
     while (!hostStopping()) {
         // The microphone's two ends too, so that its sound goes on at once.
         struct pollfd ready[4] = {{channels_.wakeFd(), POLLIN, 0},
@@ -112,21 +112,18 @@ int AppHostSupervisor::superviseLoop() {
         channels_.setHeld(bridge_.onScreen());
         // The heartbeat's clock, read after the steps above, which can block
         // (a call to iDrive's MOST service, a slow disk): a heartbeat is dated
-        // when it is read, and an application its host left alone for more
-        // than kHostAwayMs has its 3 s again. Car, 0.40.4 to 0.44.0: bytes
-        // that came while the host was held up were dated before it, and
-        // applications were stopped as silent.
+        // when it is read. Car, 0.40.4 to 0.44.0: bytes that came while the
+        // host was held up were dated before it, and applications were stopped
+        // as silent.
         if (nbt_monotonic_ms(&now)) {
             return 1;
         }
-        if (checkedMs && now > checkedMs + kHostAwayMs && child_.ready) {
-            nbt_logf("host %s: away %llu ms; the heartbeat's 3 s start again", app_,
-                     static_cast<unsigned long long>(now - checkedMs));
-            child_.last_heartbeat_ms = now;
-        }
-        checkedMs = now;
         pause_.hold(child_, now);
         const int status = nbt_process_poll(&child_, now);
+        if (child_.away_ms) {
+            nbt_logf("host %s: away %llu ms; the application's time limits start again", app_,
+                     static_cast<unsigned long long>(child_.away_ms));
+        }
         if (status != 1) {
             if (status) {
                 nbt_logf("host %s: contract broken; stopping", app_);

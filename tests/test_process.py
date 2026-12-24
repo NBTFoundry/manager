@@ -37,6 +37,14 @@ os._exit(0)
 """
 
 
+READY_ONCE = """#!/usr/bin/python3
+import fcntl, os, time
+fcntl.lockf(4, fcntl.LOCK_SH)
+os.write(3, b"R")
+time.sleep(60)
+"""
+
+
 class ManagedProcessTests(unittest.TestCase):
     def run_probe(self, mode, program=None):
         with tempfile.TemporaryDirectory() as directory:
@@ -203,6 +211,17 @@ while True:
 
     def test_a_process_that_closed_and_never_ends_is_lost_after_the_grace(self):
         self.run_probe("hung", CLOSING % "60")
+
+    # Simulator, 0.54.3 (the report of crash-intake #46): the whole unit stood still,
+    # the launcher ran first after it and ended the healthy GUI.
+    def test_a_silent_process_has_its_time_again_after_its_watcher_was_away(self):
+        self.run_probe("away", READY_ONCE)
+
+    def test_a_starting_process_keeps_what_was_left_of_its_time(self):
+        self.run_probe("away-start", "#!/usr/bin/python3\nimport time\ntime.sleep(60)\n")
+
+    def test_a_closing_process_has_its_grace_again(self):
+        self.run_probe("away-hung", CLOSING % "60")
 
     def test_non_blocking_termination(self):
         self.run_probe("terminate")

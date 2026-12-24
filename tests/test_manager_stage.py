@@ -4,6 +4,7 @@ import fcntl
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -1504,6 +1505,53 @@ else:
             if process.poll() is None:
                 process.send_signal(signal.SIGTERM)
                 process.wait(timeout=10)
+
+    def test_a_unit_that_stood_still_keeps_its_gui(self):
+        """Simulator, 0.54.3 (the report of crash-intake #46): nothing of the unit ran for
+        more than 3 s, the launcher was the first to run again, and ended the healthy GUI."""
+        self.baseline()
+        debug = self.root / "manager/debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        gui = Path(self.tmp.name) / "gui-beats"
+        gui.write_text('''#!/usr/bin/python3
+import fcntl, os, pathlib, sys, time
+root = pathlib.Path(sys.argv[sys.argv.index("--test-root") + 1])
+ready_fd = int(sys.argv[sys.argv.index("--ready-fd") + 1])
+lease_fd = int(sys.argv[sys.argv.index("--lease-fd") + 1])
+fcntl.lockf(lease_fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+with open(root / "gui-pids", "a") as f:
+    f.write(f"{os.getpid()}\\n")
+while True:
+    os.write(ready_fd, b"R")
+    time.sleep(0.25)
+''')
+        gui.chmod(0o700)
+        process = self.launch(self.worker(True), gui)
+        pids = self.root / "gui-pids"
+        try:
+            self.wait_for(lambda: "GUI ready after" in debug.read_text())
+            pid = int(pids.read_text())
+            for stopped in range(2):
+                os.kill(pid, signal.SIGSTOP)
+                time.sleep(0.3)  # the launcher has read all its beats
+                process.send_signal(signal.SIGSTOP)
+                time.sleep(3.5)
+                process.send_signal(signal.SIGCONT)
+                time.sleep(0.5)
+                os.kill(pid, signal.SIGCONT)
+                self.wait_for(lambda: len(re.findall(r"away 3[0-9]{3} ms; the GUI's time limits start again",
+                                                     debug.read_text())) == stopped + 1)
+                time.sleep(0.5)
+            self.assertEqual(pids.read_text(), f"{pid}\n")  # the same GUI all along
+            self.assertFalse((self.root / "state/manager/crash.0").exists())
+            os.kill(pid, signal.SIGSTOP)  # the GUI alone: it is what is silent
+            self.wait_for(lambda: len(pids.read_text().split()) == 2)
+            self.assertIn("manager GUI heartbeat or lease lost; restart in", debug.read_text())
+        finally:
+            process.send_signal(signal.SIGCONT)
+            process.send_signal(signal.SIGTERM)
+            process.wait(timeout=15)
 
     def held_up_gui_report(self, call, signal_word):
         """The crash report of the real GUI held up 4 s in one Screen call (`post`,

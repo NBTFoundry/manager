@@ -25,6 +25,10 @@ typedef struct {
      * the exit gets NBT_PROCESS_EXIT_GRACE_MS from closed_ms. */
     int closed;
     uint64_t closed_ms;
+    /* The last nbt_process_poll, and how long before it nobody had looked, when
+     * that was more than NBT_PROCESS_AWAY_MS (else 0). */
+    uint64_t looked_ms;
+    uint64_t away_ms;
 } nbt_process;
 
 #define NBT_PROCESS_FAULT_NOT_READY 1 /* no ready byte within 5 s */
@@ -66,7 +70,12 @@ int nbt_process_start_host_channels(nbt_fs *fs, const char *app, char *const *en
  * the worker channel as fd 5 (`--worker-fd 5`); the caller keeps worker_fd. */
 int nbt_process_start_manager(nbt_fs *fs, unsigned slot, int worker_fd, nbt_process *child,
                               uint64_t now_ms);
-/* Returns 1 while running, 0 when exited, -1 on a contract or I/O failure. */
+/* A caller that was itself held up (the whole unit stood still, a slow disk, a
+ * call to iDrive) may look again before the child ran: more than this after its
+ * last look, the child's time limits start again. */
+#define NBT_PROCESS_AWAY_MS 1000u
+/* Returns 1 while running, 0 when exited, -1 on a contract or I/O failure. Call
+ * it several times a second, with the clock read just before. */
 int nbt_process_poll(nbt_process *child, uint64_t now_ms);
 /* Healthy: ready, heartbeating and holding its lease for NBT_HEALTHY_MS. An
  * update (application or manager) is confirmed once its process is healthy. */

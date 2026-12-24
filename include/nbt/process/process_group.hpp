@@ -37,6 +37,8 @@ public:
     static int reap(nbt_process *child, uint64_t nowMs);
 
 private:
+    /* Notes a look at the child, and starts its limits again after an absence. */
+    static void look(nbt_process *child, uint64_t nowMs);
     static int duplicatePrivate(int fd, bool closeOnExec);
     static void closeHandles(nbt_process *child);
     static int hasLease(const nbt_process *child);

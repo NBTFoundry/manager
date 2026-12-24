@@ -100,6 +100,13 @@ core::Status watch(process::ChildProcess &gui, ManagerWorker &worker, SlotStore 
             return failure("monotonic clock failed");
         }
         core::Result<bool> running = gui.poll(now);
+        if (gui.legacy().away_ms) {
+            // The whole unit stood still, most likely. Simulator, 0.54.3: the
+            // launcher ran first after it and ended a healthy GUI as silent,
+            // with the report of crash-intake #46.
+            nbt_logf("away %llu ms; the GUI's time limits start again",
+                     static_cast<unsigned long long>(gui.legacy().away_ms));
+        }
         if (!running.ok()) {
             fault = gui.legacy().fault;
             snprintf(reason, size, "%s",

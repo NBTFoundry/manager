@@ -23,8 +23,6 @@ namespace nbt {
 namespace process {
 
 enum { kHostPollMs = 200, kServiceRestarts = 3 };
-// Longer than this between two heartbeat checks, the host was held up.
-static const uint64_t kHostAwayMs = 1000;
 
 void closeHostFd(int &fd);
 
