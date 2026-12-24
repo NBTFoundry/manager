@@ -249,17 +249,11 @@ bool mixerState(MixerState *out) {
     if (!in) {
         return false;
     }
-    MixerState state = {0, 0, 0};
+    MixerState state = {0, 0, 0}; // what an older mixer does not write stays 0
     const int fields = fscanf(in, "%d %u %u", &state.level, &state.gaps, &state.grown);
     fclose(in);
     if (fields < 1 || state.level < 0 || state.level > 9) {
         return false;
-    }
-    if (fields < 2) {
-        state.gaps = 0;
-    }
-    if (fields < 3) {
-        state.grown = 0;
     }
     *out = state;
     return true;
