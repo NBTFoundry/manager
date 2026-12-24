@@ -258,20 +258,12 @@ void Worker::verified() {
         (void)reject("signing key removed from this car");
         return;
     }
-    // Before the car's review: the install would refuse it as "release
-    // sequence rejected" (dev71 in the car: the same test app sent again).
-    nbt_installed installed;
-    if (!state_.newApp && !nbt_tx_installed(root_.legacy(), state_.app, &installed) &&
-        state_.pending.sequence <= installed.highwater) {
-        char reason[2 * NBT_VERSION_MAX + 48];
-        snprintf(reason, sizeof(reason), "version %s is not newer than the installed %s",
-                 state_.pending.version, installed.version);
-        (void)reject(reason);
-        return;
-    }
+    // Any version goes to the car's review, an older or the same one too: it
+    // shows both, and the driver chooses (PROTOCOL.md, APPROVE).
     // What the driver approves (docs/permissions.md); for an update, what it adds.
     state_.permissions = nbt_permissions(&state_.pending.bridge);
     state_.newPermissions = state_.permissions;
+    nbt_installed installed;
     if (!state_.newApp && !nbt_tx_installed(root_.legacy(), state_.app, &installed)) {
         state_.newPermissions &= ~nbt_permissions(&installed.bridge);
     }

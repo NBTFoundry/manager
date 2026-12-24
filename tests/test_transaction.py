@@ -585,6 +585,26 @@ class TransactionTests(unittest.TestCase):
                     self.assertFalse(schema.exists())
                 self.assertFalse((self.state / "settings.schema.next").exists())
 
+    def test_an_older_version_from_the_phone_is_reviewed_and_installed(self):
+        """Regression: the phone's Versions page offers older releases, but the
+        upload was refused ("version v1 is not newer than the installed v2")
+        before the car's review, although the installation takes any version."""
+        self.write_private(self.state / "installed", (
+            "NBTSTATE1\nsequence=00000000000000000003\nhighwater=00000000000000000003\nversion=v3\n"
+            f"sha256={hashlib.sha256(self.old).hexdigest()}\n").encode())
+        for sequence in (2, 1, 3):  # back, further back, and forward again
+            with self.subTest(sequence=sequence):
+                payload = self.elf(b"version %d" % sequence)
+                package = Path(self.tmp.name) / "package"
+                package.write_bytes(self.package_for("test", sequence, payload=payload))
+                (self.state / "upload").unlink(missing_ok=True)
+                result = run(MANAGER, self.root, package, "healthy")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.active.read_bytes(), payload)
+                record = (self.state / "installed").read_bytes()
+                self.assertIn(b"\nsequence=%020d\nhighwater=%020d\nversion=v%d\n" % (sequence, 3, sequence), record)
+                self.assertEqual((self.root / "data/test/preferences").read_bytes(), b"persistent app data")
+
     def test_daemon_browser_session_and_in_car_approval_boundary(self):
         self.daemon_install("Update failed; previous application restored")
 
@@ -771,11 +791,10 @@ class TransactionTests(unittest.TestCase):
             # The manager itself is never a session application.
             self.assertEqual(upload(self.package_for("manager"))[0], 400)
             self.assertFalse(staging.exists())
-            # The installed version again: refused before the car's review,
-            # naming both versions (dev71 in the car: "verification fails").
+            # The installed version again reaches the car's review too.
             self.assertEqual(upload(self.package_for("test", sequence=1))[0], 202)
-            self.assertEqual(settled(command)[7],
-                             "Package rejected: version v1 is not newer than the installed v1")
+            self.assertEqual(settled(command)[0:5], ["STATUS", "2", "test", "v1", "v1"])
+            self.assertEqual(command("CANCEL"), "OK")
             self.assertFalse((self.state / "upload").exists())
             # A package for the provisioned application selects it and verifies.
             package = self.package_for("test")

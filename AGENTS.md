@@ -75,7 +75,12 @@ existing contracts and callers before changing behavior.
   with LVGL's NEON code, which faults on misaligned accesses as the car does,
   must draw the desktop's pixels, all four bytes (the car reads the fourth as
   transparency).
-- Add focused behavior and regression tests for changed contracts, error paths
+- Every new feature and every fix lands with a regression test of what the user
+  does, from its entry point to the result (an older app version: phone upload,
+  review, installed), not only of the layer changed. A fix's test must fail on
+  the old code. When behavior changes, search the tests for ones that still
+  expect the old one.
+- Add focused tests for changed contracts, error paths
   and security boundaries. For transaction changes, exercise interruption and
   recovery; for parsers and path policy, cover malformed and boundary inputs.
   Review the final diff for compatibility and failure handling.
