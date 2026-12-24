@@ -21,8 +21,18 @@ const char *createUnitStorage();
 /* The plugin's own guard: iDrive starts it again and again if it ends iDrive.
  * After three starts in a row that iDrive did not survive for kStartProvenMs, the
  * next one goes without the plugin's work, then one more is tried, so every other
- * start of iDrive is safe. */
+ * start of iDrive is safe. A start after the unit itself restarted counts half:
+ * the ignition switched off within two minutes looks the same (three short uses
+ * in a row went without the manager, 0.54.1), but iDrive's watchdog may restart
+ * the unit too, so those still count: the seventh goes without. */
 bool pluginStartAllowed();
+/* The count after a start, from the one before it; `allowed` as above. */
+static const int kStartsMax = 6;
+inline int pluginStartCount(int before, bool sameBoot, bool &allowed) {
+    const int failed = before - (!sameBoot && before > 0 ? 1 : 0);
+    allowed = failed < kStartsMax;
+    return allowed ? failed + 2 : kStartsMax - 1;
+}
 /* iDrive runs on, or stopped by itself: forget the failed starts. */
 void pluginStartProven();
 static const unsigned kStartProvenMs = 120000; // systemd's watchdog over iDrive: 75 s

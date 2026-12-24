@@ -3,6 +3,7 @@
 #include "nbt/launcher/hmi_restart.hpp"
 #include "nbt/launcher/plugin_status.hpp"
 #include "nbt/launcher/shim_trial.hpp"
+#include "nbt/storage/unit_storage.hpp"
 
 #include <assert.h>
 #include <errno.h>
@@ -253,9 +254,34 @@ void shimStartSequences() {
            car.record.state == nbt::storage::ShimFailed && !car.env);
 }
 
+/* The EntryNav2 plugin's guard: how many starts in a row it takes before one goes without. */
+int startsBeforeRefusal(bool sameBoot, int &count) {
+    bool allowed = true;
+    int starts = 0;
+    while (allowed && starts < 100) {
+        count = nbt::storage::pluginStartCount(count, starts && sameBoot, allowed);
+        assert(count >= 0 && count <= 9); // one digit in the file
+        starts += allowed;
+    }
+    return starts;
+}
+
+void testPluginStarts() {
+    int count = 0;
+    assert(startsBeforeRefusal(true, count) == 3); // iDrive ends each time
+    bool allowed = false;
+    count = nbt::storage::pluginStartCount(count, true, allowed);
+    assert(allowed); // then one more is tried
+    count = nbt::storage::pluginStartCount(count, true, allowed);
+    assert(!allowed);
+    count = 0;
+    assert(startsBeforeRefusal(false, count) == 6); // the unit restarted each time
+}
+
 } // namespace
 
 int main() {
+    testPluginStarts();
     char text[1024];
     Fake f = fake();
     assert(run(f, text, sizeof(text)) == 0);

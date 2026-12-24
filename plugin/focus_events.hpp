@@ -20,8 +20,10 @@ const unsigned kPhoneEvent = 54;   // to the parent state 15, from the popup (ph
 const unsigned kPopupClose = 0x10000u;
 
 // The NBT's iDrive refuses each focusEvent after ten uses until it restarts: its NbtManager.xml
-// declares 50, 51 and 52 this many times (make_resources.py), used in turn.
-const unsigned kFocusTurns = 20;
+// declares 50, 51 and 52 this many times (make_resources.py), used in turn: 1000 uses, one per
+// opening and one per return to the manager or an application. 20 turns ran out after some 175
+// openings (the simulator, 47 minutes): MENU no longer led from an application to iDrive.
+const unsigned kFocusTurns = 100;
 const unsigned kFocusTurnStep = 100;
 
 // iDrive focus events (50 hold, 51 release, 52 open), sent from the plugin's

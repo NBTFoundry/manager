@@ -44,7 +44,8 @@ Build macro: `NBT_ENTRYNAV2` (`linux.mk`), as `__X86__` names the NBT.
 
 - It counts its starts in `plugin-starts`, forgotten after two minutes or when iDrive stops
   it. After three that iDrive did not survive, the next start goes without the plugin's work,
-  then one more is tried.
+  then one more is tried. A start after the unit restarted counts half (a short drive looks the
+  same): it takes six of those in a row.
 
 ## Manager
 

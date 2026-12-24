@@ -55,7 +55,7 @@ ORIGINAL_NBT_LIST_STATE = "617"
 # docs/original-nbt.md) until it restarts, each id with a count of its own: 50, 51 and 52 are
 # declared FOCUS_TURNS times, FOCUS_TURN_STEP apart, and the plugin uses them in turn
 # (kFocusTurns, plugin/focus_events.hpp).
-FOCUS_TURNS = 20
+FOCUS_TURNS = 100
 FOCUS_TURN_STEP = 100
 
 

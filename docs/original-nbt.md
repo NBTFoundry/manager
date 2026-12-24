@@ -106,7 +106,7 @@ iDrive.
   the plugin holds 14 again.
 - Its iDrive refuses a `focusEvent` after ten uses, until it restarts ("FocusEvent counter > 10",
   `CFocusEvent::perform`), and the manager's window then has no controller. Each id has its own
-  count: `make_resources.py` declares 50, 51 and 52 twenty times each, 100 apart, and the plugin
+  count: `make_resources.py` declares 50, 51 and 52 a hundred times each, 100 apart, and the plugin
   uses them in turn (`kFocusTurns`).
 - Test events numbered 102 and 112, the ids of an action and of a model
   elsewhere in the file, moved nothing: event ids stay unique among all ids.
