@@ -25,8 +25,10 @@ namespace {
 
 // The worker answers START within a fraction of a second.
 const uint64_t kStartingMs = 1500;
+#if NBT_WAL_DISPLAY
 // iDrive takes the screen for a MENU it answers well within this.
 const uint64_t kMenuMs = 1500;
+#endif
 
 } // namespace
 
