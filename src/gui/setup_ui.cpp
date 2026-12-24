@@ -27,7 +27,8 @@ namespace gui {
 
 bool renameQuestionDue(const UiController &ui) {
     return ui.renameDue && ui.screen == Apps && !ui.queued && !ui.outstanding && !ui.holding &&
-           !ui.stopping && !ui.trialSinceMs && !ui.setupDue;
+           !ui.stopping && !ui.trialSinceMs && !ui.setupDue && !ui.launching[0] && !ui.handover &&
+           !ui.appRun;
 }
 
 bool setupNow(const UiController &ui, uint64_t nowMs) {
@@ -159,7 +160,9 @@ int setupReply(UiController &ui, int kind, const char *reply, uint64_t now) {
     } else if (strcmp(reply, "SETUP\tcurrent") && strcmp(reply, "SETUP\tlauncher")) {
         return -1;
     }
-    if (names && ui.screen == Apps && !ui.trialSinceMs) { // asked at once (restart applies them)
+    // Asked at once (the restart applies them), but not in place of an application an App
+    // shortcut starts: a driver who said Later gets it, and the question after it.
+    if (names && ui.screen == Apps && !ui.trialSinceMs && !ui.launching[0]) {
         ui.go(RestartIdrive);
         ui.restartRename = 1;
     } else if (names) {

@@ -2137,6 +2137,20 @@ static void test_shortcut_names_question(void) {
     CHECK(ui.reply("SETUP\tplugin", now) == 0 && ui.queued == nbt::gui::R_IDRIVE_RESTART);
     exchange(&ui, "IDRIVE RESTART", "OK");
     CHECK(ui.screen == nbt::gui::Restarting && view_contains(&ui, "Restarting the head unit"));
+    /* An App shortcut starts its application meanwhile (Later chosen before): not in its place. */
+    UiController starting;
+    loaded(&starting, "APPS\t1\tdemo", "RUNNING\t0");
+    starting.setupDue = 1;
+    snprintf(starting.launching, sizeof(starting.launching), "demo");
+    now += nbt::gui::kPollMs;
+    exchange(&starting, "SETUP", "SETUP\tcurrent\tnames");
+    CHECK(starting.screen == nbt::gui::Apps && starting.renameDue);
+    now += nbt::gui::kPollMs;
+    CHECK(starting.nextRequest(now, request) == 1 && starting.screen == nbt::gui::Apps);
+    CHECK(starting.reply("RUNNING\t0", now) == 0);
+    starting.launching[0] = 0;
+    now += nbt::gui::kPollMs;
+    CHECK(starting.nextRequest(now, request) == 0 && starting.screen == nbt::gui::RestartIdrive);
     /* Nothing to write (the names were already in): the restart chosen all the same. */
     UiController same;
     loaded(&same, "APPS\t1\tdemo", "RUNNING\t0");
