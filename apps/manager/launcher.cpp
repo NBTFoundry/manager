@@ -137,9 +137,10 @@ int main(int argc, char **argv) {
     const int autostart = argc == 2 && !strcmp(argv[1], "--autostart");
     const unsigned shortcut = argc == 2 ? nbt::worker::shortcutSlot(argv[1]) : 0;
     const bool returnApp = argc == 2 && !strcmp(argv[1], "--return-app");
+    const bool stopAll = argc == 2 && !strcmp(argv[1], "--stop-all");
     if (!(argc == 2 && !strcmp(argv[1], "--open")) && !(argc == 2 && !strcmp(argv[1], "--door")) &&
-        !autostart && !shortcut && !returnApp && !transfer && !bootstrap && !provision &&
-        !refresh && !removeCapture && !tryShim && !shimCheck && !shimSwitch) {
+        !autostart && !shortcut && !returnApp && !stopAll && !transfer && !bootstrap &&
+        !provision && !refresh && !removeCapture && !tryShim && !shimCheck && !shimSwitch) {
         return 2;
     }
     /* --provision-app <app> <compat> <key-size> <package-size> <package-sha256> */
@@ -183,6 +184,9 @@ int main(int argc, char **argv) {
     if (nbt_fs_init(&fs, root, error, sizeof(error))) {
         fprintf(stderr, "nbt-manager-launcher: %s\n", error);
         return 1;
+    }
+    if (stopAll) {
+        return nbt::launcher::stopAll(&fs, stdout);
     }
     if (tryShim || shimCheck || shimSwitch) {
         const char *hmi = NULL, *starterCfg = NULL;

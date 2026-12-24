@@ -189,6 +189,7 @@ int GuiSession::stepWorkerAndUi() {
             deadlineMs_ = nowMs_ + kIdleMs;
         }
 #if NBT_WAL_DISPLAY
+        leaveAppOnMenu();
         closeBare();
 #endif
     }

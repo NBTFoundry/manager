@@ -850,6 +850,26 @@ while not stopping:
         self.wait_for(lambda: command("RUNNING") == "RUNNING\t0")
         self.assertEqual(command("QUIT"), "OK")
 
+    def test_stop_all_ends_every_application_before_the_files_go(self):
+        self.traced_app(uses="", optional="show")
+        launcher = [str(BUILD / "launcher-host"), "--stop-all"]
+        env = dict(os.environ, NBT_TEST_MANAGER_ROOT=str(self.root))
+
+        def stop_all():
+            return subprocess.run(launcher, env=env, stdout=subprocess.PIPE, text=True, timeout=20)
+
+        self.assertEqual((stop_all().stdout, stop_all().returncode), ("STOP_ALL OK\n", 0))
+        daemon, command = self.worker()
+        self.assertEqual(command("START test"), "OK screen")
+        self.wait_for(lambda: show_holder(self.host_lock))
+        application = lock_holder(self.lease)
+        os.kill(lock_holder(self.host_lock), signal.SIGUSR2)  # aside: paused
+        time.sleep(0.4)
+        done = stop_all()
+        self.assertEqual((done.stdout, done.returncode), ("STOP_ALL OK\n", 0))
+        self.assertFalse(lock_holder(self.host_lock) or Path(f"/proc/{application}").exists())
+        self.assertEqual(command("QUIT"), "OK")
+
     def test_show_is_withdrawn_before_slow_child_shutdown(self):
         self.traced_app(uses="show,status", ignore_stop=True)
         _, command = self.worker()

@@ -2,6 +2,7 @@
 #ifndef NBT_LAUNCHER_DOOR_HPP
 #define NBT_LAUNCHER_DOOR_HPP
 #include "nbt/fs.h"
+#include <stdio.h>
 namespace nbt {
 namespace launcher {
 /* Boot-time jobs the iDrive plugin starts, each with the known-good worker
@@ -20,6 +21,10 @@ int runShortcut(nbt_fs *fs, unsigned slot);
  * closed (gui::kReturnAppPath names it): that application's host is asked to
  * show it again, as an App shortcut does. No worker, no lock. */
 int returnApp(nbt_fs *fs);
+/* --stop-all: applications, their services, an open manager and the door are
+ * asked to end; returns once none runs (STOP_ALL OK), at most 12 s. The
+ * installer's removal runs it before it takes the files away. */
+int stopAll(nbt_fs *fs, FILE *out);
 } // namespace launcher
 } // namespace nbt
 #endif

@@ -114,6 +114,7 @@ private:
      * (nbt/gui/app_return.hpp). */
     void pauseShownApp(bool toReturn = false);
     void pauseStartingApp(); // the GUI closes while it starts one
+    void leaveAppOnMenu();   // iDrive did not take the screen for a MENU
     int servicePanel(bool &shouldExit);
     int stepWorkerAndUi();
     int sendReadyHeartbeat();
@@ -145,6 +146,7 @@ private:
     core::UniqueFd touchApp_;
     char touchTarget_[64];    // the application handed the panel, "" when none
     uint64_t touchConnectMs_; // when its touch channel is tried next
+    uint64_t menuMs_ = 0;     // a MENU over an application, iDrive's answer awaited
     uint64_t touchSinceMs_;   // when the panel was handed to it
     uint32_t touchSequence_;
     bool touchResetPending_;

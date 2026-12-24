@@ -19,7 +19,10 @@ namespace gui {
  * welcome screen or one of its popups is on top, and each attempt broke on
  * another detail in the car. The entry's opening still holds iDrive
  * (hmi_hold.hpp); a phone's never needs to. An entry's opening that iDrive
- * never answered (HmiHold::unanswered) shows this way too.
+ * never answered (HmiHold::unanswered) shows this way too. On NBT and
+ * EntryNav2, where no shim keeps the keys from iDrive, a phone's opening holds
+ * iDrive as the entry's does and comes here only unanswered
+ * (plugin/phone_runtime.hpp, kKeysReachIdrive).
  *
  * Without that hold iDrive does not tell the manager when it needs its
  * screen; the plugin watches instead: a camera view, reverse gear or park
