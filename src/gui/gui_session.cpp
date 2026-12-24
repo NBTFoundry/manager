@@ -209,7 +209,11 @@ int GuiSession::stepWorkerAndUi() {
         theme_.refresh(nowMs_);
     }
     if (gamepad_.takeHandover()) {
-        handOver();
+        if (ui_.wantsExit()) { // closed in this very step: paused as one that starts
+            ui_.handover = 1;  // (pauseStartingApp)
+        } else {
+            handOver();
+        }
     }
     ui_.logChanges();
     if (!ui_.view(view_).ok()) {

@@ -489,14 +489,8 @@ class LayerManagerTests(unittest.TestCase):
         self.wait_for(finger, timeout=2)
         self.assertEqual(self.process.wait(timeout=10), 0)
 
-    def app_aside(self, running):
-        """iDrive takes the screen from "test", its host running or gone; the note
-        the plugin brings it back from."""
-        self.put_state(dict(self.state(), bound_after=1))
-        self.hold.start()
-        worker, env = self.app_env(2500)
-        note = Path(self.tmp.name) / "app-return"
-        env["NBT_TEST_APP_RETURN"] = str(note)
+    def fake_host(self):
+        """The host of "test", running: it says "paused" when asked to pause it."""
         for private in ("state", "state/test"):
             (self.root / private).mkdir(mode=0o700)
         lock = self.root / "state/test/host.lock"
@@ -511,6 +505,17 @@ class LayerManagerTests(unittest.TestCase):
         self.addCleanup(host.wait)
         self.addCleanup(host.kill)
         self.assertEqual(host.stdout.readline(), "running\n")
+        return host
+
+    def app_aside(self, running):
+        """iDrive takes the screen from "test", its host running or gone; the note
+        the plugin brings it back from."""
+        self.put_state(dict(self.state(), bound_after=1))
+        self.hold.start()
+        worker, env = self.app_env(2500)
+        note = Path(self.tmp.name) / "app-return"
+        env["NBT_TEST_APP_RETURN"] = str(note)
+        host = self.fake_host()
         self.start(worker, env)
         self.wait_for(lambda: "surface 1291: on the panel" in self.debug.read_text())
         if not running:  # BACK ended it; the manager has not heard yet
@@ -532,6 +537,36 @@ class LayerManagerTests(unittest.TestCase):
         application ended: the next camera or call brought it back, started anew."""
         self.assertEqual(self.app_aside(running=False), "")
         self.assertNotIn("test paused", self.debug.read_text())
+
+    def test_app_is_paused_when_menu_comes_as_it_gets_the_panel(self):
+        """EntryNav2 in the simulator, 0.55.3 and older: MENU reached the manager in the
+        very step that handed the panel to the application. The manager closed and the
+        application ran on, unseen."""
+        self.put_state(dict(self.state(), bound_after=1, windows=[1290]))
+        self.hold.start()
+        worker, env = self.app_env(1500)
+        script = Path(self.tmp.name) / "controller"
+        push = script.read_text()
+        script.unlink()
+        os.mkfifo(script)
+        # MENU comes from the worker, just after its answer to START: read with the panel's hand-over.
+        menu = struct.pack("<IIIHHBBHB3xII", 0, 2, 0, 0x100, 0x5000, 0xE5, 3, 0xC47, 0xC, 0, 7) + bytes([1] + [0] * 6)
+        reply = "        os.write(fd, reply)\n"
+        text = worker.read_text()
+        self.assertEqual((text.count("pending = b\"\"\n"), text.count(reply)), (1, 1))
+        text = text.replace("pending = b\"\"\n", f"pending = b\"\"\nkeys = os.open({str(script)!r}, os.O_RDWR)\n"
+                                                f"os.write(keys, {push.encode()!r})\n")
+        worker.write_text(text.replace(reply, reply + "        if line == b\"START test\":\n"
+                                                      "            __import__(\"time\").sleep(0.001)\n"
+                                                      f"            os.write(keys, {(menu.hex() + chr(10)).encode()!r})\n"
+                                                      "            os.close(keys)\n"))
+        host = self.fake_host()
+        self.start(worker, env)
+        self.assertEqual(self.process.wait(timeout=10), 0)
+        self.assertIn("exit (closed by the user)", self.debug.read_text())
+        self.assertIn("test paused: the manager closed as it started", self.debug.read_text())
+        self.assertNotIn("handing the panel to test", self.debug.read_text())
+        self.assertEqual(host.stdout.readline(), "paused\n")
 
     def test_closing_the_manager_does_not_start_an_app_that_had_ended(self):
         """The phone opened the manager over an application that was just gone: closed,
