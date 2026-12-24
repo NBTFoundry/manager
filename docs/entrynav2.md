@@ -28,6 +28,8 @@ Build macro: `NBT_ENTRYNAV2` (`linux.mk`), as `__X86__` names the NBT.
   Paths are then those of the other units.
 - `--bootstrap-manager` does the same at the installation and makes both folders: the
   installer only makes `/` writable before and read-only after.
+- While iDrive runs the plugin just replaced, Linux refuses read-only (`/ is busy`): the
+  system is read-only again from the restart that loads the new one.
 - The applications' files folders are in `/var/local/data/nbt-files`, where nothing can run.
 - The folder must be root's own, writable by root alone; otherwise the plugin mounts nothing.
 

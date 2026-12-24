@@ -10,6 +10,7 @@
 #include "nbt/launcher/plugin_installer.hpp"
 #include "nbt/launcher/slot_fs.hpp"
 #include "nbt/launcher/slot_verifier.hpp"
+#include "nbt/log.h"
 #include "nbt/manager_settings.h"
 #include "nbt/manager_store.h"
 #include "nbt/platform/unit.hpp"
@@ -106,6 +107,22 @@ int refreshPlugin(const char *hmiRoot, int releaseFd, int keyFd, const char *com
     return 0;
 }
 
+/* Linux refuses read-only while a deleted file is in use, and iDrive runs the plugin just
+ * replaced: the EntryNav2's system is read-only again from the restart that loads the new
+ * one, as its own start mounts it. */
+bool closesAtRestart(bool pluginChanged) {
+#ifdef NBT_ENTRYNAV2
+    if (pluginChanged) {
+        sync();
+        nbt_logf("setup: the system partition is read-only again after the restart");
+        return true;
+    }
+#else
+    (void)pluginChanged;
+#endif
+    return false;
+}
+
 /* The operation lock: free, or held by the launcher that started this worker. */
 int operationLock(nbt_fs *fs) {
     const int lock = nbt_fs_manager_operation_lock(fs);
@@ -149,7 +166,7 @@ int refreshLocked(nbt_fs *fs, const char *hmiRoot, nbt_remount_fn remount, bool 
                 bool pluginChanged = false;
                 result = refreshPlugin(hmiRoot, file, key, compat, release, files, pluginChanged,
                                        error, errorSize);
-                if (remount && remount(0) && !result) {
+                if (remount && remount(0) && !result && !closesAtRestart(pluginChanged)) {
                     result = fail(error, errorSize,
                                   "cannot make the iDrive plugin folder "
                                   "read-only again");

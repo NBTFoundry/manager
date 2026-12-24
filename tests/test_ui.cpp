@@ -2143,12 +2143,14 @@ static void test_shortcut_names_question(void) {
     starting.setupDue = 1;
     snprintf(starting.launching, sizeof(starting.launching), "demo");
     now += nbt::gui::kPollMs;
-    exchange(&starting, "SETUP", "SETUP\tcurrent\tnames");
+    CHECK(starting.nextRequest(now, request) == 1 && !strcmp(request.command, "SETUP"));
+    CHECK(starting.reply("SETUP\tcurrent\tnames", now) == 0);
     CHECK(starting.screen == nbt::gui::Apps && starting.renameDue);
     now += nbt::gui::kPollMs;
     CHECK(starting.nextRequest(now, request) == 1 && starting.screen == nbt::gui::Apps);
     CHECK(starting.reply("RUNNING\t0", now) == 0);
     starting.launching[0] = 0;
+    starting.queued = nbt::gui::R_NONE; /* a request of its own */
     now += nbt::gui::kPollMs;
     CHECK(starting.nextRequest(now, request) == 0 && starting.screen == nbt::gui::RestartIdrive);
     /* Nothing to write (the names were already in): the restart chosen all the same. */
