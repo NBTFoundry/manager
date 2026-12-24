@@ -33,9 +33,10 @@ size_t frameSize(const uint8_t *header) {
 
 /* Opens our own FIFO, nothing else left at that path. */
 core::UniqueFd openFifo(const char *path, int mode) {
-    core::UniqueFd fd(::open(path, mode | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC));
+    core::UniqueFd fd(::open(path, mode | O_NONBLOCK));
     struct stat st;
-    if (fd.valid() && (fstat(fd.get(), &st) || !S_ISFIFO(st.st_mode) || st.st_uid != geteuid())) {
+    if (fd.valid() && (fcntl(fd.get(), F_SETFD, FD_CLOEXEC) == -1 || fstat(fd.get(), &st) ||
+                       !S_ISFIFO(st.st_mode) || st.st_uid != geteuid())) {
         fd.reset();
     }
     return fd;

@@ -98,6 +98,7 @@ if [ "$SOCKETS" = 0 ]; then
     say "probe: skipped, no local sockets in this VM"
     say "open: skipped, no local sockets in this VM"
 else
+    vm-manager-probe-qnx $M @touch || fail "touch"
     vm-manager-probe-qnx $M || fail "probe"
     $L --open >/dev/null 2>&1 &
     OPEN=$!

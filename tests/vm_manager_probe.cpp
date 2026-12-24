@@ -10,18 +10,26 @@
  * car's screen would make them: "@pair" says yes to the phone that asks to be paired,
  * "@approve" to the installation of what it sent,
  * "@until <text>|<request>" repeats a request until its answer holds the text,
- * "@wait <seconds>" (docs/entrynav2.md). */
+ * "@wait <seconds>" (docs/entrynav2.md).
+ * "@touch" alone: the touch samples' way to an application (touch_channel.hpp)
+ * on the unit's filesystem and network stack, no worker started. */
 #include "nbt/fs.h"
 #include "nbt/gui/worker_client.hpp"
 #include "nbt/launcher/manager_worker.hpp"
 #include "nbt/launcher/slot_select.hpp"
 #include "nbt/launcher/slot_store.hpp"
+#include "nbt/process/touch_channel.hpp"
 #include "nbt/storage/managed_root.hpp"
 #include "nbt/util.h"
 
+#include <errno.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 namespace {
@@ -104,6 +112,86 @@ bool step(nbt::gui::WorkerClient &client, char *command, char *reply, size_t siz
     return ask(client, command, reply, size) && strncmp(reply, "ERR", 3);
 }
 
+/* `count` samples written at once, numbered from `first`: each must come as a
+ * datagram of its own. */
+bool samples(int writer, int app, uint32_t first, unsigned count) {
+    uint8_t bytes[4 * nbt::touch::kMaxBytes];
+    size_t used = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        nbt::touch::Frame frame = nbt::touch::Frame();
+        frame.sequence = first + i;
+        frame.width = 1440;
+        frame.height = 540;
+        frame.count = static_cast<uint8_t>(i % 2);
+        frame.contacts[0] = nbt::touch::Contact{0, nbt::touch::Down, 100, 200};
+        used += nbt::touch::encode(frame, bytes + used);
+    }
+    if (!nbt::process::sendTouch(writer, bytes, used)) {
+        return false;
+    }
+    for (unsigned i = 0, waited = 0; i < count && waited < 200;) {
+        nbt::touch::Frame frame;
+        const ssize_t got = recv(app, bytes, sizeof(bytes), MSG_DONTWAIT);
+        if (got < 0) {
+            usleep(10000);
+            ++waited;
+        } else if (!nbt::touch::decode(bytes, static_cast<size_t>(got), frame) ||
+                   frame.sequence != first + i++) {
+            return false;
+        } else if (i == count) {
+            return true;
+        }
+    }
+    return false;
+}
+
+const char *touchFault(const char *root) {
+    using nbt::process::connectTouch;
+    const char *const app = "touchprobe";
+    char folder[200], fifo[220];
+    struct stat st;
+    snprintf(folder, sizeof(folder), "%s/state/%s", root, app);
+    snprintf(fifo, sizeof(fifo), "%s/touch", folder);
+    signal(SIGPIPE, SIG_IGN);
+    if (mkdir(folder, 0700)) {
+        return "state folder";
+    }
+    for (unsigned round = 0; round < 3; ++round) {
+        nbt::process::TouchChannel channel;
+        if (connectTouch(root, app).valid()) {
+            return "a writer without a host";
+        }
+        if (!channel.open(root, app)) {
+            return "open";
+        }
+        nbt::core::UniqueFd received(dup(channel.fd()));
+        channel.spawned(true);
+        nbt::core::UniqueFd first = connectTouch(root, app);
+        if (!first.valid() || !samples(first.get(), received.get(), 1, 4)) {
+            return "first writer";
+        }
+        first.reset();
+        const clock_t before = clock();
+        sleep(1);
+        if (clock() - before > CLOCKS_PER_SEC / 4) {
+            return "busy without a writer";
+        }
+        nbt::core::UniqueFd second = connectTouch(root, app);
+        if (!second.valid() || !samples(second.get(), received.get(), 5, 3)) {
+            return "second writer";
+        }
+        channel.close();
+        const uint8_t byte = 0;
+        if (nbt::process::sendTouch(second.get(), &byte, 1) || errno != EPIPE) {
+            return "a writer outlives its host";
+        }
+        if (!lstat(fifo, &st)) {
+            return "FIFO left behind";
+        }
+    }
+    return rmdir(folder) ? "folder" : NULL;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -111,6 +199,11 @@ int main(int argc, char **argv) {
     nbt_fs fs;
     char error[160];
     setvbuf(stdout, NULL, _IOLBF, 0); // the test follows what it prints
+    if (argc == 3 && !strcmp(argv[2], "@touch")) {
+        const char *fault = touchFault(path);
+        printf("vm-manager-probe: touch %s%s\n", fault ? "FAIL " : "ok", fault ? fault : "");
+        return fault ? 1 : 0;
+    }
     if (nbt_child_reaping_init() || nbt_fs_init(&fs, path, error, sizeof(error))) {
         printf("vm-manager-probe: FAIL manager root %s\n", path);
         return 1;

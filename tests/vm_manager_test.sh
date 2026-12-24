@@ -60,6 +60,7 @@ if [ "$QNX_CPU" = x86 ]; then
     SOCKETS=1 VM=
     set -- -x "vm-manager-probe: slot 0 verified, sequence $SEQUENCE, release $SHA256\$" \
         -x 'vm-manager-probe: STATUS -> STATUS 0 ' -x 'vm-manager-probe: LIST -> APPS 0$' \
+        -x 'vm-manager-probe: touch ok' \
         -x 'vm-manager-probe: worker exited with status 0' -x 'vm-manager-probe: PASS' \
         -x 'vm-manager: open: ended 0 after 1[5-9] s$' \
         -x 'vm-manager: log: .* launcher\[[0-9]+\] GUI started' \
