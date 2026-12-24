@@ -29,8 +29,7 @@ const char *connectionValue(const UiController &ui) {
 }
 bool pairUsbShown(const UiController &ui) {
     const char *mode = connectionValue(ui);
-    return platform::unit().usbPhones &&
-           (!mode || !strcmp(mode, "auto") || !strcmp(mode, "usb"));
+    return platform::unit().usbPhones && (!mode || !strcmp(mode, "auto") || !strcmp(mode, "usb"));
 }
 bool pairWifiShown(const UiController &ui) {
     const char *mode = connectionValue(ui);

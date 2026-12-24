@@ -190,10 +190,8 @@ core::Status Worker::bindUpload() {
     return core::Status();
 }
 
-// A package for an application not installed here: a new application, checked
-// against the apps key and its own compatibility id (on the job's thread,
-// verified()), installed from scratch once approved (installNew). Its upload
-// stays the session's.
+// A new app keeps its session upload through verification against the apps
+// key and compatibility ID, then installNew installs it after approval.
 core::Status Worker::bindNewApp(const char *app) {
     core::Result<core::UniqueFd> upload =
         root_.open(NBT_FS_SESSION_UPLOAD, "manager", NULL, NBT_FS_READ);
