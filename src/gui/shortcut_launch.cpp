@@ -53,6 +53,9 @@ bool shortcutLaunchView(const UiController &ui, UiView &v) {
 
 void shortcutStartPoll(UiController &ui, uint64_t nowMs, const char *path) {
     static uint64_t nextMs = 0;
+    if (ui.wantsExit()) {
+        return; // closing: what it started now would run unseen
+    }
     if (ui.launching[0]) {
         ui.launchMs = nowMs;
         if ((ui.screen != Loading && ui.screen != Apps) ||

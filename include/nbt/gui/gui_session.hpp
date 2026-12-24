@@ -113,6 +113,7 @@ private:
     /* `toReturn`: iDrive took the screen; the plugin brings it back
      * (nbt/gui/app_return.hpp). */
     void pauseShownApp(bool toReturn = false);
+    void pauseStartingApp(); // the GUI closes while it starts one
     int servicePanel(bool &shouldExit);
     int stepWorkerAndUi();
     int sendReadyHeartbeat();

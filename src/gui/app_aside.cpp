@@ -5,6 +5,7 @@
  * (nbt/process/app_pause.hpp). The plugin brings it back once what took the
  * screen has passed (nbt/gui/app_return.hpp): the GUI names it there. */
 #include "nbt/app_host.h"
+#include "nbt/core/system.hpp"
 #include "nbt/display/layer_manager.hpp"
 #include "nbt/fs.h"
 #include "nbt/gui/app_return.hpp"
@@ -16,9 +17,16 @@
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 namespace nbt {
 namespace gui {
+namespace {
+
+// The worker answers START within a fraction of a second.
+const uint64_t kStartingMs = 1500;
+
+} // namespace
 
 void GuiSession::pauseShownApp(bool toReturn) {
     if (!panel_.active(display::kAppSurface) || !ui_.target[0]) {
@@ -46,6 +54,42 @@ void GuiSession::pauseShownApp(bool toReturn) {
     snprintf(record.app, sizeof(record.app), "%s", ui_.target);
     if (!shortcutRecordWrite(appReturnPath(), record)) {
         nbt_logf("cannot note %s to come back (errno %d)", ui_.target, errno);
+    }
+}
+
+/* MENU (or iDrive) closed the manager between its START and the application's
+ * place on the panel: nobody would see it, nor pause it. Its host is asked to,
+ * as above; one that still starts is paused once it is ready. */
+void GuiSession::pauseStartingApp() {
+    nbt_fs fs;
+    char error[128];
+    if ((ui_.outstanding != R_START && !ui_.handover) || !config_.root ||
+        nbt_fs_init(&fs, config_.root, error, sizeof(error))) {
+        return;
+    }
+    const core::Result<uint64_t> start = core::monotonicMs();
+    const struct timespec step = {0, 10 * 1000000L};
+    for (;;) {
+        beatWhileWaiting(this);
+        if (ui_.outstanding == R_START) {
+            ui_.pump(channel_); // only its answer: one request at a time
+        }
+        if (ui_.outstanding != R_START) {
+            if (!ui_.handover) {
+                return; // refused, or it runs without the panel
+            }
+            if (nbt_app_host_pid(&fs, ui_.target) > 0 &&
+                !nbt_app_host_signal(&fs, ui_.target, SIGUSR2)) {
+                nbt_logf("%s paused: the manager closed as it started", ui_.target);
+                return;
+            }
+        }
+        const core::Result<uint64_t> now = core::monotonicMs();
+        if (!start.get() || !now.get() || now.value() - start.value() >= kStartingMs) {
+            nbt_logf("%s may run unseen: not paused (errno %d)", ui_.target, errno);
+            return;
+        }
+        (void)nanosleep(&step, NULL);
     }
 }
 

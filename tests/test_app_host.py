@@ -823,6 +823,33 @@ while not stopping:
         self.wait_for(lambda: command("RUNNING") == "RUNNING\t0")
         self.assertEqual(command("QUIT"), "OK")
 
+    def test_a_pause_asked_while_it_starts_waits_for_readiness(self):
+        def state():
+            return Path(f"/proc/{lock_holder(self.lease)}/stat").read_text().rsplit(")", 1)[1].split()[0]
+
+        self.traced_app(uses="", optional="show", ready_delay=1)
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK screen")
+        self.wait_for(lambda: app_holder(self.lease))
+        os.kill(lock_holder(self.host_lock), signal.SIGUSR2)  # the manager closed meanwhile
+        self.wait_for(lambda: show_holder(self.host_lock))
+        self.wait_for(lambda: state() == "T")
+        self.assertEqual(command("START test"), "OK screen")
+        self.wait_for(lambda: "show" in self.events())
+        self.assertNotEqual(state(), "T")
+        # The last asked for counts: a show, then iDrive before the host took it.
+        host = lock_holder(self.host_lock)
+        os.kill(host, signal.SIGSTOP)
+        os.kill(host, signal.SIGUSR1)
+        os.kill(host, signal.SIGUSR2)
+        os.kill(host, signal.SIGCONT)
+        self.wait_for(lambda: state() == "T")
+        time.sleep(0.5)
+        self.assertEqual((state(), self.events().count("show")), ("T", 1))
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: command("RUNNING") == "RUNNING\t0")
+        self.assertEqual(command("QUIT"), "OK")
+
     def test_show_is_withdrawn_before_slow_child_shutdown(self):
         self.traced_app(uses="show,status", ignore_stop=True)
         _, command = self.worker()

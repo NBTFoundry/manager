@@ -286,6 +286,9 @@ int UiController::nextRequest(uint64_t nowMs, Request &request) {
             pairingLeftS = static_cast<unsigned>((pairingDeadlineMs - nowMs + 999u) / 1000u);
         }
     }
+    if (exitRequested && queued == R_START) {
+        queued = 0; // closing: what it started now would run unseen
+    }
     int kind = queued;
     if (!kind) {
         if (exitRequested || nowMs < nextPollMs) {

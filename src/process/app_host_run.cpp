@@ -161,7 +161,8 @@ int AppHostSupervisor::superviseLoop() {
             !advertiseCapability(canStatus_, 3, statusAdvertised_)) {
             return 1;
         }
-        const bool pauseNow = takePause() && !service_;
+        // Asked while it still starts (MENU pressed meanwhile): paused once ready.
+        const bool pauseNow = !service_ && child_.ready && takePause();
         const int step =
             pause_.service(app_, child_, channels_, output_.log(), now, pauseNow, showPending());
         if (step) {

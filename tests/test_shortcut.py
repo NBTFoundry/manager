@@ -90,6 +90,21 @@ class ShortcutTests(unittest.TestCase):
         self.assertEqual(command("QUIT"), "OK")
         self.assertEqual(daemon.wait(timeout=10), 0)
 
+    def test_an_application_of_the_managers_panel_comes_back_through_the_manager(self):
+        self.traced_app(uses="", optional="show")
+        daemon, command = self.worker()
+        self.assertEqual(command("SET manager shortcut1 test"), "OK")
+        self.assertEqual(command("START test"), "OK screen")
+        self.wait_for(lambda: hosts.show_holder(self.host_lock))
+        # iDrive took the screen: asked back alone, it would run behind it.
+        self.assertEqual(self.press(1).returncode, 0)
+        self.assertEqual(self.answer(), "start test")
+        self.assertNotIn("show", self.events())
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: command("RUNNING") == "RUNNING\t0")
+        self.assertEqual(command("QUIT"), "OK")
+        self.assertEqual(daemon.wait(timeout=10), 0)
+
     def test_a_press_while_the_manager_is_open_goes_to_its_worker(self):
         handover = Path(self.tmp.name) / "shortcut-pending"
         with mock.patch.dict(os.environ, {"NBT_TEST_SHORTCUT_HANDOVER": str(handover),

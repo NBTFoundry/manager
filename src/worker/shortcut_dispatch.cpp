@@ -34,11 +34,15 @@ int shortcutDispatch(nbt_fs *fs, unsigned slot) {
     record.word = gui::ShortcutOpen;
     if (app[0] && nbt_fs_exists(fs, NBT_FS_PROFILE, app, NULL) == 1) {
         const pid_t host = nbt_app_host_pid(fs, app);
-        if (host > 0 && nbt_app_host_show(fs, app) == 0) {
+        // One on the manager's panel is only seen through the manager, which
+        // starts it again (the worker shows a running one); one that holds
+        // iDrive itself comes back when asked.
+        const bool panel = host > 0 && nbt_app_surface_owner(fs) == host;
+        if (host > 0 && !panel && nbt_app_host_show(fs, app) == 0) {
             nbt_logf("shortcut %u: %s asked to come back", slot, app);
             return 0;
         }
-        if (!host) { // the manager opens and starts it
+        if (!host || panel) { // the manager opens and starts it
             record.word = gui::ShortcutStart;
             memcpy(record.app, app, strlen(app) + 1);
         }

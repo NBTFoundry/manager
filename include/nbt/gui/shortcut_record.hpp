@@ -8,10 +8,11 @@
  * often stored on a favourite button, for the application chosen on its
  * settings page (manager/shortcut, SET manager shortcut). The plugin starts
  * `nbt-manager-launcher --shortcut`; its worker brings a running application
- * back (show) and writes nothing, or writes one line here for what needs the
- * manager window: "<ms> open" (no application chosen, or one that cannot come
- * back by itself) or "<ms> start <app>" (not running: the manager opens and
- * starts it, as if chosen in its list). The plugin then opens the manager; the
+ * that holds iDrive itself back (show) and writes nothing, or writes one line
+ * here for what needs the manager window: "<ms> open" (no application chosen,
+ * or one that cannot come back by itself) or "<ms> start <app>" (not running,
+ * or shown on the manager's panel: the manager opens and starts it, as if
+ * chosen in its list). The plugin then opens the manager; the
  * GUI starts <app> once and writes "<ms> taken". <ms> is CLOCK_MONOTONIC. A
  * private record of this user (phone_wake.hpp), plugin-safe (no heap, no STL). */
 namespace nbt {

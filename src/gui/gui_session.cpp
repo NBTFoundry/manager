@@ -300,6 +300,9 @@ int GuiSession::run(int inputFd, const volatile sig_atomic_t &stopping) {
             return failRun("run.wait");
         }
     }
+    if (!stopping) {
+        pauseStartingApp();
+    }
     exitReason_ = stopping ? "signal" : (ui_.wantsExit() ? "closed by the user" : exitReason_);
     return finishRun(0);
 }
