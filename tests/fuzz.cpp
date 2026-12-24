@@ -1440,10 +1440,30 @@ void runOne(Target target, const std::vector<uint8_t> &input, FILE *scratch,
             abort();
         }
         const nbt_capture_table_result found =
-            nbt_capture_table_hide(table.empty() ? NULL : &table[0], table.size(), conn, 1);
+            nbt_capture_table_hide(table.empty() ? NULL : &table[0], table.size(), conn, 0, 1);
         if (found == NBT_CAPTURE_TABLE_REWRITTEN &&
-            nbt_capture_table_hide(&table[0], table.size(), conn, 1) != NBT_CAPTURE_TABLE_NONE) {
+            nbt_capture_table_hide(&table[0], table.size(), conn, 0, 1) != NBT_CAPTURE_TABLE_NONE) {
             abort();
+        }
+        // What iDrive is told of it, then of it again: the text names the
+        // hidden connection only where iDrive knew it.
+        nbt_capture_told told;
+        memset(&told, 0, sizeof(told));
+        uint16_t instead = 0;
+        for (size_t at = 0; at + 1 < input.size() && at < 64; at += 2) {
+            nbt_capture_table some;
+            memset(&some, 0, sizeof(some));
+            some.known = 1;
+            some.count = input[at] % (NBT_CAPTURE_TABLE_ROWS_MAX + 1);
+            for (uint32_t r = 0; r < some.count; ++r) {
+                some.rows[r] = input[(at + 1 + r) % input.size()];
+            }
+            const uint16_t hidden = input[at + 1] & 1 ? static_cast<uint16_t>(input[0]) : 0;
+            (void)nbt_capture_table_tell(&some, hidden, &told, &instead);
+            if (told.shown.count > NBT_CAPTURE_TABLE_ROWS_MAX ||
+                told.taken_count > NBT_CAPTURE_TABLE_ROWS_MAX) {
+                abort();
+            }
         }
         int32_t pid = 0;
         uint16_t noted = 0;

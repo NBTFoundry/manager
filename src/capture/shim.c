@@ -262,12 +262,14 @@ static int evaluate_call(const nbt_dsi_c_stream *stream, uint64_t now_ms, nbt_ca
 /* ConnectionMaster's connection table on its way to iDrive: published as it
  * is (for the connection's holder), then, while the process that noted an
  * audio connection lives, without it (iDrive would switch to that source's
- * own screen). 1: hold the message. */
+ * own screen), the driver's source it replaced named in its row. 1: hold the
+ * message. */
 static int hide_route(nbt_dsi_c_stream *stream, const nbt_capture_packet *pre) {
-    static nbt_capture_table published, shown;
+    static nbt_capture_table published;
+    static nbt_capture_told told;
     nbt_capture_table table;
     int32_t pid = 0;
-    uint16_t conn = 0;
+    uint16_t conn = 0, instead = 0;
     nbt_capture_table_result found;
     int whole, held = 0;
     /* nbt_capture_inspect_stream found a message: the stream's fields are sane. */
@@ -288,7 +290,7 @@ static int hide_route(nbt_dsi_c_stream *stream, const nbt_capture_packet *pre) {
     }
     if (whole) { /* what iDrive is told: never that the driver's source left for ours */
         pthread_mutex_lock(&g_state_lock);
-        held = nbt_capture_table_shown(&table, NBT_CAPTURE_OBSERVER ? 0 : conn, &shown);
+        held = nbt_capture_table_tell(&table, NBT_CAPTURE_OBSERVER ? 0 : conn, &told, &instead);
         if (held) {
             nbt_shim_diag_record(NBT_CAPTURE_DIAG_ROUTE_HIDDEN, pre->fblock, pre->fkt, pre->inst,
                                  pre->op, nbt_shim_monotonic_ms(), 0, 0, 3);
@@ -301,7 +303,7 @@ static int hide_route(nbt_dsi_c_stream *stream, const nbt_capture_packet *pre) {
     if (!conn) {
         return 0;
     }
-    found = nbt_capture_table_hide(bytes, length, conn, NBT_CAPTURE_OBSERVER ? 0 : 1);
+    found = nbt_capture_table_hide(bytes, length, conn, instead, NBT_CAPTURE_OBSERVER ? 0 : 1);
     if (found == NBT_CAPTURE_TABLE_NONE) {
         return 0;
     }

@@ -164,11 +164,19 @@ holds iDrive itself (`hold`; `src/process/bridge_environment.cpp`):
   holder builds that one again at the end. Told of either, iDrive counts a
   new entertainment source and switches to its screen (car, 0.31.2: the
   manager closed half a second after `0xc7 ... built again`, each time a
-  game's sound ended). While the note holds, a whole table that only lost
-  rows iDrive was told of is held back (`nbt_capture_table_shown`), so iDrive
-  reads the driver's source as playing throughout; a table with a new row
-  (the driver chose another source) is forwarded. The holder keeps its note
-  until the table shows the source built again.
+  game's sound ended). While the note holds, iDrive keeps reading the
+  driver's source as playing (`nbt_capture_table_tell`): a table in which it
+  only left for the noted connection is held back, and in any other the noted
+  row names the driver's source. The driver's choice of another source is
+  forwarded. The holder keeps its note until the table shows the source built
+  again.
+- **Guidance and calls come and go.** A navigation prompt (`0x58`), a call, an
+  announcement (`nbt_capture_conn_interrupts`) is heard over the music and
+  never takes its place: iDrive reads each begin and each end. Until 0.55.1 the
+  end was held back like the driver's source: iDrive read the first prompt as
+  speaking for as long as Android Auto played, and saw no later one begin
+  (user, 24 Dec: the volume cannot be set during Waze's guidance). The capture
+  self test plays that sequence through the shim.
 - **The table as it is.** Each whole table that differs from the last is
   written, hidden rows included, to `/dev/shmem/nbt-audio-table`:
   `NBTTABLE1[ <connection, hex>]...` and the line's end (one write, then the
@@ -181,7 +189,8 @@ holds iDrive itself (`hold`; `src/process/bridge_environment.cpp`):
   while no note names it.
 - The diagnostic ring records each one (`audio connection hidden`, detail 1
   rewritten, 2 held, 3 a whole table held); the observer build records and changes nothing.
-- Android Auto's daemon builds its connection itself and writes no note.
+- Android Auto plays through the mixer, so its sound is noted like any
+  application's.
 
 ## A key for iDrive
 

@@ -17,6 +17,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <vector>
 
 #define CHECK(cond)                                                                                \
     do {                                                                                           \
@@ -323,31 +324,31 @@ static int test_route_note_and_table(void) {
     unsigned char before[160];
     memcpy(before, buf, len);
     /* Reported only, not a byte changed (the observer build). */
-    CHECK(nbt_capture_table_hide(buf, len, 0x1d0, 0) == NBT_CAPTURE_TABLE_REWRITTEN &&
+    CHECK(nbt_capture_table_hide(buf, len, 0x1d0, 0, 0) == NBT_CAPTURE_TABLE_REWRITTEN &&
           !memcmp(buf, before, len));
-    CHECK(nbt_capture_table_hide(buf, len, 0x1d0, 1) == NBT_CAPTURE_TABLE_REWRITTEN);
+    CHECK(nbt_capture_table_hide(buf, len, 0x1d0, 0, 1) == NBT_CAPTURE_TABLE_REWRITTEN);
     const unsigned char one[] = {0, 0, 0x01, 0xC1, 0x00, 0, 0, 0};
     CHECK(buf[16 + 28] == 5 && !memcmp(buf + 48, one, 8) && !memcmp(buf, before, 16 + 28));
     /* Now as iDrive knew it before: nothing left to take out. */
-    CHECK(nbt_capture_table_hide(buf, len, 0x1d0, 1) == NBT_CAPTURE_TABLE_NONE);
+    CHECK(nbt_capture_table_hide(buf, len, 0x1d0, 0, 1) == NBT_CAPTURE_TABLE_NONE);
     /* Rows on both sides stay in order; a table of that connection alone is empty. */
     const unsigned char three[] = {0,    0,    0x01, 0xD0, 0x00, 0x00, 0x05,
                                    0x01, 0x01, 0xD0, 0x02, 0x01, 0xC1, 0x00};
     len = build_dsi_most(buf, 0x80000001u, 0, 2, 1, 0x03, 0x00, 0x0C03, 0x0C, three, 14);
-    CHECK(nbt_capture_table_hide(buf, len, 0x1d0, 1) == NBT_CAPTURE_TABLE_REWRITTEN);
+    CHECK(nbt_capture_table_hide(buf, len, 0x1d0, 0, 1) == NBT_CAPTURE_TABLE_REWRITTEN);
     const unsigned char two[] = {0, 0, 0x00, 0x05, 0x01, 0x01, 0xC1, 0x00, 0, 0, 0, 0, 0, 0};
     CHECK(buf[16 + 28] == 8 && !memcmp(buf + 48, two, 14));
     const unsigned char alone[] = {0, 0, 0x01, 0xD0, 0x00};
     len = build_dsi_most(buf, 0x80000001u, 0, 2, 1, 0x03, 0x00, 0x0C03, 0x0C, alone, 5);
-    CHECK(nbt_capture_table_hide(buf, len, 0x1d0, 1) == NBT_CAPTURE_TABLE_REWRITTEN &&
+    CHECK(nbt_capture_table_hide(buf, len, 0x1d0, 0, 1) == NBT_CAPTURE_TABLE_REWRITTEN &&
           buf[16 + 28] == 2);
     /* A row sent alone (position 2): held when it is that connection's. */
     const unsigned char row[] = {2, 0, 0x01, 0xD0, 0x00};
     len = build_dsi_most(buf, 0x80000001u, 0, 2, 1, 0x03, 0x00, 0x0C03, 0x0C, row, 5);
     memcpy(before, buf, len);
-    CHECK(nbt_capture_table_hide(buf, len, 0x1d0, 1) == NBT_CAPTURE_TABLE_ROW &&
+    CHECK(nbt_capture_table_hide(buf, len, 0x1d0, 0, 1) == NBT_CAPTURE_TABLE_ROW &&
           !memcmp(buf, before, len));
-    CHECK(nbt_capture_table_hide(buf, len, 0x1c1, 1) == NBT_CAPTURE_TABLE_NONE);
+    CHECK(nbt_capture_table_hide(buf, len, 0x1c1, 0, 1) == NBT_CAPTURE_TABLE_NONE);
     /* Everything else goes by untouched: another function, operation, FBlock or
      * client message, a length that is no table, more rows than iDrive reads,
      * a length beyond the stream. */
@@ -366,7 +367,7 @@ static int test_route_note_and_table(void) {
         len = build_dsi_most(buf, other[i].hdr2, 0, 2, other[i].vval, other[i].fblock, 0x00,
                              other[i].fkt, other[i].op, both, other[i].data_len);
         memcpy(before, buf, len);
-        CHECK(nbt_capture_table_hide(buf, len, 0x1d0, 1) == NBT_CAPTURE_TABLE_NONE &&
+        CHECK(nbt_capture_table_hide(buf, len, 0x1d0, 0, 1) == NBT_CAPTURE_TABLE_NONE &&
               !memcmp(buf, before, len));
     }
     unsigned char many[2 + 21 * 3];
@@ -376,64 +377,164 @@ static int test_route_note_and_table(void) {
         many[3 + 3 * r] = 0xD0;
     }
     len = build_dsi_most(buf, 0x80000001u, 0, 2, 1, 0x03, 0x00, 0x0C03, 0x0C, many, sizeof(many));
-    CHECK(nbt_capture_table_hide(buf, len, 0x1d0, 1) == NBT_CAPTURE_TABLE_NONE);
+    CHECK(nbt_capture_table_hide(buf, len, 0x1d0, 0, 1) == NBT_CAPTURE_TABLE_NONE);
     len = build_dsi_most(buf, 0x80000001u, 0, 2, 1, 0x03, 0x00, 0x0C03, 0x0C, both, 8);
-    CHECK(nbt_capture_table_hide(buf, len - 1, 0x1d0, 1) == NBT_CAPTURE_TABLE_NONE &&
-          nbt_capture_table_hide(buf, 40, 0x1d0, 1) == NBT_CAPTURE_TABLE_NONE &&
-          nbt_capture_table_hide(NULL, len, 0x1d0, 1) == NBT_CAPTURE_TABLE_NONE &&
-          nbt_capture_table_hide(buf, len, 0, 1) == NBT_CAPTURE_TABLE_NONE);
+    CHECK(nbt_capture_table_hide(buf, len - 1, 0x1d0, 0, 1) == NBT_CAPTURE_TABLE_NONE &&
+          nbt_capture_table_hide(buf, 40, 0x1d0, 0, 1) == NBT_CAPTURE_TABLE_NONE &&
+          nbt_capture_table_hide(NULL, len, 0x1d0, 0, 1) == NBT_CAPTURE_TABLE_NONE &&
+          nbt_capture_table_hide(buf, len, 0, 0, 1) == NBT_CAPTURE_TABLE_NONE);
     return 0;
 }
 
-/* What iDrive is told while a connection is hidden: never that the driver's
- * source left for it, nor that it came back (car, 0.31.2). */
-static nbt_capture_table table_of(const uint16_t *rows, uint32_t count) {
-    nbt_capture_table t;
-    memset(&t, 0, sizeof(t));
-    t.known = 1;
-    t.count = count;
-    for (uint32_t i = 0; i < count; ++i) {
-        t.rows[i] = rows[i];
+/* The capture shim between the car's connection table and iDrive while the
+ * media connection 0x1d0 is hidden: each whole table as a DSI message, and the
+ * table iDrive then reads (kept from the last one when a message is held). */
+struct IdriveTable {
+    nbt_capture_told told;
+    std::vector<uint16_t> reads;
+    bool held;
+    IdriveTable() : held(false) {
+        memset(&told, 0, sizeof(told));
     }
-    return t;
+    void send(const std::vector<uint16_t> &rows, uint16_t conn) {
+        std::vector<unsigned char> payload(2, 0);
+        for (size_t i = 0; i < rows.size(); ++i) {
+            payload.push_back(static_cast<unsigned char>(rows[i] >> 8));
+            payload.push_back(static_cast<unsigned char>(rows[i]));
+            payload.push_back(0);
+        }
+        unsigned char buf[160];
+        const size_t len = build_dsi_most(buf, 0x80000001u, 0, 2, 1, 0x03, 0x00, 0x0C03, 0x0C,
+                                          &payload[0], static_cast<uint32_t>(payload.size()));
+        nbt_capture_table table;
+        memset(&table, 0, sizeof(table));
+        uint16_t instead = 0;
+        (void)nbt_capture_table_rows(buf, len, &table);
+        held = nbt_capture_table_tell(&table, conn, &told, &instead) != 0;
+        if (held) {
+            return;
+        }
+        (void)nbt_capture_table_hide(buf, len, conn, instead, 1);
+        reads.clear();
+        for (size_t at = 50; at + 3 <= 48u + buf[16 + 28]; at += 3) {
+            reads.push_back(static_cast<uint16_t>(buf[at] << 8 | buf[at + 1]));
+        }
+    }
+};
+typedef std::vector<uint16_t> Rows;
+static Rows rows_of(uint16_t a, uint16_t b = 0, uint16_t c = 0, uint16_t d = 0) {
+    const uint16_t all[] = {a, b, c, d};
+    Rows rows;
+    for (size_t i = 0; i < 4 && all[i]; ++i) {
+        rows.push_back(all[i]);
+    }
+    return rows;
 }
-static int test_table_shown(void) {
-    nbt_capture_table shown;
-    memset(&shown, 0, sizeof(shown));
-    const uint16_t bt[] = {0xc7}, ours[] = {0x1d0}, radio[] = {0x1d0, 0x05}, two[] = {0xc7, 0x1d0};
-    nbt_capture_table t = table_of(bt, 1);
-    /* Before anything is hidden: forwarded, and remembered. */
-    CHECK(nbt_capture_table_shown(&t, 0, &shown) == 0 && shown.count == 1 && shown.rows[0] == 0xc7);
-    /* Ours next to the driver's: forwarded without ours, nothing new for iDrive. */
-    t = table_of(two, 2);
-    CHECK(nbt_capture_table_shown(&t, 0x1d0, &shown) == 0 && shown.count == 1);
-    /* Ours took its place, then nothing at all, then ours again: all held. */
-    t = table_of(ours, 1);
-    CHECK(nbt_capture_table_shown(&t, 0x1d0, &shown) == 1 && shown.rows[0] == 0xc7);
-    t = table_of(NULL, 0);
-    CHECK(nbt_capture_table_shown(&t, 0x1d0, &shown) == 1);
-    t = table_of(ours, 1);
-    CHECK(nbt_capture_table_shown(&t, 0x1d0, &shown) == 1 && shown.count == 1);
-    /* The driver's source built again: as iDrive knew it, forwarded. */
-    t = table_of(bt, 1);
-    CHECK(nbt_capture_table_shown(&t, 0x1d0, &shown) == 0 && shown.count == 1);
-    /* The driver chose another source meanwhile: iDrive is told. */
-    t = table_of(radio, 2);
-    CHECK(nbt_capture_table_shown(&t, 0x1d0, &shown) == 0 && shown.count == 1 &&
-          shown.rows[0] == 0x05);
+/* iDrive never reads that the driver's source left for the hidden connection,
+ * nor that it came back (car, 0.31.2). */
+static int test_table_told() {
+    IdriveTable idrive;
+    /* Bluetooth playing: forwarded as it is. */
+    idrive.send(rows_of(0x1c1, 0xc7), 0);
+    CHECK(!idrive.held && idrive.reads == rows_of(0x1c1, 0xc7));
+    /* Ours next to it, then in its place, then nothing at all, then ours. */
+    idrive.send(rows_of(0x1c1, 0xc7, 0x1d0), 0x1d0);
+    CHECK(idrive.reads == rows_of(0x1c1, 0xc7));
+    idrive.send(rows_of(0x1c1, 0x1d0), 0x1d0);
+    CHECK(idrive.held && idrive.reads == rows_of(0x1c1, 0xc7));
+    idrive.send(rows_of(0x1c1), 0x1d0);
+    CHECK(idrive.held);
+    idrive.send(rows_of(0x1c1, 0x1d0), 0x1d0);
+    CHECK(idrive.held);
+    /* Released, the driver's source built again: as iDrive knew it. */
+    idrive.send(rows_of(0x1c1), 0x1d0);
+    CHECK(idrive.held);
+    idrive.send(rows_of(0x1c1, 0xc7), 0x1d0);
+    CHECK(!idrive.held && idrive.reads == rows_of(0x1c1, 0xc7));
+    /* The driver chose another source meanwhile, ours gone or not yet. */
+    idrive.send(rows_of(0x1c1, 0x1d0), 0x1d0);
+    idrive.send(rows_of(0x1c1, 0x1d0, 0x68), 0x1d0);
+    CHECK(!idrive.held && idrive.reads == rows_of(0x1c1, 0x68));
+    idrive.send(rows_of(0x1c1, 0x1d0), 0x1d0);
+    CHECK(idrive.held);
+    idrive.send(rows_of(0x1c1, 0xbe), 0x1d0);
+    CHECK(!idrive.held && idrive.reads == rows_of(0x1c1, 0xbe));
     /* No note: every table as it is, an empty one too. */
-    t = table_of(NULL, 0);
-    CHECK(nbt_capture_table_shown(&t, 0, &shown) == 0 && shown.known && shown.count == 0);
-    /* Nothing known yet: forwarded. */
-    memset(&shown, 0, sizeof(shown));
-    t = table_of(ours, 1);
-    CHECK(nbt_capture_table_shown(&t, 0x1d0, &shown) == 0 && shown.known && shown.count == 0);
+    idrive.send(Rows(), 0);
+    CHECK(!idrive.held && idrive.reads.empty());
     /* Told of the connection itself before its note: hiding it is no loss. */
-    t = table_of(two, 2);
-    CHECK(nbt_capture_table_shown(&t, 0, &shown) == 0 && shown.count == 2 &&
-          nbt_capture_table_shown(&t, 0x1d0, &shown) == 0 && shown.count == 1);
-    CHECK(nbt_capture_table_shown(NULL, 0x1d0, &shown) == 0 &&
-          nbt_capture_table_shown(&t, 0x1d0, NULL) == 0);
+    idrive.send(rows_of(0x1c1, 0x1d0), 0);
+    CHECK(idrive.reads == rows_of(0x1c1, 0x1d0));
+    idrive.send(rows_of(0x1c1, 0x1d0), 0x1d0);
+    CHECK(!idrive.held && idrive.reads == rows_of(0x1c1));
+    /* Nothing known yet, iDrive just started: forwarded. */
+    IdriveTable fresh;
+    fresh.send(rows_of(0x1c1, 0x1d0), 0x1d0);
+    CHECK(!fresh.held && fresh.reads == rows_of(0x1c1));
+    nbt_capture_table table;
+    memset(&table, 0, sizeof(table));
+    uint16_t instead = 0;
+    CHECK(nbt_capture_table_tell(NULL, 0x1d0, &fresh.told, &instead) == 0 &&
+          nbt_capture_table_tell(&table, 0x1d0, NULL, &instead) == 0 &&
+          nbt_capture_table_tell(&table, 0x1d0, &fresh.told, NULL) == 0);
+    return 0;
+}
+/* A guidance prompt (0x58) or a call (0x90) over an application's sound:
+ * iDrive reads each begin and end. From 0.31.3 to 0.55.1 the end was held back
+ * with the driver's source, so iDrive read the first prompt as speaking for
+ * good and never saw another begin (Android Auto with Waze: the volume could
+ * not be set during guidance). */
+static int test_table_told_guidance() {
+    const uint16_t over[] = {0x58, 0x90};
+    for (size_t o = 0; o < 2; ++o) {
+        IdriveTable idrive;
+        const Rows music = rows_of(0x1c1, 0xc7);
+        idrive.send(music, 0);
+        idrive.send(rows_of(0x1c1, 0x1d0), 0x1d0);
+        for (int prompt = 0; prompt < 3; ++prompt) {
+            idrive.send(rows_of(0x1c1, 0x1d0, over[o]), 0x1d0);
+            CHECK(!idrive.held && idrive.reads == rows_of(0x1c1, 0xc7, over[o]));
+            idrive.send(rows_of(0x1c1, 0x1d0), 0x1d0);
+            CHECK(!idrive.held && idrive.reads == music);
+        }
+        /* The application's sound over: nothing new for iDrive. */
+        idrive.send(rows_of(0x1c1), 0x1d0);
+        CHECK(idrive.held);
+        idrive.send(music, 0x1d0);
+        CHECK(idrive.reads == music);
+        /* No music of the driver's: they come and go all the same. */
+        IdriveTable quiet;
+        quiet.send(rows_of(0x1c1), 0);
+        quiet.send(rows_of(0x1c1, 0x1d0), 0x1d0);
+        for (int prompt = 0; prompt < 2; ++prompt) {
+            quiet.send(rows_of(0x1c1, 0x1d0, over[o]), 0x1d0);
+            CHECK(!quiet.held && quiet.reads == rows_of(0x1c1, over[o]));
+            quiet.send(rows_of(0x1c1, 0x1d0), 0x1d0);
+            CHECK(!quiet.held && quiet.reads == rows_of(0x1c1));
+        }
+    }
+    /* A prompt speaking while the application's sound begins or ends. */
+    IdriveTable idrive;
+    idrive.send(rows_of(0x1c1, 0xc7, 0x58), 0);
+    idrive.send(rows_of(0x1c1, 0x58), 0x1d0);
+    CHECK(idrive.held);
+    idrive.send(rows_of(0x1c1, 0x58, 0x1d0), 0x1d0);
+    CHECK(idrive.held && idrive.reads == rows_of(0x1c1, 0xc7, 0x58));
+    idrive.send(rows_of(0x1c1, 0x1d0), 0x1d0);
+    CHECK(!idrive.held && idrive.reads == rows_of(0x1c1, 0xc7));
+    idrive.send(rows_of(0x1c1, 0x1d0, 0x58), 0x1d0);
+    idrive.send(rows_of(0x1c1, 0x58), 0x1d0);
+    idrive.send(rows_of(0x1c1), 0x1d0);
+    CHECK(idrive.held);
+    idrive.send(rows_of(0x1c1, 0xc7), 0x1d0);
+    CHECK(!idrive.held && idrive.reads == rows_of(0x1c1, 0xc7));
+    /* A call that takes the hidden connection away: iDrive hears of it. */
+    idrive.send(rows_of(0x1c1, 0x1d0), 0x1d0);
+    idrive.send(rows_of(0x1c1, 0x90), 0x1d0);
+    CHECK(!idrive.held && idrive.reads == rows_of(0x1c1, 0x90));
+    CHECK(nbt_capture_conn_interrupts(0x58) && nbt_capture_conn_interrupts(0x90) &&
+          !nbt_capture_conn_interrupts(0xc7) && !nbt_capture_conn_interrupts(0x1d0) &&
+          !nbt_capture_conn_interrupts(0x01) && !nbt_capture_conn_interrupts(0x68));
     return 0;
 }
 
@@ -691,8 +792,8 @@ static int test_option_keep(void) {
 int main(void) {
     if (test_control_format_parse_and_shmem() || test_classifier_and_escape() ||
         test_diag_ring_overrun() || test_capture_watch() || test_route_note_and_table() ||
-        test_table_published() || test_table_shown() || test_key_for_idrive() || test_back_keep() ||
-        test_option_keep()) {
+        test_table_published() || test_table_told() || test_table_told_guidance() ||
+        test_key_for_idrive() || test_back_keep() || test_option_keep()) {
         return 1;
     }
     puts("capture-test: OK");

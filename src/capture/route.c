@@ -138,9 +138,10 @@ static unsigned char *table_data(unsigned char *bytes, size_t length, unsigned c
 }
 
 nbt_capture_table_result nbt_capture_table_hide(unsigned char *bytes, size_t length, uint16_t conn,
-                                                int rewrite) {
+                                                uint16_t instead, int rewrite) {
     unsigned char *p = NULL, *data;
     uint32_t rows = 0, kept = 0, r;
+    int named = !instead; /* `instead` still to be written once */
     if (!conn || !(data = table_data(bytes, length, &p, &rows))) {
         return NBT_CAPTURE_TABLE_NONE;
     }
@@ -165,14 +166,20 @@ nbt_capture_table_result nbt_capture_table_hide(unsigned char *bytes, size_t len
     if (rewrite) {
         uint32_t to = 0;
         for (r = 0; r < rows; ++r) {
-            const unsigned char *row = data + 2u + r * ROW_BYTES;
-            if (row[0] != (unsigned char)(conn >> 8) || row[1] != (unsigned char)conn) {
-                memmove(data + 2u + to * ROW_BYTES, row, ROW_BYTES);
-                ++to;
+            unsigned char *row = data + 2u + r * ROW_BYTES;
+            if (row[0] == (unsigned char)(conn >> 8) && row[1] == (unsigned char)conn) {
+                if (named) {
+                    continue;
+                }
+                named = 1;
+                row[0] = (unsigned char)(instead >> 8);
+                row[1] = (unsigned char)instead;
             }
+            memmove(data + 2u + to * ROW_BYTES, row, ROW_BYTES);
+            ++to;
         }
-        memset(data + 2u + kept * ROW_BYTES, 0, (size_t)(rows - kept) * ROW_BYTES);
-        put_le32(p + 28u, 2u + kept * ROW_BYTES);
+        memset(data + 2u + to * ROW_BYTES, 0, (size_t)(rows - to) * ROW_BYTES);
+        put_le32(p + 28u, 2u + to * ROW_BYTES);
     }
     return NBT_CAPTURE_TABLE_REWRITTEN;
 }
@@ -195,41 +202,117 @@ int nbt_capture_table_rows(const unsigned char *bytes, size_t length, nbt_captur
     return 0;
 }
 
-static int table_has(const nbt_capture_table *table, uint16_t conn) {
+static int has_row(const uint16_t *rows, uint32_t count, uint16_t conn) {
     uint32_t r;
-    for (r = 0; r < table->count; ++r) {
-        if (table->rows[r] == conn) {
+    for (r = 0; r < count; ++r) {
+        if (rows[r] == conn) {
             return 1;
         }
     }
     return 0;
 }
 
-int nbt_capture_table_shown(const nbt_capture_table *table, uint16_t conn,
-                            nbt_capture_table *shown) {
+int nbt_capture_conn_interrupts(uint16_t conn) {
+    static const uint16_t kRanges[][2] = {
+        {0x015, 0x017},                 /* emergency call */
+        {0x030, 0x03d},                 /* speech, touch feedback, traffic announcements, ITS */
+        {0x040, 0x04b},                 /* telephone */
+        {0x058, 0x05f},                 /* navigation, telephone mute */
+        {0x065, 0x067}, {0x074, 0x076}, /* telephone */
+        {0x084, 0x085},                 /* parking sounds, jingle */
+        {0x090, 0x095},                 /* telephone over Bluetooth */
+        {0x0b8, 0x0ba},                 /* browser, interrupting */
+        {0x103, 0x108}, {0x113, 0x118}, /* A4A, interrupting */
+        {0x149, 0x14e},                 /* browser, interrupting */
+        {0x160, 0x165}, {0x175, 0x17a}, /* telephone over Bluetooth, second and SAP */
+        {0x1ac, 0x1ac},                 /* voice notes' prompt */
+        {0x1ba, 0x1c3},                 /* emergency call, the telephone's return channels */
+        {0x1e0, 0x1f1},                 /* A4A and voice interaction over Bluetooth */
+        {0x203, 0x208}, {0x306, 0x30b}, /* A4A, interrupting */
+        {0x317, 0x31b}, {0x31e, 0x31e}, /* CarPlay: calls, Siri, guidance, sounds */
+    };
+    size_t i;
+    for (i = 0; i < sizeof(kRanges) / sizeof(kRanges[0]); ++i) {
+        if (conn >= kRanges[i][0] && conn <= kRanges[i][1]) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The driver's sources out of the table for the hidden connection: those back
+ * in it no longer are, and one iDrive knows that left is one more. */
+static void follow_taken(const nbt_capture_table *table, uint16_t conn, nbt_capture_told *told) {
+    uint32_t r, kept = 0;
+    for (r = 0; r < told->taken_count; ++r) {
+        if (!has_row(table->rows, table->count, told->taken[r])) {
+            told->taken[kept++] = told->taken[r];
+        }
+    }
+    for (r = 0; r < told->shown.count && kept < NBT_CAPTURE_TABLE_ROWS_MAX; ++r) {
+        const uint16_t row = told->shown.rows[r];
+        if (row != conn && !nbt_capture_conn_interrupts(row) &&
+            !has_row(table->rows, table->count, row) && !has_row(told->taken, kept, row)) {
+            told->taken[kept++] = row;
+        }
+    }
+    told->taken_count = kept;
+}
+
+int nbt_capture_table_tell(const nbt_capture_table *table, uint16_t conn, nbt_capture_told *told,
+                           uint16_t *instead) {
     nbt_capture_table next;
     uint32_t r;
-    int fresh = 0;
-    if (!table || !shown || table->count > NBT_CAPTURE_TABLE_ROWS_MAX) {
+    int built, fresh = 0, replaced = 0, ended = 0;
+    if (!table || !told || !instead || table->count > NBT_CAPTURE_TABLE_ROWS_MAX ||
+        told->shown.count > NBT_CAPTURE_TABLE_ROWS_MAX ||
+        told->taken_count > NBT_CAPTURE_TABLE_ROWS_MAX) {
         return 0;
     }
+    *instead = 0;
+    if (!conn) {
+        memset(told, 0, sizeof(*told));
+        told->shown = *table;
+        told->shown.known = 1;
+        return 0;
+    }
+    built = has_row(table->rows, table->count, conn);
+    for (r = 0; r < table->count; ++r) {
+        const uint16_t row = table->rows[r];
+        if (row != conn && !has_row(told->shown.rows, told->shown.count, row)) {
+            fresh = 1;
+            /* The driver's choice; or, with no row to name the driver's source
+             * in, a call: iDrive hears of it at once. */
+            replaced = replaced || !nbt_capture_conn_interrupts(row) ||
+                       (!built && row != NBT_CAPTURE_CONN_GUIDANCE);
+        }
+    }
+    if (replaced) {
+        told->taken_count = 0;
+    } else {
+        follow_taken(table, conn, told);
+    }
+    if (told->taken_count && !built) {
+        return 1; /* between two builds: the next table names the driver's source */
+    }
+    *instead = told->taken_count ? told->taken[0] : 0;
     memset(&next, 0, sizeof(next));
     next.known = 1;
     for (r = 0; r < table->count; ++r) {
-        if (conn && table->rows[r] == conn) {
-            continue;
-        }
-        next.rows[next.count++] = table->rows[r];
-        fresh = fresh || !shown->known || !table_has(shown, table->rows[r]);
-    }
-    if (conn && shown->known && shown->count <= NBT_CAPTURE_TABLE_ROWS_MAX && !fresh) {
-        for (r = 0; r < shown->count; ++r) {
-            if (shown->rows[r] != conn && !table_has(&next, shown->rows[r])) {
-                return 1; /* a row iDrive knows left, nothing came: its place was taken */
-            }
+        const uint16_t row = table->rows[r] == conn ? *instead : table->rows[r];
+        if (row && !(table->rows[r] == conn && has_row(next.rows, next.count, row))) {
+            next.rows[next.count++] = row;
         }
     }
-    *shown = next;
+    for (r = 0; r < told->shown.count; ++r) {
+        const uint16_t row = told->shown.rows[r];
+        ended = ended || (row != conn && !has_row(next.rows, next.count, row) &&
+                          !has_row(told->taken, told->taken_count, row));
+    }
+    if (told->taken_count && !fresh && !ended) {
+        return 1; /* only that the driver's source left for the hidden one */
+    }
+    told->shown = next;
     return 0;
 }
 
