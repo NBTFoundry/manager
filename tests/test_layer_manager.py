@@ -409,6 +409,146 @@ class LayerManagerTests(unittest.TestCase):
                 sender.sendto(datagram, address)
             self.assertIsNone(frame(0.3))
 
+    def idrive_touch(self, env):
+        """iDrive's own socket on the touch port, bound before the manager's as in the
+        car. Returns `finger()`: a finger down on the panel; whether iDrive felt it."""
+        from test_manager_gui import ManagerGuiTests
+        idrive = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.addCleanup(idrive.close)
+        # Not SO_REUSEPORT: Linux spreads the datagrams over sockets that all have it.
+        idrive.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        idrive.bind(("", 0))
+        port = idrive.getsockname()[1]
+        env["NBT_TEST_TOUCH_PORT"] = str(port)
+        screen, camera = (socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in range(2))
+        for sender in (screen, camera):
+            self.addCleanup(sender.close)
+            sender.bind(("127.0.0.1", 0))
+        env["NBT_TEST_TOUCH_CONTROLLER"] = "127.0.0.1 %d" % screen.getsockname()[1]
+
+        def felt(sender, datagrams, seconds):
+            for datagram in datagrams:
+                sender.sendto(datagram, ("127.0.0.1", port))
+            count = 0
+            while select.select([idrive], [], [], seconds)[0]:
+                idrive.recv(512)
+                count += 1
+            return count > 0
+
+        def finger(seconds=0.1):
+            return felt(screen, ManagerGuiTests.touch_datagrams(45, 30, 1, 0), seconds)
+
+        # The camera of BMW Gesture Control, "volume up", on the same port.
+        self.gesture = lambda: felt(camera, [bytes.fromhex("b53080050000000b0000000000000000030000")], 0.1)
+        return finger
+
+    def test_finger_on_an_app_without_touch_never_reaches_idrive(self):
+        """NBT EVO, 0.55.0 and older: a finger on Snes9x worked iDrive's screen under it, and in the
+        upper left corner took the driver out of the application."""
+        self.put_state(dict(self.state(), bound_after=1, windows=[1290]))
+        self.hold.start()
+        worker, env = self.app_env(2500)
+        finger = self.idrive_touch(env)
+        self.assertTrue(finger())  # iDrive's own screen
+        self.start(worker, env)
+        self.wait_for(lambda: "touch: taken while the manager is shown" in self.debug.read_text())
+        self.assertFalse(finger())
+        # Starting: its picture is not there yet, the manager's wait is on the panel.
+        self.wait_for(lambda: "handing the panel to test" in self.debug.read_text())
+        time.sleep(0.3)
+        self.assertFalse(finger())
+        self.put_state(dict(self.state(), windows=[1290, 1291]))
+        self.wait_for(lambda: "surface 1291: on the panel" in self.debug.read_text())
+        time.sleep(0.3)
+        self.assertFalse(finger())
+        self.wait_for(self.gesture, timeout=2)  # a hand's gestures stay iDrive's
+        self.assertFalse(finger())
+        # It ends: the manager is back, and iDrive felt nothing between the two.
+        Path(str(worker) + ".ended").touch()
+        felt = []
+        self.wait_for(lambda: felt.append(finger(0.02)) or self.back())
+        self.assertNotIn(True, felt)
+        self.assertNotIn("touch: taken for the shown application", self.debug.read_text())
+        self.assertIsNone(self.process.poll())
+        # iDrive takes the screen: its touches are its own again.
+        self.hold.send("aside")
+        self.assertEqual(self.process.wait(timeout=10), 0)
+        self.assertTrue(finger())
+
+    def test_idrive_has_its_touches_back_over_an_app_without_touch(self):
+        """The camera, a call or MENU over such an application."""
+        self.put_state(dict(self.state(), bound_after=1))
+        self.hold.start()
+        worker, env = self.app_env(2500)
+        finger = self.idrive_touch(env)
+        self.start(worker, env)
+        self.wait_for(lambda: "surface 1291: on the panel" in self.debug.read_text())
+        self.wait_for(lambda: not finger())
+        self.hold.send("aside")
+        self.wait_for(lambda: "iDrive signal aside; test on the panel" in self.debug.read_text())
+        self.wait_for(finger, timeout=2)
+        self.assertEqual(self.process.wait(timeout=10), 0)
+
+    def app_aside(self, running):
+        """iDrive takes the screen from "test", its host running or gone; the note
+        the plugin brings it back from."""
+        self.put_state(dict(self.state(), bound_after=1))
+        self.hold.start()
+        worker, env = self.app_env(2500)
+        note = Path(self.tmp.name) / "app-return"
+        env["NBT_TEST_APP_RETURN"] = str(note)
+        for private in ("state", "state/test"):
+            (self.root / private).mkdir(mode=0o700)
+        lock = self.root / "state/test/host.lock"
+        lock.touch(mode=0o600)
+        host = subprocess.Popen(
+            ["/usr/bin/python3", "-c", "import fcntl, signal, sys, time\n"
+             "signal.signal(signal.SIGUSR2, lambda *_: print('paused', flush=True))\n"
+             "lock = open(sys.argv[1], 'r+')\nfcntl.lockf(lock, fcntl.LOCK_EX, 1)\n"
+             "print('running', flush=True)\nwhile True: time.sleep(1)\n", str(lock)],
+            stdout=subprocess.PIPE, text=True)
+        self.addCleanup(host.stdout.close)
+        self.addCleanup(host.wait)
+        self.addCleanup(host.kill)
+        self.assertEqual(host.stdout.readline(), "running\n")
+        self.start(worker, env)
+        self.wait_for(lambda: "surface 1291: on the panel" in self.debug.read_text())
+        if not running:  # BACK ended it; the manager has not heard yet
+            host.kill()
+            host.wait()
+        self.hold.send("aside")
+        self.assertEqual(self.process.wait(timeout=10), 0)
+        self.assertIn("iDrive signal aside; test on the panel", self.debug.read_text())
+        if running:
+            self.assertEqual(host.stdout.readline(), "paused\n")
+        return note.read_text() if note.exists() else ""
+
+    def test_app_left_for_idrive_is_noted_to_come_back(self):
+        self.assertRegex(self.app_aside(running=True), r"^\d+ start test\n$")
+        self.assertIn("test paused while iDrive is shown", self.debug.read_text())
+
+    def test_app_that_has_ended_is_not_noted_to_come_back(self):
+        """BACK, then MENU within the second the manager takes to hear that the
+        application ended: the next camera or call brought it back, started anew."""
+        self.assertEqual(self.app_aside(running=False), "")
+        self.assertNotIn("test paused", self.debug.read_text())
+
+    def test_closing_the_manager_does_not_start_an_app_that_had_ended(self):
+        """The phone opened the manager over an application that was just gone: closed,
+        the manager gave the panel "back" to it, which started it anew."""
+        self.put_state(dict(self.state(), bound_after=1))
+        self.hold.start()
+        back = struct.pack("<IIIHHBBHB3xII", 0, 2, 0, 0x100, 0x5000, 0xE5, 3, 0xC47, 0xC, 0, 7)
+        worker, env = self.app_env(2500, ["WAIT 2500", (back + bytes([0, 1, 0, 0, 0, 0, 0])).hex(),
+                                          "WAIT 100", (back + bytes(7)).hex()])
+        self.start(worker, env)
+        self.wait_for(lambda: "surface 1291: on the panel" in self.debug.read_text())
+        self.hold.send("front")
+        self.wait_for(self.back)
+        self.assertIn("iDrive signal front (the phone); in front of test", self.debug.read_text())
+        self.assertEqual(self.process.wait(timeout=10), 0)
+        self.assertNotIn("the panel goes back to it", self.debug.read_text())
+
     def test_gui_comes_back_when_the_application_ends_leaving_its_surface(self):
         # The swap back goes straight from the application to the manager too.
         # dev35 in the car: BACK ended the test app, its surface stayed on the

@@ -629,11 +629,13 @@ an application that places its own surface, `--bridge 1.14
 datagram socket on fd 12 (`NBT_TOUCH_FD`).
 
 - **Shown** (`show`): the GUI connects to that app at handover and forwards
-  samples while LayerManager confirms its surface is on the panel.
+  samples while LayerManager confirms its surface is on the panel. An
+  application without `touch` gets none, and neither does iDrive under it.
 - **Held** (`hold`, 1.14): its host takes the touch port and forwards samples
   while iDrive is held for it, its request `hold` or `peek` answered `held`;
   a frame without contacts when iDrive takes the screen back, and iDrive has
-  its touches again (`src/process/held_touch.cpp`).
+  its touches again (`src/process/held_touch.cpp`). Without `touch`, the port
+  is left alone: Android Auto before bridge 1.14 takes it itself.
 - **Between them**: the GUI (or the held application's host) writes each sample
   to the FIFO `state/<app>/touch`, which exists while the application runs; its
   host passes it on through a socket pair (`src/process/touch_channel.cpp`).
@@ -728,7 +730,7 @@ LayerManagerControl. Declare `--bridge 1.17 --bridge-optional hold,panel`.
   before subscribing ([head-unit-interfaces.md](head-unit-interfaces.md)).
 - Files in `/dev/shmem` are rewritten in place with one `write()` of a short
   line; the sequence number lets a reader retry a torn read.
-- The GUI owns the touch socket while its own screen or a touch-enabled app is shown; a host,
+- The GUI owns the touch socket while its own screen or an application is shown; a host,
   while iDrive is held for its touch-enabled application.
 - Hosts forward requests as `SIGUSR1`/`SIGUSR2`; a control pipe from the host
   would replace them if requests multiply.

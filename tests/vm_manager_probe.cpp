@@ -12,7 +12,8 @@
  * "@until <text>|<request>" repeats a request until its answer holds the text,
  * "@wait <seconds>" (docs/entrynav2.md).
  * "@touch" alone: the touch samples' way to an application (touch_channel.hpp)
- * on the unit's filesystem and network stack, no worker started. */
+ * on the unit's filesystem and network stack, no worker started; and the touch
+ * port shared with iDrive and the gesture camera (touch_camera.hpp). */
 #include "nbt/fs.h"
 #include "nbt/gui/worker_client.hpp"
 #include "nbt/launcher/manager_worker.hpp"
@@ -21,6 +22,7 @@
 #include "nbt/process/touch_channel.hpp"
 #include "nbt/storage/managed_root.hpp"
 #include "nbt/util.h"
+#include "touch_camera.hpp"
 
 #include <errno.h>
 #include <signal.h>
@@ -201,6 +203,7 @@ int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0); // the test follows what it prints
     if (argc == 3 && !strcmp(argv[2], "@touch")) {
         const char *fault = touchFault(path);
+        fault = fault ? fault : touch_camera::fault();
         printf("vm-manager-probe: touch %s%s\n", fault ? "FAIL " : "ok", fault ? fault : "");
         return fault ? 1 : 0;
     }

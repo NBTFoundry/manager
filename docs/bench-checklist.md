@@ -357,7 +357,9 @@ head unit before releasing bridge 1.10. Enable the debug log for this check.
 | Tap an application, Settings, a setting | As turning to it and pushing; `touch: tap, item <n>`; the row under the finger, not the one above or below (note the offset if any, and the make: MINI's round display) |
 | Drag up and down a long list | The focus moves a row per row of travel |
 | Swipe to the right | BACK; from the menu, App Manager closes |
-| Close App Manager, MENU, an application without touch on the panel | `touch: back with iDrive`; iDrive's own screens react to touches again at once |
+| Start an application without `touch` (Snes9x, Doom); tap the middle and the upper left corner, drag to the left | `touch: kept from iDrive`; nothing happens: no sound, the application stays on the panel, and iDrive's screen is the same afterwards |
+| A car with BMW Gesture Control: the volume circle over an application without touch, then over App Manager after a tap | The volume changes in both; `touch: hand gestures go on to iDrive`; a finger still does nothing over the application and works in App Manager |
+| Close App Manager, MENU, MENU over an application without touch | `touch: back with iDrive`; iDrive's own screens react to touches again at once |
 | Open Gauges, Diagnostics and the LVGL example on a touch unit | Swipe between gauge pages, tap a diagnostic row and cancel its clear confirmation, drag the dial and tap Reset. Check each target near both edges on the actual panel. |
 | Leave a finger down and switch back to iDrive, then reopen the app | iDrive accepts touches immediately. Reopening the app performs no tap until a fresh press. |
 | Nothing logged at the first touch | The datagrams do not reach the manager: note it with `pidin arg` and the system log |

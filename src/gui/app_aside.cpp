@@ -32,24 +32,29 @@ const uint64_t kMenuMs = 1500;
 
 } // namespace
 
-void GuiSession::pauseShownApp(bool toReturn) {
+bool GuiSession::pauseShownApp(bool toReturn) {
     if (!panel_.active(display::kAppSurface) || !ui_.target[0]) {
-        return;
+        return true;
     }
     nbt_fs fs;
     char error[128];
     if (!config_.root || nbt_fs_init(&fs, config_.root, error, sizeof(error))) {
         nbt_logf("cannot pause %s: no managed root", ui_.target);
-        return;
+        return true;
+    }
+    // Ended a moment ago, before the worker's next answer says so.
+    if (!nbt_app_host_pid(&fs, ui_.target)) {
+        nbt_logf("%s has ended: nothing to pause", ui_.target);
+        return false;
     }
     errno = 0;
     if (nbt_app_host_signal(&fs, ui_.target, SIGUSR2)) {
         nbt_logf("cannot pause %s (errno %d)", ui_.target, errno);
-        return;
+        return true;
     }
     nbt_logf("%s paused while iDrive is shown; stopped after 2 minutes", ui_.target);
     if (!toReturn) {
-        return;
+        return true;
     }
     ShortcutRecord record;
     memset(&record, 0, sizeof(record));
@@ -59,6 +64,7 @@ void GuiSession::pauseShownApp(bool toReturn) {
     if (!shortcutRecordWrite(appReturnPath(), record)) {
         nbt_logf("cannot note %s to come back (errno %d)", ui_.target, errno);
     }
+    return true;
 }
 
 /* MENU over an application is iDrive's: it takes the screen, and the plugin sends the manager
@@ -78,7 +84,7 @@ void GuiSession::leaveAppOnMenu() {
     }
     menuMs_ = 0;
     nbt_logf("menu over %s not taken by iDrive; closing", ui_.target);
-    pauseShownApp();
+    (void)pauseShownApp();
     ui_.exitRequested = 1;
 }
 #endif

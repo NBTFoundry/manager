@@ -939,15 +939,20 @@ PolyForm Noncommercial), captured on a Supra (1280x480) and an F20 (1440x540):
   bytes. `type` 0xC5 starts a message, 0xC1 continues, 0xC3 ends it (bit 2
   start, bit 1 end); `seq` counts records (mod 256) across datagrams. A message
   is 12 records: one 112-byte datagram on the Supra, 2-4 datagrams of 24-64
-  bytes on a 1440x540 unit. Other idents (0xB5098004, 0xB5308005) are the
-  gesture camera's.
+  bytes on a 1440x540 unit. Other idents (0xB5098004, 0xB5308005, 0xB5308006)
+  are the camera's of BMW Gesture Control, from 160.48.199.16:30501, some 30 a
+  second while it sees a hand; iDrive turns them into volume and next track.
+  A touch socket connected to the touch controller gets its datagrams only and
+  leaves the camera's to iDrive (NBT-AAD, in a G11 since v1.8.47).
 - The data bytes of records 4.. form the stream: a counter, the contact count
   N (up to 5), then 6 bytes per contact: x (BE16), y (BE16), size,
   `state << 4 | id` (state 1 down, 2 move, 3 up; id a stable finger id).
 - x and y are panel pixels (0..1279 x 0..479, or 0..1439 x 0..539). MINI's
   round display needs an x offset (NBT-AAD's `defaultTouchOffsetX`).
-- The GUI binds the touch port while the manager or a touch-enabled app is
-  shown; a host, while iDrive is held for its touch-enabled application. The on-car check is in [the bench checklist](bench-checklist.md#11e-touch-screen).
+- The GUI binds the touch port while the manager or an application is
+  shown; a host, while iDrive is held for its touch-enabled application. Both
+  connect the socket to the touch controller once a datagram of the camera
+  arrives (`TouchSocket`). The on-car check is in [the bench checklist](bench-checklist.md#11e-touch-screen).
 
 ## Video decoding
 

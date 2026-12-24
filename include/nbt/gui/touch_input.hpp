@@ -13,8 +13,9 @@ namespace gui {
 /* The head unit's touch screen (docs/head-unit-interfaces.md, "The touch
  * screen"): the touch controller sends UDP datagrams to port 30567, where
  * iDrive listens; a socket bound there later takes them all. The manager binds
- * it only while its own screen or a touch-enabled app is on the panel, so iDrive has its touches
- * back whenever iDrive is shown, and at once when the GUI ends. */
+ * it only while its own screen or an application is on the panel (one without touch
+ * must not leave them to iDrive under it), so iDrive has its touches back
+ * whenever iDrive is shown, and at once when the GUI ends. */
 static const uint16_t kTouchPort = 30567;
 static const size_t kTouchContacts = 5;
 
@@ -84,7 +85,13 @@ private:
     int startX_, startY_, lastX_, lastY_, stepY_;
 };
 
-/* The UDP socket, bound only while owned. */
+/* The UDP socket, bound only while owned. The camera of BMW Gesture Control
+ * sends to the same port, for iDrive (volume, next track): once one of its
+ * datagrams arrives the socket is connected to the touch controller, which
+ * leaves the camera's to iDrive's socket. The controller is the last touch's
+ * sender. Before the first touch, only a socket that keeps touches from iDrive
+ * takes the address known from cars: were it another one, the manager would
+ * lose its touches, the other socket nothing. */
 class TouchSocket {
 public:
     TouchSocket();
@@ -98,13 +105,22 @@ public:
     int fd() const {
         return fd_.get();
     }
+    /* Touches are only kept from iDrive, nobody waits for them. */
+    void keepOnly(bool keeping);
     /* The next datagram, or 0 when none waits. */
     size_t receive(uint8_t *out, size_t size);
 
 private:
+    void leaveCamera();
+
     core::UniqueFd fd_;
     uint16_t port_;
     bool failed_;
+    bool keeping_ = false;
+    bool left_ = false;       // the camera's datagrams, to iDrive (or it failed)
+    bool guessed_ = false;    // connected before a touch was seen
+    uint32_t controller_ = 0; // the last touch's sender, network byte order; 0 none
+    uint16_t controllerPort_ = 0;
 };
 
 } // namespace gui

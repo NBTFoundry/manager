@@ -3,9 +3,12 @@
 
 #include "nbt/log.h"
 
+#include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -17,6 +20,20 @@ namespace {
 const size_t kHeader = 16, kRecord = 8, kRecordsMax = 32;
 const size_t kStreamRecord = 4; // the stream starts in the message's fifth record
 const uint8_t kIdent[4] = {0xB0, 0x04, 0x80, 0x02};
+// The touch controller in cars (docs/head-unit-interfaces.md, "The touch screen").
+void knownController(struct sockaddr_in &to) {
+    to.sin_port = htons(30501);
+    to.sin_addr.s_addr = inet_addr("160.48.199.115");
+#ifdef NBT_TESTING
+    const char *other = getenv("NBT_TEST_TOUCH_CONTROLLER"); // "<address> <port>"
+    char address[20];
+    unsigned port = 0;
+    if (other && sscanf(other, "%19s %u", address, &port) == 2) {
+        to.sin_port = htons(static_cast<uint16_t>(port));
+        to.sin_addr.s_addr = inet_addr(address);
+    }
+#endif
+}
 
 int distance(int a, int b) {
     return a > b ? a - b : b - a;
@@ -217,7 +234,7 @@ void TouchSocket::setPort(uint16_t port) {
 
 bool TouchSocket::own(bool owned) {
     if (!owned) {
-        failed_ = false;
+        failed_ = left_ = guessed_ = false;
         if (!fd_.valid()) {
             return false;
         }
@@ -250,15 +267,59 @@ bool TouchSocket::own(bool owned) {
     return true;
 }
 
+void TouchSocket::keepOnly(bool keeping) {
+    keeping_ = keeping;
+    if (!keeping && guessed_ && fd_.valid()) { // wanted again: from whatever controller
+        (void)own(false);
+        (void)own(true);
+    }
+}
+
+void TouchSocket::leaveCamera() {
+    if (left_ || (!controller_ && !keeping_)) {
+        return; // as before the first touch
+    }
+    struct sockaddr_in to;
+    memset(&to, 0, sizeof(to));
+    to.sin_family = AF_INET;
+    if (controller_) {
+        to.sin_port = controllerPort_;
+        to.sin_addr.s_addr = controller_;
+    } else {
+        knownController(to);
+    }
+    left_ = true;
+    if (connect(fd_.get(), reinterpret_cast<struct sockaddr *>(&to), sizeof(to))) {
+        nbt_logf("touch: hand gestures do not reach iDrive (errno %d)", errno);
+        return;
+    }
+    guessed_ = !controller_;
+    nbt_logf("touch: hand gestures go on to iDrive");
+}
+
 size_t TouchSocket::receive(uint8_t *out, size_t size) {
     if (!fd_.valid()) {
         return 0;
     }
+    struct sockaddr_in from;
+    memset(&from, 0, sizeof(from));
+    socklen_t length = sizeof(from);
     ssize_t n;
     do {
-        n = recv(fd_.get(), out, size, MSG_DONTWAIT);
+        n = recvfrom(fd_.get(), out, size, MSG_DONTWAIT, reinterpret_cast<struct sockaddr *>(&from),
+                     &length);
     } while (n < 0 && errno == EINTR);
-    return n > 0 ? static_cast<size_t>(n) : 0;
+    if (n <= 0) {
+        return 0;
+    }
+    if (static_cast<size_t>(n) < sizeof(kIdent) || memcmp(out, kIdent, sizeof(kIdent))) {
+        leaveCamera();
+    } else {
+        controller_ = from.sin_addr.s_addr;
+        controllerPort_ = from.sin_port;
+        guessed_ = false;
+    }
+    return static_cast<size_t>(n);
 }
 
 } // namespace gui

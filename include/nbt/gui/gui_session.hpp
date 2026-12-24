@@ -96,11 +96,14 @@ private:
     bool startShown() const;
     int showHandedOver();
     bool endForUpdate();
-    /* Route touch to the visible app or interpret it on the manager's own screen
-     * (gui_touch.cpp): taps choose an item, drags move the focus, a swipe to
-     * the right is BACK. */
+    /* Route touch to the visible app (dropped for one that takes none), or
+     * interpret it on the manager's own screen (gui_touch.cpp): taps choose an
+     * item, drags move the focus, a swipe to the right is BACK. */
+    enum TouchOwner { TouchIdrive, TouchManager, TouchApp, TouchKept };
     void serviceTouch();
     void endTouch();
+    void endAppTouch();
+    void setTouchOwner(TouchOwner owner);
     void forwardTouch(const TouchSample &sample);
     void connectAppTouch();
     void applyTouch(const TouchGesture &gesture);
@@ -111,8 +114,8 @@ private:
     /* iDrive took the screen from the application shown: its host pauses it
      * (nbt/process/app_pause.hpp). */
     /* `toReturn`: iDrive took the screen; the plugin brings it back
-     * (nbt/gui/app_return.hpp). */
-    void pauseShownApp(bool toReturn = false);
+     * (nbt/gui/app_return.hpp). False when the application has ended. */
+    bool pauseShownApp(bool toReturn = false);
     void pauseStartingApp(); // the GUI closes while it starts one
     void leaveAppOnMenu();   // iDrive did not take the screen for a MENU
     int servicePanel(bool &shouldExit);
@@ -150,6 +153,7 @@ private:
     uint64_t touchSinceMs_;   // when the panel was handed to it
     uint32_t touchSequence_;
     bool touchResetPending_;
+    TouchOwner touchOwner_ = TouchIdrive;
     TouchFrames touchFrames_;
     TouchTracker touchTracker_;
     uint64_t nowMs_;

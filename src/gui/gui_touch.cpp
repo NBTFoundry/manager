@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
-/* The GUI session and the touch screen: routed to the manager or the visible
- * app that requested touch, given back to iDrive otherwise
+/* The GUI session and the touch screen: the manager's own while its screen or
+ * an application is on the panel, passed on to an application that requested
+ * touch, given back to iDrive otherwise
  * (include/nbt/gui/touch_input.hpp, docs/controller-input.md). */
 #include "nbt/display/layer_manager.hpp"
 #include "nbt/gui/gui_session.hpp"
@@ -29,16 +30,31 @@ uint16_t touchPort() {
 
 } // namespace
 
-void GuiSession::endTouch() {
+/* The shown application's touch ends; iDrive gets none meanwhile (endTouch). */
+void GuiSession::endAppTouch() {
     if (touchApp_.valid()) {
         forwardTouch(TouchSample());
         touchApp_.reset();
     }
     touchTarget_[0] = 0;
     touchResetPending_ = false;
-    if (touchSocket_.own(false)) {
-        nbt_logf("touch: back with iDrive");
+}
+
+void GuiSession::endTouch() {
+    endAppTouch();
+    (void)touchSocket_.own(false);
+    setTouchOwner(TouchIdrive);
+}
+
+void GuiSession::setTouchOwner(TouchOwner owner) {
+    if (owner == touchOwner_) {
+        return;
     }
+    touchOwner_ = owner;
+    nbt_logf(owner == TouchIdrive    ? "touch: back with iDrive"
+             : owner == TouchManager ? "touch: taken while the manager is shown"
+             : owner == TouchApp     ? "touch: taken for the shown application"
+                                     : "touch: kept from iDrive");
     touchFrames_ = TouchFrames();
     touchTracker_.reset();
 }
@@ -62,8 +78,7 @@ void GuiSession::forwardTouch(const TouchSample &sample) {
     touchResetPending_ = !process::sendTouch(touchApp_.get(), bytes, size);
     if (touchResetPending_ && errno != EAGAIN && errno != EWOULDBLOCK && errno != ENOBUFS &&
         errno != EINTR) {
-        touchApp_.reset();
-        touchSocket_.own(false);
+        touchApp_.reset(); // its end is gone: the touches stay kept from iDrive
     }
 }
 
@@ -80,23 +95,31 @@ void GuiSession::connectAppTouch() {
     touchResetPending_ = touchApp_.valid();
 }
 
+/* iDrive works on, unseen, under an application: a finger that reached it there
+ * left the application for iDrive's menu (Snes9x on NBT EVO, 0.55.0). So the
+ * port is taken for every application, from its start until iDrive has the
+ * screen; one without a touch channel has its touches dropped. The manager
+ * takes the port only once it is on the panel (Android Auto may be there), and
+ * keeps it while its screen and the application's are swapped. */
 void GuiSession::serviceTouch() {
     const bool mine = !hidden_ && panel_.onPanel(display::kManagerSurface);
+    const bool covered =
+        panel_.active(display::kAppSurface) ||
+        (touchSocket_.owned() && !hidden_ && panel_.active(display::kManagerSurface));
     connectAppTouch();
     const size_t panelWidth = screen_.targetWidth(), panelHeight = screen_.targetHeight();
     const Frame &frame = screen_.frame();
     touchSocket_.setPort(touchPort());
     const bool app = touchApp_.valid() && panel_.onPanel(display::kAppSurface);
-    if (touchSocket_.own((mine || app) && panelWidth && panelHeight && frame.height)) {
-        nbt_logf(!touchSocket_.owned() ? "touch: back with iDrive"
-                 : app                 ? "touch: taken for the shown application"
-                                       : "touch: taken while the manager is shown");
-        touchFrames_ = TouchFrames();
-        touchTracker_.reset();
-    }
+    (void)touchSocket_.own((mine || covered) && panelWidth && panelHeight && frame.height);
+    setTouchOwner(!touchSocket_.owned() ? TouchIdrive
+                  : mine                ? TouchManager
+                  : app                 ? TouchApp
+                                        : TouchKept);
     if (!touchSocket_.owned()) {
         return;
     }
+    touchSocket_.keepOnly(touchOwner_ == TouchKept);
     // A row's height on the panel per step; a tap forgives a twentieth of the
     // panel's height; a quarter of its width to the right is BACK.
     touchTracker_.configure(
@@ -119,7 +142,7 @@ void GuiSession::serviceTouch() {
                     ui_.holding = 0;
                 }
                 applyTouch(gesture);
-            } else if (touchApp_.valid() && !touchResetPending_) {
+            } else if (app && touchApp_.valid() && !touchResetPending_) {
                 forwardTouch(samples[i]);
             }
         }

@@ -331,17 +331,25 @@ too (`include/nbt/gui/touch_input.hpp`, `src/gui/gui_touch.cpp`):
 
 - **Source.** The touch controller's UDP datagrams to port 30567
   (`head-unit-interfaces.md`, "The touch screen"). The socket bound last takes
-  them all. The GUI binds it while its own screen or a touch-enabled app is
-  on the panel. Closing the socket gives iDrive its touches back.
-  The debug log says `touch: taken while the manager is shown` and `touch:
-  back with iDrive`.
+  them all. The GUI binds it while its own screen or an application is on the
+  panel. Closing the socket gives iDrive its touches back.
+  The debug log says `touch: taken while the manager is shown`, `touch: taken
+  for the shown application`, `touch: kept from iDrive` and `touch: back with
+  iDrive`.
 - **Gestures**, one finger (the first down): a tap on a row is a turn to it
   and a push (as the controller would, key by key); a tap anywhere answers a
   dialog's one button; a drag up or down moves the focus a row per row
   travelled; a swipe to the right over a quarter of the panel is BACK.
 - **Coordinates** are panel pixels, scaled to the frame the GUI draws.
 - **Applications** can opt into [touch input](app-bridge.md#touch-input) with
-  bridge 1.10. Input goes to the app while its surface is shown.
+  bridge 1.10. Input goes to the app while its surface is shown. Without it,
+  touches do nothing from the application's start until iDrive has the screen:
+  iDrive works on under the application, and a finger there would open its
+  menus and leave the application (0.55.0 and older).
+- **Hand gestures** (BMW Gesture Control) share the port and stay iDrive's:
+  volume and next track work over the manager and applications once the screen
+  has been touched, over an application without touch at once
+  (`touch: hand gestures go on to iDrive`).
 - No setting; a unit without a touch screen sends nothing.
 
 ## Limits
@@ -468,9 +476,9 @@ comes back by itself, the same way for all of them (`nbt/gui/app_return.hpp`,
   directly to the blank state.
 - The phone opened the manager over it: it comes back once the manager closed.
 - Shown by the manager (`show`): the GUI paused it and named it in
-  `/dev/shmem/nbt-manager.app-return`; the manager opens and starts it again
-  as an App shortcut does, which continues it. Within 110 s: its host stops a
-  paused application after 2 minutes.
+  `/dev/shmem/nbt-manager.app-return`, unless it had just ended; the manager
+  opens and starts it again as an App shortcut does, which continues it.
+  Within 110 s: its host stops a paused application after 2 minutes.
 - Holding iDrive itself (`hold`, Android Auto): held again on its request and
   its host asked to show it (`--return-app`). Within 30 minutes.
 - The driver opening the manager, or an application taking iDrive, ends the

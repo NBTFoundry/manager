@@ -52,7 +52,7 @@ int GuiSession::pollHoldSignal(bool &shouldExit) {
         }
         if (signal == SignalAside) {
             nbt_most_input_log_recent("iDrive took the screen");
-            pauseShownApp(true);
+            (void)pauseShownApp(true);
         }
     }
     if (closing) {
@@ -80,8 +80,9 @@ int GuiSession::front() {
     if (!app) {
         return hidden_ ? showManager() : 0;
     }
-    snprintf(frontApp_, sizeof(frontApp_), "%s", ui_.target);
-    pauseShownApp();
+    if (pauseShownApp()) { // one that has just ended is not started again
+        snprintf(frontApp_, sizeof(frontApp_), "%s", ui_.target);
+    }
     return showManager();
 }
 bool GuiSession::wantsExit() {
@@ -167,7 +168,7 @@ int GuiSession::showManager() {
         deadlineMs_ = deadlineMs_ < nowMs_ + kIdleMs ? nowMs_ + kIdleMs : deadlineMs_;
         return 0;
     }
-    endTouch();
+    endAppTouch();
     ui_.launching[0] = 0; // the list, not a start's wait
     if (ui_.view(view_).ok()) {
         UiRenderer::prepare(view_, nowMs_);
@@ -186,7 +187,7 @@ int GuiSession::showManager() {
 void GuiSession::handOver() {
     nbt_logf("handing the panel to %s", ui_.target);
     ui_.holdTarget[0] = 0;
-    endTouch();
+    endAppTouch();
     // Its host opens the touch channel as it starts the application, after
     // the worker's answer that brought us here: connected by serviceTouch.
     snprintf(touchTarget_, sizeof(touchTarget_), "%s", ui_.target);
