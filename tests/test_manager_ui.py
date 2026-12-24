@@ -376,7 +376,8 @@ class ManagerUiTests(unittest.TestCase):
         self.assertEqual(view.items[1], "Animations")
         self.assertEqual((self.root / "manager/motion").read_text(), "off\n")
         view = self.send("down", "select")
-        self.assertEqual(view.items, ["off", "6WA", "6WB", "6WB NBT", "J29", "G30"])
+        self.assertEqual(view.items, ["off", "6WA", "6WB", "6WB NBT", "J29 (Supra)",
+                                      "G30 (G-series)"])
         self.send("down", "select")
         self.assertEqual((self.root / "manager/hud").read_text(), "6wa\n")
         view = self.send("down", "select")

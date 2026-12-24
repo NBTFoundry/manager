@@ -26,7 +26,12 @@ under **6WA**. The layout setting only applies to that profile.
 | 6WA (F20, F15, F30) | MOST 82/00 vector terminal | Text, instruments, turn and distance, lines and rectangles |
 | 6WB | MOST 82/00 bitmap terminal, 250 × 116 | Instruments, maps and graphics |
 | 6WB NBT | MOST 82/02 bitmap terminal, 184 × 89 | Instruments, maps and graphics |
-| J29, G30 | KOMBI B006 over SOME/IP | Text, instruments and guidance |
+| J29 (Supra), G30 (G-series) | KOMBI B006 over SOME/IP | Text, instruments and guidance |
+
+The profile follows how the head unit reaches the display, not the display's
+own option code. On a G-series car (seen on a G30 and a G01) the cluster and
+the HUD take guidance over the car's network: choose **G30**, also with the 6WB
+cluster. **6WB** and **6WB NBT** are for cars whose HUD terminal is on MOST.
 
 Profiles are experimental. A profile identifies the terminal layout.
 It does not detect equipment or change vehicle coding. Where the panel
@@ -40,7 +45,13 @@ advances the transfer. These drivers do not stream Android Auto video.
 
 With debug logging on, `display:` lines in Manager's log name the HUD
 terminals the car lists, what applications send, refusals, missing answers
-and completed pictures. They tell why nothing appears.
+and completed pictures. They tell why nothing appears. With J29 and G30 they
+name each time the cluster's panel appears, goes or is refused.
+
+On J29 and G30 a pause (reverse, a call, an app held) ends the guidance as
+iDrive ends its own: states 7, 5 and 0, the empty maneuver list, then the
+destination taken back. A new one starts with the destination. Clusters
+answered a guidance that began after states 5 and 0 alone, but showed nothing.
 
 ## Ownership
 

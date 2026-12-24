@@ -102,7 +102,7 @@ static void test_texts(void) {
     CHECK(!strcmp(out, "nav v2 wird installiert"));
     setCurrentLanguage(LangJa);
     textf(out, sizeof(out), T_VERSIONS, "v1", "v2");
-    CHECK(!strcmp(out, "インストール済み：v1、新規：v2"));
+    CHECK(!strcmp(out, "インストール済み：v1、新バージョン：v2"));
     textf(out, sizeof(out), T_APP_SETTINGS, NULL); // a missing argument is empty
     CHECK(!strcmp(out, " の設定"));
     /* Cut at a whole character: 3-byte characters into 8 bytes leave 6. */

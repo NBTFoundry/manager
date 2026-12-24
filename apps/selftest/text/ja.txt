@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 title = NBT Manager セルフテスト
 bars = カラーバー
-bars_tone = カラーバーと上昇音
+bars_tone = カラーバーと、だんだん高くなる音
 turn = iDrive コントローラーを回してください。
 push = iDrive コントローラーを押してください。
 tap = 画面をタップするか、BACK でスキップします。
@@ -12,5 +12,5 @@ checking = 確認中...
 asking = 車両に問い合わせ中：{1} / {2}
 result = {1} 件合格、{2} 件不合格
 progress = セルフテスト
-answer = 電話から応答
-answered = 電話が応答しました。
+answer = スマートフォンから応答
+answered = スマートフォンが応答しました。

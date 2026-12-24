@@ -157,8 +157,8 @@ const char *settingChoice(const UiController &ui, const char *choice) {
     if (ui.managerSettings()) {
         static const char *const codes[] = {"6wa", "6wb", "6wb-nbt", "j29",
                                             "g30", "f20", "f15",     "f30"};
-        static const char *const names[] = {"6WA", "6WB", "6WB NBT", "J29",
-                                            "G30", "F20", "F15",     "F30"};
+        static const char *const names[] = {
+            "6WA", "6WB", "6WB NBT", "J29 (Supra)", "G30 (G-series)", "F20", "F15", "F30"};
         for (unsigned i = 0; i < sizeof(codes) / sizeof(codes[0]); i++) {
             if (!strcmp(codes[i], choice)) {
                 return names[i];
