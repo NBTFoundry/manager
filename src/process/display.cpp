@@ -2,6 +2,7 @@
 #include "nbt/process/display.hpp"
 #include "nbt/gui/car_data_relay.hpp"
 #include "nbt/gui/hmi_hold.hpp"
+#include "nbt/log.h"
 #include "nbt/manager_settings.h"
 #include "nbt/process/child_spawn.hpp"
 #include "nbt/process/hud.hpp"
@@ -47,15 +48,18 @@ bool guidanceIdle(const char *dir) {
     return !strcmp(text, "0") || !strcmp(text, "{\"guidanceStatus\":0}");
 }
 namespace {
-bool setting(const char *dir, char (&name)[24]) {
-    nbt_fs fs;
+bool storage(const char *dir, nbt_fs *fs) {
 #ifdef NBT_TESTING
     const char *root = dir;
 #else
     (void)dir;
     const char *root = "/var/opt/nbt-manager";
 #endif
-    if (nbt_fs_init(&fs, root, NULL, 0)) {
+    return !nbt_fs_init(fs, root, NULL, 0);
+}
+bool setting(const char *dir, char (&name)[24]) {
+    nbt_fs fs;
+    if (!storage(dir, &fs)) {
         return false;
     }
     const char *profile = nbt_manager_hud(&fs, 0);
@@ -67,6 +71,26 @@ bool setting(const char *dir, char (&name)[24]) {
              strcmp(layout, "f20") ? layout : "");
     return true;
 }
+// Whether the car, the driver and an application are ready, in the debug log as it changes.
+class Trace {
+    unsigned last_, lines_;
+
+public:
+    Trace() : last_(~0u), lines_(0) {
+    }
+    void state(bool idle, unsigned mask, unsigned kind) {
+        static const char *const kKinds[] = {"nothing", "text",     "RPM and gear", "a turn",
+                                             "a hold",  "features", "a map",        "a drawing"};
+        const unsigned now = unsigned(idle) << 16 | mask << 8 | kind;
+        if (now == last_ || lines_ >= 60) {
+            return;
+        }
+        last_ = now;
+        lines_++;
+        nbt_logf("display: guidance %s, features %u, applications send %s",
+                 idle ? "idle" : "active or unknown", mask, kKinds[kind & 7]);
+    }
+};
 } // namespace
 void displayText(const nbt_hud_frame &f, char (&line)[100]) {
     if (f.kind != NBT_HUD_DRIVE) {
@@ -106,7 +130,8 @@ void Hud::shutdown() {
 }
 void Hud::supervise(uint64_t now) {
     if (pid_ > 0) {
-        pid_t status = waitpid(pid_, NULL, WNOHANG);
+        int code = 0;
+        pid_t status = waitpid(pid_, &code, WNOHANG);
         if (!status || (status < 0 && errno == EINTR)) {
             nbt_hud_frame beat;
             char buf[sizeof(beat) + 1];
@@ -117,10 +142,12 @@ void Hud::supervise(uint64_t now) {
                 }
             }
             if (now > retry_) {
+                nbt_logf("host: display process does not answer; ended");
                 shutdown();
             }
             return;
         }
+        nbt_logf("host: display process ended (status %x); again in 3 s", unsigned(code));
         pid_ = -1;
         retry_ = now + 3000;
     }
@@ -153,8 +180,14 @@ int Hud::run(const char *dir) {
     }
     signal(SIGTERM, finish);
     signal(SIGPIPE, SIG_IGN);
+    nbt_fs fs;
+    if (storage(dir, &fs)) {
+        (void)nbt_log_open(&fs, "display");
+    }
+    nbt_logf("display: profile %s", profile);
     std::unique_ptr<Display> driver = profile[0] == '6' ? mostDisplay(profile) : ipDisplay(dir);
     if (!driver) {
+        nbt_logf("display: no connection to the car's bus");
         return 1;
     }
     uint64_t start = 0, next = 0, refresh = 0;
@@ -165,6 +198,7 @@ int Hud::run(const char *dir) {
     packet.frame = nbt_hud_make(NBT_HUD_YIELD, start);
     Queue queue = Queue();
     int status = 0;
+    Trace trace;
     for (;;) {
         uint64_t now = 0;
         if (nbt_monotonic_ms(&now)) {
@@ -184,7 +218,11 @@ int Hud::run(const char *dir) {
         if (now >= next || exiting) {
             const unsigned mask = driver->capabilities();
             selectFrame(dir, now, packet, mask, queue);
-            if (now - start < 2000 || !guidanceIdle(dir)) {
+            const bool idle = guidanceIdle(dir);
+            if (now - start >= 2000) {
+                trace.state(idle, mask, packet.frame.kind);
+            }
+            if (now - start < 2000 || !idle) {
                 packet.frame = nbt_hud_make(NBT_HUD_YIELD, now);
             }
             const bool yield = packet.frame.kind == NBT_HUD_YIELD;

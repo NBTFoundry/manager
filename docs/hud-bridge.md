@@ -38,6 +38,10 @@ RPM and gear as a picture itself. Each change sends a whole picture, so
 the RPM moves in steps of 50. Only a matching reply
 advances the transfer. These drivers do not stream Android Auto video.
 
+With debug logging on, `display:` lines in Manager's log name the HUD
+terminals the car lists, what applications send, refusals, missing answers
+and completed pictures. They tell why nothing appears.
+
 ## Ownership
 
 The host coalesces up to 16 incoming datagrams per poll and updates its

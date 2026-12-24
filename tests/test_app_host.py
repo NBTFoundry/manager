@@ -2903,6 +2903,61 @@ event("exit")
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: not features.exists())
 
+    def display_log(self, rules, profile="6wb"):
+        """The debug log of a display process on a car with `rules`, an RPM record waiting."""
+        self.most_environment(rules)
+        debug = self.root / "manager/debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        self.script_app("os.write(3, b'R')\nwhile True:\n    time.sleep(0.25)\n    os.write(3,b'R')\n")
+        path = self.root / "state/test/installed"
+        path.write_text(path.read_text().replace("NBTSTATE1\n", "NBTSTATE2\n") +
+                        "bridge=1.25\nbridge-uses=\nbridge-optional=hud\n")
+        _, command = self.worker()
+        self.assertEqual(command("SET manager hud " + profile), "OK")
+        self.assertEqual(command("START test"), "OK")
+        (self.root / "nbt-bridge1-cds-navigation.guidanceStatus").write_text('1 {"guidanceStatus":0}\n')
+        slot = self.root / "nbt-bridge1-example.hud"
+
+        def says(text):
+            """Whether the log holds `text`; the record refreshed as an application does."""
+            slot.with_suffix(".new").write_bytes(struct.pack(
+                "<BBBBQI97s", 1, 2, 6, 0, time.monotonic_ns() // 1000000, 3200, b""))
+            slot.with_suffix(".new").replace(slot)
+            return text in debug.read_text()
+        return command, says
+
+    def test_display_log_names_the_terminals_of_the_car(self):
+        """Nothing in the HUD (discussion #7): the log tells a car without the profile's terminal."""
+        command, says = self.display_log(["ID c0000001 " + struct.pack("<IHH", 1, 0x0101, 0x8202).hex()])
+        self.wait_for(lambda: says("HUD terminals in the car: 82/02 at 0101; this profile uses 82/00"))
+        self.wait_for(lambda: says("display: guidance idle, features 0, applications send"))
+        self.assertEqual(command("STOP test"), "OK")
+
+    def test_display_log_tells_a_silent_terminal(self):
+        command, says = self.display_log(["ID c0000001 " + struct.pack("<IHH", 1, 0x0101, 0x8200).hex()])
+        self.wait_for(lambda: says("guidance idle, features 26, applications send RPM and gear"))
+        self.wait_for(lambda: says("display: no answer to part 1 of "))
+        self.assertEqual(command("STOP test"), "OK")
+
+    def test_display_log_tells_a_refusal(self):
+        refusal = self.most_message(0xc05, bytes([0, 19, 0x20]), fblock=0x82, inst=0, op=15)
+        command, says = self.display_log(["ID c0000001 " + struct.pack("<IHH", 1, 0x0101, 0x8200).hex(),
+                                          "ON 0013000000008101 " + refusal])
+        self.wait_for(lambda: says("display: terminal answers C05 op 15: 001320"))
+        self.wait_for(lambda: says("display process ended (status 100)"))
+        self.assertEqual(command("STOP test"), "OK")
+
+    def test_display_log_tells_a_complete_picture(self):
+        rules = ["ID c0000001 " + struct.pack("<IHH", 1, 0x0101, 0x8200).hex()]
+        for part in range(1, 65):
+            reply = self.most_message(0xc05, bytes([0, 19, 0, part]), fblock=0x82, inst=0, op=13)
+            rules.append("ON 00130000000081%02x %s" % (part, reply))
+        command, says = self.display_log(rules)
+        self.wait_for(lambda: says("display: picture 1 complete: "))
+        self.assertFalse(says("terminal answers"))
+        self.assertEqual(command("STOP test"), "OK")
+
     def test_display_rejects_wrong_segment_and_suppresses_stale_bitmap(self):
         registry = struct.pack("<IHH", 1, 0x0101, 0x8200)
         wrong = self.most_message(0xc05, bytes([0, 19, 0, 2]), fblock=0x82, op=13)
