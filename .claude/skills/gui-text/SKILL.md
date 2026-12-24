@@ -9,6 +9,21 @@ English, French, German, Italian, Spanish, Chinese (Simplified), Japanese.
 English is the fallback. Write every translation yourself: short, natural,
 the same placeholders.
 
+Never translate word for word (user, 2026-12-24): say what a car owner who
+speaks the language would expect to read on this screen, even when the
+sentence is built differently from the English one. Read it back alone,
+without the English: does it make sense, and is it the word BMW, Android or
+iOS uses there? Check the neighbouring texts for the term already in use:
+
+| | Address | Terms |
+| --- | --- | --- |
+| fr | vous | unité multimédia, jumeler / jumelage |
+| de | Sie | Apps, WLAN, iDrive-Controller |
+| it | tu | unità multimediale, abbinare |
+| es | tú | unidad multimedia, vincular |
+| zh | 你 | 主机 or 车机 |
+| ja | (です・ます) | スマートフォン, 車両, 承認 |
+
 ## Car screen (manager)
 
 1. `src/gui/text/en.txt` defines the keys and their order (`key = text`;
@@ -25,8 +40,9 @@ the same placeholders.
        --cjk /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
    ```
    Use the same font files `src/gui/fonts/glyphs.json` records under
-   `sources` (SHA-256 and revision: Montserrat 9.000 from
-   github.com/JulietaUla/Montserrat `fonts/ttf`, Noto Sans CJK 2.004). Then
+   `sources` (SHA-256 and revision: Montserrat 9.000 from the master branch
+   of github.com/JulietaUla/Montserrat, `fonts/ttf`: the v9.000 tag's file
+   differs; Noto Sans CJK 2.004). Then
    `git diff --stat src/gui/fonts`: only the `sc`/`jp` fonts and
    `glyphs.json` change, unless Latin characters were added. The fonts
    hold the SDK kit's texts too (`make_fonts.py` runs the SDK's
