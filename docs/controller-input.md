@@ -457,14 +457,15 @@ Every application of ours that left the screen for something that passes
 comes back by itself, the same way for all of them (`nbt/gui/app_return.hpp`,
 `plugin/app_return_poll.cpp`):
 
-- iDrive took the screen for the car: reverse gear, park assist, a camera view
-  (`hmi.graphicalContext`), a call (`communication.callStatus0/1`, "state" not
-  0). The application comes back 1 s after the car no longer needs the screen,
-  or as soon as iDrive returns to the manager's blank state by itself (it does
-  after reverse).
-- iDrive took the screen with no such car event within 2.5 s (NAV, MENU, a
-  warning): the driver's choice; it comes back only if iDrive returns to the
-  blank state by itself.
+- Reverse, park assist, a camera or a call can be reported up to 2.5 seconds
+  before the app steps aside or up to 5 seconds afterwards. Manager waits
+  for one second clear before bringing the app back.
+- After an interruption without a car signal, iDrive can restore the app by
+  returning to the plugin's blank state or refocusing its inert parent.
+  Manager waits while the car still needs the screen.
+- A native key observed within 1.5 seconds before the app steps aside or
+  while it waits suppresses automatic recovery. iDrive can still return
+  directly to the blank state.
 - The phone opened the manager over it: it comes back once the manager closed.
 - Shown by the manager (`show`): the GUI paused it and named it in
   `/dev/shmem/nbt-manager.app-return`; the manager opens and starts it again

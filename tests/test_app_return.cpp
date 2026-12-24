@@ -127,7 +127,46 @@ static void test_note_wait(void) {
     CHECK(!returnNoteWaitOver(aside, 0)); // a clock read failed in the plugin: 0
 }
 
+static void test_late_camera(void) {
+    AppReturn r;
+    r.reset();
+    r.left("gauges", ReturnShown, ReturnForCar, 10000);
+    CHECK(r.poll(12501, true, false, false) == ReturnNone);
+    CHECK(r.poll(15000, false, false, false) == ReturnNone);
+    CHECK(r.poll(15999, false, false, false) == ReturnNone);
+    CHECK(r.poll(16000, false, false, false) == ReturnShown);
+    CHECK(!r.pending());
+}
+
+static void test_interruption_return(void) {
+    AppReturn r;
+    r.reset();
+    r.left("gauges", ReturnShown, ReturnForCar, 10000);
+    CHECK(r.poll(11000, false, false, false, 0, 9000) == ReturnNone);
+    CHECK(r.poll(12000, true, false, false, 0, 12000) == ReturnNone);
+    CHECK(r.poll(13000, false, true, false, 0, 12000) == ReturnNone);
+    CHECK(r.poll(14000, false, false, false, 0, 12000) == ReturnShown);
+    r.left("android-auto", ReturnHeld, ReturnForCar, 20000);
+    CHECK(r.poll(24000, false, false, false, 0, 23500) == ReturnHeld);
+    r.left("gauges", ReturnShown, ReturnForCar, 30000);
+    CHECK(r.poll(31000, false, false, false, 29900) == ReturnNone);
+    CHECK(r.poll(34000, true, false, false) == ReturnNone);
+    CHECK(r.poll(35000, false, false, false) == ReturnNone);
+    CHECK(r.poll(37000, false, false, false, 0, 36000) == ReturnNone);
+    CHECK(r.poll(38000, false, false, true) == ReturnShown);
+    r.left("gauges", ReturnShown, ReturnForCar, 40000);
+    CHECK(r.poll(45000, true, false, false) == ReturnNone);
+    CHECK(r.poll(46000, false, false, false) == ReturnNone);
+    CHECK(r.poll(47000, false, false, false) == ReturnShown);
+    r.left("gauges", ReturnShown, ReturnForCar, 60000);
+    CHECK(r.poll(65001, true, false, false) == ReturnNone);
+    CHECK(r.poll(66000, false, false, false) == ReturnNone);
+    CHECK(r.poll(68000, false, false, false) == ReturnNone);
+}
+
 int main(void) {
+    test_interruption_return();
+    test_late_camera();
     test_call_status();
     test_note_wait();
     test_reverse();

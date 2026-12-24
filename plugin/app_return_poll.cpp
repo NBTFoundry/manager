@@ -33,14 +33,15 @@ void appReturnLeft(const char *app, gui::ReturnKind kind, gui::ReturnCause cause
 }
 
 void appReturnCancel() {
+    asideMs = 0; // discard an outstanding GUI note when another entry wins
     if (tracker.pending()) {
         nbt_logf("%s stays aside: the driver chose another screen", tracker.app());
     }
     tracker.cancel();
 }
 
-void pollAppReturn(gui::AppHold &appHold, uint64_t now, bool busy, bool ours, bool blank,
-                   bool (*open)()) {
+void pollAppReturn(gui::AppHold &appHold, const gui::HmiHold &hold, uint64_t now, bool busy,
+                   bool manager, uint64_t keyMs, bool (*open)()) {
     if (asideMs) {
         gui::ShortcutRecord note;
         if (gui::shortcutRecordRead(gui::kAppReturnPath, note) && note.word == gui::ShortcutStart &&
@@ -56,8 +57,11 @@ void pollAppReturn(gui::AppHold &appHold, uint64_t now, bool busy, bool ours, bo
     if (appHold.active()) {
         appReturnCancel(); // an application holds iDrive (maybe this one, back by itself)
     }
+    const bool ours = manager || hold.phase != gui::HoldIdle;
+    const bool blank = hold.blank && hold.phase == gui::HoldIdle;
+    const uint64_t parentMs = hold.parent ? hold.parentMs : 0;
     const gui::ReturnCause cause = tracker.cause();
-    const gui::ReturnKind kind = tracker.poll(now, busy, ours, blank);
+    const gui::ReturnKind kind = tracker.poll(now, busy, ours, blank, keyMs, parentMs);
     if (kind == gui::ReturnNone) {
         return;
     }
@@ -66,7 +70,7 @@ void pollAppReturn(gui::AppHold &appHold, uint64_t now, bool busy, bool ours, bo
     start.ms = now;
     start.word = gui::ShortcutStart;
     memcpy(start.app, tracker.app(), sizeof(start.app));
-    nbt_logf("%s comes back: %s", start.app, causeText(cause, blank));
+    nbt_logf("%s comes back: %s", start.app, causeText(cause, blank || parentMs != 0));
     if (kind == gui::ReturnHeld) {
         appHold.readmit(start.app);
         returnApp(start.app);

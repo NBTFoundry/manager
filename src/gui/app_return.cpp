@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/app_return.hpp"
+#include "nbt/gui/focus_loss.hpp"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,7 +36,7 @@ void AppReturn::reset() {
     kind_ = ReturnNone;
     cause_ = ReturnForCar;
     leftMs_ = busyMs_ = busySinceMs_ = calmMs_ = 0;
-    carSeen_ = oursSeen_ = false;
+    carSeen_ = oursSeen_ = driverChose_ = false;
 }
 void AppReturn::left(const char *app, ReturnKind kind, ReturnCause cause, uint64_t now) {
     if (!app || !app[0] || strlen(app) > NBT_HOLD_APP_MAX || kind == ReturnNone) {
@@ -45,7 +46,7 @@ void AppReturn::left(const char *app, ReturnKind kind, ReturnCause cause, uint64
     kind_ = kind;
     cause_ = cause;
     leftMs_ = now;
-    oursSeen_ = false;
+    oursSeen_ = driverChose_ = false;
     // The car needed the screen at most kReturnSettleMs before: that explains it.
     carSeen_ = busyMs_ && busyMs_ + kReturnSettleMs >= now;
 }
@@ -53,7 +54,8 @@ void AppReturn::cancel() {
     app_[0] = 0;
     kind_ = ReturnNone;
 }
-ReturnKind AppReturn::poll(uint64_t now, bool busy, bool ours, bool blank) {
+ReturnKind AppReturn::poll(uint64_t now, bool busy, bool ours, bool blank, uint64_t keyMs,
+                           uint64_t parentMs) {
     if (busy) {
         busySinceMs_ = busySinceMs_ ? busySinceMs_ : now;
         busyMs_ = now;
@@ -70,7 +72,12 @@ ReturnKind AppReturn::poll(uint64_t now, bool busy, bool ours, bool blank) {
         cancel();
         return ReturnNone;
     }
-    if (busy && busySinceMs_ <= leftMs_ + kReturnSettleMs) {
+    // A native navigation key overrides an inferred return, even if a camera
+    // opens afterwards or the capture disappears before the camera closes.
+    if (keyMs && (keyMs >= leftMs_ || leftMs_ - keyMs <= kFocusLossKeyMs)) {
+        driverChose_ = true;
+    }
+    if (busy && busySinceMs_ <= leftMs_ + kReturnLateMs) {
         carSeen_ = true; // a call's state can come after iDrive's call screen
     }
     if (ours) {
@@ -83,8 +90,11 @@ ReturnKind AppReturn::poll(uint64_t now, bool busy, bool ours, bool blank) {
     bool due = blank;
     if (cause_ == ReturnForManager) {
         due = due || oursSeen_;
-    } else {
-        due = due || (carSeen_ && now - calmMs_ >= kReturnCalmMs);
+    } else if (!driverChose_) {
+        // iDrive can restore our inert parent after an interruption without
+        // ever signalling a call or camera. Ignore focus from the old entry.
+        due = due || parentMs > leftMs_ ||
+              (carSeen_ && now >= calmMs_ && now - calmMs_ >= kReturnCalmMs);
     }
     if (!due) {
         return ReturnNone;

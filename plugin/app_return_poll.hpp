@@ -19,12 +19,12 @@ void appReturnAside(uint64_t nowMs);
 void appReturnLeft(const char *app, gui::ReturnKind kind, gui::ReturnCause cause, uint64_t nowMs);
 /* The driver opened the manager or an application took iDrive: none returns. */
 void appReturnCancel();
-/* One poll. `busy`: the car needs the screen; `ours`: the manager is open or
- * opening; `blank`: iDrive on the blank state, nothing of ours holding it.
+/* One poll. `busy`: the car needs the screen. `manager`: the GUI is running
+ * or opening. The hold supplies the currently focused iDrive state.
  * An application shown by the manager comes back through `open` (the manager
  * opens and starts it again); one holding iDrive is held again and shown. */
-void pollAppReturn(gui::AppHold &appHold, uint64_t nowMs, bool busy, bool ours, bool blank,
-                   bool (*open)());
+void pollAppReturn(gui::AppHold &appHold, const gui::HmiHold &hold, uint64_t now, bool busy,
+                   bool manager, uint64_t keyMs, bool (*open)());
 
 } // namespace plugin
 } // namespace nbt

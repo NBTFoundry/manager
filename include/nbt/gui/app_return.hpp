@@ -7,10 +7,8 @@
  * back once it has passed, whatever the application (the plugin's polls):
  *  - iDrive took the screen for the car: reverse gear, park assist, a camera
  *    view, a call. The application returns when the car no longer needs the
- *    screen, or before if iDrive comes back to the manager's blank state by
- *    itself. iDrive taking the screen for the driver (NAV, MENU, with no such
- *    car event within kReturnSettleMs) is the driver's choice: then only
- *    iDrive coming back to the blank state by itself returns it.
+ *    screen or iDrive restores our blank or parent state. A native key
+ *    suppresses an inferred return. The blank state remains explicit.
  *  - the phone opened the manager over it: it returns once the manager closed.
  * How it returns depends on how it was shown: on the manager's panel (`show`),
  * the manager opens and starts it again, which continues it; holding iDrive
@@ -24,8 +22,9 @@ enum ReturnCause { ReturnForCar, ReturnForManager };
  * one shown by the manager returns before that or not at all. */
 const uint64_t kReturnShownMs = 110000;
 const uint64_t kReturnHeldMs = 30u * 60u * 1000u;
-/* A car event this long before or after iDrive took the screen explains it. */
+/* Keep the lookback short. After loss, allow delayed gear and camera polls. */
 const uint64_t kReturnSettleMs = 2500;
+const uint64_t kReturnLateMs = 5000;
 /* The car no longer needs the screen this long before the application returns. */
 const uint64_t kReturnCalmMs = 1000;
 /* After the manager is sent aside, the plugin waits this long for the GUI's
@@ -49,10 +48,12 @@ public:
     void left(const char *app, ReturnKind kind, ReturnCause cause, uint64_t nowMs);
     /* Each poll. `busy`: the car needs the screen now (reverse, park assist, a
      * camera, a call); `ours`: the manager or an application of ours is on the
-     * screen or opening; `blank`: iDrive is on the manager's blank state with
-     * nothing of ours holding it. Returns how the application in app() comes
+     * screen or opening. `blank` means our idle blank state is focused.
+     * keyMs is the last native key. parentMs is the current parent focus
+     * gain, zero when unfocused. Returns how the application in app() comes
      * back now, ReturnNone while it waits; it is then forgotten. */
-    ReturnKind poll(uint64_t nowMs, bool busy, bool ours, bool blank);
+    ReturnKind poll(uint64_t nowMs, bool busy, bool ours, bool blank, uint64_t keyMs = 0,
+                    uint64_t parentMs = 0);
     /* Something else of ours took the screen: the driver's choice. */
     void cancel();
     bool pending() const {
@@ -70,7 +71,7 @@ private:
     ReturnKind kind_;
     ReturnCause cause_;
     uint64_t leftMs_, busyMs_, busySinceMs_, calmMs_;
-    bool carSeen_, oursSeen_;
+    bool carSeen_, oursSeen_, driverChose_;
 };
 } // namespace gui
 } // namespace nbt

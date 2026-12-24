@@ -163,10 +163,9 @@ void runnablePoll(void *) {
             (void)requestOpen(instance, false);
         }
         pollAppHold(instance);
-        nbt::plugin::pollAppReturn(*appHold, now, phoneRuntime.carNeedsScreen(),
-                                   running || hold->phase != nbt::gui::HoldIdle ||
-                                       phoneRuntime.opening,
-                                   hold->blank && hold->phase == nbt::gui::HoldIdle, &openToReturn);
+        nbt::plugin::pollAppReturn(*appHold, *hold, now, phoneRuntime.carNeedsScreen(),
+                                   running || phoneRuntime.opening, captureDiagState.keyMs,
+                                   &openToReturn);
         nbt::plugin::pollShortcutEntries(instance, now);
         carLanguage.poll(now);
         carData.poll(now);
