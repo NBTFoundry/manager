@@ -187,7 +187,9 @@ PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool runnin
     bool screenSafe = contextSafe;
     uint64_t screenMs = contextMs;
 #if defined(NBT_PLUGIN_ORIGINAL_NBT)
-    if (!contextMs) { // NBT's iDrive has no hmi.graphicalContext: the windows below decide
+    // NBT's iDrive has no hmi.graphicalContext (it answers with nothing readable): the
+    // windows below decide.
+    if (context < 0) {
         screenSafe = true;
         screenMs = now;
     }
