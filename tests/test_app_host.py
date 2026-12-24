@@ -151,6 +151,53 @@ class FakeKombi:
         self.server.close()
 
 
+class GuidanceKombi(FakeKombi):
+    """The cluster's guidance panel: iDrive's order of a guidance's start and
+    end. After any other end it answers everything and shows nothing more."""
+
+    END = [("state", 7), ("state", 5), ("state", 0), ("list", 0), ("flush", 0), ("destination", 0)]
+
+    def steps(self):
+        """The guidance's steps so far."""
+        out = []
+        for _, method, _, _, body in list(self.messages):
+            kind = body[4] if len(body) > 4 else 0
+            if method == 9 and kind == 33:
+                out.append(("state", body[30]))
+            elif method == 9 and kind == 17:
+                out.append(("destination", 0))
+            elif method == 12:
+                out.append(("list", struct.unpack(">I", body[22:26])[0]))
+            elif method == 3:
+                out.append(("road", body[28:].decode("utf-16-be").split("\0")[0].lstrip("\ufeff")))
+            elif method in (2, 4):
+                out.append(({2: "allocate", 4: "flush"}[method], 0))
+        return out
+
+    def ended(self):
+        return self.steps()[-len(self.END):] == self.END
+
+    def panel(self):
+        """The text the driver sees, None without one."""
+        text, road, dead, before = None, None, False, []
+        for step in self.steps():
+            if step[0] == "road":
+                road = step[1]
+            elif step[0] == "allocate":  # a new guidance: how did the one before it end?
+                start = len(before) - 1 - before[::-1].index(("state", 1))
+                earlier = before[:start]
+                while earlier[-2:] == [("destination", 0)] * 2:
+                    earlier.pop()
+                if earlier not in ([], [("destination", 0)]) and earlier[-len(self.END):] != self.END:
+                    dead = True
+            elif step == ("state", 2) and not dead:
+                text = road
+            elif step in (("state", 7), ("state", 0)):
+                text = None
+            before.append(step)
+        return text
+
+
 class FakeHsfzGateway:
     """The car's central gateway on HSFZ (TCP): acknowledges each request,
     checks once that the tester is alive, and answers the DME (0x12)."""
@@ -2815,6 +2862,33 @@ event("exit")
         slot.write_bytes(struct.pack("<BBBBQI97s", 1, 3, 7, 0, time.monotonic_ns()//1000000, 150, b"Oak"))
         time.sleep(0.4)
         self.assertEqual(len(cluster.messages), before)
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: not features.exists())
+
+    def test_display_guidance_returns_after_a_pause(self):
+        """RPM and gear gone for good after reversing (discussion #7): the cluster
+        shows a guidance only when the one before it was ended as iDrive ends it."""
+        cluster = GuidanceKombi()
+        self.addCleanup(cluster.close)
+        self.enterContext(mock.patch.dict(os.environ, {"NBT_SOMEIP_KOMBI": f"127.0.0.1:{cluster.port}"}))
+        command, _, features = self.display_host("g30")
+        slot = self.root / "nbt-bridge1-example.hud"
+
+        def record(kind, gear, rpm):
+            slot.with_suffix(".new").write_bytes(struct.pack(
+                "<BBBBQI97s", 1, kind, gear, 0, time.monotonic_ns() // 1000000, rpm, b""))
+            slot.with_suffix(".new").replace(slot)
+
+        def shows(rpm):
+            def check():
+                record(2, 6, rpm)
+                return cluster.panel() == "%d RPM D3" % rpm
+            return check
+        for rpm in (3200, 1500, 900):
+            self.wait_for(shows(rpm))
+            slot.unlink()  # reverse: the application is held, its record goes
+            self.wait_for(lambda: cluster.ended())
+            self.assertIsNone(cluster.panel())
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: not features.exists())
 

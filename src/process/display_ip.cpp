@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/core/unique_fd.hpp"
+#include "nbt/log.h"
 #include "nbt/process/display.hpp"
 #include "nbt/process/someip_service.hpp"
 #include <new>
@@ -84,7 +85,17 @@ class Guidance : public Display {
     SomeipService service_;
     core::UniqueFd socket_;
     uint16_t session_;
+    unsigned lines_;
     nbt_hud_frame previous_;
+    // One debug-log line as the panel appears and goes; a car that keeps turning it on and off
+    // does not fill the log.
+    bool told(const char *what, bool done) {
+        if (lines_ < 60) {
+            lines_++;
+            nbt_logf("display: cluster panel %s%s", what, done ? "" : ": no answer or refused");
+        }
+        return done;
+    }
     bool wire(uint8_t kind, const uint8_t *payload, size_t size) {
         uint8_t record[400];
         int n = nbt_someip_wire_encode(kind, 0, 0, payload, size, record, sizeof(record));
@@ -137,15 +148,21 @@ class Guidance : public Display {
             if (h.service == 65535 && h.method == 0x8000) {
                 continue;
             }
-            return h.service == 0xb006 && h.method == method && h.client == 0x4e46 &&
-                   h.session == session_ && h.type == 128 && !h.code;
+            const bool ours = h.service == 0xb006 && h.method == method && h.client == 0x4e46 &&
+                              h.session == session_;
+            if (!ours || h.type != 128 || h.code) {
+                nbt_logf("display: cluster answers method %u: type %u, code %u", method,
+                         unsigned(h.type), unsigned(h.code));
+                return false;
+            }
+            return true;
         }
         return false;
     }
     bool state(unsigned status) {
         Body b;
         b.model(33, 2);
-        b.word(status == 2 ? 15u << 24 : UINT32_MAX);
+        b.word(status == 2 || status == 7 ? 15u << 24 : UINT32_MAX);
         b.word(UINT32_MAX);
         b.byte(status);
         b.word(0);
@@ -156,6 +173,36 @@ class Guidance : public Display {
         b.word(UINT32_MAX);
         b.word(UINT32_MAX);
         return request(9, b);
+    }
+    // The destination iDrive announces before a guidance and takes back after it: none, 0 away.
+    // Fields without a known meaning hold what the cluster accepts from iDrive.
+    bool destination() {
+        Body b;
+        b.model(17, 1);
+        b.word(0);
+        b.word(0);
+        b.half(0xb3);
+        b.string("0");
+        b.half(0x1ff);
+        b.byte(0);
+        for (int i = 0; i < 5; i++) {
+            b.word(0);
+        }
+        b.word(0x6e8c);
+        b.word(0);
+        b.half(1);
+        return request(9, b);
+    }
+    // iDrive's whole end of a guidance. After states 5 and 0 alone clusters answered the next
+    // guidance but showed nothing: RPM and gear gone for good after reversing (discussion #7).
+    bool finish() {
+        return state(7) && state(5) && state(0) && commit(false) && destination();
+    }
+    bool begin() {
+        Body allocate;
+        allocate.word(3u << 24);
+        allocate.byte(3);
+        return destination() && state(1) && destination() && request(2, allocate);
     }
     bool commit(bool visible) {
         Body list, flush;
@@ -178,9 +225,7 @@ class Guidance : public Display {
         if (turn) {
             snprintf(metres, sizeof(metres), "%u", unsigned(nbt_hud_number(f)));
         }
-        Body allocate, road, ref, dist, next;
-        allocate.word(3u << 24);
-        allocate.byte(3);
+        Body road, ref, dist, next;
         road.model(3, 4);
         road.half(0x656e);
         road.string(line);
@@ -219,14 +264,12 @@ class Guidance : public Display {
         next.word(0);
         next.word(0);
         next.word(0);
-        const bool fresh = previous_.kind == NBT_HUD_CLEAR;
-        return (!fresh || (state(1) && request(2, allocate))) && request(3, road) &&
-               request(14, ref) && request(10, dist) && request(10, next) && commit(true) &&
-               state(2);
+        return request(3, road) && request(14, ref) && request(10, dist) && request(10, next) &&
+               commit(true) && state(2);
     }
 
 public:
-    explicit Guidance(const char *dir) : dir_(dir), session_(0), previous_() {
+    explicit Guidance(const char *dir) : dir_(dir), session_(0), lines_(0), previous_() {
     }
     bool open() {
         int pair[2];
@@ -267,7 +310,11 @@ public:
             return false;
         }
         if (!f.kind) {
-            if (!state(5) || !state(0) || !commit(false)) {
+            if (!told("cleared", finish())) {
+                return false;
+            }
+        } else if (!previous_.kind) {
+            if (!told("shown", begin() && update(f))) {
                 return false;
             }
         } else if (!update(f)) {
