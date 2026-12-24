@@ -27,8 +27,8 @@ bool polling(const UiController &ui) {
     return ui.screen == PhoneConfirm || (ui.screen == Uninstall && ui.phoneAction[0]) ||
            ui.screen == Waiting || ui.screen == Pairing || ui.screen == Settings ||
            ui.screen == Choice || ui.screen == Review || ui.screen == Progress ||
-           (ui.screen == Apps && ui.stopping) || (ui.screen == Result && runPending(ui)) ||
-           filesPolling(ui);
+           (ui.screen == Apps && ui.stopping) ||
+           (ui.screen == Result && !ui.resultKind && !ui.restart.dueMs) || filesPolling(ui);
 }
 
 } // namespace
@@ -302,6 +302,7 @@ int UiController::nextRequest(uint64_t nowMs, Request &request) {
         } else if (selfTestPoll(*this, kind)) {
         } else if (polling(*this)) {
             kind = filesPolling(*this) ? R_FILES_USB : R_STATUS;
+            resultPolled = screen == Result && !runPending(*this);
         } else {
             return 0;
         }

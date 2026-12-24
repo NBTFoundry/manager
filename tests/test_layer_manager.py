@@ -6,6 +6,7 @@ import errno
 import json
 import os
 from pathlib import Path
+import select
 import signal
 import socket
 import struct
@@ -368,11 +369,9 @@ class LayerManagerTests(unittest.TestCase):
         self.put_state(state)
         self.hold.start()
         worker, env = self.app_env(2500)
-        endpoint = self.root / "state/test/touch.sock"
+        endpoint = self.root / "state/test/touch"
         endpoint.parent.mkdir(parents=True)
-        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as app, \
-             socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
-            app.settimeout(5)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
                 probe.bind(("127.0.0.1", 0))
                 address = probe.getsockname()
@@ -382,25 +381,33 @@ class LayerManagerTests(unittest.TestCase):
             # has handed the panel over (0.10.0 tried once, before it was there).
             self.wait_for(lambda: "handing the panel to test" in self.debug.read_text())
             time.sleep(0.3)
-            app.bind(str(endpoint))
+            os.mkfifo(endpoint, 0o600)
+            app = os.open(endpoint, os.O_RDONLY | os.O_NONBLOCK)
+            self.addCleanup(os.close, app)
+
+            def frame(seconds=5):
+                """The next sample the GUI writes, None after `seconds`."""
+                if not select.select([app], [], [], seconds)[0]:
+                    return None
+                header = os.read(app, 12)
+                return header + os.read(app, 6 * header[2]) if header else None
+
             self.wait_for(lambda: "touch: taken for the shown application" in self.debug.read_text())
-            self.assertEqual(app.recv(64)[2], 0)  # fresh focus
+            self.assertEqual(frame()[2], 0)  # fresh focus
             for datagram in ManagerGuiTests.touch_datagrams(1300, 520, 1, 0):
                 sender.sendto(datagram, address)
             tag, version, count, flags, _, w, h, finger, phase, x, y = struct.unpack(
-                "<BBBBIHHBBHH", app.recv(64))
+                "<BBBBIHHBBHH", frame())
             self.assertEqual((tag, version, count, flags, w, h, finger, phase, x, y),
                              (84, 1, 1, 0, 1440, 540, 0, 1, 1300, 520))
             state = self.state()
             state["order"] = []
             self.put_state(state)
             self.wait_for(self.back)
-            self.assertEqual(app.recv(64)[2], 0)  # cancel a finger still down
+            self.assertEqual(frame()[2], 0)  # cancel a finger still down
             for datagram in ManagerGuiTests.touch_datagrams(1300, 520, 2, 12):
                 sender.sendto(datagram, address)
-            app.settimeout(0.3)
-            with self.assertRaises(socket.timeout):
-                app.recv(64)
+            self.assertIsNone(frame(0.3))
 
     def test_gui_comes_back_when_the_application_ends_leaving_its_surface(self):
         # The swap back goes straight from the application to the manager too.

@@ -78,35 +78,40 @@ void receivingUpdate(UiController &ui, const WorkerStatus &s) {
         return;
     }
     if (s.state == W_FAILED) {
+        // No CANCEL: the worker is done with it, and the phone's next package
+        // may be on its way already.
         result(ui, T_UPLOAD_REJECTED, s.message);
-        ui.queued = R_CANCEL;
         return;
     }
     ui.showResult(text(T_UPLOAD_INTERRUPTED), ""); // the phone stopped sending it
 }
+/* Screens a phone's package takes over. */
+bool givesWay(const UiController &ui) {
+    return ui.screen == Apps || ui.screen == Waiting || ui.screen == Settings ||
+           ui.screen == Choice || (ui.screen == Result && ui.resultPolled);
+}
 } // namespace
+bool packageWaits(const UiController &ui, const WorkerStatus &s) {
+    return (batchReviewStatus(s) && !ui.inBatch()) || s.state == W_RECEIVING ||
+           (s.state == W_VERIFIED && s.app[0] && !ReplyParser::samePackage(s, ui.review));
+}
 bool runPending(const UiController &ui) {
     return ui.review.runTotal && ui.review.runIndex < ui.review.runTotal;
 }
 void updateUiStatus(UiController &ui) {
     const WorkerStatus &s = ui.status;
-    if ((ui.screen == Apps || ui.screen == Waiting || ui.screen == Settings ||
-         ui.screen == Choice) &&
-        batchReviewStatus(s)) {
+    if (givesWay(ui) && batchReviewStatus(s)) {
         enterBatchReview(ui, s);
         return;
     }
-    if ((ui.screen == Apps || ui.screen == Waiting || ui.screen == Settings ||
-         ui.screen == Choice) &&
-        s.state == W_VERIFIED && s.app[0]) {
+    if (givesWay(ui) && s.state == W_VERIFIED && s.app[0]) {
         strcpy(ui.app, s.app);
         ui.review = s;
         ui.go(Review);
         return;
     }
-    // A run's next package follows its result without a push.
-    if ((ui.screen == Apps || ui.screen == Waiting || ui.screen == Pairing ||
-         ui.screen == Settings || ui.screen == Choice || (ui.screen == Result && runPending(ui))) &&
+    // Over a result too: a run's next package, or one sent right after pairing.
+    if ((givesWay(ui) || ui.screen == Pairing || (ui.screen == Result && runPending(ui))) &&
         s.state == W_RECEIVING) {
         startReceiving(ui);
         return;

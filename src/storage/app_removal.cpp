@@ -26,6 +26,12 @@ int removeTree(char *path, size_t length, dev_t device, unsigned depth) {
     if (lstat(path, &st)) {
         return errno == ENOENT ? 0 : -1;
     }
+    if (S_ISSOCK(st.st_mode)) {
+        // A touch.sock of 0.6.0 to 0.54.0 whose host was killed: removing it can
+        // hang io-pkt (process/touch_channel.hpp). It is gone after a restart.
+        errno = EBUSY;
+        return -1;
+    }
     if (!S_ISDIR(st.st_mode)) {
         return unlink(path) && errno != ENOENT ? -1 : 0;
     }

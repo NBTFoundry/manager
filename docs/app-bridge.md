@@ -634,6 +634,11 @@ datagram socket on fd 12 (`NBT_TOUCH_FD`).
   while iDrive is held for it, its request `hold` or `peek` answered `held`;
   a frame without contacts when iDrive takes the screen back, and iDrive has
   its touches again (`src/process/held_touch.cpp`).
+- **Between them**: the GUI (or the held application's host) writes each sample
+  to the FIFO `state/<app>/touch`, which exists while the application runs; its
+  host passes it on through a socket pair (`src/process/touch_channel.cpp`).
+  Never a socket with a file name: removing one can hang io-pkt, and with it
+  the head unit's whole network, until a restart.
 
 A background service or install check has no input descriptor. On a head unit
 without touch, the app can use its controller throughout.

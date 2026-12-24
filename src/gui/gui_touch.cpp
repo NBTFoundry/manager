@@ -11,7 +11,6 @@
 #include "nbt/touch/input.hpp"
 #include <errno.h>
 #include <stdlib.h>
-#include <sys/socket.h>
 
 namespace nbt {
 namespace gui {
@@ -60,9 +59,9 @@ void GuiSession::forwardTouch(const TouchSample &sample) {
         touchResetPending_ = true;
         return;
     }
-    const ssize_t n = send(touchApp_.get(), bytes, size, MSG_DONTWAIT);
-    touchResetPending_ = n < 0;
-    if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != ENOBUFS && errno != EINTR) {
+    touchResetPending_ = !process::sendTouch(touchApp_.get(), bytes, size);
+    if (touchResetPending_ && errno != EAGAIN && errno != EWOULDBLOCK && errno != ENOBUFS &&
+        errno != EINTR) {
         touchApp_.reset();
         touchSocket_.own(false);
     }

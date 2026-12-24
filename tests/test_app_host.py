@@ -2593,13 +2593,66 @@ event("exit")
         (state / "installed").write_text(record + "bridge=1.10\nbridge-uses=show,touch\nbridge-optional=\n")
         _, command = self.worker()
         self.assertIn(command("START test"), ("OK", "OK screen"))
-        endpoint = state / "touch.sock"
-        self.wait_for(endpoint.exists)
-        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
-            sender.sendto(b"sample", str(endpoint))
-        self.wait_for(lambda: "touch=73616d706c65" in self.app_log())
+        endpoint = state / "touch"
+        self.wait_for(endpoint.is_fifo)
+        # No socket with a name, whose removal can hang the head unit's io-pkt.
+        self.assertFalse([path for path in state.iterdir() if path.is_socket()])
+        frames = [self.touch_frame(n, n == 1) for n in range(1, 4)]
+        with open(endpoint, "wb", buffering=0) as sender:
+            sender.write(b"no frame of the manager's")
+            time.sleep(0.3)
+            sender.write(b"".join(frames))  # one datagram each, whatever a read returns
+            self.wait_for(lambda: self.app_log().count("touch=") == 3)
+        # The next writer, after the first one closed.
+        with open(endpoint, "wb", buffering=0) as sender:
+            sender.write(self.touch_frame(4))
+            self.wait_for(lambda: self.app_log().count("touch=") == 4)
+        self.assertEqual([line[6:] for line in self.app_log().splitlines() if line.startswith("touch=")],
+                         [frame.hex() for frame in frames + [self.touch_frame(4)]])
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: not endpoint.exists())
+
+    @staticmethod
+    def touch_frame(sequence, contact=False):
+        """A sample as the manager encodes it: a finger down, or none."""
+        header = struct.pack("<BBBBIHH", 84, 1, int(contact), 0, sequence, 1440, 540)
+        return header + (struct.pack("<BBHH", 0, 1, 100, 200) if contact else b"")
+
+    def test_touch_waits_for_a_slow_app_and_ends_with_it(self):
+        """More samples than a socket holds reach an application that was busy;
+        once it is gone its writer is told."""
+        release = self.root / "go"
+        self.script_app(
+            "import socket\n"
+            "s = socket.socket(fileno=int(os.environ['NBT_TOUCH_FD']))\n"
+            "s.settimeout(0.1)\nlast = 0\nwaited = 0\n"
+            "while True:\n    os.write(3, b'R')\n"
+            "    if waited < 5: time.sleep(0.1); waited += os.path.exists(%r); continue\n"
+            "    try: last = int.from_bytes(s.recv(64)[4:8], 'little')\n"
+            "    except socket.timeout: pass\n"
+            "    else: print('n=%%d' %% last, flush=last == 400)\n"
+            % str(release))
+        state = self.root / "state/test"
+        record = (state / "installed").read_text().replace("NBTSTATE1\n", "NBTSTATE2\n")
+        (state / "installed").write_text(record + "bridge=1.10\nbridge-uses=show,touch\nbridge-optional=\n")
+        # Left behind by a manager before 0.54.1: never removed.
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as old:
+            old.bind(str(state / "touch.sock"))
+        _, command = self.worker()
+        self.assertIn(command("START test"), ("OK", "OK screen"))
+        endpoint = state / "touch"
+        self.wait_for(endpoint.is_fifo)
+        with open(endpoint, "wb", buffering=0) as sender:
+            for n in range(1, 401):
+                sender.write(self.touch_frame(n))
+            release.touch()
+            self.wait_for(lambda: "n=400" in self.app_log())
+            self.assertEqual(self.app_log().count("n="), 400)
+            self.assertEqual(command("STOP test"), "OK")
+            self.wait_for(lambda: not endpoint.exists())
+            with self.assertRaises(BrokenPipeError):
+                sender.write(self.touch_frame(401))
+        self.assertTrue((state / "touch.sock").is_socket())
 
     def test_bridge_114_touch_reaches_a_held_app_while_idrive_is_held(self):
         """Bridge 1.14: an application with `hold` and `touch` (its own surface)
@@ -2638,7 +2691,7 @@ event("exit")
             answer.write_text("%d held\n" % int(time.monotonic() * 1000 - 60000))
             _, command = self.worker()
             self.assertEqual(command("START test"), "OK")
-            self.wait_for(lambda: (self.root / "state/test/touch.sock").exists())
+            self.wait_for(lambda: (self.root / "state/test/touch").is_fifo())
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as car:
                 car.sendto(car_touch(100, 200, 1), ("127.0.0.1", port))
                 time.sleep(0.5)

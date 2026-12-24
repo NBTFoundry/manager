@@ -42,6 +42,11 @@ protected:
         (void)data;
         (void)size;
     }
+    /* The thread ends: asked to, or the application closed its end. */
+    virtual void ended() {
+    }
+    /* Waits up to `ms` within a callback; true once the thread is to stop. */
+    bool stopAsked(int ms);
     /* Sends one datagram to the application; false when it is gone or, with
      * `drop`, too slow to take it now. */
     bool tell(const uint8_t *data, size_t size, bool drop = false);

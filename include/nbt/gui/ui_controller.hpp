@@ -412,6 +412,7 @@ public:
     int shortcutsChanged = 0;   // written during this visit: leaving asks to restart
     uint64_t resultSinceMs = 0; // the Result screen shows since, and a key said to keep it
     int resultStay = 0;         // (screen_motion.hpp)
+    int resultPolled = 0;       // the status asked for on a result only looks for a package
     int resultKind = 0;         // the Tools request whose result the Result screen shows, else 0
     int faultStop = 0;
     char quarantinedApp[kIdMax + 1] = {};

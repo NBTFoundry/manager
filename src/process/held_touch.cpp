@@ -13,7 +13,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/socket.h>
 #include <time.h>
 
 namespace nbt {
@@ -129,7 +128,7 @@ void HeldTouch::run() {
             frame.height = static_cast<uint16_t>(height);
             uint8_t bytes[touch::kMaxBytes];
             const size_t size = touch::encode(frame, bytes);
-            cancelDue = !size || send(channel.get(), bytes, size, MSG_DONTWAIT) < 0;
+            cancelDue = !size || !sendTouch(channel.get(), bytes, size);
         }
         if (!socket.owned()) {
             napMs(50);
@@ -160,7 +159,7 @@ void HeldTouch::run() {
                 const size_t size = touch::encode(frame, bytes);
                 // A sample that cannot be sent leaves a gap in the sequence: the
                 // application cancels the gesture it was in.
-                if (size && send(channel.get(), bytes, size, MSG_DONTWAIT) < 0 && errno != EAGAIN &&
+                if (size && !sendTouch(channel.get(), bytes, size) && errno != EAGAIN &&
                     errno != EWOULDBLOCK && errno != ENOBUFS && errno != EINTR) {
                     channel.reset(); // its end is gone: connected again next time
                 }

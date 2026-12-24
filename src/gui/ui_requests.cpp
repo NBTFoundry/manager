@@ -100,8 +100,13 @@ int UiController::reply(const char *replyText, uint64_t nowMs) {
         if (ReplyParser::parseStatus(replyText, workerStatus)) {
             break;
         }
+        if (resultPolled && screen == Result && !packageWaits(*this, workerStatus)) {
+            resultPolled = 0; // the result keeps what it says
+            return 0;
+        }
         status = workerStatus;
         updateUiStatus(*this);
+        resultPolled = 0;
         if (!queued && screen == Progress) { // its bars
             queued = R_PROGRESS;
         }

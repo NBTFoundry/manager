@@ -1061,8 +1061,8 @@ static void test_new_application(void) {
     /* It closes by itself after a while, its bar draining meanwhile: back on
      * the main menu, the list is read again and has it. */
     CHECK(view(&ui).countdown == 100 && view(&ui).depth == 1);
-    now += 3000;
-    idle(&ui);
+    now += 3000; /* looked at for a next package only: nothing of it changes */
+    exchange(&ui, "STATUS", "STATUS\t0\t-\t-\t-\t0\t-\tIdle");
     CHECK(ui.screen == nbt::gui::Result && view(&ui).countdown == 62);
     now += nbt::gui::kResultCloseMs - 3000;
     exchange(&ui, "LIST", "APPS\t1\ttest");
@@ -1221,7 +1221,7 @@ static void test_install_flow(void) {
     /* A turn of the knob keeps it open: read at leisure. */
     (void)pressUi(&ui, nbt::gui::KeyDown);
     now += nbt::gui::kResultCloseMs;
-    idle(&ui);
+    exchange(&ui, "STATUS", "STATUS\t4\ttest\tv2\t-\t0\t-\tUpdate installed");
     CHECK(ui.screen == nbt::gui::Result && view(&ui).countdown == -1);
     press(&ui, nbt::gui::KeySelect, 1);
     CHECK(ui.screen == nbt::gui::Apps && ui.focus == 1 && !installing(&ui) && !ui.app[0] &&
@@ -1293,11 +1293,9 @@ static void test_update_run(void) {
     progress = "PROGRESS\t0\t0";
     poll_status(&ui, "STATUS\t4\tother\tv2\t-\t0\t-\tUpdate installed");
     CHECK(ui.screen == nbt::gui::Result && view_contains(&ui, "Update installed"));
-    /* The run's last: nothing more is polled for. */
-    char command[nbt::gui::kCommandMax];
-    unsigned timeout = 0;
-    now += nbt::gui::kPollMs;
-    CHECK(nextRequest(&ui, now, command, sizeof(command), &timeout) == 0);
+    /* The run's last: the result stays, whatever the worker says next. */
+    poll_status(&ui, "STATUS\t0\t-\t-\t-\t0\t-\tIdle");
+    CHECK(ui.screen == nbt::gui::Result && view_contains(&ui, "Update installed"));
     /* A malformed run field is a protocol error. */
     nbt::gui::WorkerStatus parsed;
     CHECK(nbt::gui::ReplyParser::parseStatus(
@@ -1480,7 +1478,9 @@ static void test_upload_progress(void) {
                      "NBT Manager: update NBT Manager first");
     CHECK(ui.screen == nbt::gui::Result && view_contains(&ui, "Upload rejected") &&
           lines_contain(&ui, "needs a newer NBT Manager"));
-    exchange(&ui, "CANCEL", "OK");
+    idle(&ui); /* no CANCEL: it would stop the phone's next package */
+    poll_status(&ui, "STATUS\t5\t-\t-\t-\t0\t-\tupload incomplete");
+    CHECK(lines_contain(&ui, "needs a newer NBT Manager")); /* a result keeps its text */
     press(&ui, nbt::gui::KeySelect, 1);
     exchange(&ui, "LIST", "APPS\t2\tfresh\ttest");
     exchange(&ui, "RUNNING status", "RUNNING\t0");
@@ -1762,8 +1762,9 @@ static void test_setup_and_idrive_restart(void) {
     CHECK(ui.nextRequest(now + nbt::gui::kRestartGiveUpMs - 1, request) == 0 &&
           ui.screen == nbt::gui::Restarting);
     /* It did not go down within a minute: switch the car off and on. */
-    CHECK(ui.nextRequest(now + nbt::gui::kRestartGiveUpMs, request) == 0 &&
-          ui.screen == nbt::gui::Result && view_contains(&ui, "Cannot restart") &&
+    CHECK(ui.nextRequest(now + nbt::gui::kRestartGiveUpMs, request) == 1 &&
+          !strcmp(request.command, "STATUS") && ui.screen == nbt::gui::Result &&
+          view_contains(&ui, "Cannot restart") &&
           view_contains(&ui, "Switch the car off and on instead"));
     CHECK(!strcmp(view(&ui).title, "Install or update")); /* not Tools (tools_ui.hpp) */
     /* Checked once per opening, apart from the retries during a trial. */
@@ -2423,6 +2424,22 @@ static void test_usb_pairing(void) {
     press(&ui, nbt::gui::KeySelect, 1);
     exchange(&ui, "PHONE YES 0123456789abcdef0123456789abcdef", "OK paired");
     CHECK(ui.screen == nbt::gui::Result && view_contains(&ui, "Phone paired"));
+    exchange(&ui, "CANCEL", "OK");
+    poll_status(&ui, "STATUS\t0\t-\t-\t-\t0\t-\tSession closed");
+    CHECK(ui.screen == nbt::gui::Result && !view_contains(&ui, "Session"));
+
+    /* The phone installs at once: its question takes over from the result. */
+    poll_status(&ui, "STATUS\t2\ttest\tv3\tv2\t3\t" DIGEST_A "\tPackage verified");
+    CHECK(ui.screen == nbt::gui::Review);
+    press(&ui, nbt::gui::KeyUp, 1);
+    press(&ui, nbt::gui::KeySelect, 1);
+    exchange(&ui, "APPROVE " DIGEST_A " normal", "ERR busy");
+    CHECK(ui.screen == nbt::gui::Result);
+    exchange(&ui, "STATUS", "STATUS\t2\ttest\tv3\tv2\t3\t" DIGEST_A "\tPackage verified");
+    poll_status(&ui, "STATUS\t2\ttest\tv3\tv2\t3\t" DIGEST_A "\tPackage verified");
+    CHECK(ui.screen == nbt::gui::Result && view_contains(&ui, "Installation failed"));
+    poll_status(&ui, "STATUS\t7\ttest\t-\t-\t0\t-\tReceiving the package");
+    CHECK(ui.screen == nbt::gui::Progress && ui.receiving);
 }
 
 static void test_pairing_timeout(void) {

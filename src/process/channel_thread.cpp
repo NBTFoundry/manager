@@ -117,8 +117,15 @@ bool ChannelThread::hand(const uint8_t *data, size_t size, int descriptor) {
     return sent == static_cast<ssize_t>(size);
 }
 
+bool ChannelThread::stopAsked(int ms) {
+    struct pollfd wake = {wake_[0], POLLIN, 0};
+    return poll(&wake, 1, ms) > 0;
+}
+
 void *ChannelThread::main(void *self) {
-    static_cast<ChannelThread *>(self)->loop();
+    ChannelThread *thread = static_cast<ChannelThread *>(self);
+    thread->loop();
+    thread->ended();
     return NULL;
 }
 
