@@ -114,10 +114,16 @@ private:
     /* iDrive took the screen from the application shown: its host pauses it
      * (nbt/process/app_pause.hpp). */
     /* `toReturn`: iDrive took the screen; the plugin brings it back
-     * (nbt/gui/app_return.hpp). False when the application has ended. */
-    bool pauseShownApp(bool toReturn = false);
+     * (nbt/gui/app_return.hpp). False when the application has ended.
+     * `paused`, when given, says whether its host was told to pause it. */
+    bool pauseShownApp(bool toReturn = false, bool *paused = nullptr);
     void pauseStartingApp(); // the GUI closes while it starts one
     void leaveAppOnMenu();   // iDrive did not take the screen for a MENU
+    /* A short iDrive display (nbt/gui/brief_aside.hpp): the paused application
+     * is kept for a resume; resumeKept() shows it again through the worker. */
+    void keep();
+    int resumeKept();
+    void keptTooLong(bool &shouldExit);
     int servicePanel(bool &shouldExit);
     int stepWorkerAndUi();
     int sendReadyHeartbeat();
@@ -168,6 +174,9 @@ private:
     void closeBare();
 #endif
     char frontApp_[sizeof(UiController::target)] = {}; // the app the phone put the manager over
+    char keptApp_[sizeof(UiController::target)] = {};  // paused for a short iDrive display
+    uint64_t keptMs_ = 0;
+    char keepPath_[96] = {}; // the signal path's keep marker (brief_aside.hpp)
     bool updating_;
     bool readySent_;
     bool closing_;

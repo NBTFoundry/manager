@@ -40,10 +40,18 @@ enum HoldAction {
     // Back to the list holding the entry (event 51), then the parent (52): a
     // fresh start of the move, when iDrive ignored the parent event.
     HoldReopen = 128u,
-    HoldPause = 256u
+    HoldPause = 256u,
+    // The aside for a listed short display: the GUI keeps the application
+    // paused (nbt/gui/brief_aside.hpp); HoldResume, iDrive gave the blank state
+    // back to it.
+    HoldKeepAside = 512u,
+    HoldResume = 1024u
 };
 
 enum HoldInterruption { HoldYield, HoldWait, HoldRecover };
+
+/* What iDrive shows while the manager is kept aside (briefHint). */
+enum BriefHint { BriefNone, BriefShort, BriefOther, BriefDriver };
 
 class HmiHold {
 public:
@@ -55,7 +63,8 @@ public:
      * request), from whatever screen iDrive shows. */
     unsigned entry(uint64_t nowMs, bool running, bool fromPhone = false);
     void focus(HoldState state, bool focused, uint64_t nowMs);
-    unsigned poll(uint64_t nowMs, bool running, HoldInterruption interruption = HoldYield);
+    unsigned poll(uint64_t nowMs, bool running, HoldInterruption interruption = HoldYield,
+                  BriefHint brief = BriefNone);
 
     HoldPhase phase;
     uint64_t startedMs;
@@ -75,6 +84,11 @@ public:
     // 0.35.2: after a USB phone left, iDrive moved to neither state): the
     // window covers iDrive's screen without a hold, as for a phone.
     bool unanswered;
+    // Kept aside for a short display since keptMs; otherMs, since when iDrive
+    // shows a context not listed (0: none).
+    bool kept;
+    uint64_t keptMs;
+    uint64_t otherMs;
 };
 
 /* An application's focus hold (capability `hold`, bridge 1.6): its host relays

@@ -19,6 +19,7 @@
 #include "focus_events.hpp"
 #include "focus_loss_poll.hpp"
 #include "framework.hpp"
+#include "hold_signal.hpp"
 #include "launcher_spawn.hpp"
 #include "media_focus.hpp"
 #include "phone_runtime.hpp"
@@ -76,15 +77,7 @@ void apply(bmw::PluginApp *app, unsigned actions) {
         nbt::plugin::holdActionsText(actions, text, sizeof(text));
         nbt_logf("hold phase %d:%s", static_cast<int>(hold->phase), text);
     }
-    if (actions & nbt::gui::HoldAside) {
-        signalGui(nbt::gui::SignalAside);
-    }
-    if (actions & nbt::gui::HoldShow) {
-        signalGui(nbt::gui::SignalShow);
-    }
-    if (actions & nbt::gui::HoldPause) {
-        signalGui(nbt::gui::SignalPause);
-    }
+    nbt::plugin::signalHoldActions(actions);
     sendFocus(app, actions);
 }
 
@@ -156,9 +149,12 @@ void runnablePoll(void *) {
         nbt::plugin::pollFocusLoss(now, phoneRuntime, captureDiagState);
         const bool safe = phoneRuntime.contextSafe &&
                           !nbt::gui::phoneParking(phoneRuntime.gear, phoneRuntime.pdc);
+        const nbt::gui::BriefHint brief = nbt::gui::briefHint(
+            phoneRuntime.context, phoneRuntime.contextSafe, phoneRuntime.carNeedsScreen(),
+            captureDiagState.keyMs, mediaFocus.lostMs);
         apply(instance, mediaFocus.holdActions(*hold, now, running, captureDiagState.mediaMs,
                                                captureDiagState.keyMs, phoneRuntime.context,
-                                               phoneRuntime.contextMs, safe));
+                                               phoneRuntime.contextMs, safe, brief));
         if (nbt::plugin::shortcutOpenDue(now)) {
             (void)requestOpen(instance, false);
         }
@@ -199,7 +195,7 @@ bool openManager(void *object, const bmw::Parcel &) {
     return !work.stopped() && requestOpen(static_cast<bmw::PluginApp *>(object), false);
 }
 
-bool onBlankFocus(void *, const bmw::Parcel &parcel) {
+bool onBlankFocus(void *object, const bmw::Parcel &parcel) {
     const nbt::plugin::Working work;
     if (work.stopped()) {
         return true;
@@ -210,6 +206,9 @@ bool onBlankFocus(void *, const bmw::Parcel &parcel) {
     nbt::plugin::blankFocus(focused, now, *hold, *appHold, phoneRuntime, mediaFocus);
     hold->focus(nbt::gui::HoldBlank, focused, now);
     appHold->focus(nbt::gui::HoldBlank, focused, now);
+    if (focused && hold->kept) { // a kept application resumes now, not at the next poll
+        apply(static_cast<bmw::PluginApp *>(object), hold->poll(now, guiRunning()));
+    }
     return true;
 }
 

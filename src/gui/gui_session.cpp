@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 /* Interactive manager GUI session and event loop; a client of the worker. */
 #include "nbt/gui/gui_session.hpp"
+#include "nbt/gui/brief_aside.hpp"
 
 #include "nbt/core/secure.hpp"
 #include "nbt/core/system.hpp"
@@ -124,6 +125,7 @@ int GuiSession::start(bool &workerStarted) {
     if (config_.recovered) {
         ui_.setNotice(text(T_RECOVERED));
     }
+    (void)holdKeepPath(config_.signalPath, keepPath_, sizeof(keepPath_)); // "": never kept
     errno = 0; // 0 in the log: the check failed without a system call's error
     if (!startMs.get() || !capture_.start(config_.capturePath, startMs.value()) ||
         !plugin_.start(config_.signalPath, config_.livenessPath, startMs.value())) {
