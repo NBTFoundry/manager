@@ -3,6 +3,7 @@
 #define NBT_WORKER_PHONE_ROUTES_HPP
 #include "nbt/core/span.hpp"
 #include "nbt/storage/developer_store.hpp"
+#include "nbt/storage/phone_store.hpp"
 
 #include <stdint.h>
 namespace nbt {
@@ -25,6 +26,10 @@ int phoneTheme(Worker &worker, core::Span<char> output);
 /* /v1/keys: the developer keys the car trusts, "KEYS\t<count>\n" then
  * "<key id>\t<name>\t<added>\n" each, newest first. */
 int phoneDeveloperKeys(storage::DeveloperStore &developers, core::Span<char> output);
+/* /v1/reader: sets or removes the key with which the phone `key` reads one application's page
+ * while it is locked (PROTOCOL.md "Reader keys"). */
+int phoneReader(storage::PhoneStore &phones, const char *key, const char *body,
+                core::Span<char> output);
 } // namespace worker
 } // namespace nbt
 #endif

@@ -41,7 +41,8 @@ enum Route {
     CompanionEvent,
     SelfTest, // GET /v1/selftest: the last self test's report (docs/self-test.md)
     AppIcon,  // POST /v1/apps/icon: installed app icon at an exact sequence
-    Theme     // GET /v1/theme: the theme the car shows (nbt/model/theme.hpp)
+    Theme,    // GET /v1/theme: the theme the car shows (nbt/model/theme.hpp)
+    Reader    // POST /v1/reader: a paired phone's key for one page (phone_reader.cpp)
 };
 inline uint64_t bodyMax(Route route) {
     return route == FilesData ? kFilesBodyMax : kBodyMax;

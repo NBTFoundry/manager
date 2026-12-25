@@ -92,7 +92,8 @@ bool PhoneApi::begin(const http::Request &request, uint64_t now) {
         return true;
     }
     if (!phones_.find(request.keyId, phone)) {
-        return false;
+        storage::PhoneReader reader; // what it may read: authorized(), once the body is there
+        return request.route == http::Companion && phones_.findReader(request.keyId, reader);
     }
     if (request.route == http::Upload || request.route == http::Remove || keyChange) {
         return !receiving_ && !actions_.pending() && worker_.state().state != State::Verified &&
@@ -106,13 +107,21 @@ bool PhoneApi::begin(const http::Request &request, uint64_t now) {
 bool PhoneApi::authorized(const http::Request &request, const unsigned char hash[32],
                           const char *body) {
     storage::Phone phone;
+    storage::PhoneReader reader;
+    const unsigned char *key = phone.key;
     if (request.route == http::Pair) {
         if (!PhoneActions::parsePair(body, phone) || strcmp(phone.id, request.keyId)) {
             return false;
         }
     } else if (!(request.route == http::Status && actions_.candidate(request.keyId, phone, usb_)) &&
                !phones_.find(request.keyId, phone)) {
-        return false;
+        // A reader key: its application's page, and nothing else.
+        if (request.route != http::Companion || !phones_.findReader(request.keyId, reader) ||
+            !body || strncmp(body, reader.app, strlen(reader.app)) ||
+            strcmp(body + strlen(reader.app), "\n")) {
+            return false;
+        }
+        key = reader.key;
     }
     unsigned char digest[32], signature[72];
     const size_t length = strlen(request.signature) / 2;
@@ -120,7 +129,7 @@ bool PhoneApi::authorized(const http::Request &request, const unsigned char hash
            phoneRequestDigest(request.method == http::Get ? "GET" : "POST",
                               http::path(request.route), request.host, request.nonce,
                               request.contentLength, hash, digest, usb_) &&
-           crypto::EcPublicKey::verify(phone.key, core::Span<const uint8_t>(digest, 32),
+           crypto::EcPublicKey::verify(key, core::Span<const uint8_t>(digest, 32),
                                        core::Span<const uint8_t>(signature, length));
 }
 core::Result<core::UniqueFd> PhoneApi::uploadStart() {
@@ -223,6 +232,8 @@ int PhoneApi::execute(const http::Request &request, const char *body, uint64_t n
         return selfTestPhone(root_.legacy(), out.data(), out.size());
     case http::Theme: // the door too
         return phoneTheme(worker_, out);
+    case http::Reader: // the door too: no prompt, the key can do less than the one that asks
+        return phoneReader(phones_, request.keyId, body, out);
     case http::Pair:
         if (!usb_ && !bssid_[0]) {
             return 503;

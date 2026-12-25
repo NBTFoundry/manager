@@ -3494,6 +3494,12 @@ event("exit")
         self.wait_for(lambda: page() == (200, ready))
         self.assertIn(f"fd=11 events={self.root}/nbt-bridge1-test.events", self.app_log())
         self.assertEqual(event(b"test\tgo\t\n"), (200, b"OK\n"))
+        # The key a locked phone reads with (PROTOCOL.md "Reader keys"): the page, no events.
+        reader = SoftwarePhone(self.tmp.name, "Reader")
+        body = b"NBTREAD1\napp=test\nkey=" + reader.public.hex().encode() + b"\n"
+        self.assertEqual(phone.request(host, "POST", "/v1/reader", body), (200, b"OK\n"))
+        self.assertEqual(reader.request(host, "POST", "/v1/companion", b"test\n"), (200, ready))
+        self.assertEqual(reader.request(host, "POST", "/v1/companion/event", b"test\tgo\t\n")[0], 403)
         self.assertEqual(event(b"test\tmode\tfast\n"), (200, b"OK\n"))
         self.wait_for(lambda: "events='1\\tgo\\t\\n2\\tmode\\tfast\\n'" in self.app_log())
         for bad in (b"test\tGo\t\n", b"test\tgo\n", b"test\tgo\ta,b\n", b"test\tgo\t\x01\n",

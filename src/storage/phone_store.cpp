@@ -188,7 +188,11 @@ bool PhoneStore::add(const Phone &phone, bool usb) {
 bool PhoneStore::remove(const char *id) {
     core::UniqueFd lock(
         SafePathOpen::lockNonBlocking(root_.legacy(), NBT_FS_PHONES_LOCK, "manager"));
-    return lock.valid() && !nbt_fs_unlink(root_.legacy(), NBT_FS_PHONE, "manager", id) && sync();
+    if (!lock.valid() || nbt_fs_unlink(root_.legacy(), NBT_FS_PHONE, "manager", id) || !sync()) {
+        return false;
+    }
+    (void)storeReader(id, NULL); // it counts no more without its phone
+    return true;
 }
 bool PhoneStore::openEnabled() {
     // On unless switched off: no file is on (0.15.0; before, opening was off).

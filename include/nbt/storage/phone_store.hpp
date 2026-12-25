@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #ifndef NBT_STORAGE_PHONE_STORE_HPP
 #define NBT_STORAGE_PHONE_STORE_HPP
+#include "nbt/package.h"
 #include "nbt/storage/managed_root.hpp"
 namespace nbt {
 namespace storage {
@@ -9,6 +10,13 @@ struct Phone {
     char name[33];
     unsigned char key[65];
     uint64_t paired;
+};
+/* A paired phone's second key, which reads one application's page and nothing else. */
+struct PhoneReader {
+    char id[65];    // of the reader key
+    char phone[65]; // the paired phone's key id
+    char app[NBT_ID_MAX + 1];
+    unsigned char key[65];
 };
 /* Which phone transports the manager (worker and door) may use. Auto is
  * both, as before; Wifi never claims USB (a standalone wired Android Auto
@@ -35,6 +43,10 @@ public:
     int wifiCount(); // legacy pairings count as Wi-Fi; -1 when metadata cannot be read
     bool rememberWifi(const char *id);
     bool remove(const char *id);
+    /* The reader with this key id, its phone still paired. */
+    bool findReader(const char *id, PhoneReader &output);
+    /* This phone's one reader key, replacing the last; without a key, none. */
+    bool setReader(const char *phone, const char *app, const unsigned char key[65]);
     ConnectionMode connectionMode();
     bool setConnectionMode(ConnectionMode mode);
     bool setConnectionModeCode(const char *code); // initialize() first
@@ -51,7 +63,9 @@ public:
 private:
     bool read(const char *id, Phone &output);
     int usbOnly(char ids[4][65]);
-    bool setWifi(const char *id, bool wifi); // caller holds phones lock
+    bool setWifi(const char *id, bool wifi);                        // caller holds phones lock
+    int readers(PhoneReader output[4]);                             // -1: unreadable
+    bool storeReader(const char *phone, const PhoneReader *reader); // caller holds phones lock
     bool sync();
     bool replace(PathKind next, PathKind target, const char *id, const char *text);
     ManagedRoot &root_;

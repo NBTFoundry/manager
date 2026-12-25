@@ -916,6 +916,7 @@ total request deadline of 10 minutes plus 1 ms per KiB of body. Each request own
 | `POST /v1/keys/remove` | `key-id\n` | HTTP 202 `STATUS\twaiting\tConfirm on the car\n`; local No/Yes prompt; 404 for an unknown key | No |
 | `POST /v1/companion` | `app\n` | `COMPANION\tready\n` then the application's page, or `COMPANION\toff\n` while its process does not run or has no page; 404 for an application not installed or without `companion` ([docs/companion-bridge.md](docs/companion-bridge.md)). `manager\n` (since 0.12.0; 400 before): NBT Manager's own page while App Manager is open, `COMPANION\toff\n` from the door: a sequence that changes with each self test and when one starts or ends, the toggle `selftest` (`1` while a self test runs, ten minutes at most) and the button `selftest-start` ([docs/self-test.md](docs/self-test.md)) | Yes |
 | `POST /v1/companion/event` | `app\tid\tvalue\n` | `OK\n`; 409 while its process does not run, 400 for a malformed event, 404 as above. `manager\tselftest-start\t\n`: the open manager's screen starts the self test within a few seconds, as Settings › Self test › Start does, from its list, a settings page or a result; 409 with `ERR manager-closed\n` (the door) or `ERR busy\n` (an install, a transfer or a test under way). The screen drops the request after 5 s when it cannot start (an application shown): the page's toggle then stays off | Yes |
+| `POST /v1/reader` | below | `OK\n`: the key with which this phone reads one application's page while it is locked, set or removed, without a car prompt ("Reader keys"); 400 for a malformed or weak key, or one another phone uses; 503 when it could not be stored. Since 0.58.0 (400 before) | Yes |
 | `GET /v1/theme` | empty | `THEME\t<bmw\|mini\|supra>\n`: the theme the car's screen shows, the `theme` setting or with `auto` the car's make ("Manager settings"). A manager without the route answers 400 or 404: the phone app then shows its BMW theme | Yes |
 | `GET /v1/selftest` | empty | The last self test's report as the car keeps it, under 4 KiB: `SELFTEST1\t<unix time>\t<manager version>\n`, then `<group>.<check>\t<p\|f\|s>\t<detail>\n` for every check; `SELFTEST1\tnone\n` before the first ([docs/self-test.md](docs/self-test.md)) | Yes |
 
@@ -961,6 +962,28 @@ the phone must decide behavior from the state, not message wording. A key
 cannot inspect another key's action. A later accepted action replaces the
 previous result. A reviewed or installing package and pending confirmations
 block a competing upload/removal.
+
+### Reader keys
+
+A phone's pairing key signs only while the phone is unlocked. To go on reading one
+application's page (`/v1/companion`) while it is locked, the phone app makes a second
+P-256 key and gives it to the car, signed with the pairing key. Body (exact ordered
+fields, final LF; an empty `key` removes this phone's reader):
+
+```
+NBTREAD1
+app=ha-bridge
+key=<public key hex>
+```
+
+- A request signed with a reader key, `X-NBT-Key` its own id, is accepted for
+  `POST /v1/companion` with the body `<that application>\n`; any other route or body is
+  refused as from an unknown key (403).
+- One reader for each paired phone; a new one replaces it. It can do less than the key
+  that asks for it, so the car asks nothing.
+- It ends with its phone's pairing. `state/manager/phone-readers` keeps them
+  (`NBTREADERS1\n`, then `<phone id>\t<application>\t<key hex>\n` each), apart from the trust
+  records, which an older manager reads; one whose phone is no longer paired counts for nothing.
 
 ### Developer keys
 

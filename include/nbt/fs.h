@@ -112,6 +112,8 @@ typedef enum {
     NBT_FS_PHONE_USB_APPLE_NEXT,
     NBT_FS_PHONE_USB_ONLY,
     NBT_FS_PHONE_USB_ONLY_NEXT,
+    NBT_FS_PHONE_READERS, // keys that read one application's page (PROTOCOL.md "Reader keys")
+    NBT_FS_PHONE_READERS_NEXT,
     NBT_FS_PHONE_CONNECTION, // phone connection mode: auto, wifi, usb or off
     NBT_FS_PHONE_CONNECTION_NEXT,
     NBT_FS_PHONE_UPLOAD,

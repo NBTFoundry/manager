@@ -32,6 +32,7 @@ gone; the last release's own tests run against every change (docs/manager-releas
 | Opens the manager while a phone, a cable or neither is there | | `tests/test_phone_usb_lifecycle.py: test_unavailable_usb_does_not_block_manager`, `tests/test_ui.cpp: test_idle_usb_does_not_block_menu` |
 | Opens the manager from the phone and with a shortcut button | | `tests/test_hmi_hold.cpp: test_phone_open`, `tests/test_shortcut.py: test_a_press_opens_the_manager_or_brings_the_application_back` |
 | Closes an NBT's menu with BACK or MENU | | `tests/test_car_screen.py: test_back_closes_a_manager_shown_with_no_window`, `tests/test_car_screen.py: test_menu_closes_a_manager_shown_with_no_window` |
+| Lets a locked phone read one application's page, and nothing else | | `tests/test_phone_access.py: test_a_reader_key_reads_one_page_and_nothing_else`, `tests/test_phone_access.py: test_a_reader_key_ends_with_its_phone` |
 | Updates everything at once from the phone | | `tests/test_transaction.py: test_an_update_batch_is_reviewed_once_as_a_list` |
 | Updates the manager; a bad update goes back by itself | | `tests/test_manager_stage.py: test_signed_initial_update_and_rollback` |
 | Removes an application and nothing else | | `tests/test_app_provision.py: test_uninstall_removes_everything_of_the_application_only` |

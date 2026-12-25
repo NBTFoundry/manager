@@ -106,6 +106,72 @@ class PhoneAccessTests(unittest.TestCase):
         self.assertEqual(self.phone.request(self.host, 'GET', '/v1/apps')[0], 403)
         self.assertEqual(self.phone.request(self.host, 'GET', '/v1/status')[0], 403)
 
+    def reader_body(self, key, app='test'):
+        return f'NBTREAD1\napp={app}\nkey={key}\n'.encode()
+
+    def test_a_reader_key_reads_one_page_and_nothing_else(self):
+        """PROTOCOL.md "Reader keys": what a locked phone may still ask."""
+        reader = SoftwarePhone(self.tmp.name, 'Reader')
+        page = lambda who, body=b'test\n': who.request(self.host, 'POST', '/v1/companion', body)[0]
+        put = lambda who, body: who.request(self.host, 'POST', '/v1/reader', body)
+        self.assertEqual(put(self.phone, self.reader_body(reader.public.hex()))[0], 403)  # not paired
+        self.phone.pair(self.command, self.host)
+        self.assertEqual(page(reader), 403)
+        for bad in (b'', b'NBTREAD1\n', self.reader_body('04' + '00' * 64), self.reader_body(reader.public.hex()[:-2]),
+                    self.reader_body(reader.public.hex().upper()), self.reader_body(reader.public.hex(), 'manager'),
+                    self.reader_body(reader.public.hex(), '../x'), self.reader_body(reader.public.hex()) + b'x=1\n',
+                    self.reader_body(self.phone.public.hex())):
+            self.assertEqual(put(self.phone, bad)[0], 400, bad)
+        self.assertEqual(put(self.phone, self.reader_body(reader.public.hex())), (200, b'OK\n'))
+        store = self.root / 'state/manager/phone-readers'
+        self.assertEqual(store.read_text(), f'NBTREADERS1\n{self.phone.id}\ttest\t{reader.public.hex()}\n')
+        # 404: accepted, and there is no such application here. Everything else is refused.
+        self.assertEqual(page(reader), 404)
+        for body in (b'manager\n', b'tes\n', b'test', b'test2\n', b'test\n\n', b''):
+            self.assertEqual(page(reader, body), 403, body)
+        self.assertEqual(reader.request(self.host, 'POST', '/v1/companion', b'test\n', bad_signature=True)[0], 403)
+        for method, path, body in (('GET', '/v1/apps', b''), ('GET', '/v1/status', b''), ('GET', '/v1/manager', b''),
+                                   ('GET', '/v1/keys', b''), ('POST', '/v1/companion/event', b'test\tgo\t\n'),
+                                   ('POST', '/v1/settings/read', b'test\n'), ('POST', '/v1/autostart', b'test\ton\n'),
+                                   ('POST', '/v1/logs/app', b'test\n'), ('POST', '/v1/files/list', b'test\t\n'),
+                                   ('POST', '/v1/remove', b'test\n'), ('POST', '/v1/upload', b'test\n'),
+                                   ('POST', '/v1/reader', self.reader_body(reader.public.hex()))):
+            self.assertEqual(reader.request(self.host, method, path, body)[0], 403, path)
+        # Asked again it is not written again; a new key replaces it; an empty one removes it.
+        written = store.stat().st_ino
+        self.assertEqual(put(self.phone, self.reader_body(reader.public.hex()))[0], 200)
+        self.assertEqual(store.stat().st_ino, written)
+        second = SoftwarePhone(self.tmp.name, 'Second reader')
+        self.assertEqual(put(self.phone, self.reader_body(second.public.hex()))[0], 200)
+        self.assertEqual((page(reader), page(second)), (403, 404))
+        for _ in range(2):
+            self.assertEqual(put(self.phone, self.reader_body('')), (200, b'OK\n'))
+        self.assertEqual((page(second), page(self.phone)), (403, 404))
+        self.assertEqual(store.read_text(), 'NBTREADERS1\n')
+
+    def test_a_reader_key_ends_with_its_phone(self):
+        reader, other, second = (SoftwarePhone(self.tmp.name, name) for name in ('Reader', 'Other', 'Other reader'))
+        page = lambda who: who.request(self.host, 'POST', '/v1/companion', b'test\n')[0]
+        for phone, key in ((self.phone, reader), (other, second)):
+            phone.pair(self.command, self.host)
+            self.assertEqual(phone.request(self.host, 'POST', '/v1/reader', self.reader_body(key.public.hex()))[0], 200)
+        # Another phone's reader is not taken over.
+        self.assertEqual(other.request(self.host, 'POST', '/v1/reader', self.reader_body(reader.public.hex()))[0], 400)
+        store = self.root / 'state/manager/phone-readers'
+        kept = store.read_text()
+        self.assertEqual((page(reader), page(second)), (404, 404))
+        self.assertEqual(self.command('PHONE FORGET ' + self.phone.id), 'OK')
+        self.assertEqual((page(reader), page(second)), (403, 404))
+        self.assertNotIn(self.phone.id, store.read_text())
+        # Left behind by a manager without reader keys: worth nothing without its phone.
+        store.write_text(kept)
+        self.assertEqual((page(reader), page(second)), (403, 404))
+        # Damaged: no reader counts, and a new one starts over.
+        store.write_text(kept.replace('\ttest\t', ' test '))
+        self.assertEqual((page(reader), page(second), page(other)), (403, 403, 404))
+        self.assertEqual(other.request(self.host, 'POST', '/v1/reader', self.reader_body(second.public.hex()))[0], 200)
+        self.assertEqual((page(reader), page(second)), (403, 404))
+
     def test_only_verified_wifi_inventory_marks_a_usb_pairing_wifi_capable(self):
         self.phone.pair(self.command, self.host)
         hints = self.root / 'state/manager/phone-usb-only'
@@ -233,6 +299,12 @@ class PhoneAccessTests(unittest.TestCase):
                     self.assertLess(time.monotonic(), deadline)
                     time.sleep(0.02)
             self.assertEqual((status, data), (200, b'APPS\t0\n'))
+            reader = SoftwarePhone(self.tmp.name, 'Reader')
+            self.assertEqual(self.phone.request(host, 'POST', '/v1/reader', self.reader_body(reader.public.hex()))[0], 200)
+            for at in (host, self.host):
+                self.assertEqual(reader.request(at, 'POST', '/v1/companion', b'test\n')[0], 404)
+                self.assertEqual(reader.request(at, 'GET', '/v1/apps')[0], 403)
+            self.assertEqual(reader.request(host, 'POST', '/v1/wake')[0], 403)
             # Open from phone is on unless switched off.
             self.assertEqual(self.command('SET manager phone_open off'), 'OK')
             self.assertEqual(self.phone.request(host, 'POST', '/v1/wake'), (200, b'WAKE\toff\n'))
