@@ -115,7 +115,7 @@ void Hud::shutdown() {
         return;
     }
     kill(pid_, SIGTERM);
-    for (unsigned i = 0; i < 30; i++) {
+    for (unsigned i = 0; i < 120; i++) { // it takes its text off the car first
         pid_t result = waitpid(pid_, NULL, WNOHANG);
         if (result == pid_ || (result < 0 && errno == ECHILD)) {
             pid_ = -1;
@@ -190,7 +190,7 @@ int Hud::run(const char *dir) {
         nbt_logf("display: no connection to the car's bus");
         return 1;
     }
-    uint64_t start = 0, next = 0, refresh = 0;
+    uint64_t start = 0, next = 0, refresh = 0, leave = 0;
     if (nbt_monotonic_ms(&start)) {
         return 1;
     }
@@ -240,7 +240,9 @@ int Hud::run(const char *dir) {
             status = 1;
             break;
         }
-        if (exiting) {
+        if (!exiting) {
+            leave = now + 800;
+        } else if (driver->settled() || packet.frame.kind == NBT_HUD_YIELD || now >= leave) {
             break;
         }
         usleep(12000);

@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "display_ip_body.hpp"
 #include "nbt/core/unique_fd.hpp"
+#include "nbt/gui/car_data_relay.hpp"
+#include "nbt/gui/hmi_hold.hpp"
 #include "nbt/log.h"
 #include "nbt/process/display.hpp"
 #include "nbt/process/someip_service.hpp"
 #include <new>
 #include <poll.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/socket.h>
+#include <unistd.h>
 namespace nbt {
 namespace process {
 namespace {
@@ -18,6 +22,11 @@ class Guidance : public Display {
     uint16_t session_;
     unsigned lines_;
     nbt_hud_frame previous_;
+    // A guidance whose end the cluster has not confirmed. The file outlives this process: a cluster
+    // that gets a new guidance before that end answers it and shows nothing more.
+    bool owed_;
+    uint64_t retry_;
+    char record_[256];
     // One debug-log line as the panel appears and goes; a car that keeps turning it on and off
     // does not fill the log.
     bool told(const char *what, bool done) {
@@ -26,6 +35,9 @@ class Guidance : public Display {
             nbt_logf("display: cluster panel %s%s", what, done ? "" : ": no answer or refused");
         }
         return done;
+    }
+    bool open(const char *unit) {
+        return wire(NBT_SOMEIP_OPEN, reinterpret_cast<const uint8_t *>(unit), strlen(unit));
     }
     bool wire(uint8_t kind, const uint8_t *payload, size_t size) {
         uint8_t record[400];
@@ -58,7 +70,7 @@ class Guidance : public Display {
         if (!wire(NBT_SOMEIP_SEND, message.bytes, 16 + body.size)) {
             return false;
         }
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 8; i++) {
             struct pollfd fd = {socket_.get(), POLLIN, 0};
             if (poll(&fd, 1, 120) <= 0) {
                 return false;
@@ -202,10 +214,15 @@ class Guidance : public Display {
     }
 
 public:
-    explicit Guidance(const char *dir) : dir_(dir), session_(0), lines_(0), previous_() {
+    explicit Guidance(const char *dir)
+        : dir_(dir), session_(0), lines_(0), previous_(), owed_(false), retry_(0), record_() {
     }
-    bool open() {
+    bool start() {
         int pair[2];
+        if (gui::appRecordPath(dir_, "display", "owed", record_, sizeof(record_))) {
+            return false;
+        }
+        owed_ = !access(record_, F_OK);
         nbt_someip_policy policy;
         if (nbt_someip_policy_parse("kombi:b006:0002-0004+0009-000a+000c+000e", &policy) ||
             socketpair(AF_UNIX, SOCK_DGRAM, 0, pair)) {
@@ -222,23 +239,42 @@ public:
     unsigned capabilities() const override {
         return 7;
     }
-    bool tick(const nbt_hud_packet &p, uint64_t) override {
-        if (show(p.frame)) {
+    bool settled() const override {
+        return !owed_;
+    }
+    bool tick(const nbt_hud_packet &p, uint64_t now) override {
+        const nbt_hud_frame &f = p.frame;
+        if (owed_ && f.kind != NBT_HUD_YIELD) {
+            if (now >= retry_) {
+                owed_ = !(open("kombi") && finish());
+                retry_ = now + 600;
+                if (!owed_) {
+                    (void)unlink(record_);
+                    (void)told("cleared after a missed answer", true);
+                }
+                return wire(NBT_SOMEIP_CLOSE, NULL, 0);
+            }
             return true;
         }
-        // This process ends now, and as iDrive takes the screen no other one follows: without this,
-        // one answer that came late left the text on the cluster while the car reversed.
-        if (p.frame.kind != NBT_HUD_YIELD) {
-            (void)told("taken off after a failure", finish());
+        if (show(f)) {
+            return true;
         }
-        return false;
+        // An answer was missed. The text goes first, however often that is asked: a car that
+        // reversed kept it, and its cluster then showed nothing more.
+        previous_.kind = NBT_HUD_CLEAR;
+        owed_ = true;
+        retry_ = now;
+        return wire(NBT_SOMEIP_CLOSE, NULL, 0);
     }
 
 private:
     bool show(const nbt_hud_frame &f) {
         if (f.kind == NBT_HUD_YIELD) {
-            if (previous_.kind && !wire(NBT_SOMEIP_CLOSE, NULL, 0)) {
-                return false;
+            if (previous_.kind) {
+                (void)unlink(record_); // iDrive's own guidance follows
+                if (!wire(NBT_SOMEIP_CLOSE, NULL, 0)) {
+                    return false;
+                }
             }
             previous_.kind = NBT_HUD_CLEAR;
             return true;
@@ -250,14 +286,17 @@ private:
         if (!memcmp(&previous_, &f, sizeof(f))) {
             return true;
         }
-        const uint8_t name[] = {'k', 'o', 'm', 'b', 'i'};
-        if (!previous_.kind && !wire(NBT_SOMEIP_OPEN, name, sizeof(name))) {
-            return false;
+        if (!previous_.kind) {
+            if (!open("kombi")) {
+                return false;
+            }
+            (void)gui::shmemWriteLine(record_, "1", 1);
         }
         if (!f.kind) {
             if (!told("cleared", finish())) {
                 return false;
             }
+            (void)unlink(record_);
         } else if (!previous_.kind) {
             if (!told("shown", begin() && update(f))) {
                 return false;
@@ -275,7 +314,7 @@ private:
 } // namespace
 std::unique_ptr<Display> ipDisplay(const char *dir) {
     std::unique_ptr<Guidance> g(new (std::nothrow) Guidance(dir));
-    if (!g || !g->open()) {
+    if (!g || !g->start()) {
         return std::unique_ptr<Display>();
     }
     return std::unique_ptr<Display>(g.release());

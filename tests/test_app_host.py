@@ -2958,35 +2958,72 @@ event("exit")
     def test_display_guidance_goes_when_an_answer_comes_late(self):
         self.display_missed_answer(0.2)
 
-    def display_missed_answer(self, wait):
+    def test_display_guidance_goes_when_the_car_is_silent_for_a_while(self):
+        """More than one answer missed (simulator, 25 Dec 2026): the text's removal went unanswered too,
+        and the next text began a guidance the cluster no longer showed."""
+        self.display_missed_answer(None, silent=1.2)
+
+    def display_missed_answer(self, wait, silent=0.0):
         """The text stayed on the cluster while the car reversed: one answer was missed as iDrive took
         the screen, and the process that shows the text ended without taking it off."""
-        cluster, missed = GuidanceKombi(), []
-
-        def delay(body):
-            if "1500 RPM".encode("utf-16-be") in body and not missed:
-                missed.append(body)
-                return wait
-            return 0
-        cluster.delay = delay
-        self.addCleanup(cluster.close)
-        self.enterContext(mock.patch.dict(os.environ, {"NBT_SOMEIP_KOMBI": f"127.0.0.1:{cluster.port}"}))
+        cluster, shows, missed = self.missing_cluster(wait, silent)
         command, _, features = self.display_host("g30")
-        slot = self.root / "nbt-bridge1-example.hud"
-
-        def shows(rpm):
-            slot.with_suffix(".new").write_bytes(struct.pack(
-                "<BBBBQI97s", 1, 2, 6, 0, time.monotonic_ns() // 1000000, rpm, b""))
-            slot.with_suffix(".new").replace(slot)
-            return cluster.panel() == "%d RPM D3" % rpm
         self.wait_for(lambda: shows(3200))
         self.wait_for(lambda: shows(1500) or missed)
-        slot.unlink()  # reverse: the application is held, its record goes
+        self.hud_record().unlink()  # reverse: the application is held, its record goes
         self.wait_for(lambda: cluster.ended())
         self.assertIsNone(cluster.panel())
         self.wait_for(lambda: shows(900), 15)  # and the next text is seen again
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: not features.exists())
+        self.assertIsNone(cluster.panel())
+
+    def test_display_guidance_is_ended_by_the_next_process(self):
+        """The process that shows the text is killed: the one after it ends that guidance first."""
+        cluster, shows, _ = self.missing_cluster(0, 0.0)
+        command, _, features = self.display_host("g30")
+        self.wait_for(lambda: shows(3200))
+        display = [int(p.name) for p in Path("/proc").iterdir() if p.name.isdigit()
+                   and f"--display\0{self.root}\0".encode() in self.command_line(p)]
+        self.assertEqual(len(display), 1)
+        os.kill(display[0], signal.SIGKILL)
+        self.assertEqual(cluster.panel(), "3200 RPM D3")
+        self.wait_for(lambda: shows(900), 15)
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: not features.exists())
+        self.assertIsNone(cluster.panel())
+
+    @staticmethod
+    def command_line(process):
+        try:
+            return (process / "cmdline").read_bytes()
+        except OSError:
+            return b""
+
+    def hud_record(self):
+        return self.root / "nbt-bridge1-example.hud"
+
+    def missing_cluster(self, wait, silent):
+        """A cluster that answers the text "1500 RPM" after `wait` s (None: never), and nothing at all
+        for `silent` s from then on; what writes and asks for a text; the answers missed."""
+        cluster, missed = GuidanceKombi(), []
+
+        def delay(body):
+            if "1500 RPM".encode("utf-16-be") in body and not missed:
+                missed.append(time.monotonic())
+                return wait
+            return None if missed and time.monotonic() < missed[0] + silent else 0
+
+        def shows(rpm):
+            slot = self.hud_record()
+            slot.with_suffix(".new").write_bytes(struct.pack(
+                "<BBBBQI97s", 1, 2, 6, 0, time.monotonic_ns() // 1000000, rpm, b""))
+            slot.with_suffix(".new").replace(slot)
+            return cluster.panel() == "%d RPM D3" % rpm
+        cluster.delay = delay
+        self.addCleanup(cluster.close)
+        self.enterContext(mock.patch.dict(os.environ, {"NBT_SOMEIP_KOMBI": f"127.0.0.1:{cluster.port}"}))
+        return cluster, shows, missed
 
     def test_display_bitmap(self):
         registry = struct.pack("<IHH", 1, 0x0101, 0x8202)
