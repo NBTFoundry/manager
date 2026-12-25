@@ -63,7 +63,7 @@ jobs:
           make -C manager -j"$(nproc)" host
           make -C manager pre-commit test
       - if: matrix.kind == 'previous'
-        uses: NBTFoundry/sdk/.github/actions/previous-tests@6bf712aba4cfa9f89ef8bca97689252efa778aff
+        uses: ./sdk/.github/actions/previous-tests
         with:
           path: manager
       - if: matrix.kind == 'asan'

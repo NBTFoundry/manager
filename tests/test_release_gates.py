@@ -99,7 +99,7 @@ class Workflows(unittest.TestCase):
             self.assertNotRegex(jobs[gate], r"if: .*(always|cancelled)\(")
         ci = (ROOT / ".github/workflows/ci.yml").read_text()
         self.assertIn("workflow_call:", ci)
-        self.assertIn("actions/previous-tests@", ci)
+        self.assertIn("actions/previous-tests\n", ci)
         self.assertNotIn("continue-on-error", ci)
 
 
