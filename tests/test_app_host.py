@@ -142,9 +142,15 @@ class FakeKombi:
                     service, method = struct.unpack(">HH", message[:4])
                     client, session = struct.unpack(">HH", message[8:12])
                     self.messages.append((service, method, session, message[14], message[16:]))
-                    if message[14] == 0x00:
+                    wait = self.delay(message[16:])
+                    if message[14] == 0x00 and wait is not None:
+                        time.sleep(wait)
                         connection.sendall(struct.pack(">HHIHHBBBB", service, method, 9, client, session,
                                                        1, message[13], 0x80, 0) + b"\x2a")
+
+    def delay(self, body):
+        """Seconds before a request is answered; None: never."""
+        return 0
 
     def close(self):
         self.running = False
@@ -2923,6 +2929,42 @@ event("exit")
             slot.unlink()  # reverse: the application is held, its record goes
             self.wait_for(lambda: cluster.ended())
             self.assertIsNone(cluster.panel())
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: not features.exists())
+
+    def test_display_guidance_goes_when_an_answer_never_comes(self):
+        self.display_missed_answer(None)
+
+    def test_display_guidance_goes_when_an_answer_comes_late(self):
+        self.display_missed_answer(0.2)
+
+    def display_missed_answer(self, wait):
+        """The text stayed on the cluster while the car reversed: one answer was missed as iDrive took
+        the screen, and the process that shows the text ended without taking it off."""
+        cluster, missed = GuidanceKombi(), []
+
+        def delay(body):
+            if "1500 RPM".encode("utf-16-be") in body and not missed:
+                missed.append(body)
+                return wait
+            return 0
+        cluster.delay = delay
+        self.addCleanup(cluster.close)
+        self.enterContext(mock.patch.dict(os.environ, {"NBT_SOMEIP_KOMBI": f"127.0.0.1:{cluster.port}"}))
+        command, _, features = self.display_host("g30")
+        slot = self.root / "nbt-bridge1-example.hud"
+
+        def shows(rpm):
+            slot.with_suffix(".new").write_bytes(struct.pack(
+                "<BBBBQI97s", 1, 2, 6, 0, time.monotonic_ns() // 1000000, rpm, b""))
+            slot.with_suffix(".new").replace(slot)
+            return cluster.panel() == "%d RPM D3" % rpm
+        self.wait_for(lambda: shows(3200))
+        self.wait_for(lambda: shows(1500) or missed)
+        slot.unlink()  # reverse: the application is held, its record goes
+        self.wait_for(lambda: cluster.ended())
+        self.assertIsNone(cluster.panel())
+        self.wait_for(lambda: shows(900), 15)  # and the next text is seen again
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: not features.exists())
 

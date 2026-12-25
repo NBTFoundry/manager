@@ -79,8 +79,10 @@ class Guidance : public Display {
             if (h.service == 65535 && h.method == 0x8000) {
                 continue;
             }
-            const bool ours = h.service == 0xb006 && h.method == method && h.client == 0x4e46 &&
-                              h.session == session_;
+            if (h.client == 0x4e46 && h.session != session_) {
+                continue; // the late answer to a request given up before
+            }
+            const bool ours = h.service == 0xb006 && h.method == method && h.client == 0x4e46;
             if (!ours || h.type != 128 || h.code) {
                 nbt_logf("display: cluster answers method %u: type %u, code %u", method,
                          unsigned(h.type), unsigned(h.code));
@@ -221,7 +223,19 @@ public:
         return 7;
     }
     bool tick(const nbt_hud_packet &p, uint64_t) override {
-        const nbt_hud_frame &f = p.frame;
+        if (show(p.frame)) {
+            return true;
+        }
+        // This process ends now, and as iDrive takes the screen no other one follows: without this,
+        // one answer that came late left the text on the cluster while the car reversed.
+        if (p.frame.kind != NBT_HUD_YIELD) {
+            (void)told("taken off after a failure", finish());
+        }
+        return false;
+    }
+
+private:
+    bool show(const nbt_hud_frame &f) {
         if (f.kind == NBT_HUD_YIELD) {
             if (previous_.kind && !wire(NBT_SOMEIP_CLOSE, NULL, 0)) {
                 return false;
