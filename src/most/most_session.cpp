@@ -258,7 +258,7 @@ uint8_t MostSession::prepareSend(const uint8_t *bytes, size_t length, uint64_t n
     }
     uint32_t id = 0;
     uint16_t src = 0;
-    uint16_t dst = 0;
+    uint16_t dst = 0, gateway = 0;
     uint8_t state = NBT_MOST_LINK_DETACHED;
     {
         core::LockGuard guard(lock_);
@@ -267,20 +267,22 @@ uint8_t MostSession::prepareSend(const uint8_t *bytes, size_t length, uint64_t n
         src = device_;
         if (state == NBT_MOST_LINK_UP) {
             dst = destination(message.fblock, message.inst, message.dst);
+            gateway = dst ? 0 : gatewayDestination(message, registry_, registryCount_);
         }
     }
     if (state != NBT_MOST_LINK_UP) {
         return NBT_MOST_NOT_UP;
     }
-    if (!dst) {
+    if (!dst && !gateway) {
         return NBT_MOST_NO_DESTINATION;
     }
     {
         core::LockGuard guard(lock_); // the diagnosis tunnel sends from its own thread
-        if (!takeToken(now)) {
+        if ((gateway && !gatewayGets_.allow(message.fkt, now, clientName_)) || !takeToken(now)) {
             return NBT_MOST_BUSY;
         }
     }
+    dst = gateway ? gateway : dst;
     const long n = Codec::processMessage(id, src, dst, message.fblock, message.inst, message.fkt,
                                          message.op, message.tag, message.data, message.length,
                                          dsiPayload_, sizeof(dsiPayload_));

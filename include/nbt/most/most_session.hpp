@@ -4,6 +4,7 @@
 
 #include "nbt/core/mutex.hpp"
 #include "nbt/most/codec.hpp"
+#include "nbt/most/gateway_get.hpp"
 #include "nbt/most/subscriptions.hpp"
 #include "nbt/most_policy.h"
 #include "nbt/most_service.h"
@@ -76,6 +77,7 @@ private:
     uint64_t refilledMs_;
     bool refillStarted_;
     unsigned refusalsLogged_;
+    GatewayGets gatewayGets_; // read-only tyre Gets (gateway_get.hpp)
     unsigned char dsiPayload_[4 + 32 + NBT_MOST_WIRE_DATA_MAX];
 };
 

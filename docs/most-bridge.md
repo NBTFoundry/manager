@@ -244,7 +244,12 @@ SEND asks the host to send one command:
    the HU gateway `0x5000` and broadcast `0xFFFF`) that the registry lists
    for that FBlock and instance. With `dst` 0 the host takes the first one;
    a non-zero `dst` must be one of them. Otherwise NO_DESTINATION: the host
-   never sends to head-unit gateway or broadcast addresses.
+   never sends to broadcast, and to the head-unit gateway only for one
+   exception (`nbt/most/gateway_get.hpp`): a read-only Get (op 1, no data)
+   of `05.00` function `C02` or `C09` goes to the address the registry lists
+   for `05.00` outside the ring, never `0xFFFF`, at most once per function
+   per second per application (sooner: BUSY). Every other message to the
+   gateway stays NO_DESTINATION.
 5. At most 100 commands per second, with a burst of 100. Otherwise BUSY.
 6. The source is the client's own address. The command goes to the server
    as request 0x2 with transmission variant {1, 0}, the form cars answered

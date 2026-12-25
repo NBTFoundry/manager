@@ -233,6 +233,7 @@ HOST_BINS += apple-mux-test touch-test app-log-test crash-report-test controller
 HOST_BINS += phone-usb-probe usb-ownership-probe phone-usb-lifecycle-probe apple-port-probe
 HOST_BINS += app-menu-test focus-order-test vmost-test
 HOST_BINS += app-artwork-test presentation-probe spawn-started-probe
+HOST_BINS += gateway-get-test
 
 host: $(addprefix $(BUILD_DIR)/,$(HOST_BINS)) $(BUILD_DIR)/libfake_dsi.so $(BUILD_DIR)/libfake_dsi_services.so $(BUILD_DIR)/libfake_dsi_base.so $(BUILD_DIR)/libfake_vmost.so $(BUILD_DIR)/libfake_usbdi.so $(BUILD_DIR)/libnbt-capture-observer.so $(BUILD_DIR)/libnbt-capture-active.so
 
@@ -278,6 +279,8 @@ $(BUILD_DIR)/usb-gamepad-test: $(OBJ_DIR)/host/tests/test_usb_gamepad.o $(OBJ_DI
 $(BUILD_DIR)/gamepad-test: $(OBJ_DIR)/testing/tests/test_gamepad.o $(TESTING_LIB) $(GUI_LVGL_LIBS)
 	$(HOST_LINK) -pthread -ldl -lm
 $(BUILD_DIR)/most-test: $(OBJ_DIR)/host/tests/test_most.o $(HOST_LIB)
+	$(HOST_LINK)
+$(BUILD_DIR)/gateway-get-test: $(OBJ_DIR)/host/tests/test_gateway_get.o $(HOST_LIB)
 	$(HOST_LINK)
 $(BUILD_DIR)/target-test: $(OBJ_DIR)/host/tests/test_target.o $(HOST_LIB)
 	$(HOST_LINK)
@@ -432,6 +435,7 @@ test: host check-cxx verify-sdkless
 	$(BUILD_DIR)/core-test
 	$(BUILD_DIR)/bridge-test
 	$(BUILD_DIR)/most-test
+	$(BUILD_DIR)/gateway-get-test
 	$(BUILD_DIR)/gamepad-test
 	$(BUILD_DIR)/controller-feed-test
 	$(BUILD_DIR)/usb-gamepad-test
