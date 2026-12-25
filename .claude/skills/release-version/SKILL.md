@@ -33,7 +33,15 @@ whatever builds on the release, what taking it costs.
    slower unnoticed, menus included. Before the tag, on this machine, at
    the last release and at the new one (table below); a regression is
    fixed first, or named in the notes with its reason and the user told.
-7. **Say it** when proposing the release: the number and its reason, in one
+7. **Regression gate** (every release, user 2026-12-25: "breaking stuff to fix
+   others or add features is a no go"): CI runs the last release's own tests
+   against the new code and every release workflow waits for it; the manager
+   also needs the recorded simulator check, an application its simulator sweep
+   (`simulator/tools/app_sweep.py`) on every unit it has a package for. A test
+   of the last release that fails is a regression to fix. Only a loss the user
+   agreed to is named in `release/changed-tests.txt`
+   (`<last tag> tests/<file>: <reason>`), and is said in the proposal.
+8. **Say it** when proposing the release: the number and its reason, in one
    line. A major, and any 1.0.0, is the user's decision: stop and say what
    breaks. The better answer is usually to keep compatibility (migrate the
    data, keep the old capability) and release a minor.

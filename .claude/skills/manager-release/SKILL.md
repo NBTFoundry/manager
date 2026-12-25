@@ -8,6 +8,15 @@ description: Publish a signed NBT Manager release (.nbtr) from a vX.Y.Z tag thro
 Process: `docs/manager-release.md` ("CI releases"), `.github/workflows/release.yml`.
 Only when the user asks.
 
+0. **Gates** (docs/manager-release.md, "Gates"; the workflow refuses without them):
+   `ci` green on `main`, and `nbt-sim release-check --record` passed on all
+   three units, its `release/simulator-check.txt` committed last (any later
+   source change needs a new check). Read every line of
+   `release/changed-tests.txt` for the last tag to the user in the proposal:
+   each is something that worked and no longer does. A failure is a
+   regression to fix, never a test to edit. One manager release a day at
+   most, unless it fixes a crash or a regression; a fix release holds only
+   the fix.
 1. **Ready:** `main` holds what ships, its CI is green, and locally
    `nice make -j"$(nproc)" pre-commit test` and, with the QNX environment,
    `make qnx-check stack-report` pass. These use the SDK at `../sdk`, CI the
