@@ -2,8 +2,8 @@
 // Reader keys: each reads one application's page for a paired phone while it is locked
 // (PROTOCOL.md "Reader keys"). Kept apart from the trust records, which an older manager reads
 // strictly; a reader counts only while its phone is paired.
-#include "nbt/package.h"
 #include "nbt/crypto/ec_public_key.hpp"
+#include "nbt/package.h"
 #include "nbt/storage/path_open.hpp"
 #include "nbt/storage/phone_store.hpp"
 #include "nbt/util.h"

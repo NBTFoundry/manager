@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // /v1/reader: the key with which a paired phone reads one application's page while it is locked
 // (PROTOCOL.md "Reader keys"). It can do less than the key that asks, so the car has no prompt.
-#include "nbt/package.h"
 #include "nbt/crypto/ec_public_key.hpp"
+#include "nbt/package.h"
 #include "nbt/util.h"
 #include "nbt/worker/phone_routes.hpp"
 #include <stdio.h>
