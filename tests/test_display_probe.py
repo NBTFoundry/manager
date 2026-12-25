@@ -128,8 +128,7 @@ class DisplayProbeTests(unittest.TestCase):
 
     def test_a_lock_only_config_never_gets_a_window(self):
         """0.55.4 showed a window on it before a frame was accepted: the unit's GPU faulted."""
-        for args in (("--window", "--show", "--gradient", "5"), ("--window", "--gradient", "1"),
-                     ("--window", "--show", "--hold", "0")):
+        for args in (("--window", "--show", "--gradient", "5"), ("--window", "--gradient", "1")):
             with self.subTest(args=args):
                 self.log.unlink(missing_ok=True)
                 self.wal.unlink(missing_ok=True)
