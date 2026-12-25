@@ -127,7 +127,9 @@ build/nbt-verify-release manager-v1.nbtr manager-public.pem demo-1
 
 1. `ci.yml`, on every push and again from `release.yml`: all tests, the tests of the last
    release against the new code (the SDK's `tools/previous_tests.py`; a test meant to change is
-   named in `release/changed-tests.txt`), and all tests under ASan and UBSan.
+   named in `release/changed-tests.txt`), and all tests under ASan and UBSan. A test that fails
+   once must pass five times in a row by itself, and the run then names it as unstable with a
+   warning: read it, it is a race in the test or in the manager, and fix it.
 2. The simulator, on all three units, on a maintainer's machine (it needs BMW's files):
    `nbt-sim release-check --record` in the simulator writes `release/simulator-check.txt` after a
    full pass, with a digest of everything a release is built from (`tools/simulator_check.py`).

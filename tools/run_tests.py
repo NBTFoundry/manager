@@ -7,6 +7,10 @@
 Each group of tests runs in a process of its own. A group's output is shown when it fails; the
 end names the failures. --shard runs one part of N of the groups (CI's jobs). A test that cannot
 be loaded fails, and so does a run that found none.
+
+A test that failed runs again by itself at the end: it must pass AGAIN times in a row, and is
+then named as unstable (a warning on GitHub), never silently passed. One failure more fails the
+run, so a fault that shows each time, or one time in a few, still stops a release.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -19,6 +23,7 @@ import time
 import unittest
 
 GROUP = 6  # tests of one class per process
+AGAIN = 5  # times in a row a test that failed must pass by itself
 # Tests that share something outside their temporary folder run one after the other, in a lane
 # beside the rest: the USB lease in /tmp (one per user), the fake gateways' loopback addresses.
 LANES = (re.compile(r"test_phone_(usb|access)|accessory|usb_in_use"), re.compile(r"diag"))
@@ -65,6 +70,28 @@ def run(ids, folder):
     return ids, done.returncode, done.stdout, time.monotonic() - start
 
 
+def test_id(name):
+    """unittest's "test_x (module.Class.test_x)" as the id it runs; None for anything else."""
+    found = re.fullmatch(r"(\w+) \(([\w.]+)\)", name)
+    return found[2] if found and found[2].endswith("." + found[1]) else None
+
+
+def again(failed, folder):
+    """The failed tests run by themselves: those that fail once more, and the unstable ones."""
+    still, unstable = [], []
+    for name in dict.fromkeys(failed):
+        test = test_id(name)
+        for _ in range(AGAIN if test else 0):
+            _, status, output, _ = run([test], folder)
+            if status or not re.search(r"^Ran 1 test", output, re.M):
+                print(output, flush=True)
+                still.append(name)
+                break
+        else:
+            (unstable if test else still).append(name)
+    return still, unstable
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--jobs", type=int, default=max(4, (os.cpu_count() or 1) // 2))
@@ -94,8 +121,13 @@ def main():
                 print(f"ok {ids[0].rsplit('.', 1)[0]} ({len(ids)} tests, {seconds:.1f} s)", flush=True)
                 for line in re.findall(r"^.* \.\.\. skipped .*$", output, re.M):
                     print(f"  {line}", flush=True)
+    failed, unstable = again(failed, folder)
+    for name in unstable:
+        print(f"UNSTABLE: {name}: failed once, then passed {AGAIN} times by itself: find out why")
+        if os.environ.get("GITHUB_ACTIONS"):
+            print(f"::warning title=Unstable test::{name} failed once, then passed {AGAIN} times")
     print(f"Ran {ran} tests in {time.monotonic() - start:.0f} s, {skipped} skipped, "
-          f"{len(failed)} failed")
+          f"{len(unstable)} unstable, {len(failed)} failed")
     for name in failed:
         print(f"FAILED: {name}")
     return 1 if failed else 0

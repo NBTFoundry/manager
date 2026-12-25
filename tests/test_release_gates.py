@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Nothing is signed without the tests and the simulator (docs/manager-release.md, "Gates"), and
 what a driver relies on keeps its test (docs/kept-behaviour.md)."""
+import os
 from pathlib import Path
 import re
 import shutil
@@ -101,6 +102,37 @@ class Workflows(unittest.TestCase):
         self.assertIn("workflow_call:", ci)
         self.assertIn("actions/previous-tests\n", ci)
         self.assertNotIn("continue-on-error", ci)
+
+
+class TestRunner(unittest.TestCase):
+    def run_tests(self, body):
+        with tempfile.TemporaryDirectory() as folder:
+            tests = Path(folder) / "tests"
+            tests.mkdir()
+            (tests / "test_sample.py").write_text(
+                "from pathlib import Path\nimport unittest\n\nruns = Path(__file__).with_name('runs')\n\n\n"
+                "class Sample(unittest.TestCase):\n    def test_one(self):\n"
+                "        with runs.open('a') as log:\n            log.write('.')\n"
+                f"        self.assertTrue({body}, 'broken')\n")
+            done = subprocess.run([sys.executable, ROOT / "tools/run_tests.py", "--tests", tests],
+                                  env=dict(os.environ, GITHUB_ACTIONS="true"), capture_output=True, text=True,
+                                  check=False)
+            return done.returncode, done.stdout + done.stderr
+
+    def test_a_failure_fails_the_run_and_an_unstable_test_is_named(self):
+        name = "test_one (test_sample.Sample.test_one)"
+        status, output = self.run_tests("False")
+        self.assertEqual(status, 1, output)
+        self.assertIn(f"FAILED: {name}\n", output)
+        self.assertNotIn("UNSTABLE", output)
+        # Wrong once in a while: it must hold five times by itself, and is said.
+        status, output = self.run_tests("len(runs.read_text()) != 1")
+        self.assertEqual(status, 0, output)
+        self.assertIn(f"UNSTABLE: {name}: failed once", output)
+        self.assertIn(f"::warning title=Unstable test::{name}", output)
+        status, output = self.run_tests("len(runs.read_text()) not in (1, 5)")
+        self.assertEqual(status, 1, output)
+        self.assertIn(f"FAILED: {name}\n", output)
 
 
 class KeptBehaviour(unittest.TestCase):

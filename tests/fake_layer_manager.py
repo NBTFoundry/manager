@@ -37,9 +37,14 @@ if args[:2] == ["get", "layer"]:
     if state.get("layer_fails"):
         sys.exit(1)
 if args[:2] == ["get", "surface"]:
-    state["queries"] = state.get("queries", 0) + 1
+    # Counted beside the state: a query that wrote the state would put back the order it read
+    # over one a test wrote meanwhile (test_gui_leaves_android_auto_alone, CI, 25 Dec).
+    with open(state_path + ".queries", "ab") as count:
+        count.write(b".")
+        count.flush()
+        queries = os.fstat(count.fileno()).st_size
     bound = (int(args[2]) in state.get("windows", [1290, 1291])
-             and state["queries"] >= state.get("bound_after", 1))
+             and queries >= state.get("bound_after", 1))
     native = state.get("native", {}).get(args[2], 4242)  # a new window: another number
     print("surface %s:\n    - native surface:       %s" % (args[2], native if bound else 4294967295))
 elif args == ["get", "surfaces"]:  # the EntryNav2's: those with a window
@@ -69,9 +74,9 @@ elif args[:3] == ["dump", "surface", "256"] and args[3:4] == ["to"]:
 elif args[:2] == ["set", "surface"] and args[3] == "visibility":
     state["visible"][args[2]] = int(args[4])
 # Atomic, so a test reading the state never sees it half written. A query
-# that changed nothing leaves the file alone: a slow one would otherwise put
-# back the state it read over one a test wrote meanwhile.
-if args[:1] == ["set"] or args[:2] == ["get", "surface"]:
+# leaves the file alone: a slow one would otherwise put back the state it read
+# over one a test wrote meanwhile.
+if args[:1] == ["set"]:
     with open(state_path + ".next", "w") as handle:
         json.dump(state, handle)
     os.replace(state_path + ".next", state_path)

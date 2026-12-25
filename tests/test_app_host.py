@@ -2181,6 +2181,12 @@ event("exit")
                     "bt spp deregister name=AA",
                     "bt spp deregister err=0 NONE in=",
                     "bt gap closed"]
+        # Two threads write these two: the device may be seen before its request is logged as sent.
+        sent = expected.index("spp nodes=0x01")
+        seen = [next((i for i, w in enumerate(steps) if w.startswith(want)), -1)
+                for want in expected[sent - 1:sent + 1]]
+        if seen[1] < seen[0]:
+            expected[sent - 1:sent + 1] = reversed(expected[sent - 1:sent + 1])
         at = 0
         for want in expected:
             found = [i for i in range(at, len(steps)) if steps[i].startswith(want)]
