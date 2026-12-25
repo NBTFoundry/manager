@@ -21,7 +21,9 @@ import unittest
 GROUP = 6  # tests of one class per process
 # Tests that share something outside their temporary folder run one after the other, in a lane
 # beside the rest: the USB lease in /tmp (one per user), the fake gateways' loopback addresses.
-LANES = (re.compile(r"test_phone_(usb|access)"), re.compile(r"diag"))
+LANES = (re.compile(r"test_phone_(usb|access)|accessory|usb_in_use"), re.compile(r"diag"))
+# Tests of how fast something is drawn or answered: after the rest, on a quiet machine.
+QUIET = re.compile(r"CarScreenTests|redraws_follow_the_knob|answers_while_a_package_is_verified")
 
 
 def cases(suite):
@@ -33,12 +35,16 @@ def cases(suite):
 
 
 def groups(folder):
-    """The test ids, by class in groups of GROUP; a lane's together: [[ids, ...one after the other]]."""
+    """The test ids, by class in groups of GROUP; a lane's together: [[ids, ...one after the other]], and
+    the quiet ones."""
     sys.path.insert(0, str(folder))
-    by_class, lanes = {}, [[] for _ in LANES]
+    by_class, lanes, quiet = {}, [[] for _ in LANES], []
     for case in cases(unittest.defaultTestLoader.discover(str(folder))):
         if type(case).__name__ == "_FailedTest":
             sys.exit(f"run_tests: {case.id()} cannot be loaded:\n{getattr(case, '_exception', '')}")
+        if QUIET.search(case.id()):
+            quiet.append([[case.id()]])
+            continue
         lane = next((lane for lane, mark in zip(lanes, LANES) if mark.search(case.id())), None)
         if lane is None:
             by_class.setdefault(case.id().rsplit(".", 1)[0], []).append(case.id())
@@ -48,7 +54,7 @@ def groups(folder):
     found = [[[test] for test in lane] for lane in lanes if lane]
     for ids in by_class.values():
         found += [[ids[at:at + GROUP]] for at in range(0, len(ids), GROUP)]
-    return found
+    return found, quiet
 
 
 def run(ids, folder):
@@ -70,12 +76,13 @@ def main():
         parser.error("--shard is I/N, I from 1 to N")
     # By path as given: a mirror of the repository links tools/ (previous_tests.py of the SDK).
     folder = Path(os.path.abspath(args.tests))
-    todo = groups(folder)[index - 1::count]
+    todo, quiet = (part[index - 1::count] for part in groups(folder))
     if not todo:
         sys.exit("run_tests: no tests")
     start, failed, ran, skipped = time.monotonic(), [], 0, 0
-    with ThreadPoolExecutor(args.jobs) as pool:
-        lines = pool.map(lambda line: [run(ids, folder) for ids in line], todo)
+    for work, jobs in ((todo, args.jobs), (quiet, 1)):
+        with ThreadPoolExecutor(jobs) as pool:
+            lines = list(pool.map(lambda line: [run(ids, folder) for ids in line], work))
         for ids, status, output, seconds in (result for line in lines for result in line):
             count_line = re.search(r"^Ran (\d+) test", output, re.M)
             ran += int(count_line[1]) if count_line else 0

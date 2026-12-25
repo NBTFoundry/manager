@@ -80,8 +80,8 @@ const char *Probe::window(char *why, size_t size) {
         return "config";
     }
     // Before a window exists: on NBT_L15184A one on such a config ended in a GPU fault and a
-    // restart of the unit (Manager #21).
-    if (config_.lockable() && config_.renderable == 0) {
+    // restart of the unit (Manager #21). A config named with --config is its caller's choice.
+    if (!o_.config && config_.lockable() && config_.renderable == 0) {
         snprintf(why, size, "lockable config %d has no client API", config_.id);
         notPosted_ = true;
         return "config";

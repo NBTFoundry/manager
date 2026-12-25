@@ -129,7 +129,7 @@ class DisplayProbeTests(unittest.TestCase):
     def test_a_lock_only_config_never_gets_a_window(self):
         """0.55.4 showed a window on it before a frame was accepted: the unit's GPU faulted."""
         for args in (("--window", "--show", "--gradient", "5"), ("--window", "--gradient", "1"),
-                     ("--show", "--config", "1", "--hold", "0")):
+                     ("--window", "--show", "--hold", "0")):
             with self.subTest(args=args):
                 self.log.unlink(missing_ok=True)
                 self.wal.unlink(missing_ok=True)
@@ -153,6 +153,14 @@ class DisplayProbeTests(unittest.TestCase):
                                      ["4752 visible 0", "zorder 4752 4752"])
                 else:
                     self.assertFalse(self.wal.exists())
+
+    def test_a_config_named_by_hand_is_tried_and_not_shown_before_a_swap(self):
+        status, out = self.lock_only_unit("--show", "--config", "1", "--hold", "0")
+        self.assertEqual(status, 1, out)
+        self.assertEqual([line.split()[2] for line in out if line.startswith("WINDOW ")],
+                         ["config=1", "config=2"])
+        self.assertIn("unlock pixel 0xf800", self.calls())
+        self.visible_after_a_swap()
 
     def test_nothing_is_shown_when_no_swap_is_accepted(self):
         for env in ({"NBT_FAKE_KD_L15184A": "1"}, {}):

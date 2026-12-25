@@ -58,10 +58,14 @@ jobs:
       - run: >-
           sudo apt-get update && sudo apt-get install -y --no-install-recommends
           libx11-dev libegl-dev libgles-dev xvfb libegl-mesa0 libgl1-mesa-dri
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.14"
+      # What the optional tests want: independent QR code, disassembler; and the formatter.
+      - run: pip install --quiet segno==1.6.6 zxing-cpp Pillow capstone clang-format==21.1.8
       - if: matrix.kind == 'tests'
         run: |
-          pip install --quiet --break-system-packages clang-format==21.1.8
-          make -C manager -j"$(nproc)" host
+          make -C manager -j"$(nproc)" host selftest-host
           make -C manager pre-commit test
       - if: matrix.kind == 'previous'
         uses: ./sdk/.github/actions/previous-tests
