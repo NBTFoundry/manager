@@ -1,3 +1,4 @@
 # What a release meant to change, for ../sdk/tools/previous_tests.py (skill release-version):
 # <last release's tag> tests/<file>: <reason>
 v0.56.0 tests/test_display_probe.py: the display test no longer shows a window before a frame was accepted (it crashed an NBT's display driver, #21)
+v0.56.0 tests/test_car_screen.py: same checks; one waits for the manager's log line, which comes a moment after WalControl's own (a race on a slow machine)

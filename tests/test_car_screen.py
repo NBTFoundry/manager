@@ -157,10 +157,12 @@ class CarScreenTests(unittest.TestCase):
         self.assertIn("kdSetWindowPropertycv 69 4752", calls)
         self.assertTrue([c for c in calls if c.startswith("unlock pixel")], calls)
         self.assertEqual(self.lines(self.wal)[:3], ["info", "zorder 4752 4", "4752 visible 1"])
+        # The fake WalControl's log is a moment ahead of the manager's.
+        shown = "WAL: 0x1290 shown at z 4 (iDrive's 5, videos' at most 3)"
+        self.wait_for(lambda: shown in self.debug.read_text())
         text = self.debug.read_text()
         self.assertIn("car screen: WAL id 0x1290 (config 1, 16-bit, 1280x480), the frame 1280x480",
                       text)
-        self.assertIn("WAL: 0x1290 shown at z 4 (iDrive's 5, videos' at most 3)", text)
         self.assertIsNone(self.gate(), "a frame shown: nothing recorded")
         time.sleep(2.5)  # no change noticed: no table dumped again
         self.assertEqual(self.lines(self.wal).count("info"), 1)
