@@ -53,7 +53,8 @@ jobs:
           ref: ${{ steps.sdk.outputs.ref }}
           path: sdk
           persist-credentials: false
-      - run: git -C sdk -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --recursive --depth 1
+      - run: >-
+          git -C sdk -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --recursive --depth 1
       - run: >-
           sudo apt-get update && sudo apt-get install -y --no-install-recommends
           libx11-dev libegl-dev libgles-dev xvfb libegl-mesa0 libgl1-mesa-dri
