@@ -485,7 +485,8 @@ MOST, needs no signed policy and sees nothing else of the bus.
 **Number keys left to iDrive (capability `number-keys`).** An application that
 has no use for the number keys (iDrive's favourites, `FAVOURITE(0..7)`) declares
 it with `show`, optional and of any bridge minor: a press then runs the
-driver's favourite, as in iDrive's own menus, and a long press stores one. When
+driver's favourite, as in iDrive's own menus. A long press stores nothing there:
+iDrive finds nothing to store under the application (simulator, 25 Dec). When
 the favourite opens a screen of iDrive's, the application steps aside as for
 any other key of iDrive's. Games and emulators, whose controls these keys are,
 do not declare it, and nothing changes for them.

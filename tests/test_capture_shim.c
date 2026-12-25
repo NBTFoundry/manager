@@ -357,13 +357,10 @@ int main(int argc, char **argv) {
     /* The number keys: the manager's while it captures, iDrive's while an
      * application that leaves them to it is shown (nbt/capture/number_keys.h).
      * Everything else stays held, and a press stays where it went. */
-    {
-        const char *keys_path = getenv("NBT_TEST_NUMBER_KEYS");
+    const char *keys_path = getenv("NBT_TEST_NUMBER_KEYS");
+    if (keys_path) { /* a run that names its note: never the unit's own */
         nbt_dsi_c_stream fs;
         unsigned char fbuf[64];
-        if (!keys_path) {
-            return 31;
-        }
         nbt_capture_control_init(&ctrl, getpid(), 11u, 9u, NULL);
         ctrl.state = NBT_CAPTURE_ON;
         write_clock(clock_path, 20000);

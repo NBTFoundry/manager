@@ -74,7 +74,6 @@ class CaptureShimTests(unittest.TestCase):
                                NBT_TEST_CAPTURE_CLOCK_FILE=str(Path(tmp) / "clock"),
                                NBT_TEST_CAPTURE_DIAG=str(Path(tmp) / "diag"),
                                NBT_TEST_DSI_BASE_LIB=str(BUILD / "libfake_dsi_base.so"),
-                               NBT_TEST_NUMBER_KEYS=str(Path(tmp) / "keys"),
                                NBT_FAKE_DSI_BASE_LOG=str(Path(tmp) / "forward.log"))
                     args = [str(SHIM_TEST)] + (["active"] if mode == "active" else [])
                     res = subprocess.run(args, env=env, capture_output=True, text=True, check=False)

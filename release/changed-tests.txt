@@ -5,3 +5,4 @@ v0.56.0 tests/test_car_screen.py: same checks; one waits for the manager's log l
 v0.56.1 tests/test_controller_feed.cpp: a finger resting on a number key (1) is no press any more, only 2 is, as iDrive reads it
 v0.56.1 tests/test_app_host.py: the same in one message (key 8 sent as pressed, 2); every other test in it is unchanged
 v0.56.1 tests/test_bridge.cpp: the list of what the manager offers has one more word, number-keys; every other test in it is unchanged
+v0.56.1 tests/test_release.py: the same list in a release's description; every other test in it is unchanged
