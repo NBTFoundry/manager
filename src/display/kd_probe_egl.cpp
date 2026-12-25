@@ -61,10 +61,7 @@ bool drawLocked(const Api &api, EGLDisplay display, EGLSurface surface, const Co
     const size_t bytes = static_cast<size_t>(bitmap.bytes);
     for (int x = 0; x < width; ++x) {
         const unsigned v = static_cast<unsigned>((x * 255 / width + frame * 8) & 255);
-        const uint32_t pixel = frame < 0
-                                   ? pack(bitmap, frame == FillRed || frame == FillYellow ? 255 : 0,
-                                          frame == FillRed ? 0 : 255, frame == FillCyan ? 255 : 0)
-                                   : pack(bitmap, v, 255 - v, 96);
+        const uint32_t pixel = frame < 0 ? pack(bitmap, 255, 0, 0) : pack(bitmap, v, 255 - v, 96);
         const uint16_t half = static_cast<uint16_t>(pixel);
         memcpy(row + static_cast<size_t>(x) * bytes,
                bytes == 4 ? static_cast<const void *>(&pixel) : &half, bytes);

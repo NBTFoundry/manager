@@ -41,7 +41,8 @@ class DisplayProbeTests(unittest.TestCase):
         self.log = self.root / "kd.log"
         self.wal = self.root / "wal.log"
         tool = self.root / "WalControl"
-        tool.write_text('#!/bin/sh\necho "$@" >> "$NBT_FAKE_WAL_LOG"\n')
+        tool.write_text('#!/bin/sh\necho "$@" >> "$NBT_FAKE_WAL_LOG"\n'
+                        'echo "WalControl $@" >> "$NBT_FAKE_KD_LOG"\n')
         tool.chmod(0o755)
         self.env = dict(os.environ, NBT_TEST_DISPLAY_LIBS=str(self.libs),
                         NBT_TEST_WAL_DEVICE=str(self.root / "WAL"),
@@ -113,30 +114,65 @@ class DisplayProbeTests(unittest.TestCase):
         self.assertIn("unlock pixel 0xf800", self.calls())
         self.assertEqual(self.calls()[-1], CLEAN)
 
-    def test_a_refused_swap_tries_the_other_ways(self):
-        """NBT_L15184A (issue #21): the only lockable config has no client API and
-        its swap answers EGL_BAD_SURFACE. Each other way to show a frame leaves a
-        line, in its own colour; the result stays the failure the menu has."""
-        status, out = self.probe("--window", "--show", "--gradient", "5", NBT_FAKE_KD_L15184A="1")
+    def lock_only_unit(self, *args, **env):
+        """NBT_L15184A (issue #21): its only lockable config has no client API."""
+        return self.probe(*args, NBT_FAKE_KD_L15184A="1", **env)
+
+    def visible_after_a_swap(self):
+        """WAL was told to show the window only once a swap had been accepted."""
+        events = self.log.read_text().splitlines()
+        shown = events.index("WalControl 4752 visible 1")
+        swaps = [i for i, line in enumerate(events) if line.startswith("eglSwapBuffers")]
+        self.assertTrue(swaps and swaps[0] < shown, events)
+        self.assertNotIn("ERROR", events[swaps[0] + 1], events)
+
+    def test_a_lock_only_config_never_gets_a_window(self):
+        """0.55.4 showed a window on it before a frame was accepted: the unit's GPU faulted."""
+        for args in (("--window", "--show", "--gradient", "5"), ("--window", "--gradient", "1"),
+                     ("--show", "--config", "1", "--hold", "0")):
+            with self.subTest(args=args):
+                self.log.unlink(missing_ok=True)
+                self.wal.unlink(missing_ok=True)
+                status, out = self.lock_only_unit(*args)
+                self.assertEqual(status, 1, out)
+                self.assertEqual(out[-1],
+                                 "RESULT FAILED config: lockable config 1 has no client API")
+                self.assertEqual([line.split()[2] for line in out if line.startswith("WINDOW ")],
+                                 ["config=2"])
+                self.assertEqual([line for line in out if line.startswith(("TRY ", "GL "))], [
+                    "GL Fake Tegra", "GL fake", "GL fake", "GL shader compiler 0, binary formats 1",
+                    "TRY GLES red", "TRY GLES red: swap ok", "TRY GLES blue",
+                    "TRY GLES blue: swap ok"])
+                calls = self.calls()
+                self.assertFalse([c for c in calls if c.startswith("unlock pixel")], calls)
+                self.assertFalse([c for c in calls if c.startswith("ERROR")], calls)
+                self.assertEqual(calls[-1], CLEAN)
+                if "--show" in args:
+                    self.visible_after_a_swap()
+                    self.assertEqual(self.wal.read_text().splitlines()[-2:],
+                                     ["4752 visible 0", "zorder 4752 4752"])
+                else:
+                    self.assertFalse(self.wal.exists())
+
+    def test_nothing_is_shown_when_no_swap_is_accepted(self):
+        for env in ({"NBT_FAKE_KD_L15184A": "1"}, {}):
+            with self.subTest(env=env):
+                self.wal.unlink(missing_ok=True)
+                status, out = self.probe("--window", "--show", "--gradient", "1",
+                                         NBT_FAKE_KD_FAIL="swap", **env)
+                self.assertEqual(status, 1, out)
+                self.assertTrue(any(": swap (EGL error" in line for line in out), out)
+                self.assertFalse(self.wal.exists(), "never made visible")
+                self.assertEqual(self.calls()[-1], CLEAN)
+
+    def test_a_refused_locked_frame_shows_gles_instead(self):
+        status, out = self.probe("--window", "--show", "--gradient", "5",
+                                 NBT_FAKE_KD_NO_ES2="1", NBT_FAKE_KD_SWAP_NEEDS_CURRENT="1")
         self.assertEqual(status, 1, out)
         self.assertEqual(out[-1], "RESULT FAILED red: swap (EGL error 0x300d)")
-        self.assertEqual([line for line in out if line.startswith(("TRY ", "GL "))], [
-            "TRY yellow, current without a context: current 0x3009, swap 0x300d",
-            "TRY cyan, a GLES config's context: current 0x3009, swap 0x300d",
-            "TRY green, single buffer: drawn, render buffer 0x0",
-            "GL Fake Tegra", "GL fake", "GL fake", "GL shader compiler 0, binary formats 1",
-            "TRY blue, GLES: current ok, swap ok"])
-        self.assertEqual([line.split()[2] for line in out if line.startswith("WINDOW ")],
-                         ["config=1", "config=1", "config=2"])
-        calls = self.calls()
-        self.assertEqual([c for c in calls if c.startswith("unlock pixel")],
-                         ["unlock pixel 0xf800", "unlock pixel 0xffe0", "unlock pixel 0x7ff",
-                          "unlock pixel 0x7e0"])
-        self.assertIn("eglCreateWindowSurface single buffer", calls)
-        self.assertFalse([c for c in calls if c.startswith("ERROR")], calls)
-        self.assertEqual(calls[-1], CLEAN)
-        self.assertEqual(self.wal.read_text().splitlines()[-2:],
-                         ["4752 visible 0", "zorder 4752 4752"])
+        self.assertIn("TRY GLES: no config", out)
+        self.assertFalse(self.wal.exists(), "never made visible")
+        self.assertEqual(self.calls()[-1], CLEAN)
 
     def test_gradient_reports_its_pace(self):
         status, out = self.probe("--gradient", "1", NBT_FAKE_KD_SWAP_NEEDS_CURRENT="1")

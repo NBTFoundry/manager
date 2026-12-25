@@ -18,9 +18,9 @@ using namespace app::kd; // the SDK's Api, ConfigInfo, constants and calls
 
 /* EGL's strings and every config, one line each; the number of configs, or -1. */
 int printInfo(const Api &api, EGLDisplay display, FILE *out);
-/* Plain colours for drawLocked. */
-enum Fill { FillRed = -1, FillYellow = -2, FillCyan = -3, FillGreen = -4 };
-/* One locked frame: a horizontal gradient shifted by `frame`, or a Fill when `frame` < 0,
+/* A plain colour for drawLocked. */
+enum Fill { FillRed = -1 };
+/* One locked frame: a horizontal gradient shifted by `frame`, or FillRed when `frame` < 0,
  * written through EGL_KHR_lock_surface. False, with the step in `why`, on an EGL refusal. */
 bool drawLocked(const Api &api, EGLDisplay display, EGLSurface surface, const ConfigInfo &config,
                 int width, int height, long frame, char *why, size_t size);
@@ -62,13 +62,10 @@ private:
     const char *open(EGLConfig config, const EGLint *attributes, char *why, size_t size);
     void closeWindow();
     void show();
-    /* Other ways to post a locked frame the driver would not swap, one line each
-     * (kd_probe_post.cpp; Manager #21). */
-    void tryPosting();
-    void tryCurrent(const char *name, EGLContext context, Fill fill);
-    void trySingleBuffer(EGLConfig config);
-    void tryGles(EGLConfig config);
-    EGLConfig configOf(EGLint id, bool gles, ConfigInfo &info);
+    /* When the lockable surface cannot be posted: a picture through GLES, shown only once a
+     * swap was accepted (kd_probe_post.cpp; Manager #21). */
+    void tryGles();
+    EGLConfig glesConfig(ConfigInfo &info);
     const char *red(char *why, size_t size);
     bool swap();
     int tool(const char *a, const char *b, const char *c);
@@ -84,7 +81,7 @@ private:
     EGLSurface surface_;
     ConfigInfo config_;
     bool shown_;
-    bool notPosted_; // the lock worked, the swap was refused
+    bool notPosted_; // no locked frame can be posted, or the swap refused one
     int width_, height_;
 };
 

@@ -1,0 +1,3 @@
+# What a release meant to change, for ../sdk/tools/previous_tests.py (skill release-version):
+# <last release's tag> tests/<file>: <reason>
+v0.56.0 tests/test_display_probe.py: the display test no longer shows a window before a frame was accepted (it crashed an NBT's display driver, #21)

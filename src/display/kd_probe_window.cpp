@@ -79,6 +79,13 @@ const char *Probe::window(char *why, size_t size) {
         snprintf(why, size, "no window config%s", o_.gradientS ? " with lock surface" : "");
         return "config";
     }
+    // Before a window exists: on NBT_L15184A one on such a config ended in a GPU fault and a
+    // restart of the unit (Manager #21).
+    if (config_.lockable() && config_.renderable == 0) {
+        snprintf(why, size, "lockable config %d has no client API", config_.id);
+        notPosted_ = true;
+        return "config";
+    }
     const char *failed = open(config, NULL, why, size);
     if (failed) {
         return failed;
@@ -218,7 +225,7 @@ const char *Probe::run(char *why, size_t size) {
     failed = failed ? failed : red(why, size);
     if (failed) {
         if (notPosted_) {
-            tryPosting();
+            tryGles();
         }
         return failed;
     }
