@@ -15,6 +15,7 @@ namespace {
 const unsigned kController = 0xe5;
 const unsigned kOpStatus = 0xc;
 const uint16_t kFavouriteKey = NBT_CAPTURE_FBLOCK_CENTER_STACK << 8 | 0x0c; // 0x15.0C
+const unsigned char kFavouritePressed = 2;
 const uint32_t kUp = NBT_CONTROLLER_TILT_UP, kDown = NBT_CONTROLLER_TILT_DOWN;
 const uint32_t kLeft = NBT_CONTROLLER_TILT_LEFT, kRight = NBT_CONTROLLER_TILT_RIGHT;
 
@@ -174,7 +175,8 @@ bool ControllerFeed::decode(const nbt_most_message &m) {
     if (m.fblock == NBT_CAPTURE_FBLOCK_CENTER_STACK && m.fkt == NBT_CAPTURE_FKT_FAVOURITES) {
         uint32_t keys = 0;
         for (size_t i = 0; i < m.length && i < 8; ++i) {
-            keys |= m.data[i] ? NBT_CONTROLLER_FAVOURITE(i) : 0u;
+            // iDrive's own reading on NBT EVO and NBT: 1 a finger on the key, 2 pressed.
+            keys |= m.data[i] == kFavouritePressed ? NBT_CONTROLLER_FAVOURITE(i) : 0u;
         }
         return setKeys(&favourites_, keys);
     }

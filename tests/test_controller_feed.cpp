@@ -170,7 +170,11 @@ void feedAndRead() {
     }
 
     // Favourite key 3 (centre stack 0x15.0C, function 0xC02, one byte per key).
+    // A finger resting on it (1) is no press (2): iDrive's own reading.
     unsigned char fav[8] = {0, 0, 1, 0, 0, 0, 0, 0};
+    send(feed, 0x15, 0x0c, 0xc02, fav, sizeof(fav));
+    CHECK(!drain(input, fds[1]).total.pressed);
+    fav[2] = 2;
     send(feed, 0x15, 0x0c, 0xc02, fav, sizeof(fav));
     CHECK(drain(input, fds[1]).total.pressed == NBT_CONTROLLER_FAVOURITE(2));
     // The volume button next to them (0xC01) is not the application's.
