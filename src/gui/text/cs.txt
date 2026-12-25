@@ -21,7 +21,7 @@ apply_app_next = Projeví se při příštím spuštění aplikace {1}
 no_settings = Aplikace {1} nemá žádná nastavení
 setting_row = {1}: {2}
 current_choice = {1}  (aktuální)
-start_with_car = Spouštět automaticky
+start_with_car = Spouštět při zapnutí auta
 autostart_paused = Po neúspěšných startech pozastaveno: spusťte {1} jednou odsud
 section_display = Zobrazení
 section_controller = Ovladač
@@ -395,7 +395,7 @@ w_no_update_checked = Žádnou aktualizaci nešlo zkontrolovat
 
 app_icons = Ikony
 app_list = Seznam
-app_hold_hint = OPTION: nastavení, podržet: ukončit · Podržet ovladač: přesunout
+app_hold_hint = OPTION: nastavení · Držet OPTION: ukončit · Držet ovladač: přesunout
 app_move_only_hint = OPTION: nastavení · Podržet ovladač: přesunout
 app_settings_hint = OPTION: nastavení
 hold_option_stop = Pro ukončení dál držte OPTION
