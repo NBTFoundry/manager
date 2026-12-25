@@ -1955,7 +1955,7 @@ static void hud_channel() {
     nbt_app_environment env;
     memset(&env, 0, sizeof(env));
     Hud gauges, nav, renderer, legacy;
-    gauges.prepare(dir, "gauges", need, "hud,number-keys", &env);
+    gauges.prepare(dir, "gauges", need, "hud", &env);
     nav.prepare(dir, "nav", need, "hud", &env);
     assert(gauges.child() >= 0 && nav.child() >= 0);
     strcpy(need.uses, "hud");
@@ -2090,7 +2090,7 @@ int main(void) {
            !strcmp(provider.versions[0].caps, "show,status,live-settings,most,gamepad,controller,"
                                               "files,hold,car-data,net,runner,diag,service,"
                                               "companion,touch,mic,panel,someip,dsi,accessory,wifi,"
-                                              "spp,tap,capture,hud"));
+                                              "spp,tap,capture,hud,number-keys"));
     /* Bridge 1.7: an application built without the QNX SDP requires runner. */
     memset(&need, 0, sizeof(need));
     need.major = 1;
