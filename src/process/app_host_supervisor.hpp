@@ -47,6 +47,7 @@ private:
     /* -1 once this host holds its lock, else its exit code in exitCode_: 3
      * when another host runs. */
     int lockHost();
+    bool applicationHosted();
     int spawnChild();
     // A service's run ended: what the next one prepares again is released.
     void endRun(int result);

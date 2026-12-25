@@ -10,6 +10,7 @@
 #include "nbt/process/host_signals.hpp"
 #include "nbt/process/host_start.hpp"
 #include "nbt/process/spawn.hpp"
+#include "nbt/storage/byte_lock.hpp"
 #include "nbt/transaction.h"
 #include "nbt/util.h"
 
@@ -114,6 +115,14 @@ int AppHostSupervisor::lockHost() {
     return hostLock_ >= 0 ? -1 : exitCode_;
 }
 
+/* Whether the application's own host runs; asked by its service's. */
+bool AppHostSupervisor::applicationHosted() {
+    int fd = nbt_fs_open(fs_, NBT_FS_HOST_LOCK, app_, NULL, NBT_FS_OPEN_LOCK);
+    const bool hosted = fd >= 0 && storage::ByteLock::occupied(fd, 0);
+    closeHostFd(fd);
+    return hosted;
+}
+
 int AppHostSupervisor::spawnChild() {
     HostStart start;
     char reason[200];
@@ -140,8 +149,16 @@ int AppHostSupervisor::spawnChild() {
     // A service recovers an interrupted update only while its application is not running.
     int recovery = lease;
     if (service_) {
-        recovery = nbt_fs_lease_exclusive(fs_, app_);
+        // Its host runs: it has recovered, and its new process is about to take this lease. Held
+        // here at that moment, the process ended at once and its window never came.
+        recovery = applicationHosted() ? -1 : nbt_fs_lease_exclusive(fs_, app_);
         closeHostFd(lease); // free again for the service process
+#ifdef NBT_TESTING
+        const char *hold = getenv("NBT_TEST_SERVICE_RECOVERY_MS");
+        if (recovery >= 0 && hold && hold[0]) {
+            (void)poll(NULL, 0, atoi(hold));
+        }
+#endif
     }
     if (prepareHostStart(fs_, app_, recovery, &start, reason, sizeof(reason), &error, channels_,
                          service_)) {

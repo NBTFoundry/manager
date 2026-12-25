@@ -1441,6 +1441,10 @@ event("exit")
         path = self.root / "state/test/output.log"
         return path.read_text() if path.exists() else ""
 
+    def service_log(self):
+        path = self.root / "state/test/service.log"
+        return path.read_text() if path.exists() else ""
+
     def files_app(self, required):
         """An application of bridge 1.5 declaring `files`, which logs what it gets."""
         self.script_app("print('files=' + os.environ.get('NBT_FILES_DIR', 'absent'), flush=True)\n"
@@ -2712,6 +2716,22 @@ event("exit")
         self.wait_for(lambda: not lock_holder(service_lock))
         self.assertIn("stopped by the manager", service_log.read_text())
         self.assertEqual(command("SERVICES"), "SERVICES\t0")
+        self.assertEqual(command("QUIT"), "OK")
+
+    def test_service_starting_leaves_the_application_its_lease(self):
+        """HA Bridge opened and its window never came (simulator, 25 Dec 2026): the host of its service
+        held the application's lease, to recover an update, as the application's process took it."""
+        self.script_app("os.write(3, b'R')\nwhile True:\n    time.sleep(0.3)\n    os.write(3, b'R')\n")
+        record = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE2\n")
+        (self.root / "state/test/installed").write_text(
+            record + "bridge=1.9\nbridge-uses=show\nbridge-optional=service\n")
+        self.enterContext(mock.patch.dict(os.environ, {"NBT_TEST_SERVICE_RECOVERY_MS": "1500"}))
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK screen")
+        self.wait_for(lambda: "started" in self.service_log())
+        self.wait_for(lambda: lock_holder(self.lease))
+        self.assertNotIn("exited", self.app_log())
+        self.assertEqual(command("STOP test"), "OK")
         self.assertEqual(command("QUIT"), "OK")
 
     def test_bridge_110_touch_reaches_the_shown_app_on_fd_12(self):
