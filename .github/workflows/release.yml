@@ -5,6 +5,9 @@
 # nbt-manager-<version>-x86.nbtr (the NBT, docs/original-nbt.md) and
 # nbt-manager-<version>-entrynav2.nbtr (docs/entrynav2.md), with each one's
 # unstripped programs for crash triage (nbt-manager-<version>[-x86|-entrynav2]-symbols.tar.gz).
+# Nothing is signed unless both gates pass (docs/manager-release.md, "Gates"): ci, every test
+# and the last release's tests (ci.yml); simulator, the recorded check of exactly these
+# sources on every unit (tools/simulator_check.py).
 # Each job holds only what it needs:
 #   build         private QNX image (EntryNav2's: no image, the NBT toolchain alone), no
 #                 secret; per unit, the unsigned components
@@ -89,6 +92,25 @@ jobs:
             || { echo "::error::release/notes/${tag#v}.md is missing or empty"; exit 1; }
           echo "version=${tag#v}" >>"$GITHUB_OUTPUT"
           echo "sequence=$sequence" >>"$GITHUB_OUTPUT"
+
+  ci:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  simulator:
+    if: github.event_name == 'push'
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 tools/simulator_check.py verify
 
   build:
     name: build (${{ matrix.cpu }})
@@ -261,7 +283,7 @@ jobs:
 
   sign:
     if: github.event_name == 'push'
-    needs: [version, build, build-entrynav2]
+    needs: [version, ci, simulator, build, build-entrynav2]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: release

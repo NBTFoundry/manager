@@ -173,10 +173,7 @@ The tests generate temporary signing keys. Optional QR tests use `segno`,
 are not allowed. Sanitizers and fuzzing:
 
 ```sh
-NBT_TEST_ASAN=1 ASAN_OPTIONS=detect_leaks=0:verify_asan_link_order=0 nice make -j"$(nproc)" BUILD_DIR=build/asan \
-  CFLAGS='-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie' \
-  CXXFLAGS='-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie' \
-  LDFLAGS='-fsanitize=address,undefined -no-pie' test
+nice make -j"$(nproc)" test-asan   # every test under ASan and UBSan, in build/asan
 make fuzz FUZZ_SECONDS=5
 ```
 

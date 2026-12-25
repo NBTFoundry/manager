@@ -123,6 +123,18 @@ python3 tools/package_release.py --version v1 --sequence 1 --compat demo-1 \
 build/nbt-verify-release manager-v1.nbtr manager-public.pem demo-1
 ```
 
+**Gates.** A release is signed only when both pass; no switch turns them off:
+
+1. `ci.yml`, on every push and again from `release.yml`: all tests, the tests of the last
+   release against the new code (the SDK's `tools/previous_tests.py`; a test meant to change is
+   named in `release/changed-tests.txt`), and all tests under ASan and UBSan.
+2. The simulator, on all three units, on a maintainer's machine (it needs BMW's files):
+   `nbt-sim release-check --record` in the simulator writes `release/simulator-check.txt` after a
+   full pass, with a digest of everything a release is built from (`tools/simulator_check.py`).
+   Commit it before the tag. A source that changed since fails the release.
+
+What a driver relies on, and its tests: `docs/kept-behaviour.md`.
+
 **CI releases.** Pushing a tag `vX.Y.Z` (each part below 1000) runs
 `.github/workflows/release.yml` and publishes one release per head unit
 (`nbt-manager-X.Y.Z.nbtr` for NBT EVO, `-x86.nbtr` for the NBT, `-entrynav2.nbtr`), the manager

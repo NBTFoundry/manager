@@ -73,7 +73,7 @@ export BUILD_DIR DIST_DIR MANAGER_VERSION MANAGER_SEQUENCE MANAGER_COMPAT
 export MANAGER_SIGNING_KEY MANAGER_PUBLIC_KEY APPS_PUBLIC_KEY CARGO NBT_INSTALLER_DIR
 export INSTALLER_TARGET_DIR
 
-.PHONY: all host release verify-sdkless installer-release test clean simulator run-simulator qnx qnx-plugin qnx-capture qnx-runner qnx-check vm-test test-apps selftest-apps selftest-host selftest-vm-test plugin-resources windows-kit kit check-cxx check-static-init stack-report pre-commit format fuzz FORCE tsan
+.PHONY: all host release verify-sdkless installer-release test clean simulator run-simulator qnx qnx-plugin qnx-capture qnx-runner qnx-check vm-test test-apps selftest-apps selftest-host selftest-vm-test plugin-resources windows-kit kit check-cxx check-static-init stack-report pre-commit format fuzz FORCE tsan test-asan
 all: release
 
 # The whole kit procedure from a clean commit: QNX checks, kit, copy to the
@@ -461,7 +461,13 @@ test: host check-cxx verify-sdkless
 	$(BUILD_DIR)/session-test
 	$(BUILD_DIR)/http-test
 	$(BUILD_DIR)/capture-test
-	NBT_BUILD_DIR=$(abspath $(BUILD_DIR)) python3 -m unittest discover -s tests -v
+	NBT_BUILD_DIR=$(abspath $(BUILD_DIR)) python3 tools/run_tests.py $(TEST_ARGS)
+
+# The same under ASan and UBSan (README, "Sanitizers"), in a build folder of its own.
+ASAN_FLAGS = -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie
+test-asan:
+	NBT_TEST_ASAN=1 ASAN_OPTIONS=detect_leaks=0:verify_asan_link_order=0 $(MAKE) BUILD_DIR=$(BUILD_DIR)/asan \
+		CFLAGS='$(ASAN_FLAGS)' CXXFLAGS='$(ASAN_FLAGS)' LDFLAGS='-fsanitize=address,undefined -no-pie' test
 
 $(BUILD_DIR)/fuzz-test: $(OBJ_DIR)/testing/tests/fuzz.o $(TESTING_LIB) $(GUI_LVGL_LIBS)
 	$(HOST_LINK) -lm

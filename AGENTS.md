@@ -80,6 +80,18 @@ existing contracts and callers before changing behavior.
   review, installed), not only of the layer changed. A fix's test must fail on
   the old code. When behavior changes, search the tests for ones that still
   expect the old one.
+- Nothing that worked may break. `docs/kept-behaviour.md` lists what a driver
+  relies on with the test that guards it: read the rows your change touches
+  before writing it, and add a row with every regression fixed and every
+  feature others can break. CI runs the last release's own tests against every
+  push; a line in `release/changed-tests.txt` lets one of them change, and only
+  for something the user agreed to lose.
+- Shared code (the input shim, focus, sound, the plugin, the layer code) is
+  changed on its own, never inside another fix, with the affected rows run
+  before and after in the simulator. A fix holds only the fix.
+- Code for hardware no one has run it on is off until its owner asks for it,
+  shows nothing before the driver accepted it, and leaves iDrive as it was on
+  any refusal.
 - Add focused tests for changed contracts, error paths
   and security boundaries. For transaction changes, exercise interruption and
   recovery; for parsers and path policy, cover malformed and boundary inputs.

@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: MPL-2.0
+# Every push, and before every release (release.yml calls it; nothing is signed when it fails):
+#   tests     the host build, its tests and checks
+#   previous  the last release's own tests against this code (the SDK's
+#             tools/previous_tests.py): what it did must still work. A change that is meant is
+#             named in release/changed-tests.txt.
+#   asan      the tests again under ASan and UBSan
+# The head unit's programs are built by release.yml (private QNX image); the units themselves
+# by the simulator (docs/manager-release.md, "Gates").
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  tests:
+    name: ${{ matrix.kind }}
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [tests, previous, asan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: manager
+          persist-credentials: false
+      - id: sdk
+        run: |
+          git -C manager -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 third_party/zstd
+          ref="$(cat manager/sdk.ref)"
+          [[ "$ref" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sdk.ref must hold one SDK commit"; exit 1; }
+          echo "ref=$ref" >>"$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NBTFoundry/sdk
+          ref: ${{ steps.sdk.outputs.ref }}
+          path: sdk
+          persist-credentials: false
+      - run: git -C sdk -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --recursive --depth 1
+      - run: >-
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          libx11-dev libegl-dev libgles-dev xvfb libegl-mesa0 libgl1-mesa-dri
+      - if: matrix.kind == 'tests'
+        run: |
+          pip install --quiet --break-system-packages clang-format==21.1.8
+          make -C manager -j"$(nproc)" host
+          make -C manager pre-commit test
+      - if: matrix.kind == 'previous'
+        uses: NBTFoundry/sdk/.github/actions/previous-tests@6bf712aba4cfa9f89ef8bca97689252efa778aff
+        with:
+          path: manager
+      - if: matrix.kind == 'asan'
+        run: make -C manager -j"$(nproc)" test-asan
