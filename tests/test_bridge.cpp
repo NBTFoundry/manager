@@ -1955,7 +1955,7 @@ static void hud_channel() {
     nbt_app_environment env;
     memset(&env, 0, sizeof(env));
     Hud gauges, nav, renderer, legacy;
-    gauges.prepare(dir, "gauges", need, "hud", &env);
+    gauges.prepare(dir, "gauges", need, "hud,number-keys", &env);
     nav.prepare(dir, "nav", need, "hud", &env);
     assert(gauges.child() >= 0 && nav.child() >= 0);
     strcpy(need.uses, "hud");

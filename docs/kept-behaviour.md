@@ -35,3 +35,4 @@ gone; the last release's own tests run against every change (docs/manager-releas
 | Updates everything at once from the phone | | `tests/test_transaction.py: test_an_update_batch_is_reviewed_once_as_a_list` |
 | Updates the manager; a bad update goes back by itself | | `tests/test_manager_stage.py: test_signed_initial_update_and_rollback` |
 | Removes an application and nothing else | | `tests/test_app_provision.py: test_uninstall_removes_everything_of_the_application_only` |
+| Uses the number keys as a game's controls | | `tests/test_controller_feed.cpp`, `tests/test_capture_shim.py: test_active_shim_suppresses_and_latches_escape` |

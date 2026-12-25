@@ -5,6 +5,7 @@
 #include "nbt/capture/control.h"
 #include "nbt/capture/diag.h"
 #include "nbt/capture/key.h"
+#include "nbt/capture/number_keys.h"
 
 #include <dlfcn.h>
 #include <pthread.h>
@@ -66,6 +67,14 @@ static size_t make_hard_key_stream(unsigned char *buf, nbt_dsi_c_stream *s, unsi
 
 static size_t make_hard_back_stream(unsigned char *buf, nbt_dsi_c_stream *s, uint8_t held) {
     return make_hard_key_stream(buf, s, 1u, held);
+}
+
+/* The favourite keys' status (0x15.0C.C02), key 3 at `value` (1 touched, 2 pressed). */
+static void make_favourite_stream(unsigned char *buf, nbt_dsi_c_stream *s, uint8_t value) {
+    make_hard_key_stream(buf, s, 2u, value);
+    buf[16 + 16] = 0x15;
+    buf[16 + 17] = 0x0C;
+    buf[16 + 18] = 0x02;
 }
 
 static void write_clock(const char *path, uint64_t ms) {
@@ -343,6 +352,61 @@ int main(int argc, char **argv) {
         }
         make_hard_back_stream(kbuf, &ks, 0);
         DSIClientDataResponse(client_most, &ks);
+    }
+
+    /* The number keys: the manager's while it captures, iDrive's while an
+     * application that leaves them to it is shown (nbt/capture/number_keys.h).
+     * Everything else stays held, and a press stays where it went. */
+    {
+        const char *keys_path = getenv("NBT_TEST_NUMBER_KEYS");
+        nbt_dsi_c_stream fs;
+        unsigned char fbuf[64];
+        if (!keys_path) {
+            return 31;
+        }
+        nbt_capture_control_init(&ctrl, getpid(), 11u, 9u, NULL);
+        ctrl.state = NBT_CAPTURE_ON;
+        write_clock(clock_path, 20000);
+        write_live(live_path, getpid(), 20000);
+        if (nbt_capture_control_write(ctrl_path, &ctrl) != 0) {
+            return 32;
+        }
+        static const uint8_t press[] = {1, 2, 1, 0};
+        uint32_t count = nbt_fake_dsi_base_count();
+        for (int step = 0; step < 6; ++step) {
+            /* 0 no note, 1 noted, 2 the note gone after the touch, 3 noted
+             * after the touch, 4 a holder that died, 5 noted again. */
+            const int noted = step == 1 || step == 2 || step == 5;
+            const int idrive = !expect_active || noted;
+            (void)unlink(keys_path);
+            if (noted && nbt_number_keys_write(keys_path, getpid()) != 0) {
+                return 33;
+            }
+            if (step == 4 && nbt_number_keys_write(keys_path, 0x7ffffff0) != 0) {
+                return 33;
+            }
+            for (size_t i = 0; i < sizeof(press); ++i) {
+                make_favourite_stream(fbuf, &fs, press[i]);
+                DSIClientDataResponse(client_most, &fs);
+                count += idrive ? 1u : 0u;
+                if (nbt_fake_dsi_base_count() != count) {
+                    fprintf(stderr, "number keys, step %d message %u: %u forwarded, not %u\n", step,
+                            (unsigned)i, nbt_fake_dsi_base_count(), count);
+                    return 34;
+                }
+                if (i == 0 && step == 2) {
+                    (void)unlink(keys_path);
+                } else if (i == 0 && step == 3 && nbt_number_keys_write(keys_path, getpid()) != 0) {
+                    return 33;
+                }
+            }
+        }
+        make_rotary_stream(fbuf, &fs); /* the knob stays the application's */
+        DSIClientDataResponse(client_most, &fs);
+        if (nbt_fake_dsi_base_count() != count + (expect_active ? 0u : 1u)) {
+            return 35;
+        }
+        (void)unlink(keys_path);
     }
 
     nbt_capture_diag_shm snap;

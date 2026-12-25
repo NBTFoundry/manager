@@ -26,7 +26,7 @@
 
 static int g_selftest = 0;
 static char g_selftest_control[256], g_selftest_live[256], g_selftest_diag[256];
-static char g_selftest_route[256], g_selftest_table[256];
+static char g_selftest_route[256], g_selftest_table[256], g_selftest_keys[256];
 static uint64_t (*g_selftest_clock)(void) = NULL;
 
 int nbt_shim_selftesting(void) {
@@ -44,7 +44,9 @@ int nbt_shim_selftest_set(const char *dir, uint64_t (*clock)(void)) {
         snprintf(g_selftest_route, sizeof(g_selftest_route), "%s/capture-selftest.route", dir) >=
             (int)sizeof(g_selftest_route) ||
         snprintf(g_selftest_table, sizeof(g_selftest_table), "%s/capture-selftest.table", dir) >=
-            (int)sizeof(g_selftest_table)) {
+            (int)sizeof(g_selftest_table) ||
+        snprintf(g_selftest_keys, sizeof(g_selftest_keys), "%s/capture-selftest.keys", dir) >=
+            (int)sizeof(g_selftest_keys)) {
         return -1;
     }
     g_selftest_clock = clock;
@@ -115,6 +117,19 @@ const char *nbt_shim_table_path(void) {
     }
 #endif
     return NBT_CAPTURE_TABLE_PATH;
+}
+
+const char *nbt_shim_number_keys_path(void) {
+    if (g_selftest) {
+        return g_selftest_keys;
+    }
+#ifdef NBT_TESTING
+    const char *p = getenv("NBT_TEST_NUMBER_KEYS");
+    if (p && p[0]) {
+        return p;
+    }
+#endif
+    return NBT_CAPTURE_NUMBER_KEYS_PATH;
 }
 
 uint64_t nbt_shim_monotonic_ms(void) {

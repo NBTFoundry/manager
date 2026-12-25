@@ -120,7 +120,9 @@ surface on the panel, a fresh heartbeat, a live GUI process), the active build
 - FBlock 0xE5, the iDrive controller: 0xC46 (knob, push, tilt), 0xC47 and 0xC4F
   (hard keys) on the CCS35up instance, 0xC10 and 0xC20 on the older controller's;
 - FBlock 0x15 function 0xC02, the favourite keys, on any instance (a favourite
-  key's release reaching iDrive would run the stored favourite).
+  key's release reaching iDrive would run the stored favourite). Not for an
+  application that declares `number-keys`: a whole press then goes to iDrive
+  ([app-bridge.md](app-bridge.md#number-keys)).
 
 `nbt_capture_classify_bytes` and `is_input_message` decide. Volume is never held:
 AudioMaster 0x20 (0xC08), the centre stack's volume button 0xC01 and the rear

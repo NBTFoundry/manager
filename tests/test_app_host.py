@@ -870,6 +870,34 @@ while not stopping:
         self.wait_for(lambda: command("RUNNING") == "RUNNING\t0")
         self.assertEqual(command("QUIT"), "OK")
 
+    def test_number_keys_are_left_to_idrive_only_while_the_application_is_shown(self):
+        note = self.root / "number-keys"
+        os.environ["NBT_TEST_NUMBER_KEYS"] = str(note)
+        self.addCleanup(os.environ.pop, "NBT_TEST_NUMBER_KEYS", None)
+        self.traced_app(uses="show", optional="number-keys", bridge="1.26")  # any minor may ask
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK screen")
+        self.wait_for(lambda: show_holder(self.host_lock))
+        host = lock_holder(self.host_lock)
+        self.wait_for(note.exists)
+        self.assertEqual(note.read_text(), f"NBTKEYS1 {host}\n")
+        os.kill(host, signal.SIGUSR2)  # aside: iDrive has every key again
+        self.wait_for(lambda: not note.exists())
+        self.assertEqual(command("START test"), "OK screen")  # shown again
+        self.wait_for(note.exists)
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: command("RUNNING") == "RUNNING\t0")
+        self.assertFalse(note.exists())
+
+        # An application that does not ask keeps them: Doom's weapons, the emulators' buttons.
+        self.traced_app(uses="show", bridge="1.26")
+        self.assertEqual(command("START test"), "OK screen")
+        self.wait_for(lambda: show_holder(self.host_lock))
+        self.assertFalse(note.exists())
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: command("RUNNING") == "RUNNING\t0")
+        self.assertEqual(command("QUIT"), "OK")
+
     def test_a_pause_asked_while_it_starts_waits_for_readiness(self):
         def state():
             return Path(f"/proc/{lock_holder(self.lease)}/stat").read_text().rsplit(")", 1)[1].split()[0]
@@ -1367,7 +1395,7 @@ event("exit")
         self.most_environment([
             "WAIT 400", knob(0x8001), knob(0x8003),
             self.most_message(0xC47, bytes([0, 0, 1, 0, 0, 0, 0]), fblock=0xE5, inst=3),
-            self.most_message(0xC02, bytes([0, 0, 0, 0, 0, 0, 0, 1]), fblock=0x15, inst=0x0C),
+            self.most_message(0xC02, bytes([0, 0, 0, 0, 0, 0, 1, 2]), fblock=0x15, inst=0x0C),  # 7 touched, 8 pressed
             self.most_message(0xC01, bytes([1]), fblock=0x15, inst=0x0C),  # volume button: not ours
             self.most_message(0xC08, bytes([9]), fblock=0x20, inst=1),     # master volume: not ours
         ])

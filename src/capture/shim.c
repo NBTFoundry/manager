@@ -13,6 +13,7 @@
 #include "nbt/capture/back.h"
 #include "nbt/capture/classifier.h"
 #include "nbt/capture/control.h"
+#include "nbt/capture/number_keys.h"
 #include "nbt/capture/route.h"
 #include "shim_back.h"
 #include "shim_diag.h"
@@ -52,6 +53,7 @@ static int g_cached_ok = 0;
 static nbt_capture_control g_cached_ctrl;
 static uint64_t g_cached_live_ts = 0;
 static nbt_capture_escape_state g_escape;
+static nbt_number_keys_owner g_number_keys = NBT_NUMBER_KEYS_UP;
 
 static dsi_data_response_fn resolve_real_dsi(void) {
     const char *base_lib = NBT_CAPTURE_DSI_BASE_LIB;
@@ -180,6 +182,14 @@ static void observe_focus_events(const nbt_capture_packet *p, nbt_capture_decisi
     pthread_mutex_unlock(&g_state_lock);
 }
 
+/* A favourite-key message the manager would hold: iDrive's all the same when
+ * the application on the panel leaves it the number keys. */
+static int number_keys_handed(const nbt_capture_packet *p) {
+    const int handed = g_number_keys == NBT_NUMBER_KEYS_UP &&
+                       gui_alive(nbt_number_keys_read(nbt_shim_number_keys_path()));
+    return nbt_number_keys_step(&g_number_keys, p->favourites_down, handed);
+}
+
 static int evaluate_call(const nbt_dsi_c_stream *stream, uint64_t now_ms, nbt_capture_decision *dec,
                          uint64_t *gen_out, uint8_t *diag_kind, nbt_capture_packet *pkt_out) {
     nbt_capture_control ctrl;
@@ -239,6 +249,10 @@ static int evaluate_call(const nbt_dsi_c_stream *stream, uint64_t now_ms, nbt_ca
                                      nbt_shim_tenths(g_escape.held_ms));
                 g_escape.dropped = 0;
             }
+            if (*dec == NBT_CAP_DECISION_SUPPRESS &&
+                pkt_out->fblock == NBT_CAPTURE_FBLOCK_CENTER_STACK && number_keys_handed(pkt_out)) {
+                *dec = NBT_CAP_DECISION_FORWARD;
+            }
             if (*dec == NBT_CAP_DECISION_SUPPRESS) {
                 *diag_kind = NBT_CAPTURE_DIAG_SUPPRESS;
             } else if (*dec == NBT_CAP_DECISION_ESCAPE) {
@@ -248,6 +262,9 @@ static int evaluate_call(const nbt_dsi_c_stream *stream, uint64_t now_ms, nbt_ca
                 *diag_kind = NBT_CAPTURE_DIAG_OBSERVE;
             }
         }
+    }
+    if (!authorized) {
+        g_number_keys = NBT_NUMBER_KEYS_UP; /* iDrive has them all now */
     }
     if (*diag_kind != 0) {
         nbt_shim_diag_record(

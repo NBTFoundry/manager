@@ -27,7 +27,7 @@ int refuse(char *reason, size_t size, int *error, int code, const char *what, co
 
 // What a service never gets: the screen and the input (docs/service-bridge.md).
 const char *const kScreenCaps[] = {"show",   "hold",  "controller", "gamepad",
-                                   "status", "touch", "hud"};
+                                   "status", "touch", "hud",        "number-keys"};
 
 void without(char *caps, const char *name) {
     char rest[NBT_BRIDGE_CAPS_MAX + 1];

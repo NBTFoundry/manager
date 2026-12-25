@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/process/host_channels.hpp"
+#include "nbt/capture/number_keys.h"
+#include "nbt/capture/protocol.h"
 #include "nbt/gamepad/service.hpp"
 #include "nbt/log.h"
 #include "nbt/most_service.h"
@@ -7,17 +9,33 @@
 #include <poll.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 namespace nbt {
 namespace process {
+namespace {
+const char *numberKeysPath() {
+#ifdef NBT_TESTING
+    const char *path = getenv("NBT_TEST_NUMBER_KEYS");
+    if (path && *path) {
+        return path;
+    }
+#endif
+    return NBT_CAPTURE_NUMBER_KEYS_PATH;
+}
+} // namespace
 HostChannels::HostChannels()
     : most_(), gamepad_(), controller_(), relay_(), mostPolled_(false), surface_(false),
-      heldController_(false), controllerHeld_(false), paused_(false) {
+      heldController_(false), controllerHeld_(false), paused_(false), numberKeys_(false),
+      keysLeft_(false) {
 }
 HostChannels::~HostChannels() {
     stop();
 }
 void HostChannels::prepare(const char *root, const char *app, const nbt_bridge_requirement &bridge,
                            const char *served, char available[NBT_BRIDGE_CAPS_MAX + 1]) {
+    numberKeys_ = nbt_bridge_cap_has(served, "number-keys") &&
+                  (nbt_bridge_cap_has(bridge.uses, "number-keys") ||
+                   nbt_bridge_cap_has(bridge.optional, "number-keys"));
     int controller = -1;
     most_.reset(HostControl::prepareMostChannel(app, bridge, served, available, &controller));
     controller_.reset(controller);
@@ -82,6 +100,7 @@ void HostChannels::spawned(bool surface, bool heldTouch, bool heldController) {
     touch_.spawned(surface || heldTouch); // the channel stays for whoever forwards
     relay_.setActive(surface);
     nbt_most_service_controller_shown(surface ? 1 : 0);
+    leaveNumberKeys(surface);
     releaseChildren();
 }
 void HostChannels::setHeld(bool held) {
@@ -97,9 +116,23 @@ void HostChannels::pause(bool paused) {
     nbt_most_service_pause(paused ? 1 : 0);
     relay_.setActive(!paused && surface_);
     paused_ = paused;
+    leaveNumberKeys(!paused && surface_);
     if (surface_) {
         mic_.setShown(!paused);
     }
+}
+void HostChannels::leaveNumberKeys(bool leave) {
+    if (!numberKeys_ || leave == keysLeft_) {
+        return;
+    }
+    const int32_t pid = static_cast<int32_t>(getpid());
+    if (!leave) {
+        nbt_number_keys_remove(numberKeysPath(), pid);
+    } else if (nbt_number_keys_write(numberKeysPath(), pid)) {
+        nbt_logf("host: number keys not left to iDrive");
+        return;
+    }
+    keysLeft_ = leave;
 }
 void HostChannels::releaseChildren() {
     most_.reset();
@@ -115,6 +148,7 @@ void HostChannels::poll(uint64_t now, short events) {
     mic_.poll(now);
 }
 void HostChannels::stop() {
+    leaveNumberKeys(false);
     touch_.close();
     mic_.close();
     relay_.stop();

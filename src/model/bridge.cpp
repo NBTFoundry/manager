@@ -106,7 +106,9 @@ bool validRequirement(const nbt_bridge_requirement *v) {
         (declared(v, "touch") && minor < touchFrom) ||
         (declared(v, "mic") && (minor < 16 || !(declared(v, "show") || declared(v, "hold")))) ||
         (declared(v, "panel") && (minor < 17 || !declared(v, "hold"))) ||
-        (declared(v, "capture") && (minor < 22 || !declared(v, "panel")))) {
+        (declared(v, "capture") && (minor < 22 || !declared(v, "panel"))) ||
+        // Of any minor: an older manager leaves an optional one out.
+        (declared(v, "number-keys") && !declared(v, "show"))) {
         return false;
     }
     // `someip` came with bridge 1.18.

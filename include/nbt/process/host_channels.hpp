@@ -50,6 +50,9 @@ public:
     void releaseChildren();
 
 private:
+    /* `number-keys`: the note that leaves the keys to iDrive, while shown. */
+    void leaveNumberKeys(bool leave);
+
     core::UniqueFd most_, gamepad_, controller_, micChild_;
     TouchChannel touch_;
     MicRelay mic_;
@@ -57,6 +60,7 @@ private:
     bool mostPolled_;
     bool surface_;
     bool heldController_, controllerHeld_, paused_;
+    bool numberKeys_, keysLeft_;
 };
 } // namespace process
 } // namespace nbt

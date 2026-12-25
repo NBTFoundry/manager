@@ -6,6 +6,7 @@
 #include "nbt/capture/control.h"
 #include "nbt/capture/diag.h"
 #include "nbt/capture/key.h"
+#include "nbt/capture/number_keys.h"
 #include "nbt/capture/route.h"
 #include "nbt/ccs.h"
 #include "nbt/gui/capture_watch.hpp"
@@ -789,11 +790,45 @@ static int test_option_keep(void) {
     return 0;
 }
 
+/* The number keys left to iDrive (nbt/capture/number_keys.h): the note, and a
+ * press that stays with whom it went to until its release. */
+static int test_number_keys(void) {
+    static const char *const bad[] = {"NBTKEYS1 42",           "NBTKEYS1 0\n",
+                                      "NBTKEYS1 042\n",        "NBTKEYS1 \n",
+                                      "NBTKEYS2 42\n",         "NBTKEYS1 4 2\n",
+                                      "NBTKEYS1 -1\n",         "NBTKEYS1 42\n\n",
+                                      "NBTKEYS1 2147483648\n", ""};
+    CHECK(nbt_number_keys_parse("NBTKEYS1 42\n", 12) == 42);
+    CHECK(nbt_number_keys_parse("NBTKEYS1 2147483647\n", 20) == 2147483647);
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+        CHECK(nbt_number_keys_parse(bad[i], strlen(bad[i])) == -1);
+    }
+    char dir[] = "/tmp/nbt-keys-XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    char path[64];
+    snprintf(path, sizeof(path), "%s/note", dir);
+    CHECK(nbt_number_keys_read(path) == -1);
+    CHECK(nbt_number_keys_write(path, 0) == -1 && nbt_number_keys_write(path, 2147483647) == 0);
+    CHECK(nbt_number_keys_write(path, 77) == 0 && nbt_number_keys_read(path) == 77);
+    nbt_number_keys_remove(path, 78); /* another application's by now */
+    CHECK(nbt_number_keys_read(path) == 77);
+    nbt_number_keys_remove(path, 77);
+    CHECK(access(path, F_OK) != 0 && rmdir(dir) == 0);
+
+    nbt_number_keys_owner owner = NBT_NUMBER_KEYS_UP;
+    CHECK(!nbt_number_keys_step(&owner, 1, 0) && !nbt_number_keys_step(&owner, 1, 1) &&
+          !nbt_number_keys_step(&owner, 0, 1)); /* held to its release, handed or not */
+    CHECK(nbt_number_keys_step(&owner, 1, 1) && nbt_number_keys_step(&owner, 1, 0) &&
+          nbt_number_keys_step(&owner, 0, 0)); /* iDrive's to its release */
+    CHECK(!nbt_number_keys_step(&owner, 0, 0) && nbt_number_keys_step(&owner, 0, 1));
+    return 0;
+}
+
 int main(void) {
     if (test_control_format_parse_and_shmem() || test_classifier_and_escape() ||
         test_diag_ring_overrun() || test_capture_watch() || test_route_note_and_table() ||
         test_table_published() || test_table_told() || test_table_told_guidance() ||
-        test_key_for_idrive() || test_back_keep() || test_option_keep()) {
+        test_key_for_idrive() || test_back_keep() || test_option_keep() || test_number_keys()) {
         return 1;
     }
     puts("capture-test: OK");

@@ -80,7 +80,11 @@ int nbt_capture_classify_bytes(const unsigned char *bytes, size_t length,
      * stored favourite in iDrive. */
     if (out->fblock == NBT_CAPTURE_FBLOCK_CENTER_STACK) {
         if (out->fkt == NBT_CAPTURE_FKT_FAVOURITES && data_len >= 1u) {
+            uint32_t i;
             out->is_candidate = 1u;
+            for (i = 0; i < data_len && i < 8u; ++i) {
+                out->favourites_down |= (uint8_t)(data[i] != 0u);
+            }
         }
         return 0;
     }

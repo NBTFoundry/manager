@@ -128,7 +128,7 @@ void nbt_bridge_current(nbt_bridge_provider *out) {
     static const char kCaps[] =
         "show,status,live-settings,most,gamepad,controller,files,hold,"
         "car-data,net,runner,diag,service,companion,touch,mic,panel,someip,dsi,accessory,wifi,spp,"
-        "tap,capture,hud";
+        "tap,capture,hud,number-keys";
     memcpy(out->versions[0].caps, kCaps, sizeof(kCaps));
 }
 

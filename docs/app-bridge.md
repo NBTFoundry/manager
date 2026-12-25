@@ -14,7 +14,7 @@ a status label in the menu, live settings, MOST messages under a signed policy,
 two wired USB gamepads, the decoded iDrive controller and a folder of files.
 
 The current provider is **bridge 1.26 with
-`show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel,someip,dsi,accessory,wifi,spp,tap,capture,hud`**. Applications on the SDK
+`show,status,live-settings,most,gamepad,controller,files,hold,car-data,net,runner,diag,service,companion,touch,mic,panel,someip,dsi,accessory,wifi,spp,tap,capture,hud,number-keys`**. Applications on the SDK
 (`NBTFoundry/sdk`) get the application side of every capability.
 
 | Capability | Since | Section |
@@ -43,6 +43,7 @@ The current provider is **bridge 1.26 with
 | `spp` (Bluetooth serial links) | 1.21 | [spp-bridge.md](spp-bridge.md) |
 | `tap` (copies of the car's UDP datagrams and TCP segments) | 1.21 | [tap-bridge.md](tap-bridge.md) |
 | `capture` (copies of iDrive's favourites bar, the panel's bar shown or hidden) | 1.22 with `panel` | [capture-bridge.md](capture-bridge.md) |
+| `number-keys` (the number keys stay iDrive's) | 1.26, NBT Manager 0.57 | [4](#number-keys) |
 | `hud` (shared cluster and head-up display output) | 1.25; with `runner` 1.26 | [hud-bridge.md](hud-bridge.md) |
 
 What an application declares is shown to the driver as permissions before it
@@ -474,7 +475,31 @@ MOST, needs no signed policy and sees nothing else of the bus.
   controllers; an application that also has `most` keeps its own policy for
   the raw channel.
 - **iDrive.** While the manager or the application is on screen, the active
-  capture shim keeps these keys from iDrive (presses and releases alike).
+  capture shim keeps these keys from iDrive (presses and releases alike),
+  the number keys excepted for an application with `number-keys`.
+- **Touched or pressed.** The number keys feel a finger: their byte is 1 while
+  one rests on the key and 2 while it is pressed, as iDrive reads them on NBT
+  EVO and NBT. Only 2 is a key here.
+
+<a id="number-keys"></a>
+**Number keys left to iDrive (capability `number-keys`).** An application that
+has no use for the number keys (iDrive's favourites, `FAVOURITE(0..7)`) declares
+it with `show`, optional and of any bridge minor: a press then runs the
+driver's favourite, as in iDrive's own menus, and a long press stores one. When
+the favourite opens a screen of iDrive's, the application steps aside as for
+any other key of iDrive's. Games and emulators, whose controls these keys are,
+do not declare it, and nothing changes for them.
+
+- The application's host writes `/dev/shmem/nbt-number-keys`, `NBTKEYS1 <pid>`,
+  while the application is shown, and removes it when it is paused or ends
+  (`HostChannels::leaveNumberKeys`). The shim reads it at each press while the
+  manager captures; a note whose process has ended counts for nothing.
+- A press belongs to one side from the first touch to the release, whatever the
+  note says meanwhile (`src/capture/number_keys.c`): iDrive never sees half of one.
+- An older shim ignores the note and an older manager the capability: the keys
+  are then held, as before. The NBT and the EntryNav2 hold nothing from iDrive,
+  so its favourites work there with every application.
+- The application still sees the keys through `controller`; it must not act on them.
 
 `NBTFoundry/nf-doom` reads it through the SDK's reader (`src/input_idrive.cpp`).
 Host tests: `tests/test_controller_feed.cpp` (decoder, wire, reader) and

@@ -32,6 +32,10 @@ extern "C" {
  * audio route, told by NBT_AUDIO_TABLE, builds again what its connection took
  * the place of). */
 #define NBT_CAPTURE_TABLE_PATH "/dev/shmem/nbt-audio-table"
+/* The number keys are iDrive's while its holder lives and the manager captures
+ * (nbt/capture/number_keys.h): "NBTKEYS1 <pid>\n", written by the host of an
+ * application that declares `number-keys` while it is shown. */
+#define NBT_CAPTURE_NUMBER_KEYS_PATH "/dev/shmem/nbt-number-keys"
 /* iDrive's environment file (starter.cfg <EnvFile>): while it exists, the
  * process manager starts iDrive with the shim. The shim deletes it as soon as
  * it is loaded into iDrive, so each arming covers one start
@@ -141,6 +145,7 @@ typedef struct {
     uint8_t op;
     uint8_t has_hard_back;
     uint8_t hard_back_held;
+    uint8_t favourites_down; /* any favourite key touched or pressed */
 } nbt_capture_packet;
 
 /* Lock-free shared-memory diagnostic ring slot (32 bytes). */

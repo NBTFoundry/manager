@@ -112,7 +112,7 @@ pre-commit:
 	python3 tools/pre_commit.py --all
 
 NBT_SRC = $(sort $(wildcard src/*.cpp src/*/*.cpp))
-NBT_LIB_C = src/capture/control.c src/capture/classifier.c src/capture/diag.c src/capture/route.c src/capture/key.c src/capture/back.c
+NBT_LIB_C = src/capture/control.c src/capture/classifier.c src/capture/diag.c src/capture/route.c src/capture/key.c src/capture/back.c src/capture/number_keys.c
 # zstd's decoder (third_party/zstd, BSD-3-Clause): compressed packages and
 # releases (NBTMGR2, NBTRLS4). Built into the libraries below, so a program
 # links it only when it decompresses.
@@ -411,9 +411,9 @@ $(BUILD_DIR)/vmost-test: $(OBJ_DIR)/host/tests/test_vmost.o $(HOST_LIB)
 	$(HOST_LINK) -pthread -ldl
 $(BUILD_DIR)/libfake_usbdi.so: tests/fake_usbdi.cpp tests/fake_usb/sys/usbdi.h | $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) -Itests/fake_usb $(CXXFLAGS) $(NBT_CXXFLAGS) -fPIC $< $(LDFLAGS) -shared -pthread -o $@
-$(BUILD_DIR)/libnbt-capture-observer.so: src/capture/control.c src/capture/classifier.c src/capture/route.c src/capture/key.c src/capture/shim_env.c src/capture/shim_diag.c src/capture/back.c src/capture/shim_key.c src/capture/shim_back.c src/capture/shim.c | $(BUILD_DIR)
+$(BUILD_DIR)/libnbt-capture-observer.so: src/capture/control.c src/capture/classifier.c src/capture/route.c src/capture/key.c src/capture/shim_env.c src/capture/shim_diag.c src/capture/back.c src/capture/number_keys.c src/capture/shim_key.c src/capture/shim_back.c src/capture/shim.c | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(NBT_CFLAGS) -DNBT_TESTING -DNBT_CAPTURE_OBSERVER=1 -fPIC -fvisibility=hidden $^ $(LDFLAGS) -shared -Wl,-z,defs -pthread -ldl -o $@
-$(BUILD_DIR)/libnbt-capture-active.so: src/capture/control.c src/capture/classifier.c src/capture/route.c src/capture/key.c src/capture/shim_env.c src/capture/shim_diag.c src/capture/back.c src/capture/shim_key.c src/capture/shim_back.c src/capture/shim.c | $(BUILD_DIR)
+$(BUILD_DIR)/libnbt-capture-active.so: src/capture/control.c src/capture/classifier.c src/capture/route.c src/capture/key.c src/capture/shim_env.c src/capture/shim_diag.c src/capture/back.c src/capture/number_keys.c src/capture/shim_key.c src/capture/shim_back.c src/capture/shim.c | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(NBT_CFLAGS) -DNBT_TESTING -DNBT_CAPTURE_OBSERVER=0 -fPIC -fvisibility=hidden $^ $(LDFLAGS) -shared -Wl,-z,defs -pthread -ldl -o $@
 $(BUILD_DIR)/capture-test: $(OBJ_DIR)/testing/tests/test_capture.o $(OBJ_DIR)/testing/plugin/hmi_key.o $(TESTING_LIB)
 	$(HOST_LINK)
@@ -630,7 +630,7 @@ qnx: $(QNX_LIBS) $(QNX_TARGET)/$(QNX_CPU)/lib/libusbdi.a $(GUI_LVGL_QNX_LIBS) $(
 
 qnx-capture: | $(BUILD_DIR)
 	mkdir -p $(QNX_UNSTRIPPED)
-	$(QCC) -O2 $(QNX_C_VARIANT) -D_QNX_SOURCE -DNBT_CAPTURE_OBSERVER=0 -Wc,-std=c99 -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -shared -Iinclude -Wl,-soname,libnbt-capture.so -Wl,-z,defs -Wl,--exclude-libs,ALL $(QNX_LDFLAGS) -o $(QNX_UNSTRIPPED)/libnbt-capture.so src/capture/control.c src/capture/classifier.c src/capture/route.c src/capture/key.c src/capture/shim_env.c src/capture/shim_diag.c src/capture/back.c src/capture/shim_key.c src/capture/shim_back.c src/capture/shim.c
+	$(QCC) -O2 $(QNX_C_VARIANT) -D_QNX_SOURCE -DNBT_CAPTURE_OBSERVER=0 -Wc,-std=c99 -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -shared -Iinclude -Wl,-soname,libnbt-capture.so -Wl,-z,defs -Wl,--exclude-libs,ALL $(QNX_LDFLAGS) -o $(QNX_UNSTRIPPED)/libnbt-capture.so src/capture/control.c src/capture/classifier.c src/capture/route.c src/capture/key.c src/capture/shim_env.c src/capture/shim_diag.c src/capture/back.c src/capture/number_keys.c src/capture/shim_key.c src/capture/shim_back.c src/capture/shim.c
 	$(QNX_STRIP) -o $(BUILD_DIR)/libnbt-capture.so $(QNX_UNSTRIPPED)/libnbt-capture.so
 
 # nbt-runner, the release's runner component (NBTRLS3, docs/manager-release.md),
