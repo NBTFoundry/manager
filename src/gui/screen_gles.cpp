@@ -22,12 +22,15 @@ const unsigned kVertexShader = 0x8B31, kFragmentShader = 0x8B30, kNvPlatformBina
                kColorBuffer = 0x4000;
 
 const float kIdentity[] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-// The first row in the menu's frame goes to the top of the window.
+// The firmware vertex shader flips texture Y. The frame's first row goes on top.
 const float kPosition[][2] = {{-1, 1}, {-1, -1}, {1, 1}, {1, -1}};
-const float kTexcoord[][2] = {{0, 0}, {0, 1}, {1, 0}, {1, 1}};
+const float kTexcoord[][2] = {{0, 1}, {0, 0}, {1, 1}, {1, 0}};
 
-template <typename Symbol> bool resolve(Symbol &symbol, void *library, const char *name) {
-    void *address = dlsym(library, name);
+template <typename Symbol> bool resolve(Symbol &symbol, const app::kd::Api &api, const char *name) {
+    void *address = dlsym(api.gles, name);
+    if (!address && api.eglGetProcAddress) {
+        address = api.eglGetProcAddress(name);
+    }
     static_assert(sizeof(address) == sizeof(symbol), "GLES symbol size");
     memcpy(&symbol, &address, sizeof(symbol));
     return symbol != NULL;
@@ -35,13 +38,13 @@ template <typename Symbol> bool resolve(Symbol &symbol, void *library, const cha
 
 } // namespace
 
-bool GlesMenu::load(void *library, char *why, size_t size) {
-    if (!library) {
+bool GlesMenu::load(const app::kd::Api &api, char *why, size_t size) {
+    if (!api.gles) {
         snprintf(why, size, "no GLES library");
         return false;
     }
 #define NBT_MENU_GL(name)                                                                          \
-    if (!resolve(gl_.name, library, "gl" #name)) {                                                 \
+    if (!resolve(gl_.name, api, "gl" #name)) {                                                     \
         snprintf(why, size, "GLES menu needs gl" #name);                                           \
         return false;                                                                              \
     }
@@ -146,7 +149,7 @@ bool GlesMenu::checked(const char *step, char *why, size_t size) const {
 
 bool GlesMenu::open(const app::kd::Api &api, char *why, size_t size) {
     api_ = &api;
-    if (!load(api.gles, why, size)) {
+    if (!load(api, why, size)) {
         return false;
     }
     const unsigned vertex = shader(kVertexShader, kVertex, why, size);

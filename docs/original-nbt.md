@@ -228,8 +228,7 @@ On by default; not yet run on a unit. No QNX Screen there (its
   An x86 bench build with `NBT_WAL_GLES_MENU=1` tries a GLES 2 window when
   no usable lockable config is available. It reads the firmware's texture
   shaders from `/opt/hmi/data/ro/common/shader` and leaves the window hidden
-  until the driver accepts a frame. `NBT_WAL_GLES_MENU=2` selects GLES 2
-  even on the simulator, whose lockable config normally works.
+  until the driver accepts a frame.
 - Shown: `layer_manager.hpp`'s `show`, `holds`, `surfaceBound`, `restore`
   run WalControl instead (`src/display/wal_*.cpp`), driven by `Placement` as
   on NBT EVO (plugin open, iDrive's focus back, reverse/call come-back).
