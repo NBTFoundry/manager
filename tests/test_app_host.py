@@ -3264,7 +3264,7 @@ event("exit")
         self.assertFalse(says("terminal answers"))
         self.assertEqual(command("STOP test"), "OK")
 
-    def test_display_video_requires_park_and_preserves_colour(self):
+    def test_display_video_in_park_and_drive_preserves_colour(self):
         registry = struct.pack("<IHH", 1, 0x0101, 0x8202)
         rules = ["ID c0000001 " + registry.hex()]
         for part in range(1, 13):
@@ -3276,6 +3276,10 @@ event("exit")
         self.assertEqual(features.read_bytes()[2], 26)
         state = self.root / "nbt-bridge1-manager.kstate"
         state.write_text(f"{time.monotonic_ns()//1000000} parked\n")
+        self.wait_for(lambda: features.read_bytes()[2:3] == bytes([58]))
+        state.write_text(f"{time.monotonic_ns()//1000000} parking\n")
+        self.wait_for(lambda: features.read_bytes()[2:3] == bytes([26]))
+        state.write_text(f"{time.monotonic_ns()//1000000} driving\n")
         self.wait_for(lambda: features.read_bytes()[2:3] == bytes([58]))
         self.assertEqual(struct.unpack_from("<I", features.read_bytes(), 12)[0], 5)
         slot = self.root / "nbt-bridge1-example.hud"

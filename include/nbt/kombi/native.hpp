@@ -5,7 +5,15 @@
 
 namespace nbt {
 namespace kombi {
-enum class Vehicle { Unknown, Parked, LeavingPark, ParkingView, FactoryNavigation, OtherProducer };
+enum class Vehicle {
+    Unknown,
+    Parked,
+    Driving,
+    LeavingPark,
+    ParkingView,
+    FactoryNavigation,
+    OtherProducer
+};
 enum class Finish { ClearOwnFrame, Yield, Interrupted };
 // These are host dependencies. No vehicle observations or device endpoints
 // are accepted from the application channel.
@@ -15,7 +23,8 @@ public:
     virtual Vehicle read() = 0;
     bool permits(bool cleanup) {
         const Vehicle state = read();
-        return state == Vehicle::Parked || (cleanup && state == Vehicle::LeavingPark);
+        return state == Vehicle::Parked || state == Vehicle::Driving ||
+               (cleanup && state == Vehicle::LeavingPark);
     }
 };
 class Receiver {

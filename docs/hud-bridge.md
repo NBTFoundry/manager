@@ -24,10 +24,10 @@ under **6WA**. The layout setting only applies to that profile.
 | Profile | Native transport | App content |
 | --- | --- | --- |
 | 6WA (F20, F15, F30) | MOST 82/00 vector terminal | Text, instruments, turn and distance, lines and rectangles |
-| 6WB | MOST 82/00 bitmap terminal, 250 × 116 | Instruments, maps, graphics and parked full-colour bitmaps |
-| 6WB NBT | MOST 82/02 bitmap terminal, 184 × 89 | Instruments, maps, graphics and parked full-colour bitmaps |
+| 6WB | MOST 82/00 bitmap terminal, 250 × 116 | Instruments, maps, graphics and full-colour bitmaps |
+| 6WB NBT | MOST 82/02 bitmap terminal, 184 × 89 | Instruments, maps, graphics and full-colour bitmaps |
 | J29 (Supra), G30 (G-series) | KOMBI B006 over SOME/IP | Text, instruments and guidance |
-| J29, G30 with PiP | B006 guidance, B009 DisplaySink and Screen | Also maps, graphics and full-colour frames while parked |
+| J29, G30 with PiP | B006 guidance, B009 DisplaySink and Screen | Also maps, graphics and full-colour frames in Park and forward gears |
 
 The profile follows how the head unit reaches the display, not the display's
 own option code. On a G-series car (seen on a G30 and a G01) the cluster and
@@ -49,7 +49,7 @@ advances the transfer. These drivers do not stream Android Auto video.
 The standard NBT Evo build includes PiP alongside the MOST and typed
 guidance drivers. Install the matching plugin. **HUD / KOMBI defaults to
 Off** on a fresh installation. Choosing G30 or J29 enables picture requests
-on that profile when the parked checks pass. The original x86 NBT build
+on that profile when the vehicle and display checks pass. The original x86 NBT build
 omits PiP because it lacks the Screen backend. An Evo comparison build
 can explicitly omit PiP with `KOMBI_OUTPUT=off`.
 
@@ -94,7 +94,7 @@ graphics, then checks the remote sink and Screen on first use.
 A failed open temporarily withdraws those features while typed output
 remains available.
 
-The emulator runs used a simulated parked-state guard, loopback transport
+The emulator runs used simulated vehicle data, loopback transport
 and a Screen adapter. On the G30 HUD, stock HMIEmu retained part of the last
 image after a blank post. The local emulator with its overlay clear fix
 showed a clean stop. Hardware cleanup and placement still need bench testing.
@@ -143,9 +143,24 @@ display. A known mismatch returns `false`. Before discovery, a frame can
 queue successfully and still be refused by Manager. A `true` result confirms
 queueing only. Video shares map priority and a turn can interrupt it.
 
-The matching plugin must report zero speed, Park, idle navigation and
-inactive parking sensors. Unknown, stale and pre-launch observations
-disable streaming. The display checks the queue roughly every 24 ms
+### HUD and navigation while driving
+
+The bridge accepts PiP maps, drawings and video, and full-colour 6WB
+frames, in Park at zero speed or in a forward gear (CDS 5 through 12).
+The stream can start in Drive and continue through stops and gear changes.
+Neutral, an unknown gear or a nonzero speed with Park selected does not
+permit new frames. The matching plugin must supply fresh speed, gear,
+parking and guidance readings after the display process starts. Each
+sample expires after three seconds.
+
+An application can stream its own navigation map while driving. If iDrive
+reports active guidance, including a CarPlay route, the application yields.
+Reverse and active parking sensors also interrupt pictures. Check
+`features()` again and send a fresh frame once the display becomes
+available. Use moving output for driving information and navigation.
+The bridge receives pixels and cannot classify their content.
+
+The display checks the queue roughly every 24 ms
 during video, subject to transport and receiver timing. On 6WB a busy
 terminal finishes its current transfer before sampling the latest frame.
 
@@ -157,7 +172,7 @@ name each time the cluster's panel appears, goes or is refused.
 ## Stopping and recovering PiP
 
 * **Owned stop.** On Clear, Stop or expiry, the driver blanks a shown
-  picture while still parked and detaches its graphic reference. It then
+  picture if it can still post and detaches its graphic reference. It then
   sends the same end as typed guidance. State 7 retains the maneuver
   reference, followed by states 5 and 0, the empty list, publish and the
   cleared destination. The next typed session starts with the destination.

@@ -186,6 +186,7 @@ void selectionChanged(const char *dir) {
     assert(!device.start(NBT_HUD_277_160));
     peer.expect({2, 3, 101});
     assert(!device.pending());
+    f.state = Vehicle::Driving;
     peer.start(DuringPost);
     assert(device.start(NBT_HUD_277_160));
     std::vector<uint8_t> pixels(nbt_hud_video_bytes(NBT_HUD_277_160));
@@ -226,7 +227,7 @@ void interruptedEnd(const char *dir, Scenario first, Scenario next) {
     p.frame = nbt_hud_make(NBT_HUD_DRIVE, timeMs(), 3200, 6);
     f.state = Vehicle::Unknown;
     assert(driver->tick(p, timeMs()) && !panel->rpm && !driver->settled());
-    f.state = Vehicle::Parked;
+    f.state = first == Missed ? Vehicle::Driving : Vehicle::Parked;
     if (next == Interrupted) {
         p.frame = nbt_hud_make(NBT_HUD_YIELD, timeMs());
         assert(driver->tick(p, timeMs()) && driver->settled() && !panel->rpm);

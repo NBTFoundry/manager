@@ -6,7 +6,6 @@ namespace nbt {
 namespace process {
 namespace {
 using kombi::Finish;
-using kombi::Vehicle;
 
 // Keep the entire 160 x 96 drawing visible, including the corners. The three
 // accepted PiP destinations are all wider than this aspect ratio.
@@ -40,7 +39,7 @@ public:
         close(Finish::Interrupted);
     }
     unsigned capabilities() const override {
-        const bool ready = !retry_ && guard_.read() == Vehicle::Parked && receiver_.ready();
+        const bool ready = !retry_ && guard_.permits(false) && receiver_.ready();
         return guidance_->capabilities() |
                (ready ? NBT_HUD_MAP | NBT_HUD_GRAPHICS | NBT_HUD_STREAM : 0u);
     }
@@ -77,7 +76,7 @@ public:
         const uint8_t format = streaming ? packet.frame.detail : 0;
         if ((streaming && (!video || nbt_hud_number(packet.frame))) ||
             (format && (!kombi::pipTarget(j29_, format) || (target_ && target_ != format))) ||
-            retry_ || !nbt_hud_valid(packet.frame, now) || guard_.read() != Vehicle::Parked) {
+            retry_ || !nbt_hud_valid(packet.frame, now) || !guard_.permits(false)) {
             return close(Finish::ClearOwnFrame);
         }
         if (!target_) {

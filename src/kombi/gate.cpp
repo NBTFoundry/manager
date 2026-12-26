@@ -21,6 +21,9 @@ Vehicle Gate::parse(const char *line, size_t size, uint64_t now, uint64_t since)
     if (!strcmp(text, "parked")) {
         return Vehicle::Parked;
     }
+    if (!strcmp(text, "driving")) {
+        return Vehicle::Driving;
+    }
     if (!strcmp(text, "leaving")) {
         return Vehicle::LeavingPark;
     }

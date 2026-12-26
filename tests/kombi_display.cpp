@@ -205,6 +205,36 @@ void exercise(bool j29, uint8_t target) {
     p.frame = nbt_hud_make(NBT_HUD_YIELD, now);
     assert(driver->tick(p, now) && !d.active && d.yields == 4 && d.clears == 2);
 }
+void driving(bool j29, uint8_t target) {
+    Device d;
+    d.selected = target;
+    auto driver = nbt::process::pipDisplay(std::unique_ptr<Display>(new (std::nothrow) Guidance()),
+                                           d, d, j29);
+    const uint64_t now = timeMs();
+    std::vector<uint8_t> pixels(nbt_hud_video_bytes(target), 0x31);
+    nbt_hud_packet p = {};
+    p.frame = nbt_hud_make(NBT_HUD_VIDEO, now - 1, 0, target);
+    assert(driver->tick(p, now, pixels.data()) && d.writes == 1);
+    d.state = Vehicle::Driving;
+    assert(driver->capabilities() == 63 && driver->target() == target);
+    p.frame = nbt_hud_make(NBT_HUD_VIDEO, now, 0, target);
+    pixels[0] = 0x52;
+    assert(driver->tick(p, now, pixels.data()) && d.writes == 2 && d.image == pixels);
+    assert(d.opens == 1 && !d.clears && !d.yields);
+    for (Vehicle event : {Vehicle::ParkingView, Vehicle::FactoryNavigation, Vehicle::Unknown}) {
+        d.state = event;
+        assert(driver->capabilities() == 7 && driver->tick(p, now, pixels.data()));
+        assert(!d.active && !d.clears);
+        d.state = Vehicle::Driving;
+        p.frame = nbt_hud_make(NBT_HUD_IMAGE, timeMs());
+        assert(driver->tick(p, timeMs()) && d.active == target);
+    }
+    assert(d.yields == 3 && d.opens == 4 && d.writes == 5);
+    d.state = Vehicle::Parked;
+    assert(driver->capabilities() == 63 && driver->target() == target);
+    p.frame = nbt_hud_make(NBT_HUD_CLEAR, timeMs());
+    assert(driver->tick(p, timeMs()) && d.clears == 1 && !d.active);
+}
 void reject(bool j29, uint8_t target) {
     Device d;
     d.selected = target;
@@ -250,6 +280,9 @@ void sharedDisplayTests() {
     exercise(false, NBT_HUD_277_160);
     exercise(false, NBT_HUD_620_313);
     exercise(true, NBT_HUD_460_237);
+    driving(false, NBT_HUD_277_160);
+    driving(false, NBT_HUD_620_313);
+    driving(true, NBT_HUD_460_237);
     reject(false, NBT_HUD_460_237);
     reject(true, NBT_HUD_277_160);
     reject(true, NBT_HUD_620_313);

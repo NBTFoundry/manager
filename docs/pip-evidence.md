@@ -180,11 +180,23 @@ started the controller, the same app submitted a fresh frame and the
 cluster displayed it. Manager never creates a controller on J29. These
 results cover the APIX configurations only.
 
+## Simulated driving
+
+A separate HMIEmu replay used speed input 62 and CDS gear 8, with PDC and
+factory guidance inactive. The harness fed those values through the plugin's
+condition logic and the renderer's vehicle state reader. It ran the SDK
+client, HUD queue and PiP driver for the G30 HUD, G30 cluster and J29 cluster.
+Each target received 34 map and drawing posts and 34 native video posts.
+All 204 content posts matched the supplied patterns. The sampled display
+region returned to baseline after each stop. With HUD navigation enabled,
+the sampled J29 windshield stayed unchanged. This measures the rendering
+path with simulated inputs. No moving car was involved.
+
 ## Limits
 
 The experiments use the SDK client, Manager's HUD queue, the picture
 driver, loopback SOME/IP and a simulated Screen API. The playback harness
-supplies a parked fixture and forwards the posted frames to HMIEmu.
+supplies vehicle data and forwards the posted frames to HMIEmu.
 Firmware, traces, private labels and screenshots stay outside this repo.
 The G30 HUD replay uses the local overlay-clear correction described in
 [the HUD bridge](hud-bridge.md). Verify real Screen ownership, network

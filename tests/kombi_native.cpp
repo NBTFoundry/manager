@@ -45,6 +45,36 @@ void permissions() {
     assert(Gate::parse("1000 leaving\n", 13, 1100, 1) == Vehicle::LeavingPark);
     assert(Gate::parse("1000 parked!", 12, 1100, 1) == Vehicle::Unknown);
 }
+void driving() {
+    Conditions c = {};
+    assert(c.update("driving.speedActual", "{\"speedActual\":0}", 1000));
+    assert(c.update("sensors.PDCStatus", "{\"PDCStatus\":0}", 1000));
+    assert(c.update("navigation.guidanceStatus", "0", 1000));
+    const auto check = [&](const char *name, const char *value, const char *expected) {
+        uint64_t now = 1100;
+        assert(c.update(name, value, now));
+        assert(!strcmp(c.decision(now), expected));
+    };
+    check("driving.gear", "{\"gear\":5}", "driving");
+    check("driving.speedActual", "{\"speedActual\":62}", "driving");
+    check("driving.gear", "{\"gear\":8}", "driving");
+    check("driving.gear", "{\"gear\":12}", "driving");
+    check("navigation.guidanceStatus", "1", "navigation");
+    check("navigation.guidanceStatus", "{\"guidanceStatus\":0}", "driving");
+    check("sensors.PDCStatus", "{\"PDCStatus\":1}", "parking");
+    check("sensors.PDCStatus", "{\"PDCStatus\":0}", "driving");
+    check("driving.gear", "{\"gear\":2}", "parking");
+    check("driving.gear", "{\"gear\":1}", "leaving");
+    check("driving.gear", "{\"gear\":4}", "unknown");
+    check("driving.gear", "{\"gear\":13}", "unknown");
+    check("driving.gear", "{\"gear\":5}", "driving");
+    check("driving.speedActual", "{\"speedActual\":-1}", "unknown");
+    check("driving.speedActual", "{\"speedActual\":0}", "driving");
+    check("driving.gear", "{\"gear\":3}", "parked");
+    assert(Gate::parse("1000 driving\n", 13, 1100, 1000) == Vehicle::Driving);
+    assert(Gate::parse("1000 driving\n", 13, 4001, 1000) == Vehicle::Unknown);
+    assert(Gate::parse("1000 driving\n", 13, 1100, 1050) == Vehicle::Unknown);
+}
 void navigationFormats() {
     Conditions conditions = {};
     assert(conditions.update("driving.speedActual", "{\"speedActual\":0}", 1000));
@@ -184,6 +214,7 @@ void protocol() {
 } // namespace
 int main() {
     permissions();
+    driving();
     navigationFormats();
     frames();
     protocol();

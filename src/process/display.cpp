@@ -243,7 +243,7 @@ int Hud::run(const char *dir) {
         }
         if (now >= next || exiting) {
             unsigned mask = driver->capabilities();
-            if ((mask & NBT_HUD_STREAM) && state.read() != kombi::Vehicle::Parked) {
+            if ((mask & NBT_HUD_STREAM) && !state.permits(false)) {
                 mask &= ~unsigned(NBT_HUD_STREAM);
             }
             selectFrame(dir, now, packet, mask, queue);

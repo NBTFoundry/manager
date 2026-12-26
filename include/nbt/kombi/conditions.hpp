@@ -48,7 +48,12 @@ struct Conditions {
         if (values[2] || values[1] == 2) {
             return "parking";
         }
-        if (values[1] != 1 && values[1] != 3 && (values[1] < 5 || values[1] > 12)) {
+        // CDS gears 5..12 are forward gears, including a stop in Drive.
+        // Never infer Drive from speed alone or an unrecognised gear.
+        if (values[1] >= 5 && values[1] <= 12) {
+            return "driving";
+        }
+        if (values[1] != 1 && values[1] != 3) {
             return "unknown";
         }
         return !values[0] && values[1] == 3 ? "parked" : "leaving";
