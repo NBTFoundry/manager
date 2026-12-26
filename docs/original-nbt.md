@@ -223,6 +223,8 @@ On by default; not yet run on a unit. No QNX Screen there (its
   SDK's `nbt/app/video_kd.hpp` (also `VideoEgl` for x86 applications).
   640x240 at density 2 is 1280x480 on a 1280x480 desktop; the whole frame is
   written at each post. The volume window (alpha) stays in memory.
+  The menu stays headless if the driver offers no lockable window config
+  with a client API. This leaves iDrive visible on affected NVIDIA units.
 - Shown: `layer_manager.hpp`'s `show`, `holds`, `surfaceBound`, `restore`
   run WalControl instead (`src/display/wal_*.cpp`), driven by `Placement` as
   on NBT EVO (plugin open, iDrive's focus back, reverse/call come-back).
