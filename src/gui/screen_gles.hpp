@@ -17,6 +17,7 @@ namespace gui {
  * belong to that window's context. */
 class GlesMenu {
 public:
+    GlesMenu() : gl_() {}
     bool open(const app::kd::Api &api, char *why, size_t size);
     bool draw(const Frame &frame, int width, int height, char *why, size_t size);
 
@@ -45,7 +46,7 @@ private:
         void (*VertexAttribPointer)(unsigned, int, unsigned, unsigned char, int, const void *);
         void (*Viewport)(int, int, int, int);
         void (*DrawArrays)(unsigned, int, int);
-    } gl_ = {};
+    } gl_;
 
     bool load(void *library, char *why, size_t size);
     unsigned shader(unsigned type, const char *path, char *why, size_t size) const;
