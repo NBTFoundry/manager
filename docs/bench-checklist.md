@@ -523,7 +523,8 @@ app remain responsive. Record the firmware, layout and observed latency.
 
 ### Parked picture tests
 
-Use an ARM worker built with `KOMBI_OUTPUT=pip` and its matching plugin.
+Use the standard NBT Evo worker and its matching plugin. On a fresh
+installation verify HUD / KOMBI starts Off before selecting a profile.
 Record the selected display and verify the actual picture as well as replies.
 
 | Test | Expected result |

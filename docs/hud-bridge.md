@@ -46,9 +46,12 @@ advances the transfer. These drivers do not stream Android Auto video.
 
 ## PiP on NBT Evo
 
-**PiP is off by default.** Build the ARM worker with `KOMBI_OUTPUT=pip`
-and install the matching plugin. The original NBT has no Screen backend.
-Use a clean build directory for the bench.
+The standard NBT Evo build includes PiP alongside the MOST and typed
+guidance drivers. Install the matching plugin. **HUD / KOMBI defaults to
+Off** on a fresh installation. Choosing G30 or J29 enables picture requests
+on that profile when the parked checks pass. The original x86 NBT build
+omits PiP because it lacks the Screen backend. An Evo comparison build
+can explicitly omit PiP with `KOMBI_OUTPUT=off`.
 
 Use the upstream SDK's `Hud::map` for packed 160 × 96 maps or
 `Hud::draw` for a canvas. Check `Hud::features()` regularly. The driver

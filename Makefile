@@ -548,8 +548,8 @@ QNX_NEON = -Wc,-mfpu=neon
 QNX_ZSTD_CPU = $(QNX_NEON) -Wc,-mno-unaligned-access
 QNX_PLUGIN_VARIANT = $(QNX_VARIANT)
 endif
-# The optional Ethernet PiP backend is separate from the built-in MOST drivers.
-KOMBI_OUTPUT ?= off
+# NBT Evo ships both MOST and Ethernet PiP. The original NBT has no QNX Screen backend.
+KOMBI_OUTPUT ?= $(if $(filter armle-v7,$(QNX_CPU)),pip,off)
 ifeq ($(KOMBI_OUTPUT),pip)
 ifeq ($(QNX_CPU),x86)
 $(error The original NBT has no Screen output. Use KOMBI_OUTPUT=off)
