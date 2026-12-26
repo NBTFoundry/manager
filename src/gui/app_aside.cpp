@@ -32,7 +32,10 @@ const uint64_t kMenuMs = 1500;
 
 } // namespace
 
-bool GuiSession::pauseShownApp(bool toReturn) {
+bool GuiSession::pauseShownApp(bool toReturn, bool *paused) {
+    if (paused) {
+        *paused = false;
+    }
     if (!panel_.active(display::kAppSurface) || !ui_.target[0]) {
         return true;
     }
@@ -51,6 +54,9 @@ bool GuiSession::pauseShownApp(bool toReturn) {
     if (nbt_app_host_signal(&fs, ui_.target, SIGUSR2)) {
         nbt_logf("cannot pause %s (errno %d)", ui_.target, errno);
         return true;
+    }
+    if (paused) {
+        *paused = true;
     }
     nbt_logf("%s paused while iDrive is shown; stopped after 2 minutes", ui_.target);
     if (!toReturn) {

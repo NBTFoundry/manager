@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "launcher_spawn.hpp"
 
-#include "app_return_poll.hpp"
 #include "plugin_spawn.hpp"
 
 #include "nbt/gui/hmi_hold.hpp"
@@ -42,18 +41,6 @@ uint64_t nowMs() {
         return 0;
     }
     return static_cast<uint64_t>(ts.tv_sec) * 1000u + static_cast<uint64_t>(ts.tv_nsec) / 1000000u;
-}
-
-void signalGui(nbt::gui::HoldSignal signal) {
-    static uint64_t signalSequence = 0;
-    uint64_t now = nowMs();
-    signalSequence = now > signalSequence ? now : signalSequence + 1;
-    if (nbt::gui::holdSignalWrite(nbt::gui::kHoldSignalPath, signalSequence, signal)) {
-        logError("cannot signal the manager window", errno);
-    }
-    if (signal == nbt::gui::SignalAside) {
-        appReturnAside(now); // the GUI names what it paused
-    }
 }
 
 bool guiRunning() {

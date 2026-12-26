@@ -40,6 +40,14 @@ void appReturnCancel() {
     tracker.cancel();
 }
 
+void appReturnResumed() {
+    if (tracker.pending()) {
+        nbt_logf("%s resumed: iDrive gave the screen back", tracker.app());
+    }
+    tracker.cancel();
+    asideMs = 0;
+}
+
 void pollAppReturn(gui::AppHold &appHold, const gui::HmiHold &hold, uint64_t now, bool busy,
                    bool manager, uint64_t keyMs, bool (*open)()) {
     if (asideMs) {

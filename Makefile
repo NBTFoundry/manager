@@ -228,7 +228,7 @@ GUI_LVGL_LIBS = $(SDK_LIB)/libnbt-ui-host.a $(BUILD_DIR)/libgui-fonts.a $(SDK_LI
 GUI_LVGL_QNX_LIBS = $(SDK_LIB)/libnbt-ui-qnx-sdp.a $(BUILD_DIR)/libgui-fonts-qnx.a \
 	$(SDK_LIB)/libnbt-lvgl-qnx-sdp.a $(SDK_LIB)/libnbt-ui-text-qnx-sdp.a
 
-HOST_BINS = phone-test most-monitor core-test bridge-test most-test target-test nbt-verify nbt-verify-release release-copy-probe manager-state-test manager-store-probe manager-stage-probe manager-setup-probe manager-plugin-probe manager-plugin-swap-probe manager-refresh-probe fs-probe transaction-probe frame-test ui-test hold-test app-return-test focus-loss-test controller-config-test log-test test-app-host session-test http-test process-probe manager-probe managerd-test client-probe ui-probe qr-probe most-input-probe manager-gui-host launcher-host
+HOST_BINS = phone-test most-monitor core-test bridge-test most-test target-test nbt-verify nbt-verify-release release-copy-probe manager-state-test manager-store-probe manager-stage-probe manager-setup-probe manager-plugin-probe manager-plugin-swap-probe manager-refresh-probe fs-probe transaction-probe frame-test ui-test hold-test app-return-test focus-loss-test brief-aside-test controller-config-test log-test test-app-host session-test http-test process-probe manager-probe managerd-test client-probe ui-probe qr-probe most-input-probe manager-gui-host launcher-host
 HOST_BINS += apple-mux-test touch-test app-log-test crash-report-test controller-feed-test gamepad-test usb-gamepad-test focus-test app-pause-test input-trace-test capture-test capture-shim-test capture-install-probe hmi-restart-test language-test theme-test redraw-test plugin-texts
 HOST_BINS += phone-usb-probe usb-ownership-probe phone-usb-lifecycle-probe apple-port-probe
 HOST_BINS += app-menu-test focus-order-test vmost-test
@@ -312,6 +312,8 @@ $(BUILD_DIR)/hold-test: $(OBJ_DIR)/host/tests/test_hmi_hold.o $(HOST_LIB)
 $(BUILD_DIR)/app-return-test: $(OBJ_DIR)/host/tests/test_app_return.o $(HOST_LIB)
 	$(HOST_LINK)
 $(BUILD_DIR)/focus-loss-test: $(OBJ_DIR)/host/tests/test_focus_loss.o $(HOST_LIB)
+	$(HOST_LINK)
+$(BUILD_DIR)/brief-aside-test: $(OBJ_DIR)/host/tests/test_brief_aside.o $(HOST_LIB)
 	$(HOST_LINK)
 $(BUILD_DIR)/focus-test: $(OBJ_DIR)/host/tests/test_focus_sender.o $(HOST_LIB)
 	$(HOST_LINK) -pthread
@@ -454,6 +456,7 @@ test: host check-cxx verify-sdkless
 	$(BUILD_DIR)/hold-test
 	$(BUILD_DIR)/app-return-test
 	$(BUILD_DIR)/focus-loss-test
+	$(BUILD_DIR)/brief-aside-test
 	$(BUILD_DIR)/touch-test
 	$(BUILD_DIR)/focus-test
 	$(BUILD_DIR)/app-pause-test
@@ -740,8 +743,8 @@ plugin-resources: | $(BUILD_DIR)
 
 # The PluginApp library (plugin/README.md): its own sources and the parts of src/ it shares with
 # the manager, in link order, against the unit's framework libraries (RHMI_LIBDIR).
-PLUGIN_SOURCES = plugin/plugin.cpp plugin/launcher_spawn.cpp plugin/plugin_spawn.cpp plugin/plugin_life.cpp plugin/phone_runtime.cpp plugin/phone_car_values.cpp plugin/phone_display.cpp plugin/focus_events.cpp plugin/hmi_threads.cpp plugin/car_language.cpp plugin/car_data.cpp plugin/shortcut.cpp plugin/entry_guard.cpp plugin/hmi_key.cpp plugin/app_hold_poll.cpp plugin/app_return_poll.cpp plugin/focus_loss_poll.cpp
-PLUGIN_SHARED_CXX = src/storage/unit_storage.cpp src/gui/phone_wake.cpp src/gui/phone_layer.cpp src/gui/shortcut_record.cpp src/gui/car_language.cpp src/gui/car_data_relay.cpp src/sdk/bridge_hold.cpp src/model/cds_policy.cpp src/model/net_policy.cpp src/gui/hmi_hold.cpp src/gui/hmi_focus.cpp src/gui/app_hold.cpp src/gui/app_return.cpp src/gui/focus_loss.cpp src/gui/focus_sender.cpp src/log/log.cpp
+PLUGIN_SOURCES = plugin/plugin.cpp plugin/launcher_spawn.cpp plugin/plugin_spawn.cpp plugin/plugin_life.cpp plugin/phone_runtime.cpp plugin/phone_car_values.cpp plugin/phone_display.cpp plugin/focus_events.cpp plugin/hmi_threads.cpp plugin/car_language.cpp plugin/car_data.cpp plugin/shortcut.cpp plugin/entry_guard.cpp plugin/hmi_key.cpp plugin/app_hold_poll.cpp plugin/app_return_poll.cpp plugin/focus_loss_poll.cpp plugin/hold_signal.cpp
+PLUGIN_SHARED_CXX = src/storage/unit_storage.cpp src/gui/phone_wake.cpp src/gui/phone_layer.cpp src/gui/shortcut_record.cpp src/gui/car_language.cpp src/gui/car_data_relay.cpp src/sdk/bridge_hold.cpp src/model/cds_policy.cpp src/model/net_policy.cpp src/gui/hmi_hold.cpp src/gui/hmi_focus.cpp src/gui/brief_aside.cpp src/gui/app_hold.cpp src/gui/app_return.cpp src/gui/focus_loss.cpp src/gui/focus_sender.cpp src/log/log.cpp
 PLUGIN_SHARED_C = src/capture/control.c src/capture/diag.c
 PLUGIN_CXXFLAGS = -D_QNX_SOURCE -O2 -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -Iinclude
 PLUGIN_CFLAGS = -O2 -D_QNX_SOURCE -Wc,-std=c99 -Wc,-Wall -Wc,-Wextra -Wc,-Werror -fPIC -fvisibility=hidden -Iinclude

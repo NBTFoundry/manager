@@ -315,6 +315,25 @@ which NBT-AAD hit with its own state file. Both `/dev/shmem/nbt-manager-hmi` and
 creation, owner (`st_uid == geteuid()`) and `lstat`/`fstat` inode verification
 so foreign or symlinked shared-memory entries are rejected (`src/gui/hmi_hold.cpp`).
 
+iDrive's own short displays (`nbt/gui/brief_aside.hpp`): when a listed display
+(today only context 1695, Driving Experience Control) takes the screen from an
+application on the manager's panel, with no key just before and nothing the car
+needs, the plugin first writes `<sequence> keep` to
+`/dev/shmem/nbt-manager-hmi-keep` and then the usual `aside`. The GUI pauses the
+application and gives iDrive the panel as for an installation, but stays open
+with its worker. When iDrive gives the blank state back by itself, the plugin
+writes `<sequence> resume` and then `show`, and the GUI asks the worker to show
+the paused application again, with no new start. If iDrive restores the
+manager's parent state instead, the plugin asks once for the blank state, and
+its focus resumes the same way. A key, the car, a context not
+listed for 1 s, or 15 s with no hand-back end the keep with the plain `aside`
+(the GUI closes as before); the GUI also closes by itself after 20 s. The keep
+file is opened with the same checks as the signal file. A GUI that does not
+read it, or finds it missing, garbled or naming another sequence, closes on the
+`aside` as before. After such an `aside` the return tracker brings the
+application back as for any other interruption (by the parent state's focus
+too), with the note the GUI wrote as it paused it.
+
 ## Camera views
 
 Camera views can open from the camera button with neither reverse nor a PDC
