@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "screen_gles.hpp"
 
-#if NBT_WAL_DISPLAY && defined(NBT_WAL_GLES_MENU)
+#if NBT_WAL_DISPLAY
 
 #include <dlfcn.h>
 #include <new>

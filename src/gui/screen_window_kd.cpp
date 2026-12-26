@@ -64,7 +64,6 @@ core::Status ScreenWindow::openKd(int width, int height, int surface, int densit
                                         0,
                                         0};
     bool opened = kd_->open(config, why, sizeof(why));
-#ifdef NBT_WAL_GLES_MENU
     if (!opened && kd_->lock_unavailable()) {
         gles_.reset(new (std::nothrow) GlesMenu());
         if (!gles_) {
@@ -75,7 +74,6 @@ core::Status ScreenWindow::openKd(int width, int height, int surface, int densit
             deadline_->disarm();
         }
     }
-#endif
     if (!opened) {
         nbt_logf("car screen: no window: %s", why);
         display::gateFailed(why);
@@ -166,15 +164,12 @@ core::Status ScreenWindow::postKd(const Area *changed) {
     // A locked surface's pixels are undefined: the whole frame each time.
     char why[160] = "";
     bool presented;
-#ifdef NBT_WAL_GLES_MENU
     if (gles_) {
         deadline_->arm("drawing the GLES menu frame", 2000);
         const bool drawn = gles_->draw(frame_, kd_->width(), kd_->height(), why, sizeof(why));
         deadline_->disarm();
         presented = drawn && kd_->swap_gles(why, sizeof(why));
-    } else
-#endif
-    {
+    } else {
         presented = kd_->present(frame_.pixels, app::kd::kXrgb8888, static_cast<int>(frame_.width),
                                  static_cast<int>(frame_.height), frame_.stride, why, sizeof(why));
     }
@@ -196,9 +191,7 @@ core::Status ScreenWindow::postKd(const Area *changed) {
 void ScreenWindow::closeKd() {
     overlay_ = NULL;
     overlayContext_ = NULL;
-#ifdef NBT_WAL_GLES_MENU
     gles_.reset(); // the EGL context owns the GL objects
-#endif
     if (kd_) {
         kd_->close();
         kd_.reset();

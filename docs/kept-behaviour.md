@@ -15,7 +15,7 @@ gone; the last release's own tests run against every change (docs/manager-releas
 | Clears fault codes while parked | until 0.40.3 | `tests/test_app_host.py: test_bridge_19_diag_control_waits_for_parked_unless_drive` |
 | Uses the menu on an NBT without it flickering | 0.50.1 | `tests/test_car_screen.py: test_idrive_renumbering_moves_the_menu_without_hiding_it` |
 | Runs the display test without upsetting the display | 0.55.4, 0.56.0 | `tests/test_display_probe.py: test_a_lock_only_config_never_gets_a_window`, `tests/test_display_probe.py: test_nothing_is_shown_when_no_swap_is_accepted` |
-| Opens App Manager on an NBT whose lockable display config has no client API and keeps iDrive visible | 0.57.0 | `tests/test_car_screen.py: test_lock_only_config_leaves_the_menu_headless` |
+| Opens App Manager on an NBT whose lockable display config has no client API and keeps iDrive visible | 0.57.0 | `tests/test_car_screen.py: test_lock_only_config_tries_gles_and_stays_headless_if_unavailable` |
 | Keeps iDrive's main menu after the setting of 0.47.0 | 0.47.0 | `tests/test_setup_refresh.py: test_main_menu_xml_of_0_47_0_goes_back_to_the_release` |
 | Uses the manager when the unit stood still for seconds | until 0.55.0 | `tests/test_manager_stage.py: test_gui_heartbeat_loss_records_stage_and_fault_in_crash_report`, `tests/test_layer_manager.py: test_gui_keeps_its_heartbeat_while_layer_manager_is_slow` |
 | Touches an application; iDrive behind it hears nothing | until 0.55.0 | `tests/test_layer_manager.py: test_finger_on_an_app_without_touch_never_reaches_idrive` |

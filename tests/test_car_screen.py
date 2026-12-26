@@ -246,11 +246,13 @@ class CarScreenTests(unittest.TestCase):
         process.terminate()
         process.wait(timeout=10)
 
-    def test_lock_only_config_leaves_the_menu_headless(self):
+    def test_lock_only_config_tries_gles_and_stays_headless_if_unavailable(self):
         process = self.start(NBT_FAKE_KD_L15184A="1")
         self.wait_for(lambda: "no window on this unit yet" in self.debug.read_text())
-        self.assertIn("and a client API", self.gate())
-        self.assertNotIn("kdCreateWindow", self.lines(self.kd))
+        self.assertIn("GLES menu needs glGetError", self.gate())
+        calls = self.lines(self.kd)
+        self.assertEqual(calls.count("kdCreateWindow"), 1)
+        self.assertIn("eglMakeCurrent surface", calls)
         self.assertNotIn("4752 visible 1", self.lines(self.wal))
         process.terminate()
         self.assertEqual(process.wait(timeout=10), 0)

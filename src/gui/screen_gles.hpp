@@ -4,7 +4,7 @@
 
 #include "nbt/display/wal.hpp"
 
-#if NBT_WAL_DISPLAY && defined(NBT_WAL_GLES_MENU)
+#if NBT_WAL_DISPLAY
 #include "nbt/app/video_kd.hpp"
 #include "nbt/gui/frame.hpp"
 
