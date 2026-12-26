@@ -2905,6 +2905,62 @@ event("exit")
         self.wait_for(lambda: features.read_bytes()[2:3] not in (b'', b'\x00'))
         return command, route, features
 
+    def test_full_size_hud_map_datagram(self):
+        self.script_app(
+            "import socket, struct\n"
+            "assert 'NBT_KOMBI_FD' not in os.environ\n"
+            "c = socket.socket(fileno=int(os.environ['NBT_HUD_FD']))\n"
+            "while True:\n"
+            "    os.write(3, b'R')\n"
+            "    c.send(struct.pack('<BBBBQI97s', 1, 6, 0, 0, time.monotonic_ns()//1000000, 0, b'') + bytes([27])*3840)\n"
+            "    time.sleep(0.1)\n")
+        path = self.root / "state/test/installed"
+        path.write_text(path.read_text().replace("NBTSTATE1\n", "NBTSTATE2\n") +
+                        "bridge=1.25\nbridge-uses=hud\nbridge-optional=\n")
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        slot = self.root / "nbt-bridge1-test.hud"
+        self.wait_for(lambda: slot.exists() and slot.stat().st_size == 3953)
+        self.assertEqual(slot.read_bytes()[113:], bytes([27])*3840)
+        self.assertEqual(command("STOP test"), "OK")
+
+    def test_hud_video_only_publishes_complete_frames(self):
+        self.script_app(
+            "import socket, struct\n"
+            "c = socket.socket(fileno=21)\n"
+            "c.settimeout(2)\n"
+            "def send(kind, fmt, stamp, offset=0, data=b''):\n"
+            "    c.send(struct.pack('<BBBBQI97s',1,kind,fmt,0,stamp,offset,b'')+data)\n"
+            "os.write(3, b'R')\n"
+            "time.sleep(0.35)\n"
+            "now = time.monotonic_ns()//1000000\n"
+            "send(9,0,now)\n"
+            "chunk = bytes([135])*3840\n"
+            "send(8,0,now,0,chunk)\n"
+            "send(8,0,now,7680,chunk)\n"
+            "send(8,6,now,0,chunk)\n"
+            "print('incomplete', flush=True)\n"
+            "for i in range(10): os.write(3, b'R'); time.sleep(.05)\n"
+            "for i in range(4):\n"
+            "    stamp=time.monotonic_ns()//1000000\n"
+            "    os.write(3,b'R')\n"
+            "    for pos in range(0,776240,3840): send(8,0,stamp,pos,chunk[:776240-pos])\n"
+            "    time.sleep(.05)\n"
+            "print('sent',flush=True)\n"
+            "while True:\n    os.write(3, b'R'); time.sleep(.05)\n")
+        path = self.root / "state/test/installed"
+        path.write_text(path.read_text().replace("NBTSTATE1\n", "NBTSTATE2\n") +
+                        "bridge=1.25\nbridge-uses=hud\nbridge-optional=\n")
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        slot = self.root / "nbt-bridge1-test.hud"
+        self.wait_for(lambda: "incomplete" in self.app_log())
+        self.assertFalse(slot.exists())
+        self.wait_for(lambda: "sent" in self.app_log())
+        self.assertEqual(slot.read_bytes()[113:], bytes([135])*776240)
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: not slot.exists())
+
     def test_display_guidance(self):
         cluster = FakeKombi()
         self.addCleanup(cluster.close)
@@ -2922,6 +2978,37 @@ event("exit")
         slot.write_bytes(struct.pack("<BBBBQI97s", 1, 3, 7, 0, time.monotonic_ns()//1000000, 150, b"Oak"))
         time.sleep(0.4)
         self.assertEqual(len(cluster.messages), before)
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: not features.exists())
+
+    def test_display_returns_after_navigation_releases_the_panel(self):
+        """The navigation status shared by iDrive and CarPlay must return to idle."""
+        cluster = FakeKombi()
+        self.addCleanup(cluster.close)
+        self.enterContext(mock.patch.dict(os.environ, {"NBT_SOMEIP_KOMBI": f"127.0.0.1:{cluster.port}"}))
+        command, route, features = self.display_host("g30")
+        slot = self.hud_record()
+
+        def drive(rpm):
+            slot.with_suffix(".new").write_bytes(struct.pack(
+                "<BBBBQI97s", 1, 2, 6, 0, time.monotonic_ns() // 1000000, rpm, b""))
+            slot.with_suffix(".new").replace(slot)
+
+        drive(3200)
+        self.wait_for(lambda: len(cluster.messages) >= 11)
+        before = len(cluster.messages)
+        route.write_text('2 {"guidanceStatus":1}\n')
+        self.wait_for(lambda: features.read_bytes()[2:3] == b'\x00')
+        drive(1500)
+        time.sleep(1.3)  # let the record expire during the takeover
+        route.write_text('3 {"guidanceStatus": 0}\n')
+        self.wait_for(lambda: features.read_bytes()[2:3] == b'\x07')
+        self.assertEqual(len(cluster.messages), before)  # no clear and no stale replay
+        drive(900)
+        self.wait_for(lambda: len(cluster.messages) >= before + 11)
+        resumed = cluster.messages[before:]
+        self.assertEqual(resumed[0][4][4], 17)  # start again with the destination
+        self.assertTrue(any("900 RPM D3".encode("utf-16-be") in m[4] for m in resumed))
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: not features.exists())
 
@@ -2949,6 +3036,18 @@ event("exit")
             slot.unlink()  # reverse: the application is held, its record goes
             self.wait_for(lambda: cluster.ended())
             self.assertIsNone(cluster.panel())
+            # State 7 still names the visible maneuver. The destination is
+            # withdrawn only after publishing the empty list.
+            end = cluster.messages[-len(cluster.END):]
+            self.assertEqual([m[1] for m in end], [9, 9, 9, 12, 4, 9])
+            self.assertEqual([m[4][22:26] for m in end[:3]],
+                             [struct.pack(">I", ref) for ref in (15 << 24, 0xffffffff, 0xffffffff)])
+            self.assertEqual(end[3][4][22:], bytes(20))
+            self.assertEqual(end[4][4], struct.pack(">I", 200))
+            self.assertEqual(end[5][4], cluster.messages[0][4])
+            self.assertEqual(end[5][4][22:], struct.pack(
+                ">QHIHHHHB7IH", 0, 0xb3, 6, 0xfeff, ord("0"), 0, 0x1ff, 0,
+                0, 0, 0, 0, 0, 0x6e8c, 0, 1))
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: not features.exists())
 
@@ -3163,6 +3262,33 @@ event("exit")
         command, says = self.display_log(rules)
         self.wait_for(lambda: says("display: picture 1 complete: "))
         self.assertFalse(says("terminal answers"))
+        self.assertEqual(command("STOP test"), "OK")
+
+    def test_display_video_in_park_and_drive_preserves_colour(self):
+        registry = struct.pack("<IHH", 1, 0x0101, 0x8202)
+        rules = ["ID c0000001 " + registry.hex()]
+        for part in range(1, 13):
+            match = "002c0000000081%02x" % part
+            reply = self.most_message(0xc05, bytes([0, 44, 0, part]), fblock=0x82, inst=2, op=13)
+            rules.append(f"ON {match} {reply}")
+        self.most_environment(rules)
+        command, _, features = self.display_host("6wb-nbt")
+        self.assertEqual(features.read_bytes()[2], 26)
+        state = self.root / "nbt-bridge1-manager.kstate"
+        state.write_text(f"{time.monotonic_ns()//1000000} parked\n")
+        self.wait_for(lambda: features.read_bytes()[2:3] == bytes([58]))
+        state.write_text(f"{time.monotonic_ns()//1000000} parking\n")
+        self.wait_for(lambda: features.read_bytes()[2:3] == bytes([26]))
+        state.write_text(f"{time.monotonic_ns()//1000000} driving\n")
+        self.wait_for(lambda: features.read_bytes()[2:3] == bytes([58]))
+        self.assertEqual(struct.unpack_from("<I", features.read_bytes(), 12)[0], 5)
+        slot = self.root / "nbt-bridge1-example.hud"
+        slot.write_bytes(struct.pack("<BBBBQI97s", 1, 8, 5, 0, time.monotonic_ns()//1000000, 0, b"")
+                         + bytes.fromhex("123457ff") * (184 * 89))
+        self.wait_for(lambda: any("8202070c" in row for row in self.dsi_log()))
+        self.assertTrue(any("ff123457" in row for row in self.dsi_log()))
+        state.write_text(f"{time.monotonic_ns()//1000000} leaving\n")
+        self.wait_for(lambda: features.read_bytes()[2:3] == bytes([26]))
         self.assertEqual(command("STOP test"), "OK")
 
     def test_display_rejects_wrong_segment_and_suppresses_stale_bitmap(self):

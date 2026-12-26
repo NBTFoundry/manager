@@ -3,12 +3,12 @@
 #include "nbt/app_host.h"
 #include "nbt/gui/car_data_relay.hpp"
 #include "nbt/gui/hmi_hold.hpp"
+#include "nbt/kombi/picture_end.hpp"
 #include "nbt/most_policy.h"
 #include "nbt/someip_policy.h"
 #include "nbt/storage/byte_lock.hpp"
-#include <dirent.h>
-#include <errno.h>
 #include <fcntl.h>
+#include <new>
 #include <stdio.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -22,7 +22,8 @@ bool rawWriter(const nbt_bridge_requirement &need, const char *caps) {
     nbt_someip_policy ip;
     if (nbt_bridge_cap_has(caps, "someip") && !nbt_someip_policy_parse(need.someip, &ip)) {
         for (unsigned i = 0; i < ip.count; i++) {
-            if (ip.rules[i].unit == NBT_SOMEIP_UNIT_KOMBI && ip.rules[i].service == 0xb006) {
+            if (ip.rules[i].unit == NBT_SOMEIP_UNIT_KOMBI &&
+                (ip.rules[i].service == 0xb006 || ip.rules[i].service == 0xb009)) {
                 return true;
             }
         }
@@ -80,6 +81,7 @@ void Hud::prepare(const char *dir, const char *app, const nbt_bridge_requirement
         return;
     }
     if (raw_) {
+        kombi::revokePicture(dir_);
         if (hud) {
             nbt_app_environment_remove(env, "NBT_HUD_FD=21");
         }
@@ -87,6 +89,16 @@ void Hud::prepare(const char *dir, const char *app, const nbt_bridge_requirement
     }
     int pair[2];
     if (!socketpair(AF_UNIX, SOCK_DGRAM, 0, pair)) {
+        // Some local datagram sockets default to less than one map. Avoid
+        // shrinking a larger system queue and keep typed frames usable on
+        // systems where buffer size tuning is unavailable.
+        int bytes = 0;
+        socklen_t len = sizeof(bytes);
+        if (!getsockopt(pair[1], SOL_SOCKET, SO_SNDBUF, &bytes, &len) &&
+            bytes < static_cast<int>(sizeof(nbt_hud_packet))) {
+            bytes = 4 * sizeof(nbt_hud_packet);
+            (void)setsockopt(pair[1], SOL_SOCKET, SO_SNDBUF, &bytes, sizeof(bytes));
+        }
         host_.reset(pair[0]);
         child_.reset(pair[1]);
         if (!fcntl(pair[0], F_SETFL, O_NONBLOCK) && !fcntl(pair[1], F_SETFL, O_NONBLOCK) &&
@@ -97,131 +109,119 @@ void Hud::prepare(const char *dir, const char *app, const nbt_bridge_requirement
     stop();
     nbt_app_environment_remove(env, "NBT_HUD_FD=21");
 }
-// Only the output host scans. Keep an upper bound even with unrelated files.
-// Each app owns one replaceable slot. Within a class, keep its display
-// time until the slice ends, then choose its lexical successor with wrap.
-// No history of stale updates survives a pause, expiry or producer exit.
-void Hud::selectFrame(const char *dir_, uint64_t now, nbt_hud_packet &best, unsigned features,
-                      Queue &queue) {
-    const nbt_hud_frame yield = nbt_hud_make(NBT_HUD_YIELD, now);
-    best.frame = nbt_hud_make(NBT_HUD_CLEAR, now);
-    DIR *d = opendir(dir_);
-    if (!d) {
-        best.frame = yield;
-        return;
+// The decoder already checked the offset, piece length and geometry.
+// Never publish a partial frame or renew the previous frame with a fragment.
+bool Hud::append(const nbt_hud_packet &piece) {
+    const nbt_hud_frame &f = piece.frame;
+    const size_t offset = nbt_hud_number(f);
+    if (!offset) {
+        if (video_ && nbt_hud_time(f) < nbt_hud_time(video_->header)) {
+            return false;
+        }
+        if (!video_) {
+            video_.reset(new (std::nothrow) VideoFrame);
+        }
+        if (!video_) {
+            return false;
+        }
+        video_->header = f;
+    } else if (offset != used_ || !video_ || video_->header.detail != f.detail ||
+               nbt_hud_time(video_->header) != nbt_hud_time(f)) {
+        used_ = 0;
+        return false;
     }
-    unsigned priority = 0;
-    char winner[256] = {};
-    unsigned preference = 0;
-    for (unsigned i = 0;; i++) {
-        errno = 0;
-        const dirent *e = readdir(d);
-        if (!e || i >= 2048) {
-            if (errno || e) {
-                best.frame = yield;
-            }
-            break;
-        }
-        if (!gui::appRecordEntry(e->d_name, "hud") && !gui::appRecordEntry(e->d_name, "hudsvc")) {
-            continue;
-        }
-        char path[256];
-        const int n = snprintf(path, sizeof(path), "%s/%s", dir_, e->d_name);
-        if (n < 0 || static_cast<size_t>(n) >= sizeof(path)) {
-            continue;
-        }
-        char bytes[sizeof(nbt_hud_packet) + 1];
-        const int size = gui::shmemReadLine(path, bytes, sizeof(bytes));
-        if (size < static_cast<int>(sizeof(nbt_hud_frame))) {
-            continue;
-        }
-        nbt_hud_frame f;
-        memcpy(&f, bytes, sizeof(f));
-        if (!nbt_hud_valid(f, now) || nbt_hud_size(f) != static_cast<size_t>(size)) {
-            continue;
-        }
-        if (f.kind == NBT_HUD_YIELD) {
-            best.frame = yield;
-            break;
-        }
-        const unsigned rank = f.kind == NBT_HUD_DRAW ? 5u : f.kind == NBT_HUD_IMAGE ? 4u : f.kind;
-        if (f.kind == NBT_HUD_FEATURES) {
-            continue;
-        }
-        if (!rank || rank > 5 || !(features & (1u << (rank - 1)))) {
-            continue;
-        }
-        const unsigned score = rank == 3 ? 4 : rank == 4 ? 3 : rank == 2 ? 2 : 1;
-        const int cmp = strcmp(path, queue.current);
-        const unsigned order = cmp == 0 && now < queue.until ? 3u : cmp > 0 ? 2u : 1u;
-        if (score > priority ||
-            (score == priority &&
-             (order > preference || (order == preference && strcmp(path, winner) < 0)))) {
-            priority = score;
-            preference = order;
-            memcpy(&best, bytes, static_cast<size_t>(size));
-            memcpy(winner, path, static_cast<size_t>(n) + 1);
-        }
+    const size_t bytes = nbt_hud_size(f) - sizeof(f);
+    memcpy(video_->pixels + offset, piece.pixels, bytes);
+    used_ = offset + bytes;
+    if (used_ != nbt_hud_video_bytes(f.detail)) {
+        return false;
     }
-    closedir(d);
-    if (best.frame.kind == NBT_HUD_YIELD || !priority) {
-        queue = Queue();
-    } else if (now >= queue.until || priority != queue.priority || strcmp(winner, queue.current)) {
-        memcpy(queue.current, winner, sizeof(winner));
-        queue.until = now + 4000;
-        queue.priority = priority;
-    }
+    used_ = 0;
+    return true;
 }
 void Hud::poll(uint64_t now, bool active) {
-    if (!dir_ || (last_ && now >= last_ && now - last_ < 200)) {
+    if (!dir_) {
         return;
     }
-    last_ = now;
+    const bool due = !last_ || now - last_ >= 200;
+    if (!due && !streaming_ && active) {
+        return;
+    }
+    if (due) {
+        last_ = now;
+    }
     if (raw_) {
-        written_ = writeFrame(path_, nbt_hud_make(NBT_HUD_YIELD, now)) || written_;
+        if (due) {
+            kombi::revokePicture(dir_);
+            written_ = writeFrame(path_, nbt_hud_make(NBT_HUD_YIELD, now)) || written_;
+        }
         return;
     }
-    nbt_hud_packet packet;
-    bool got = false;
-    for (unsigned i = 0; i < 16; i++) {
+    if (!active && written_) {
+        (void)unlink(path_);
+        written_ = false;
+    }
+    nbt_hud_packet packet, latest;
+    size_t bytes = 0;
+    const char *data = reinterpret_cast<const char *>(&latest);
+    // Keep the 5 Hz poll for legacy clients. Only video clients wake on
+    // input. Drain at most one canvas per wake so other channels progress.
+    for (unsigned i = 0; i < (streaming_ ? 256u : 16u); i++) {
         char buf[sizeof(packet) + 1];
         const ssize_t n = recv(host_.get(), buf, sizeof(buf), 0);
         if (n < 0) {
             break;
         }
-        if (n < 2) {
+        if (!nbt_hud_decode(buf, static_cast<size_t>(n), now, packet)) {
             continue;
         }
-        const unsigned kind = static_cast<unsigned char>(buf[1]);
-        if (kind > NBT_HUD_TURN && kind != NBT_HUD_IMAGE && kind != NBT_HUD_DRAW) {
+        const nbt_hud_frame &f = packet.frame;
+        if (f.kind == NBT_HUD_VIDEO_QUERY) {
+            if (!streaming_) {
+                int capacity = 64 * sizeof(packet);
+                (void)setsockopt(host_.get(), SOL_SOCKET, SO_RCVBUF, &capacity, sizeof(capacity));
+                streaming_ = true;
+            }
             continue;
         }
-        if (nbt_hud_decode(buf, static_cast<size_t>(n), now, packet)) {
-            got = true;
+        if (!active || f.kind == NBT_HUD_YIELD || f.kind == NBT_HUD_FEATURES) {
+            used_ = 0;
+            continue;
+        }
+        if (f.kind == NBT_HUD_VIDEO) {
+            if (streaming_ && append(packet)) {
+                data = reinterpret_cast<const char *>(video_.get());
+                bytes = sizeof(f) + nbt_hud_video_bytes(f.detail);
+                break;
+            }
+        } else {
+            used_ = 0;
+            bytes = nbt_hud_size(f);
+            memcpy(&latest, &packet, bytes);
         }
     }
-    nbt_hud_frame &f = packet.frame;
-    if (!active || (got && f.kind == NBT_HUD_CLEAR)) {
-        if (written_) {
-            (void)unlink(path_);
-        }
+    if (bytes == sizeof(latest.frame) && latest.frame.kind == NBT_HUD_CLEAR) {
+        (void)unlink(path_);
         written_ = false;
-    } else if (got) {
-        written_ =
-            !gui::shmemWriteLine(path_, reinterpret_cast<const char *>(&packet), nbt_hud_size(f)) ||
-            written_;
+    } else if (bytes) {
+        written_ = !gui::shmemWriteLine(path_, data, bytes) || written_;
     }
     if (!active) {
-        if (pid_ > 0) {
-            supervise(now);
-        }
-        return;
+        used_ = 0;
     }
-    nbt_hud_frame features;
-    const bool offered = readFrame(features_, now, features) && features.kind == NBT_HUD_FEATURES;
-    supervise(now);
-    f = offered ? features : nbt_hud_make(NBT_HUD_FEATURES, now);
-    (void)send(host_.get(), &packet, nbt_hud_size(f), 0);
+    if (due && (active || pid_ > 0)) {
+        supervise(now);
+    }
+    if (due && active) {
+        nbt_hud_frame f;
+        if (!readFrame(features_, now, f) || f.kind != NBT_HUD_FEATURES) {
+            f = nbt_hud_make(NBT_HUD_FEATURES, now);
+        } else if (!streaming_) {
+            // Existing 1.25 readers reject unknown bits and nonzero numbers.
+            f = nbt_hud_make(NBT_HUD_FEATURES, nbt_hud_time(f), 0, f.detail & 31u);
+        }
+        (void)send(host_.get(), &f, sizeof(f), 0);
+    }
 }
 void Hud::stop() {
     if (written_) {
@@ -229,6 +229,9 @@ void Hud::stop() {
     }
     written_ = false;
     shutdown();
+    streaming_ = false;
+    used_ = 0;
+    video_.reset();
     host_.reset();
     child_.reset();
     lock_.reset();

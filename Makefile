@@ -111,7 +111,10 @@ format:
 pre-commit:
 	python3 tools/pre_commit.py --all
 
+# Keep the optional Screen and Ethernet driver out of the common Manager archives.
 NBT_SRC = $(sort $(wildcard src/*.cpp src/*/*.cpp))
+PIP_SRC := $(sort $(wildcard src/kombi/factory/*.cpp))
+PIP_HOST_OBJ = $(patsubst %.cpp,$(OBJ_DIR)/host/%.o,$(PIP_SRC))
 NBT_LIB_C = src/capture/control.c src/capture/classifier.c src/capture/diag.c src/capture/route.c src/capture/key.c src/capture/back.c src/capture/number_keys.c
 # zstd's decoder (third_party/zstd, BSD-3-Clause): compressed packages and
 # releases (NBTMGR2, NBTRLS4). Built into the libraries below, so a program
@@ -228,7 +231,7 @@ GUI_LVGL_LIBS = $(SDK_LIB)/libnbt-ui-host.a $(BUILD_DIR)/libgui-fonts.a $(SDK_LI
 GUI_LVGL_QNX_LIBS = $(SDK_LIB)/libnbt-ui-qnx-sdp.a $(BUILD_DIR)/libgui-fonts-qnx.a \
 	$(SDK_LIB)/libnbt-lvgl-qnx-sdp.a $(SDK_LIB)/libnbt-ui-text-qnx-sdp.a
 
-HOST_BINS = phone-test most-monitor core-test bridge-test most-test target-test nbt-verify nbt-verify-release release-copy-probe manager-state-test manager-store-probe manager-stage-probe manager-setup-probe manager-plugin-probe manager-plugin-swap-probe manager-refresh-probe fs-probe transaction-probe frame-test ui-test hold-test app-return-test focus-loss-test controller-config-test log-test test-app-host session-test http-test process-probe manager-probe managerd-test client-probe ui-probe qr-probe most-input-probe manager-gui-host launcher-host
+HOST_BINS = phone-test most-monitor core-test bridge-test kombi-test most-test target-test nbt-verify nbt-verify-release release-copy-probe manager-state-test manager-store-probe manager-stage-probe manager-setup-probe manager-plugin-probe manager-plugin-swap-probe manager-refresh-probe fs-probe transaction-probe frame-test ui-test hold-test app-return-test focus-loss-test controller-config-test log-test test-app-host session-test http-test process-probe manager-probe managerd-test client-probe ui-probe qr-probe most-input-probe manager-gui-host launcher-host
 HOST_BINS += apple-mux-test touch-test app-log-test crash-report-test controller-feed-test gamepad-test usb-gamepad-test focus-test app-pause-test input-trace-test capture-test capture-shim-test capture-install-probe hmi-restart-test language-test theme-test redraw-test plugin-texts
 HOST_BINS += phone-usb-probe usb-ownership-probe phone-usb-lifecycle-probe apple-port-probe
 HOST_BINS += app-menu-test focus-order-test vmost-test
@@ -258,6 +261,8 @@ $(BUILD_DIR)/apple-mux-test: $(OBJ_DIR)/host/tests/test_apple_mux.o $(HOST_LIB)
 
 $(BUILD_DIR)/phone-test: $(OBJ_DIR)/host/tests/test_phone.o $(HOST_LIB)
 	$(HOST_LINK)
+$(BUILD_DIR)/kombi-test: $(OBJ_DIR)/host/tests/kombi_display.o $(OBJ_DIR)/host/tests/kombi_native.o $(OBJ_DIR)/host/tests/kombi_screen.o $(OBJ_DIR)/host/tests/kombi_session.o $(PIP_HOST_OBJ) $(HOST_LIB)
+	$(HOST_LINK) -pthread
 $(BUILD_DIR)/bridge-test: $(OBJ_DIR)/host/tests/test_bridge.o $(HOST_LIB)
 	$(HOST_LINK)
 
@@ -434,6 +439,7 @@ test: host check-cxx verify-sdkless
 	$(BUILD_DIR)/phone-test
 	$(BUILD_DIR)/core-test
 	$(BUILD_DIR)/bridge-test
+	$(BUILD_DIR)/kombi-test
 	$(BUILD_DIR)/most-test
 	$(BUILD_DIR)/gateway-get-test
 	$(BUILD_DIR)/gamepad-test
@@ -473,7 +479,7 @@ test-asan:
 	NBT_TEST_ASAN=1 ASAN_OPTIONS=detect_leaks=0:verify_asan_link_order=0 $(MAKE) BUILD_DIR=$(BUILD_DIR)/asan \
 		CFLAGS='$(ASAN_FLAGS)' CXXFLAGS='$(ASAN_FLAGS)' LDFLAGS='-fsanitize=address,undefined -no-pie' test
 
-$(BUILD_DIR)/fuzz-test: $(OBJ_DIR)/testing/tests/fuzz.o $(TESTING_LIB) $(GUI_LVGL_LIBS)
+$(BUILD_DIR)/fuzz-test: $(OBJ_DIR)/testing/tests/fuzz.o $(OBJ_DIR)/testing/src/kombi/factory/sink.o $(TESTING_LIB) $(GUI_LVGL_LIBS)
 	$(HOST_LINK) -lm
 
 # The threads under ThreadSanitizer: the GUI's worker channel
@@ -499,7 +505,7 @@ tsan:
 
 FUZZ_BUILD_DIR ?= $(BUILD_DIR)/fuzz
 FUZZ_SECONDS ?= 1
-FUZZ_TARGETS = apple-mux diag gamepad-wire gamepad-gip gamepad-sony http phone-wire phone-signature phone-pair phone-context control package-header package-manifest release-manifest settings-schema settings-values controller-config installed-record journal most-codec most-joiner ccs most-policy files-policy bridge-requirement bridge-status wfd-most capture-control capture-stream starter-config language cds-policy net-policy bridge-hold zip-archive payload-note touch-frame most-tunnel zstd-stream accessory-wire wifi-wire spp-wire tap-wire tap-policy tap-frame capture-wire capture-band hud-wire
+FUZZ_TARGETS = apple-mux diag gamepad-wire gamepad-gip gamepad-sony http phone-wire phone-signature phone-pair phone-context control package-header package-manifest release-manifest settings-schema settings-values controller-config installed-record journal most-codec most-joiner ccs most-policy files-policy bridge-requirement bridge-status wfd-most capture-control capture-stream starter-config language cds-policy net-policy bridge-hold zip-archive payload-note touch-frame most-tunnel zstd-stream accessory-wire wifi-wire spp-wire tap-wire tap-policy tap-frame capture-wire capture-band hud-wire kombi-wire
 fuzz:
 	$(MAKE) BUILD_DIR=$(FUZZ_BUILD_DIR) \
 		CFLAGS='-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie' \
@@ -542,12 +548,24 @@ QNX_NEON = -Wc,-mfpu=neon
 QNX_ZSTD_CPU = $(QNX_NEON) -Wc,-mno-unaligned-access
 QNX_PLUGIN_VARIANT = $(QNX_VARIANT)
 endif
+# NBT Evo ships both MOST and Ethernet PiP. The original NBT has no QNX Screen backend.
+KOMBI_OUTPUT ?= $(if $(filter armle-v7,$(QNX_CPU)),pip,off)
+ifeq ($(KOMBI_OUTPUT),pip)
+ifeq ($(QNX_CPU),x86)
+$(error The original NBT has no Screen output. Use KOMBI_OUTPUT=off)
+endif
+KOMBI_FLAGS = -DNBT_KOMBI_PIP
+KOMBI_OBJ = $(patsubst %.cpp,$(OBJ_DIR)/qnx/%.o,$(PIP_SRC))
+KOMBI_LIBS = $(QNX_GUI_SCREEN)
+else ifneq ($(KOMBI_OUTPUT),off)
+$(error KOMBI_OUTPUT must be pip or off)
+endif
 QNX_VARIANT = $(QNX_C_VARIANT)_gpp
 # qcc passes gcc options it does not know only through -Wc. It pipes the
 # compiler's output, so -auxbase-strip puts each .su file beside its object
 # (stack-report) instead of in the current directory.
 QNX_LVGL_CPPFLAGS = -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE -I$(NBT_SDK_DIR)/ui/lvgl -Wc,-isystem,$(LVGL_DIR)
-QNX_CXXFLAGS = $(QNX_VARIANT) -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -fstack-protector-all -fstack-usage -Wc,-auxbase-strip,$@ -O2 -D_QNX_SOURCE -Wc,-Wall -Wc,-Wextra -Wc,-Werror -Iinclude -Wc,-idirafter,$(NBT_SDK_DIR)/include $(QNX_LVGL_CPPFLAGS) -Wc,-isystem,$(ZSTD_DIR)
+QNX_CXXFLAGS = $(QNX_VARIANT) $(KOMBI_FLAGS) -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -fstack-protector-all -fstack-usage -Wc,-auxbase-strip,$@ -O2 -D_QNX_SOURCE -Wc,-Wall -Wc,-Wextra -Wc,-Werror -Iinclude -Wc,-idirafter,$(NBT_SDK_DIR)/include $(QNX_LVGL_CPPFLAGS) -Wc,-isystem,$(ZSTD_DIR)
 QNX_AR ?= $(QNX_TOOLS)-ar
 QNX_READELF ?= $(QNX_TOOLS)-readelf
 QNX_NM ?= $(QNX_TOOLS)-nm
@@ -612,10 +630,10 @@ $(OBJ_DIR)/qnx/apps/manager/main-versioned.o: apps/manager/main.cpp $(BUILD_DIR)
 	@mkdir -p $(dir $@)
 	$(QCC) $(QNX_CXXFLAGS) $(if $(MANAGER_VERSION),'-DNBT_MANAGER_VERSION="$(MANAGER_VERSION)"') $(QNX_DEPFLAGS) -c $< -o $@
 
-qnx: $(QNX_LIBS) $(QNX_TARGET)/$(QNX_CPU)/lib/libusbdi.a $(GUI_LVGL_QNX_LIBS) $(OBJ_DIR)/qnx/apps/managerd/main.o $(OBJ_DIR)/qnx/apps/manager/launcher.o $(OBJ_DIR)/qnx/apps/manager/main-versioned.o $(OBJ_DIR)/qnx/tools/verify_release.o $(OBJ_DIR)/qnx/apps/most-monitor/main.o | $(BUILD_DIR)
+qnx: $(KOMBI_OBJ) $(QNX_LIBS) $(QNX_TARGET)/$(QNX_CPU)/lib/libusbdi.a $(GUI_LVGL_QNX_LIBS) $(OBJ_DIR)/qnx/apps/managerd/main.o $(OBJ_DIR)/qnx/apps/manager/launcher.o $(OBJ_DIR)/qnx/apps/manager/main-versioned.o $(OBJ_DIR)/qnx/tools/verify_release.o $(OBJ_DIR)/qnx/apps/most-monitor/main.o | $(BUILD_DIR)
 	test -n "$(QNX_SCREEN_LIBDIR)"
 	mkdir -p $(QNX_UNSTRIPPED)
-	$(QCC) $(QNX_VARIANT) $(QNX_LDFLAGS) -lang-c++ $(OBJ_DIR)/qnx/apps/managerd/main.o $(QNX_LIBS) $(QNX_TARGET)/$(QNX_CPU)/lib/libusbdi.a -lcrypto -lz -lsocket -o $(QNX_UNSTRIPPED)/nbt-managerd-qnx
+	$(QCC) $(QNX_VARIANT) $(QNX_LDFLAGS) -lang-c++ $(OBJ_DIR)/qnx/apps/managerd/main.o $(KOMBI_OBJ) $(QNX_LIBS) $(KOMBI_LIBS) $(QNX_TARGET)/$(QNX_CPU)/lib/libusbdi.a -lcrypto -lz -lsocket -o $(QNX_UNSTRIPPED)/nbt-managerd-qnx
 	$(QCC) $(QNX_VARIANT) $(QNX_LDFLAGS) -lang-c++ $(OBJ_DIR)/qnx/apps/manager/launcher.o $(QNX_LIBS) -lcrypto -lz -o $(QNX_UNSTRIPPED)/nbt-manager-launcher
 	$(QCC) $(QNX_VARIANT) $(QNX_LDFLAGS) -lang-c++ $(OBJ_DIR)/qnx/apps/manager/main-versioned.o $(QNX_LIBS) $(QNX_TARGET)/$(QNX_CPU)/lib/libusbdi.a $(GUI_LVGL_QNX_LIBS) $(QNX_GUI_SCREEN) -lcrypto -lsocket -lm -o $(QNX_UNSTRIPPED)/nbt-manager-gui
 	$(QCC) $(QNX_VARIANT) $(QNX_LDFLAGS) -lang-c++ $(OBJ_DIR)/qnx/tools/verify_release.o $(QNX_LIBS) -lcrypto -o $(QNX_UNSTRIPPED)/nbt-verify-release-qnx

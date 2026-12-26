@@ -2035,6 +2035,25 @@ static void hud_channel() {
         assert(pick(t) == NBT_HUD_DRIVE);
         assert(nbt_hud_number(copy.frame) == (t >= 7000 && t < 11000 ? 4000u : 3000u));
     }
+    // Older SDKs reject unknown feature bits. Only opted-in clients
+    // receive the video offer and the selected sink.
+    features = nbt_hud_make(NBT_HUD_FEATURES, 13000, NBT_HUD_250_116, 56);
+    fixture = fopen(featurePath, "wb");
+    assert(fixture && fwrite(&features, 1, sizeof(features), fixture) == sizeof(features));
+    fclose(fixture);
+    Hud oldClient, video;
+    oldClient.prepare(dir, "legacyhud", need, "hud", &env);
+    video.prepare(dir, "video", need, "hud", &env);
+    put(video, nbt_hud_make(NBT_HUD_VIDEO_QUERY, 13000));
+    oldClient.poll(13000, true);
+    video.poll(13000, true);
+    auto a = get(oldClient), b = get(video);
+    assert(a.detail == 24 && !nbt_hud_number(a) && b.detail == 56 && nbt_hud_number(b) == 4);
+    assert(!nbt_hud_valid(nbt_hud_make(NBT_HUD_VIDEO, 13000, 0, 6), 13000));
+    assert(!nbt_hud_valid(nbt_hud_make(NBT_HUD_VIDEO, 13000, 1), 13000));
+    assert(!nbt_hud_valid(nbt_hud_make(NBT_HUD_VIDEO, 13000, UINT32_MAX), 13000));
+    oldClient.stop();
+    video.stop();
     gauges.stop();
     nav.stop();
     renderer.stop();

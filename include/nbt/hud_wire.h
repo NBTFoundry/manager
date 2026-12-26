@@ -15,15 +15,38 @@ enum {
     NBT_HUD_YIELD = 4,
     NBT_HUD_FEATURES = 5,
     NBT_HUD_IMAGE = 6,
-    NBT_HUD_DRAW = 7
+    NBT_HUD_DRAW = 7,
+    NBT_HUD_VIDEO = 8,
+    NBT_HUD_VIDEO_QUERY = 9
 };
 enum {
     NBT_HUD_LINES = 1,
     NBT_HUD_INSTRUMENTS = 2,
     NBT_HUD_GUIDANCE = 4,
     NBT_HUD_MAP = 8,
-    NBT_HUD_GRAPHICS = 16
+    NBT_HUD_GRAPHICS = 16,
+    NBT_HUD_STREAM = 32
 };
+
+// Video is a sequence of map-sized datagrams on the same socket. Zero
+// means a 620 x 313 canvas which the display fits to its actual destination.
+enum {
+    NBT_HUD_CANVAS = 0,
+    NBT_HUD_277_160 = 1,
+    NBT_HUD_620_313 = 2,
+    NBT_HUD_460_237 = 3,
+    NBT_HUD_250_116 = 4,
+    NBT_HUD_184_89 = 5,
+    NBT_HUD_CANVAS_BYTES = 620 * 313 * 4,
+    NBT_HUD_WIDTH = 160,
+    NBT_HUD_HEIGHT = 96,
+    NBT_HUD_BYTES = NBT_HUD_WIDTH * NBT_HUD_HEIGHT / 4
+};
+static inline size_t nbt_hud_video_bytes(unsigned format) {
+    const unsigned sizes[] = {NBT_HUD_CANVAS_BYTES, 277 * 160 * 4, NBT_HUD_CANVAS_BYTES,
+                              460 * 237 * 4,        250 * 116 * 4, 184 * 89 * 4};
+    return format <= NBT_HUD_184_89 ? sizes[format] : 0;
+}
 typedef struct {
     uint8_t version, kind, detail, reserved, time[8], number[4];
     char label[97];
@@ -122,6 +145,9 @@ static inline bool nbt_hud_valid(const nbt_hud_frame &f, uint64_t now) {
     }
     const uint32_t v = nbt_hud_number(f);
     switch (f.kind) {
+    case NBT_HUD_VIDEO:
+        return !f.label[0] && v < nbt_hud_video_bytes(f.detail) && !(v % NBT_HUD_BYTES);
+    case NBT_HUD_VIDEO_QUERY:
     case NBT_HUD_IMAGE:
     case NBT_HUD_CLEAR:
     case NBT_HUD_YIELD:
@@ -134,7 +160,8 @@ static inline bool nbt_hud_valid(const nbt_hud_frame &f, uint64_t now) {
     case NBT_HUD_TURN:
         return f.detail >= 1 && f.detail <= 46 && v <= 999999;
     case NBT_HUD_FEATURES:
-        return !f.label[0] && !v && !(f.detail & ~31u);
+        return !f.label[0] && !(f.detail & ~63u) &&
+               (!v || ((f.detail & NBT_HUD_STREAM) && nbt_hud_video_bytes(v)));
     default:
         return false;
     }
@@ -142,16 +169,16 @@ static inline bool nbt_hud_valid(const nbt_hud_frame &f, uint64_t now) {
 
 // The map extension is one datagram, never a partial frame or a path.
 // 160x96, four pixels per byte, leftmost pixel in the high bits.
-enum {
-    NBT_HUD_WIDTH = 160,
-    NBT_HUD_HEIGHT = 96,
-    NBT_HUD_BYTES = NBT_HUD_WIDTH * NBT_HUD_HEIGHT / 4
-};
 struct nbt_hud_packet {
     nbt_hud_frame frame;
     uint8_t pixels[NBT_HUD_BYTES];
 };
 static inline size_t nbt_hud_size(const nbt_hud_frame &f) {
+    if (f.kind == NBT_HUD_VIDEO) {
+        const size_t total = nbt_hud_video_bytes(f.detail), offset = nbt_hud_number(f);
+        const size_t left = offset < total ? total - offset : 0;
+        return sizeof(f) + (left < NBT_HUD_BYTES ? left : size_t(NBT_HUD_BYTES));
+    }
     return f.kind == NBT_HUD_IMAGE ? sizeof(nbt_hud_packet) : sizeof(f);
 }
 static inline bool nbt_hud_decode(const void *data, size_t size, uint64_t now,

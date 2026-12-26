@@ -28,6 +28,12 @@ gone; the last release's own tests run against every change (docs/manager-releas
 | Takes a call, then has the application back | until 0.35 | `tests/test_app_return.cpp: test_call_after_the_screen` |
 | Goes to iDrive on purpose and stays there | | `tests/test_app_return.cpp: test_driver_choice` |
 | Has the navigation hint of an application back after a pause | | `tests/test_app_host.py: test_display_guidance_returns_after_a_pause` |
+| Sends a picture to the selected G30 display or J29 cluster in Park and Drive | | `tests/kombi_display.cpp: sharedDisplayTests`, `tests/kombi_native.cpp: driving` |
+| Changes PiP destination without cancelling the new owner | | `tests/kombi_session.cpp: selectionChanged` |
+| Gets RPM and gear back after an interrupted picture stop | | `tests/kombi_session.cpp: interruptedEnd`, `tests/kombi_session.cpp: revokedEnd` |
+| Gets the display back when navigation reports idle | | `tests/kombi_native.cpp: navigationFormats`, `tests/kombi_display.cpp: driving` |
+| Streams a complete HUD frame and stops the application | | `tests/kombi_display.cpp: videoSlot` |
+| Shows full-colour frames on a 6WB in Park and Drive | | `tests/kombi_display.cpp: bitmapColour`, `tests/kombi_native.cpp: driving` |
 | Sees the volume bar over the manager and an application | | `tests/test_layer_manager.py: test_volume_osd_overlays_manager_and_app_and_auto_clears`, `tests/test_car_screen.py: test_the_volume_bar_is_drawn_over_the_menu` |
 | Holds BACK to leave an application that hangs | | `tests/test_layer_manager.py: test_gui_forced_escape_on_held_back_stops_hung_app` |
 | Opens the manager while a phone, a cable or neither is there | | `tests/test_phone_usb_lifecycle.py: test_unavailable_usb_does_not_block_manager`, `tests/test_ui.cpp: test_idle_usb_does_not_block_menu` |
