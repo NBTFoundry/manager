@@ -548,6 +548,10 @@ QNX_VARIANT = $(QNX_C_VARIANT)_gpp
 # (stack-report) instead of in the current directory.
 QNX_LVGL_CPPFLAGS = -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE -I$(NBT_SDK_DIR)/ui/lvgl -Wc,-isystem,$(LVGL_DIR)
 QNX_CXXFLAGS = $(QNX_VARIANT) -Wc,-std=c++11 -Wc,-fno-exceptions -Wc,-fno-rtti -fstack-protector-all -fstack-usage -Wc,-auxbase-strip,$@ -O2 -D_QNX_SOURCE -Wc,-Wall -Wc,-Wextra -Wc,-Werror -Iinclude -Wc,-idirafter,$(NBT_SDK_DIR)/include $(QNX_LVGL_CPPFLAGS) -Wc,-isystem,$(ZSTD_DIR)
+ifneq ($(strip $(NBT_WAL_GLES_MENU)),)
+CPPFLAGS += -DNBT_WAL_GLES_MENU=$(NBT_WAL_GLES_MENU)
+QNX_CXXFLAGS += -DNBT_WAL_GLES_MENU=$(NBT_WAL_GLES_MENU)
+endif
 QNX_AR ?= $(QNX_TOOLS)-ar
 QNX_READELF ?= $(QNX_TOOLS)-readelf
 QNX_NM ?= $(QNX_TOOLS)-nm

@@ -65,7 +65,6 @@ private:
     /* When the lockable surface cannot be posted: a picture through GLES, shown only once a
      * swap was accepted (kd_probe_post.cpp; Manager #21). */
     void tryGles();
-    EGLConfig glesConfig(ConfigInfo &info);
     const char *red(char *why, size_t size);
     bool swap();
     int tool(const char *a, const char *b, const char *c);

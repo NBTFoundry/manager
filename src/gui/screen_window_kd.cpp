@@ -11,6 +11,7 @@
 
 #include "nbt/app/video_kd.hpp"
 #include "nbt/log.h"
+#include "screen_gles.hpp"
 
 #include <errno.h>
 #include <new>
@@ -62,7 +63,25 @@ core::Status ScreenWindow::openKd(int width, int height, int surface, int densit
                                         0,
                                         0,
                                         0};
-    if (!kd_->open(config, why, sizeof(why))) {
+    bool opened = false;
+#ifdef NBT_WAL_GLES_MENU
+    if (NBT_WAL_GLES_MENU != 2) {
+        opened = kd_->open(config, why, sizeof(why));
+    }
+    if (!opened && (NBT_WAL_GLES_MENU == 2 || kd_->lock_unavailable())) {
+        gles_.reset(new (std::nothrow) GlesMenu());
+        if (!gles_) {
+            snprintf(why, sizeof(why), "no memory for the GLES menu renderer");
+        } else if (kd_->open(config, why, sizeof(why), app::KdWindow::kGles2)) {
+            deadline_->arm("loading the GLES menu shaders", 2000);
+            opened = gles_->open(kd_->api(), why, sizeof(why));
+            deadline_->disarm();
+        }
+    }
+#else
+    opened = kd_->open(config, why, sizeof(why));
+#endif
+    if (!opened) {
         nbt_logf("car screen: no window: %s", why);
         display::gateFailed(why);
         closeKd();
@@ -151,9 +170,19 @@ core::Status ScreenWindow::postKd(const Area *changed) {
     }
     // A locked surface's pixels are undefined: the whole frame each time.
     char why[160] = "";
-    const bool presented =
-        kd_->present(frame_.pixels, app::kd::kXrgb8888, static_cast<int>(frame_.width),
-                     static_cast<int>(frame_.height), frame_.stride, why, sizeof(why));
+    bool presented;
+#ifdef NBT_WAL_GLES_MENU
+    if (gles_) {
+        deadline_->arm("drawing the GLES menu frame", 2000);
+        const bool drawn = gles_->draw(frame_, kd_->width(), kd_->height(), why, sizeof(why));
+        deadline_->disarm();
+        presented = drawn && kd_->swap_gles(why, sizeof(why));
+    } else
+#endif
+    {
+        presented = kd_->present(frame_.pixels, app::kd::kXrgb8888, static_cast<int>(frame_.width),
+                                 static_cast<int>(frame_.height), frame_.stride, why, sizeof(why));
+    }
     if (over) {
         overlayRows(false);
     }
@@ -172,6 +201,9 @@ core::Status ScreenWindow::postKd(const Area *changed) {
 void ScreenWindow::closeKd() {
     overlay_ = NULL;
     overlayContext_ = NULL;
+#ifdef NBT_WAL_GLES_MENU
+    gles_.reset(); // the EGL context owns the GL objects
+#endif
     if (kd_) {
         kd_->close();
         kd_.reset();

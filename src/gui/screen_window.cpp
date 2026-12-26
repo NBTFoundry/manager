@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/screen_window.hpp"
+#include "screen_gles.hpp"
 
 #include "nbt/display/layer_manager.hpp"
 #include "nbt/platform/unit.hpp"

@@ -41,29 +41,10 @@ void describeGl(const Api &api, FILE *out) {
 
 } // namespace
 
-/* The plainest window config GLES 2 renders to: no depth, no alpha. */
-EGLConfig Probe::glesConfig(ConfigInfo &info) {
-    EGLConfig configs[64];
-    EGLint count = 0;
-    if (!api_.eglGetConfigs(display_, configs, 64, &count)) {
-        return NULL;
-    }
-    EGLConfig found = NULL;
-    for (EGLint i = 0; i < count && i < 64; ++i) {
-        ConfigInfo c;
-        if (config_info(api_, display_, configs[i], c) && c.window() && c.es2() &&
-            (!found || c.depth + c.alpha < info.depth + info.alpha)) {
-            found = configs[i];
-            info = c;
-        }
-    }
-    return found;
-}
-
 void Probe::tryGles() {
     closeWindow();
     ConfigInfo info = ConfigInfo();
-    EGLConfig config = glesConfig(info);
+    EGLConfig config = choose_gles_config(api_, display_, info);
     if (!config || stopAsked()) {
         fprintf(out_, "TRY GLES: %s\n", config ? "stopped" : "no config");
         return;

@@ -20,6 +20,10 @@ class KdWindow;
 #endif
 namespace gui {
 
+#if NBT_WAL_DISPLAY && defined(NBT_WAL_GLES_MENU)
+class GlesMenu;
+#endif
+
 class ScreenWindow {
 public:
     ScreenWindow();
@@ -109,6 +113,9 @@ private:
 #if NBT_WAL_DISPLAY
     std::unique_ptr<app::KdWindow> kd_;
     std::unique_ptr<app::KdDeadline> deadline_;
+#ifdef NBT_WAL_GLES_MENU
+    std::unique_ptr<GlesMenu> gles_;
+#endif
     bool kdShown_; // a frame shown: manager/display's `trying` removed
     Overlay overlay_ = NULL;
     void *overlayContext_ = NULL;
