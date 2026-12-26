@@ -46,6 +46,10 @@ advances the transfer. These drivers do not stream Android Auto video.
 
 ## PiP on NBT Evo
 
+**PiP is off by default.** Build the ARM worker with `KOMBI_OUTPUT=pip`
+and install the matching plugin. The original NBT has no Screen backend.
+Use a clean build directory for the bench.
+
 Use the upstream SDK's `Hud::map` for packed 160 × 96 maps or
 `Hud::draw` for a canvas. Check `Hud::features()` regularly. The driver
 centres the entire picture with black margins and expands the SDK palette
@@ -80,11 +84,10 @@ for the HMIEmu results.
 
 ### Bench setup
 
-For an ARM bench build, opt in with `KOMBI_OUTPUT=pip` and install
-the matching plugin. The platform must provide the dedicated source
-address `160.48.199.120` and an 800 × 480 secondary Screen output.
-Each display must already have a window manager. Manager never assigns the address. It checks local availability before
-offering graphics, then checks the remote sink and Screen on first use.
+The platform must provide the dedicated source address `160.48.199.120`
+and an 800 × 480 secondary Screen output. Each display must already have
+a window manager. Manager checks the local address before offering
+graphics, then checks the remote sink and Screen on first use.
 A failed open temporarily withdraws those features while typed output
 remains available.
 
@@ -148,10 +151,33 @@ terminals the car lists, what applications send, refusals, missing answers
 and completed pictures. They tell why nothing appears. With J29 and G30 they
 name each time the cluster's panel appears, goes or is refused.
 
-On J29 and G30 a pause (reverse, a call, an app held) ends the guidance as
-iDrive ends its own: states 7, 5 and 0, the empty maneuver list, publish, then the
-destination taken back. A new one starts with the destination. Clusters
-answered a guidance that began after states 5 and 0 alone, but showed nothing.
+## Stopping and recovering PiP
+
+* **Owned stop.** On Clear, Stop or expiry, the driver blanks a shown
+  picture while still parked and detaches its graphic reference. It then
+  sends the same end as typed guidance. State 7 retains the maneuver
+  reference, followed by states 5 and 0, the empty list, publish and the
+  cleared destination. The next typed session starts with the destination.
+  The short stop left some clusters acknowledging invisible RPM and gear.
+* **Takeover.** A changed display offer, a direct writer, navigation or
+  the parking view revokes the old session. The driver releases its private
+  window and connections without sending a blank or a stop to the successor.
+  A later empty socket cannot restore ownership.
+* **Interrupted end.** Before the first guidance state change, the renderer
+  records the target, controller handle and monotonic time in the checked
+  volatile `display.pipend` record. A live session refreshes it once per
+  second. An unanswered end blocks the next picture or typed guidance.
+  Recovery uses a new connection and checks fresh vehicle data, the same
+  B009 selection and the saved controller with a read-only resource query.
+  Only then can it repeat the unlink and the entire end. It never creates a
+  controller or posts a blank during recovery. Retries are spaced by at
+  least 600 ms. They do not renew the record, which expires after 30 seconds.
+  A takeover, changed selection or rejected handle cancels the retry.
+
+The plugin and display process both accept an unsigned guidance status
+or a single `guidanceStatus` property, including spaces between tokens.
+Only zero means idle. Missing, stale or malformed vehicle data cannot
+authorize a new picture.
 
 ## Ownership
 

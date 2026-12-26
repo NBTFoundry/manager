@@ -3,6 +3,7 @@
 #include "launcher_spawn.hpp"
 #include "nbt/gui/car_data_relay.hpp"
 #include "nbt/gui/hmi_hold.hpp"
+#include "nbt/kombi/picture_end.hpp"
 #include "nbt/log.h"
 #include <dirent.h>
 #include <errno.h>
@@ -166,6 +167,9 @@ void CarData::videoSample(const char *name, const bmw::BasicString<unsigned shor
         return;
     }
     const char *status = conditions_.decision(oldest);
+    if (!strcmp(status, "navigation") || !strcmp(status, "parking")) {
+        kombi::revokePicture(gui::kCarDataDir);
+    }
     (void)gui::appRecordWrite(gui::kCarDataDir, "manager", "kstate", oldest, status);
 }
 

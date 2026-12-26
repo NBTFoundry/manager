@@ -35,16 +35,17 @@ occurred individually in the recordings. The sequence itself is synthetic.
 | Publish | 4 | — | 4 | 727 |
 | Show | 9 | 33 | 59 | 3 |
 | Detach picture | 11 | 7 | 71 | 22 |
-| Stop | 9 | 33 | 59 | 4 |
-| Idle | 9 | 33 | 59 | 4 |
+| End with maneuver reference (state 7) | 9 | 33 | 59 | 1 |
+| Stop (state 5) | 9 | 33 | 59 | 4 |
+| Idle (state 0) | 9 | 33 | 59 | 4 |
 | Empty list | 12 | 32 | 42 | 4 |
 | Publish | 4 | — | 4 | 727 |
+| Clear destination | 9 | 17 | 75 | 0 |
 
-This table records the original comparison, before adopting Manager's
-full stop. It excludes state 7 and the final cleared destination. The two
-publish operations are identical. Thirteen of the sixteen entries have
-a complete match. Three intentionally remove information supplied by a
-real navigation route.
+Fourteen of the 18 steps have a byte-for-byte match in the sample. Both
+publish steps send the same message. The earlier comparison covered 16
+steps and found 13 matches. Adding state 7 and the final destination
+accounts for the difference. Four steps need explanation.
 
 * **Trip.** The 993 type-17 records share a length-prefixed UTF-16 field
   and a 33-byte suffix. The suffix starts with 00 FF and 23 zero bytes.
@@ -59,6 +60,10 @@ real navigation route.
   Retain links to the threshold, graphic and distance models. Type 7 points
   to the picture at payload offset 35. The car's observed thresholds
   10000, 700, 320, 50 are one working set. They are not universal limits.
+* **Clear destination.** This is Manager's existing 75-byte destination
+  message. It differs from the 73-byte trip at setup. No complete match
+  was found among the 993 recorded type-17 requests. At handle 200, all
+  six requests after the unlink match Manager 0.57.1 byte for byte.
 
 The owner’s G30 decomposition for GSS 005.010.007 ties the detail ID
 comparison at 0x431d86 to the reference read at 0x431ee0. The distance
@@ -76,9 +81,13 @@ an empty maneuver list, publish and the cleared destination follow in that
 order. Both drivers use the same encoder. The sequence follows
 [Manager's in-car fix](https://github.com/NBTFoundry/manager/commit/735ddbb4315bd914fd4ba8f9ea146515de679d1e).
 The picture path still needs its own in-car test.
-A takeover closes the private window and connections without publishing
-a stop or a blank image. There is still a shared controller. A successful
-resource lookup does not prove that the route is idle.
+
+A changed B009 selection ends the old session, even during setup. Once
+observed, it rules out further posts and cancellation on that connection.
+A missed reply to an owned end follows
+[the recovery rules](hud-bridge.md#stopping-and-recovering-pip).
+The controller is shared. A successful resource lookup alone cannot
+establish that the route is idle.
 
 ## Controller startup
 
@@ -132,7 +141,7 @@ controller after the initial refusal, then submitted a fresh frame.
 These checks cover the queue, driver and simulated Screen. The simulator
 release gate and an in-car test remain separate.
 
-## Earlier HMIEmu results
+## Historical HMIEmu results
 
 These measurements used the original five-message picture stop. They do
 not establish that the revised stop works in a car.

@@ -6,7 +6,7 @@
 namespace nbt {
 namespace kombi {
 enum class Vehicle { Unknown, Parked, LeavingPark, ParkingView, FactoryNavigation, OtherProducer };
-enum class Finish { ClearOwnFrame, Yield };
+enum class Finish { ClearOwnFrame, Yield, Interrupted };
 // These are host dependencies. No vehicle observations or device endpoints
 // are accepted from the application channel.
 class Guard {
@@ -24,6 +24,12 @@ public:
     // A local precondition check only. Discovery may require bus traffic.
     virtual bool ready() {
         return true;
+    }
+    // A previous session may need to finish before any new guidance.
+    virtual bool pending() const {
+        return false;
+    }
+    virtual void recover() {
     }
     virtual uint8_t discover() = 0;
     virtual bool start(uint8_t target) = 0;

@@ -3,6 +3,7 @@
 #define NBT_KOMBI_PIP_HPP
 #include "nbt/core/unique_fd.hpp"
 #include "nbt/kombi/native.hpp"
+#include "nbt/kombi/picture_end.hpp"
 #include "nbt/kombi/ric.hpp"
 
 namespace nbt {
@@ -41,10 +42,14 @@ private:
 };
 class Pip final : public Receiver {
 public:
-    Pip(Guard &state, Surface &surface, Endpoints endpoint, bool j29 = false)
-        : state_(state), surface_(surface), net_(endpoint), j29_(j29) {
+    Pip(Guard &state, Surface &surface, Endpoints endpoint, bool j29, const char *dir)
+        : state_(state), surface_(surface), net_(endpoint), j29_(j29), end_(dir, j29) {
     }
     bool ready() override;
+    bool pending() const override {
+        return !target_ && end_.target();
+    }
+    void recover() override;
     uint8_t discover() override;
     bool start(uint8_t target) override;
     bool service() override;
@@ -52,17 +57,20 @@ public:
     bool close(Finish reason) override;
 
 private:
+    bool owns(bool cleanup);
     bool check(uint64_t deadline);
+    bool resume(uint64_t deadline);
     bool change(bool stop, uint64_t deadline);
     Guard &state_;
     Surface &surface_;
     Network net_;
     const bool j29_;
-    uint64_t checked_ = 0;
+    PictureEnd end_;
+    uint64_t checked_ = 0, retry_ = 0;
     bool available_ = false;
     uint8_t target_ = 0;
     uint32_t handle_ = 0;
-    bool changed_ = false, shown_ = false, fault_ = false;
+    bool lost_ = false, shown_ = false, fault_ = false;
 };
 } // namespace kombi
 } // namespace nbt

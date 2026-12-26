@@ -3,6 +3,7 @@
 #include "nbt/gui/car_data_relay.hpp"
 #include "nbt/gui/hmi_hold.hpp"
 #include "nbt/kombi/gate.hpp"
+#include "nbt/kombi/navigation.hpp"
 #include "nbt/log.h"
 #include "nbt/manager_settings.h"
 #include "nbt/process/child_spawn.hpp"
@@ -29,30 +30,19 @@ void finish(int) {
     exiting = 1;
 }
 const char route[] = "navigation.guidanceStatus";
-} // namespace
-bool guidanceIdle(const char *dir) {
+int routeStatus(const char *dir) {
     char path[256], buf[NBT_CDS_LINE_MAX + 1], text[NBT_CDS_VALUE_MAX + 1];
     if (gui::carDataValuePath(dir, route, path, sizeof(path))) {
-        return false;
+        return -1;
     }
-    int n = gui::shmemReadLine(path, buf, sizeof(buf));
+    const int n = gui::shmemReadLine(path, buf, sizeof(buf));
     uint64_t seq = 0;
-    if (n <= 0 || nbt_cds_value_parse(buf, size_t(n), &seq, text)) {
-        return false;
-    }
-    // JSON whitespace outside the one allowed key and value.
-    char *end = text;
-    bool quoted = false;
-    for (char *p = text; *p; p++) {
-        if (*p == '"') {
-            quoted = !quoted;
-        }
-        if (quoted || *p != ' ') {
-            *end++ = *p;
-        }
-    }
-    *end = 0;
-    return !strcmp(text, "0") || !strcmp(text, "{\"guidanceStatus\":0}");
+    return n > 0 && !nbt_cds_value_parse(buf, size_t(n), &seq, text) ? kombi::navigationStatus(text)
+                                                                     : -1;
+}
+} // namespace
+bool guidanceIdle(const char *dir) {
+    return routeStatus(dir) == 0;
 }
 namespace {
 bool storage(const char *dir, nbt_fs *fs) {
@@ -205,7 +195,7 @@ int Hud::run(const char *dir) {
     const kombi::Endpoints local = {"160.48.199.120", "160.48.199.96", 30502, 30503, 30490};
     const bool j29 = !strcmp(profile, "j29");
     kombi::Screen surface(state);
-    kombi::Pip device(state, surface, local, j29);
+    kombi::Pip device(state, surface, local, j29, dir);
 #endif
     std::unique_ptr<Display> driver = profile[0] == '6' ? mostDisplay(profile) : ipDisplay(dir);
     bool videoProfile = !strncmp(profile, "6wb", 3);
@@ -233,6 +223,7 @@ int Hud::run(const char *dir) {
     Queue queue = Queue();
     int status = 0;
     Trace trace;
+    bool warming = false;
     for (;;) {
         uint64_t now = 0;
         if (nbt_monotonic_ms(&now)) {
@@ -256,7 +247,12 @@ int Hud::run(const char *dir) {
                 mask &= ~unsigned(NBT_HUD_STREAM);
             }
             selectFrame(dir, now, packet, mask, queue);
-            const bool idle = guidanceIdle(dir);
+            const int navigation = routeStatus(dir);
+            const bool idle = navigation == 0;
+            // Silence at startup is not a takeover. Keep any interrupted end until
+            // fresh data arrives, unless another writer or a live route takes over.
+            warming = profile[0] != '6' && packet.frame.kind != NBT_HUD_YIELD && navigation <= 0 &&
+                      now - start < 2000;
             if (now - start >= 2000) {
                 trace.state(idle, mask, packet.frame.kind);
             }
@@ -280,7 +276,7 @@ int Hud::run(const char *dir) {
             next = now + (packet.frame.kind == NBT_HUD_VIDEO ? 24 : 100);
         }
         const bool streaming = packet.frame.kind == NBT_HUD_VIDEO;
-        if (!driver->tick(packet, now, streaming ? video->pixels : nullptr)) {
+        if (!warming && !driver->tick(packet, now, streaming ? video->pixels : nullptr)) {
             status = 1;
             break;
         }

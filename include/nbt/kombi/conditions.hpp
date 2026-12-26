@@ -2,6 +2,7 @@
 #ifndef NBT_KOMBI_CONDITIONS_HPP
 #define NBT_KOMBI_CONDITIONS_HPP
 #include "nbt/gui/phone_wake.hpp"
+#include "nbt/kombi/navigation.hpp"
 #include <stdint.h>
 #include <string.h>
 
@@ -19,7 +20,14 @@ struct Conditions {
             if (strcmp(name, names[i])) {
                 continue;
             }
-            stamps[i] = gui::phoneCarValue(json, strchr(names[i], '.') + 1, values[i]) ? now : 0;
+            if (i == 3) {
+                const int status = navigationStatus(json);
+                stamps[i] = status >= 0 ? now : 0;
+                values[i] = status > 0;
+            } else {
+                stamps[i] =
+                    gui::phoneCarValue(json, strchr(names[i], '.') + 1, values[i]) ? now : 0;
+            }
             return true;
         }
         return false;

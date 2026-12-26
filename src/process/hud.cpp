@@ -3,6 +3,7 @@
 #include "nbt/app_host.h"
 #include "nbt/gui/car_data_relay.hpp"
 #include "nbt/gui/hmi_hold.hpp"
+#include "nbt/kombi/picture_end.hpp"
 #include "nbt/most_policy.h"
 #include "nbt/someip_policy.h"
 #include "nbt/storage/byte_lock.hpp"
@@ -80,6 +81,7 @@ void Hud::prepare(const char *dir, const char *app, const nbt_bridge_requirement
         return;
     }
     if (raw_) {
+        kombi::revokePicture(dir_);
         if (hud) {
             nbt_app_environment_remove(env, "NBT_HUD_FD=21");
         }
@@ -150,6 +152,7 @@ void Hud::poll(uint64_t now, bool active) {
     }
     if (raw_) {
         if (due) {
+            kombi::revokePicture(dir_);
             written_ = writeFrame(path_, nbt_hud_make(NBT_HUD_YIELD, now)) || written_;
         }
         return;

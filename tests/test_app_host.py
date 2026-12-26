@@ -3001,7 +3001,7 @@ event("exit")
         self.wait_for(lambda: features.read_bytes()[2:3] == b'\x00')
         drive(1500)
         time.sleep(1.3)  # let the record expire during the takeover
-        route.write_text('3 {"guidanceStatus":0}\n')
+        route.write_text('3 {"guidanceStatus": 0}\n')
         self.wait_for(lambda: features.read_bytes()[2:3] == b'\x07')
         self.assertEqual(len(cluster.messages), before)  # no clear and no stale replay
         drive(900)

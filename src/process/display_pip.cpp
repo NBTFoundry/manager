@@ -37,7 +37,7 @@ public:
         : guidance_(std::move(guidance)), guard_(guard), receiver_(receiver), j29_(j29) {
     }
     ~PipDisplay() override {
-        close(Finish::Yield);
+        close(Finish::Interrupted);
     }
     unsigned capabilities() const override {
         const bool ready = !retry_ && guard_.read() == Vehicle::Parked && receiver_.ready();
@@ -45,7 +45,7 @@ public:
                (ready ? NBT_HUD_MAP | NBT_HUD_GRAPHICS | NBT_HUD_STREAM : 0u);
     }
     bool settled() const override {
-        return !target_ && guidance_->settled();
+        return !target_ && !receiver_.pending() && guidance_->settled();
     }
     uint8_t target() const override {
         return target_;
@@ -55,9 +55,20 @@ public:
         if (now >= retry_) {
             retry_ = 0;
         }
+        // Never start typed guidance or another picture over an unconfirmed end.
+        if (receiver_.pending()) {
+            if (kind == NBT_HUD_YIELD) {
+                return receiver_.close(Finish::Yield);
+            }
+            receiver_.recover();
+            return true;
+        }
         if (kind != NBT_HUD_IMAGE && kind != NBT_HUD_DRAW && kind != NBT_HUD_VIDEO) {
             if (!close(kind == NBT_HUD_YIELD ? Finish::Yield : Finish::ClearOwnFrame)) {
                 return false;
+            }
+            if (receiver_.pending()) {
+                return true;
             }
             typed_ = kind != NBT_HUD_CLEAR && kind != NBT_HUD_YIELD;
             return guidance_->tick(packet, now);

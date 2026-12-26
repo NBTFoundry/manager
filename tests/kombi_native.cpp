@@ -9,6 +9,7 @@
 
 void screenTests();
 void sharedDisplayTests();
+void sessionTests();
 namespace {
 using namespace nbt::kombi;
 uint8_t surface[480 * 3200];
@@ -43,6 +44,32 @@ void permissions() {
     assert(Gate::parse("1000 parked\n", 12, 4001, 1) == Vehicle::Unknown);
     assert(Gate::parse("1000 leaving\n", 13, 1100, 1) == Vehicle::LeavingPark);
     assert(Gate::parse("1000 parked!", 12, 1100, 1) == Vehicle::Unknown);
+}
+void navigationFormats() {
+    Conditions conditions = {};
+    assert(conditions.update("driving.speedActual", "{\"speedActual\":0}", 1000));
+    assert(conditions.update("driving.gear", "{\"gear\":3}", 1000));
+    assert(conditions.update("sensors.PDCStatus", "{\"PDCStatus\":0}", 1000));
+    const auto check = [&](const char *json, const char *decision) {
+        uint64_t now = 1100;
+        assert(conditions.update("navigation.guidanceStatus", json, now));
+        assert(!strcmp(conditions.decision(now), decision));
+    };
+    check("0", "parked");
+    check(" { \"guidanceStatus\" : 0 } ", "parked");
+    check("1", "navigation");
+    check("{\"guidanceStatus\": 1}", "navigation");
+    check(nullptr, "unknown");
+    check("{\"guidanceStatus\": 0, \"guidanceStatus\": 1}", "unknown");
+    check("{\"guidanceStatus\":0}x", "unknown");
+    check("{\"guidance Status\":0}", "unknown");
+    check("00", "unknown");
+    check("0 1", "unknown");
+    check("-1", "unknown");
+    check("65536", "unknown");
+    check("0", "parked");
+    uint64_t expired = 4101;
+    assert(!strcmp(conditions.decision(expired), "unknown"));
 }
 void frames() {
     memset(canvas, 0xac, sizeof(canvas));
@@ -157,8 +184,10 @@ void protocol() {
 } // namespace
 int main() {
     permissions();
+    navigationFormats();
     frames();
     protocol();
     screenTests();
     sharedDisplayTests();
+    sessionTests();
 }

@@ -261,7 +261,7 @@ $(BUILD_DIR)/apple-mux-test: $(OBJ_DIR)/host/tests/test_apple_mux.o $(HOST_LIB)
 
 $(BUILD_DIR)/phone-test: $(OBJ_DIR)/host/tests/test_phone.o $(HOST_LIB)
 	$(HOST_LINK)
-$(BUILD_DIR)/kombi-test: $(OBJ_DIR)/host/tests/kombi_display.o $(OBJ_DIR)/host/tests/kombi_native.o $(OBJ_DIR)/host/tests/kombi_screen.o $(PIP_HOST_OBJ) $(HOST_LIB)
+$(BUILD_DIR)/kombi-test: $(OBJ_DIR)/host/tests/kombi_display.o $(OBJ_DIR)/host/tests/kombi_native.o $(OBJ_DIR)/host/tests/kombi_screen.o $(OBJ_DIR)/host/tests/kombi_session.o $(PIP_HOST_OBJ) $(HOST_LIB)
 	$(HOST_LINK) -pthread
 $(BUILD_DIR)/bridge-test: $(OBJ_DIR)/host/tests/test_bridge.o $(HOST_LIB)
 	$(HOST_LINK)
