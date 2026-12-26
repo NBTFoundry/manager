@@ -2949,6 +2949,18 @@ event("exit")
             slot.unlink()  # reverse: the application is held, its record goes
             self.wait_for(lambda: cluster.ended())
             self.assertIsNone(cluster.panel())
+            # State 7 still names the visible maneuver. The destination is
+            # withdrawn only after publishing the empty list.
+            end = cluster.messages[-len(cluster.END):]
+            self.assertEqual([m[1] for m in end], [9, 9, 9, 12, 4, 9])
+            self.assertEqual([m[4][22:26] for m in end[:3]],
+                             [struct.pack(">I", ref) for ref in (15 << 24, 0xffffffff, 0xffffffff)])
+            self.assertEqual(end[3][4][22:], bytes(20))
+            self.assertEqual(end[4][4], struct.pack(">I", 200))
+            self.assertEqual(end[5][4], cluster.messages[0][4])
+            self.assertEqual(end[5][4][22:], struct.pack(
+                ">QHIHHHHB7IH", 0, 0xb3, 6, 0xfeff, ord("0"), 0, 0x1ff, 0,
+                0, 0, 0, 0, 0, 0x6e8c, 0, 1))
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: not features.exists())
 

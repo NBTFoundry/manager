@@ -48,23 +48,6 @@ void shape(Transaction &t, unsigned buffer, unsigned item, const uint8_t *d, uns
         c.bytes[9 + 4 * i] = static_cast<uint8_t>(d[2 * y + 1] * height / 96);
     }
 }
-void raster(const nbt_hud_frame &frame, uint8_t *pixels) {
-    memset(pixels, 0, NBT_HUD_BYTES);
-    const uint8_t *p = reinterpret_cast<const uint8_t *>(frame.label);
-    for (unsigned i = 0; i < frame.detail; i++, p += 6) {
-        int dx = int(p[2]) - p[0], dy = int(p[3]) - p[1];
-        const int steps = abs(dx) > abs(dy) ? abs(dx) : abs(dy);
-        for (int j = 0; j <= (p[5] ? abs(dy) : steps); j++) {
-            for (int k = 0; k <= (p[5] ? abs(dx) : 0); k++) {
-                int x = p[0] + (p[5] ? (dx < 0 ? -k : k) : j * dx / (steps ? steps : 1));
-                int y = p[1] + (p[5] ? (dy < 0 ? -j : j) : j * dy / (steps ? steps : 1));
-                unsigned shift = 6u - 2u * (unsigned(x) % 4);
-                uint8_t &v = pixels[y * 40 + x / 4];
-                v = static_cast<uint8_t>((v & ~(3u << shift)) | (p[4] << shift));
-            }
-        }
-    }
-}
 struct Glyph {
     char symbol;
     uint8_t rows[7]; // five columns, the leftmost in bit 4
@@ -183,12 +166,10 @@ void Transaction::bitmap(const nbt_hud_packet &p, bool nbt, unsigned shown) {
         return;
     }
     uint8_t pixels[NBT_HUD_BYTES];
-    if (p.frame.kind == NBT_HUD_DRAW) {
-        raster(p.frame, pixels);
-    } else if (p.frame.kind == NBT_HUD_DRIVE) {
+    if (p.frame.kind == NBT_HUD_DRIVE) {
         instruments(p.frame, pixels);
     } else {
-        memcpy(pixels, p.pixels, sizeof(pixels));
+        hudPixels(p, pixels);
     }
     const unsigned fit = height * 160 / 96, left = (width - fit) / 2;
     const unsigned colors[] = {0xff000000, 0xffffffff, 0xffffee00, 0xff00baff};

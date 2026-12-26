@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
-#include "display_ip_body.hpp"
 #include "nbt/core/unique_fd.hpp"
 #include "nbt/gui/car_data_relay.hpp"
 #include "nbt/gui/hmi_hold.hpp"
 #include "nbt/log.h"
 #include "nbt/process/display.hpp"
+#include "nbt/process/guidance_body.hpp"
 #include "nbt/process/someip_service.hpp"
 #include <new>
 #include <poll.h>
@@ -15,6 +15,34 @@
 namespace nbt {
 namespace process {
 namespace {
+using Body = GuidanceBody;
+unsigned direction(unsigned turn) {
+    if (turn <= 2) {
+        return 1;
+    }
+    if (turn <= 6) {
+        return 2 + (turn % 2 == 0);
+    }
+    if (turn <= 8) {
+        return turn - 1;
+    }
+    if (turn <= 10) {
+        return turn - 5;
+    }
+    if (turn <= 12) {
+        return turn - 3;
+    }
+    if (turn == 21 || turn == 22) {
+        return turn + 7;
+    }
+    if (turn == 25 || turn == 26) {
+        return turn + 12;
+    }
+    if (turn == 27 || turn == 28) {
+        return turn + 5;
+    }
+    return turn == 39 ? 10 : 0;
+}
 class Guidance : public Display {
     const char *dir_;
     SomeipService service_;
@@ -45,17 +73,13 @@ class Guidance : public Display {
         return n > 0 && send(socket_.get(), record, size_t(n), 0) == n;
     }
     bool request(unsigned method, Body &body) {
-        if (!guidanceIdle(dir_)) {
+        if (!body.complete() || !guidanceIdle(dir_)) {
             return false;
-        }
-        if (body.size >= 17) {
-            body.bytes[12] = uint8_t(body.size - 17);
         }
         if (!++session_) {
             session_ = 1;
         }
-        Body message;
-        message.size = 0;
+        Body message(0);
         message.half(0xb006);
         message.half(method);
         message.word(body.size + 8);
@@ -106,62 +130,31 @@ class Guidance : public Display {
     }
     bool state(unsigned status) {
         Body b;
-        b.model(33, 2);
-        b.word(status == 2 || status == 7 ? 15u << 24 : UINT32_MAX);
-        b.word(UINT32_MAX);
-        b.byte(status);
-        b.word(0);
-        b.word(1u << 31);
-        b.word(0);
-        b.word(0);
-        b.word(0xffefffff);
-        b.word(UINT32_MAX);
-        b.word(UINT32_MAX);
+        b.state(status);
         return request(9, b);
     }
-    // The destination iDrive announces before a guidance and takes back after it: none, 0 away.
-    // Fields without a known meaning hold what the cluster accepts from iDrive.
     bool destination() {
         Body b;
-        b.model(17, 1);
-        b.word(0);
-        b.word(0);
-        b.half(0xb3);
-        b.string("0");
-        b.half(0x1ff);
-        b.byte(0);
-        for (int i = 0; i < 5; i++) {
-            b.word(0);
-        }
-        b.word(0x6e8c);
-        b.word(0);
-        b.half(1);
+        b.destination();
         return request(9, b);
     }
     // iDrive's whole end of a guidance. After states 5 and 0 alone clusters answered the next
     // guidance but showed nothing: RPM and gear gone for good after reversing (discussion #7).
     bool finish() {
-        return state(7) && state(5) && state(0) && commit(false) && destination();
+        for (unsigned i = 0; i < Body::EndCount; ++i) {
+            Body b;
+            const unsigned method = b.end(i);
+            if (!method || !request(method, b)) {
+                return false;
+            }
+        }
+        return true;
     }
     bool begin() {
         Body allocate;
         allocate.word(3u << 24);
         allocate.byte(3);
         return destination() && state(1) && destination() && request(2, allocate);
-    }
-    bool commit(bool visible) {
-        Body list, flush;
-        list.model(32, 1);
-        list.word(visible);
-        list.half(visible);
-        list.word(visible ? 4 : 0);
-        if (visible) {
-            list.word(15u << 24);
-        }
-        list.word(0);
-        list.word(0);
-        list.half(0);
-        return request(12, list) && request(4, flush);
     }
     bool update(const nbt_hud_frame &f) {
         const bool turn = f.kind == NBT_HUD_TURN;
@@ -180,37 +173,12 @@ class Guidance : public Display {
         ref.word(4);
         ref.word(3u << 24);
         ref.half(0);
-        dist.model(29, 4);
-        dist.byte(255);
-        double value = turn ? double(nbt_hud_number(f)) : 0;
-        uint64_t bits = 0;
-        memcpy(&bits, &value, sizeof(bits));
-        dist.word(unsigned(bits >> 32));
-        dist.word(unsigned(bits));
-        dist.word(5);
-        dist.half(0x2143);
-        dist.byte(100);
-        dist.byte(100);
-        dist.byte(100);
-        dist.string(metres);
-        dist.byte(3);
-        dist.word(0);
-        dist.word(0);
-        next.model(15, 1);
-        next.half(0);
-        next.word(UINT32_MAX);
-        next.byte(1);
-        next.word(UINT32_MAX);
-        next.byte(turn ? direction(f.detail) : 0);
-        next.word(39u << 24);
-        next.word(UINT32_MAX);
-        next.word(UINT32_MAX);
-        next.word(29u << 24);
-        next.word(0);
-        next.word(0);
-        next.word(0);
+        dist.distance(turn ? double(nbt_hud_number(f)) : 0, metres);
+        next.maneuver(turn ? direction(f.detail) : 0);
+        Body list, flush;
+        list.maneuvers(true);
         return request(3, road) && request(14, ref) && request(10, dist) && request(10, next) &&
-               commit(true) && state(2);
+               request(12, list) && request(4, flush) && state(2);
     }
 
 public:

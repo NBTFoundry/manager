@@ -18,6 +18,7 @@ public:
 std::unique_ptr<Display> mostDisplay(const char *profile);
 std::unique_ptr<Display> ipDisplay(const char *dir);
 bool guidanceIdle(const char *dir);
+void hudPixels(const nbt_hud_packet &packet, uint8_t (&pixels)[NBT_HUD_BYTES]);
 void displayText(const nbt_hud_frame &f, char (&line)[100]);
 } // namespace process
 } // namespace nbt
