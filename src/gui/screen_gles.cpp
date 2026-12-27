@@ -3,6 +3,7 @@
 
 #if NBT_WAL_DISPLAY
 
+#include "nbt/log.h"
 #include <dlfcn.h>
 #include <new>
 #include <stdio.h>
@@ -20,6 +21,7 @@ const unsigned kVertexShader = 0x8B31, kFragmentShader = 0x8B30, kNvPlatformBina
                kCompileStatus = 0x8B81, kLinkStatus = 0x8B82, kTexture2d = 0x0DE1, kRgba = 0x1908,
                kUnsignedByte = 0x1401, kFloat = 0x1406, kTriangleStrip = 0x0005,
                kColorBuffer = 0x4000;
+const unsigned kShaderBinaryFormats = 0x8DF8, kNumShaderBinaryFormats = 0x8DF9;
 
 const float kIdentity[] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
 // The firmware vertex shader flips texture Y. The frame's first row goes on top.
@@ -72,7 +74,46 @@ bool GlesMenu::load(const app::kd::Api &api, char *why, size_t size) {
     NBT_MENU_GL(Viewport)
     NBT_MENU_GL(DrawArrays)
 #undef NBT_MENU_GL
+    (void)resolve(gl_.GetIntegerv, api, "glGetIntegerv");
     return true;
+}
+
+// GL can keep several error flags. Consume them here so the next call gets
+// its own reading. Bound the drain if the driver keeps reporting an error.
+unsigned GlesMenu::takeErrors() const {
+    const unsigned first = gl_.GetError();
+    if (first) {
+        for (unsigned i = 0; i < 8 && gl_.GetError(); ++i) {
+        }
+    }
+    return first;
+}
+
+void GlesMenu::logShaderFormats() const {
+    const unsigned before = takeErrors();
+    nbt_logf("GLES shader diagnostic: format passed 0x%x, initial GL error 0x%x",
+             kNvPlatformBinary, before);
+    if (!gl_.GetIntegerv) {
+        nbt_logf("GLES shader diagnostic: glGetIntegerv unavailable");
+        return;
+    }
+    int count = 0;
+    gl_.GetIntegerv(kNumShaderBinaryFormats, &count);
+    const unsigned countError = takeErrors();
+    nbt_logf("GLES shader diagnostic: binary format count %d (GL error 0x%x)", count, countError);
+    int formats[32] = {};
+    if (countError || count <= 0 || count > static_cast<int>(sizeof(formats) / sizeof(formats[0]))) {
+        return;
+    }
+    gl_.GetIntegerv(kShaderBinaryFormats, formats);
+    const unsigned formatsError = takeErrors();
+    nbt_logf("GLES shader diagnostic: format list query GL error 0x%x", formatsError);
+    if (!formatsError) {
+        for (int i = 0; i < count; ++i) {
+            nbt_logf("GLES shader diagnostic: binary format %d = 0x%x", i,
+                     static_cast<unsigned>(formats[i]));
+        }
+    }
 }
 
 unsigned GlesMenu::shader(unsigned type, const char *path, char *why, size_t size) const {
@@ -94,15 +135,29 @@ unsigned GlesMenu::shader(unsigned type, const char *path, char *why, size_t siz
         snprintf(why, size, "could not read GLES shader: %s", path);
         return 0;
     }
+    const char *stage = type == kVertexShader ? "vertex" : "fragment";
+    const unsigned before = takeErrors();
     const unsigned id = gl_.CreateShader(type);
+    const unsigned createError = takeErrors();
+    nbt_logf("GLES shader diagnostic: %s glCreateShader id %u, GL error before 0x%x, after 0x%x",
+             stage, id, before, createError);
     int ready = 0;
-    if (id) {
-        gl_.ShaderBinary(1, &id, kNvPlatformBinary, binary.get(), static_cast<int>(bytes));
-        gl_.GetShaderiv(id, kCompileStatus, &ready);
+    if (!id || createError) {
+        snprintf(why, size, "GLES %s glCreateShader failed (GL error 0x%x)", stage, createError);
+        return 0;
     }
-    if (!ready) {
-        snprintf(why, size, "GLES driver refused the %s shader (GL error 0x%x)",
-                 type == kVertexShader ? "vertex" : "fragment", gl_.GetError());
+    nbt_logf("GLES shader diagnostic: %s glShaderBinary format 0x%x, %lu bytes", stage,
+             kNvPlatformBinary, static_cast<unsigned long>(bytes));
+    gl_.ShaderBinary(1, &id, kNvPlatformBinary, binary.get(), static_cast<int>(bytes));
+    const unsigned loadError = takeErrors();
+    nbt_logf("GLES shader diagnostic: %s glShaderBinary GL error 0x%x", stage, loadError);
+    gl_.GetShaderiv(id, kCompileStatus, &ready);
+    const unsigned statusError = takeErrors();
+    nbt_logf("GLES shader diagnostic: %s glGetShaderiv status %d, GL error 0x%x", stage,
+             ready, statusError);
+    if (loadError || statusError || !ready) {
+        snprintf(why, size, "GLES %s shader status %d (load error 0x%x, status error 0x%x)",
+                 stage, ready, loadError, statusError);
         return 0;
     }
     return id;
@@ -152,6 +207,7 @@ bool GlesMenu::open(const app::kd::Api &api, char *why, size_t size) {
     if (!load(api, why, size)) {
         return false;
     }
+    logShaderFormats();
     const unsigned vertex = shader(kVertexShader, kVertex, why, size);
     const unsigned fragment = vertex ? shader(kFragmentShader, kFragment, why, size) : 0;
     if (!fragment) {

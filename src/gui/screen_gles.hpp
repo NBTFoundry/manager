@@ -25,6 +25,7 @@ public:
 private:
     struct Gl {
         unsigned (*GetError)();
+        void (*GetIntegerv)(unsigned, int *);
         unsigned (*CreateShader)(unsigned);
         void (*ShaderBinary)(int, const unsigned *, unsigned, const void *, int);
         void (*GetShaderiv)(unsigned, unsigned, int *);
@@ -50,6 +51,8 @@ private:
     } gl_;
 
     bool load(const app::kd::Api &api, char *why, size_t size);
+    unsigned takeErrors() const;
+    void logShaderFormats() const;
     unsigned shader(unsigned type, const char *path, char *why, size_t size) const;
     bool configure(unsigned program, char *why, size_t size);
     bool checked(const char *step, char *why, size_t size) const;
