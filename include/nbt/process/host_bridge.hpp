@@ -96,6 +96,9 @@ public:
     void allowCapture(bool panel) {
         capture_.allow(panel);
     }
+    int hudInput() const {
+        return hud_.input();
+    }
     int hudFd() const {
         return hud_.child();
     }

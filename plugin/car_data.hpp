@@ -4,6 +4,7 @@
 #include "framework.hpp"
 #include "nbt/bridge_hold.h"
 #include "nbt/cds_policy.h"
+#include "nbt/kombi/conditions.hpp"
 #include <stdint.h>
 namespace nbt {
 namespace plugin {
@@ -36,7 +37,9 @@ private:
     Slot slots_[kSlots];
     bmw::PluginApp *app_;
     uint64_t nextScan_;
-    bool full_;
+    bool full_, video_;
+    kombi::Conditions conditions_;
+    void videoSample(const char *name, const bmw::BasicString<unsigned short> &value);
 };
 } // namespace plugin
 } // namespace nbt
