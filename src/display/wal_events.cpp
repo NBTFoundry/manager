@@ -62,7 +62,7 @@ int level(const char *line, unsigned watched) {
     if (!video(value) && value != kHmi && !(watched && value == watched)) {
         return 0;
     }
-    if (video(value) && !strcmp(key, "visibility changed ")) {
+    if (video(value) && key && !strcmp(key, "visibility changed ")) {
         const char *to = strstr(end, "=> ");
         return !to || strtol(to + 3, NULL, 10) != 0 ? 2 : 1;
     }

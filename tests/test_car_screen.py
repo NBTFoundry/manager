@@ -220,6 +220,19 @@ class CarScreenTests(unittest.TestCase):
         process.terminate()
         self.assertEqual(process.wait(timeout=10), 0)
 
+    def test_destroyed_video_window_refreshes_the_open_menu(self):
+        process = self.start()
+        self.wait_for(lambda: "4752 visible 1" in self.lines(self.wal))
+        self.table.write_text(table_text([(0x100, 5, True), (0x41c, 2, False), (0x41d, 3, False)]))
+        with self.slog.open("ab") as out:
+            out.write(slog_event("[wal::WalServer] Window 1024 == 0x400 destroyed.", 4))
+
+        self.wait_for(lambda: self.lines(self.wal).count("info") == 2 or process.poll() is not None)
+        self.assertIsNone(process.poll(), "the video-window notice stopped the GUI")
+        self.assertNotIn("4752 visible 0", self.lines(self.wal))
+        process.terminate()
+        self.assertEqual(process.wait(timeout=10), 0)
+
     def test_a_record_cut_short_hides_first(self):
         process = self.start()
         self.wait_for(lambda: "4752 visible 1" in self.lines(self.wal))
