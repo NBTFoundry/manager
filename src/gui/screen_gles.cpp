@@ -3,6 +3,8 @@
 
 #if NBT_WAL_DISPLAY
 
+#include "nbt/log.h"
+
 #include <dlfcn.h>
 #include <new>
 #include <stdio.h>
@@ -16,6 +18,7 @@ namespace {
 const char kVertex[] = "/opt/hmi/data/ro/common/shader/ContentShader_vertex.shd";
 const char kFragment[] = "/opt/hmi/data/ro/common/shader/ContentShader_fragment.shd";
 
+const unsigned kShaderCompiler = 0x8DFA;
 const unsigned kVertexShader = 0x8B31, kFragmentShader = 0x8B30, kNvPlatformBinary = 0x890B,
                kCompileStatus = 0x8B81, kLinkStatus = 0x8B82, kTexture2d = 0x0DE1, kRgba = 0x1908,
                kUnsignedByte = 0x1401, kFloat = 0x1406, kTriangleStrip = 0x0005,
@@ -49,9 +52,9 @@ bool GlesMenu::load(const app::kd::Api &api, char *why, size_t size) {
         return false;                                                                              \
     }
     NBT_MENU_GL(GetError)
+    NBT_MENU_GL(GetIntegerv)
     NBT_MENU_GL(CreateShader)
     NBT_MENU_GL(ShaderBinary)
-    NBT_MENU_GL(GetShaderiv)
     NBT_MENU_GL(CreateProgram)
     NBT_MENU_GL(AttachShader)
     NBT_MENU_GL(LinkProgram)
@@ -71,6 +74,26 @@ bool GlesMenu::load(const app::kd::Api &api, char *why, size_t size) {
     NBT_MENU_GL(VertexAttribPointer)
     NBT_MENU_GL(Viewport)
     NBT_MENU_GL(DrawArrays)
+    if (!checked("entering GLES menu setup", why, size)) {
+        return false;
+    }
+    int compiler = -1;
+    gl_.GetIntegerv(kShaderCompiler, &compiler);
+    if (!checked("querying GL_SHADER_COMPILER", why, size)) {
+        return false;
+    }
+    nbt_logf("GLES shader diagnostic: GL_SHADER_COMPILER %d", compiler);
+    // ES 2.0 section 6.1.8: asking for COMPILE_STATUS without a compiler
+    // generates INVALID_OPERATION, even after a successful binary load.
+    gl_.GetShaderiv = NULL;
+    if (compiler == 1) {
+        NBT_MENU_GL(GetShaderiv)
+    } else if (compiler != 0) {
+        snprintf(why, size, "unexpected GL_SHADER_COMPILER %d", compiler);
+        return false;
+    }
+    // Optional diagnostic. Its absence must not prevent drawing the menu.
+    (void)resolve(gl_.GetProgramInfoLog, api, "glGetProgramInfoLog");
 #undef NBT_MENU_GL
     return true;
 }
@@ -94,16 +117,29 @@ unsigned GlesMenu::shader(unsigned type, const char *path, char *why, size_t siz
         snprintf(why, size, "could not read GLES shader: %s", path);
         return 0;
     }
+    const char *stage = type == kVertexShader ? "vertex" : "fragment";
     const unsigned id = gl_.CreateShader(type);
-    int ready = 0;
-    if (id) {
-        gl_.ShaderBinary(1, &id, kNvPlatformBinary, binary.get(), static_cast<int>(bytes));
-        gl_.GetShaderiv(id, kCompileStatus, &ready);
-    }
-    if (!ready) {
-        snprintf(why, size, "GLES driver refused the %s shader (GL error 0x%x)",
-                 type == kVertexShader ? "vertex" : "fragment", gl_.GetError());
+    unsigned error = gl_.GetError();
+    if (!id || error) {
+        snprintf(why, size, "GLES %s glCreateShader id %u (GL error 0x%x)", stage, id, error);
         return 0;
+    }
+    gl_.ShaderBinary(1, &id, kNvPlatformBinary, binary.get(), static_cast<int>(bytes));
+    error = gl_.GetError();
+    nbt_logf("GLES shader diagnostic: %s glShaderBinary format 0x%x, %lu bytes, GL error 0x%x",
+             stage, kNvPlatformBinary, static_cast<unsigned long>(bytes), error);
+    if (error) {
+        snprintf(why, size, "GLES %s glShaderBinary (GL error 0x%x)", stage, error);
+        return 0;
+    }
+    if (gl_.GetShaderiv) {
+        int ready = 0;
+        gl_.GetShaderiv(id, kCompileStatus, &ready);
+        error = gl_.GetError();
+        if (error || ready != 1) {
+            snprintf(why, size, "GLES %s compile status %d (GL error 0x%x)", stage, ready, error);
+            return 0;
+        }
     }
     return id;
 }
@@ -158,15 +194,41 @@ bool GlesMenu::open(const app::kd::Api &api, char *why, size_t size) {
         return false;
     }
     const unsigned program = gl_.CreateProgram();
-    int linked = 0;
-    if (program) {
-        gl_.AttachShader(program, vertex);
-        gl_.AttachShader(program, fragment);
-        gl_.LinkProgram(program);
-        gl_.GetProgramiv(program, kLinkStatus, &linked);
+    if (!checked("creating the GLES menu program", why, size)) {
+        return false;
     }
-    if (!linked) {
-        snprintf(why, size, "could not link the GLES menu program (GL error 0x%x)", gl_.GetError());
+    if (!program) {
+        snprintf(why, size, "no GLES menu program");
+        return false;
+    }
+    gl_.AttachShader(program, vertex);
+    if (!checked("attaching the GLES vertex shader", why, size)) {
+        return false;
+    }
+    gl_.AttachShader(program, fragment);
+    if (!checked("attaching the GLES fragment shader", why, size)) {
+        return false;
+    }
+    gl_.LinkProgram(program);
+    if (!checked("linking the GLES menu program", why, size)) {
+        return false;
+    }
+    int linked = 0;
+    gl_.GetProgramiv(program, kLinkStatus, &linked);
+    if (!checked("querying GL_LINK_STATUS", why, size)) {
+        return false;
+    }
+    nbt_logf("GLES shader diagnostic: GL_LINK_STATUS %d", linked);
+    if (linked != 1) {
+        if (gl_.GetProgramInfoLog) {
+            char log[128] = {};
+            gl_.GetProgramInfoLog(program, sizeof(log), NULL, log);
+            log[sizeof(log) - 1] = 0;
+            if (!gl_.GetError() && log[0]) {
+                nbt_logf("GLES shader diagnostic: link log %s", log);
+            }
+        }
+        snprintf(why, size, "could not link the GLES menu program (GL_LINK_STATUS %d)", linked);
         return false;
     }
     return configure(program, why, size);
