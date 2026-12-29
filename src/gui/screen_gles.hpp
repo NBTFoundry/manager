@@ -25,6 +25,7 @@ public:
 private:
     struct Gl {
         unsigned (*GetError)();
+        void (*GetIntegerv)(unsigned, int *);
         unsigned (*CreateShader)(unsigned);
         void (*ShaderBinary)(int, const unsigned *, unsigned, const void *, int);
         void (*GetShaderiv)(unsigned, unsigned, int *);
@@ -32,6 +33,7 @@ private:
         void (*AttachShader)(unsigned, unsigned);
         void (*LinkProgram)(unsigned);
         void (*GetProgramiv)(unsigned, unsigned, int *);
+        void (*GetProgramInfoLog)(unsigned, int, int *, char *);
         void (*UseProgram)(unsigned);
         int (*GetAttribLocation)(unsigned, const char *);
         int (*GetUniformLocation)(unsigned, const char *);
