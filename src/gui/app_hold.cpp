@@ -28,6 +28,15 @@ void AppHold::focus(HoldState state, bool focused, uint64_t now) {
     hold_.focus(state, focused, now);
 }
 
+bool AppHold::stalled(uint64_t now) {
+    if (!overIdrive()) {
+        return false;
+    }
+    hold_.reset();
+    (void)hold_.entry(now, true); // its next try is the first iDrive gets
+    return true;
+}
+
 unsigned AppHold::stepAside(char answerApp[NBT_HOLD_APP_MAX + 1], AppAnswer &answer) {
     memcpy(answerApp, app_, sizeof(app_));
     answer = AnswerAside;

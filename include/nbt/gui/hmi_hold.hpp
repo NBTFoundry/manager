@@ -162,6 +162,16 @@ public:
     bool overIdrive() const {
         return active_ && over_.on;
     }
+    /* The same after the last try: iDrive is asked for nothing any more. Only then
+     * may it be sent off its welcome screen: its menu, coming up in the middle of a
+     * slow handover, takes the screen back (simulator, 30 Dec 2026). */
+    bool refused() const {
+        return overIdrive() && hold_.unanswered;
+    }
+    /* iDrive has not returned from a focus event (plugin/focus_events.hpp). An
+     * application over its screen needs nothing from it: it keeps its input, and
+     * iDrive is asked anew. False: held by iDrive or not at all, the hold is lost. */
+    bool stalled(uint64_t nowMs);
     bool seeking() const {
         return active_ && hold_.seeking();
     }

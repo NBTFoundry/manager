@@ -737,6 +737,34 @@ static void test_application_input_with_its_picture(void) {
     now += nbt::gui::kHoldPollMs;
     CHECK(a.poll(now, &aa, false, who, answer, &screen) == POLL && answer == nbt::gui::AnswerHeld &&
           a.active() && !a.overIdrive());
+    /* iDrive off its welcome screen (a MENU press) only once it is asked no more:
+     * its menu took the screen back from a handover under way. */
+    a.reset();
+    aa.sequence += 1;
+    unsigned refusedMs = 0, lastTryMs = 0;
+    for (unsigned ms = 0; ms < 6000; ms += nbt::gui::kHoldPollMs) {
+        if (a.poll(now, &aa, false, who, answer, &screen) & nbt::gui::HoldReopen) {
+            lastTryMs = ms;
+        }
+        refusedMs = a.refused() && !refusedMs ? ms : refusedMs;
+        now += nbt::gui::kHoldPollMs;
+    }
+    CHECK(lastTryMs && refusedMs >= lastTryMs + 1000 && a.refused());
+    /* iDrive hangs in a focus event: the application over its screen keeps its
+     * input (no `aside`, no second `held`), iDrive is asked anew and may answer. */
+    CHECK(a.stalled(now) && a.active() && a.overIdrive() && !a.refused());
+    tries = 0;
+    for (unsigned ms = 0; ms < 2000; ms += nbt::gui::kHoldPollMs) {
+        now += nbt::gui::kHoldPollMs;
+        tries += a.poll(now, &aa, false, who, answer, &screen) & nbt::gui::HoldReopen ? 1u : 0u;
+        CHECK(answer == nbt::gui::AnswerNone && a.overIdrive());
+    }
+    CHECK(tries >= 1);
+    a.focus(nbt::gui::HoldParent, 1, now);
+    now += nbt::gui::kHoldPollMs;
+    CHECK(a.poll(now, &aa, false, who, answer, &screen) == (FOCUS | POLL) && !a.overIdrive());
+    /* Held by iDrive itself, a hang loses the hold, as before. */
+    CHECK(!a.stalled(now));
     /* The driver's MENU, or a call, while iDrive is still being asked: aside. */
     for (int call = 0; call < 2; ++call) {
         a.reset();

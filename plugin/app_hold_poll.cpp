@@ -33,7 +33,7 @@ unsigned pollAppHold(gui::AppHold &hold, bool manager, uint64_t now, bool &open,
     const bool fresh = gui::appHoldRelayRead(gui::kAppHoldRelayPath, now, request);
     char name[NBT_HOLD_APP_MAX + 1];
     gui::AppAnswer answer = gui::AnswerNone;
-    const bool was = hold.active(), wasOver = hold.overIdrive();
+    const bool was = hold.active(), wasOver = hold.overIdrive(), wasRefused = hold.refused();
     const unsigned actions =
         hold.poll(now, fresh ? &request : NULL, manager, name, answer, &screen);
     const bool over = hold.overIdrive();
@@ -41,10 +41,13 @@ unsigned pollAppHold(gui::AppHold &hold, bool manager, uint64_t now, bool &open,
         nbt_logf("application hold %s: no answer from iDrive yet; shown over its screen %d, with "
                  "touch and controller",
                  hold.app(), screen.context);
-        leaveWelcome(screen.context);
     } else if (wasOver && !over) {
         nbt_logf("application hold %s: no longer over iDrive's screen (screen %d%s)", hold.app(),
                  screen.context, screen.safe ? "" : ", the car needs it");
+    }
+    if (hold.refused() && !wasRefused) {
+        nbt_logf("application hold %s: iDrive answered none of its focus events", hold.app());
+        leaveWelcome(screen.context);
     }
     keepKnob(over);
     if (answer != gui::AnswerNone) {
@@ -82,6 +85,10 @@ bool holdsStuck(gui::HmiHold &hold, gui::AppHold &appHold) {
     stuckHandled = true;
     nbt_logf("iDrive does not answer; hold dropped, manager aside");
     hold.reset();
+    if (appHold.stalled(nowMs())) {
+        nbt_logf("application hold %s: stays over iDrive's screen", appHold.app());
+        return true;
+    }
     if (appHold.active()) {
         answerApp(appHold.app(), gui::AnswerAside);
     }
