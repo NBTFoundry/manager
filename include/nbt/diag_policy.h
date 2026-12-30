@@ -19,6 +19,9 @@
  *   clear        0x14 clear fault codes, parked only
  *   control      0x2E write data, 0x2F input/output control,
  *                0x31 01/02/03 routines, parked only (1.9)
+ *   mhd-control  exactly MHD+'s live controls (1.27): 0x2F 01 00-03 map slot
+ *                and 0x2F 03 00/01 Max Cooling, parked only, whatever `drive`
+ *                says; 0x2F 02 00-02 exhaust flap, while driving too
  *   drive        clear and control also while the car moves (with one of
  *                them, 1.9)
  * clear and control allow 0x10 01/03 (default and extended session). Every
@@ -35,9 +38,12 @@
 #define NBT_DIAG_CODES 2u
 #define NBT_DIAG_CLEAR 4u
 #define NBT_DIAG_CONTROL 8u
-#define NBT_DIAG_DRIVE 16u       /* a rule's modifier, never a request's class */
-#define NBT_DIAG_SESSION 32u     /* a request's class only: allowed with clear or control */
-#define NBT_DIAG_MHD_MONITOR 64u /* the one request 2C 88 01 (bridge 1.24) */
+#define NBT_DIAG_DRIVE 16u        /* a rule's modifier, never a request's class */
+#define NBT_DIAG_SESSION 32u      /* a request's class only: allowed with clear or control */
+#define NBT_DIAG_MHD_MONITOR 64u  /* the one request 2C 88 01 (bridge 1.24) */
+#define NBT_DIAG_MHD_CONTROL 128u /* MHD+'s nine live controls (bridge 1.27) */
+/* The classes that change something in the car. */
+#define NBT_DIAG_CHANGES (NBT_DIAG_CLEAR | NBT_DIAG_CONTROL | NBT_DIAG_MHD_CONTROL)
 
 #ifdef __cplusplus
 extern "C" {

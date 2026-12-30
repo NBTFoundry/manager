@@ -34,3 +34,9 @@ v0.59.1 tests/test_manager_stage.py::ManagerStageTests.test_healthy_candidate_co
 v0.59.1 tests/test_manager_stage.py::ManagerStageTests.test_killed_supervisor_rolls_back_on_next_launch: it killed the launcher after a second one had waited 5 s, when the check of 5 s (same decision) is over; the same steps now kill it within the check
 v0.59.3 tests/test_manager_gui.py::ManagerGuiTests.test_worker_death_ends_the_gui_without_a_respawn: the crash report's stage names the request that failed and why (LIST.ended) where it said run.worker for every cause
 v0.59.3 tests/test_manager_stage.py::ManagerStageTests.test_launcher_owns_the_worker_and_restarts_both_after_its_death: the same: the stage of a menu whose worker ended names the request, LIST.ended, not run.worker
+v0.59.4 tests/test_app_host.py::AppHostTests.test_show_reaches_the_same_child_after_worker_restart: the manager offers bridge 1.27 (diag class mhd-control), not 1.26; nothing else in it changed
+v0.59.4 tests/test_release.py::ReleaseTests.test_signed_bridge_provider_metadata: the manager offers bridge 1.27 (diag class mhd-control), not 1.26; nothing else in it changed
+v0.59.4 tests/test_transaction.py::TransactionTests.test_bridge_grants_and_records_follow_transaction_recovery: the manager offers bridge 1.27 (diag class mhd-control), not 1.26; nothing else in it changed
+v0.59.4 tests/test_bridge.cpp::main: the manager offers bridge 1.27 (diag class mhd-control), not 1.26; nothing else in it changed
+v0.59.4 tests/test_bridge.cpp::cds_net_declarations: the manager offers bridge 1.27 (diag class mhd-control), not 1.26; nothing else in it changed
+v0.59.4 tests/test_transaction.py::TransactionTests.test_bridge_dependency_rejection_precedes_executable_changes: the bridge too new for the manager is 1.28 now, 1.27 came (diag class mhd-control); nothing else in it changed

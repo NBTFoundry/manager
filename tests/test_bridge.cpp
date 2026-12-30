@@ -374,7 +374,7 @@ static void cds_net_declarations(void) {
     assert(strstr(text, "new_bridge-cds=driving.gear,sensors.PDCStatus\n"
                         "new_bridge-net=tcp:5277@uap0+wfd0\n"));
     nbt_bridge_current(&provider);
-    assert(provider.versions[0].minor == 26);
+    assert(provider.versions[0].minor == 27);
     assert(!nbt_bridge_check(&need, &provider, NULL, &grant, error, sizeof(error)) &&
            !strcmp(grant.caps, "status,hold,car-data,net"));
     memset(&old, 0, sizeof(old));
@@ -458,6 +458,51 @@ static void diag_mhd_monitor(void) {
                    "bridge-diag=12:read,13:read+mhd-monitor\n";
     p = mixed;
     assert(nbt_bridge_requirement_parse(&p, "", &need)); /* any rule with it */
+}
+
+/* mhd-control (bridge 1.27): MHD+'s nine live controls and nothing else; the map
+ * and Max Cooling never while driving, the exhaust flap always. */
+static void diag_mhd_control(void) {
+    nbt_diag_policy policy;
+    const char *bad[] = {"12:mhd-control+read", "12:drive+mhd-control", "12:mhd-control+control",
+                         "12:mhd-control+drive", "12:mhd-control+mhd-control"};
+    for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+        assert(nbt_diag_policy_parse(bad[i], NULL));
+    }
+    assert(!nbt_diag_policy_parse("12:read+control+mhd-control+drive,13:control+drive", &policy) &&
+           policy.rules[0].classes ==
+               (NBT_DIAG_READ | NBT_DIAG_CONTROL | NBT_DIAG_MHD_CONTROL | NBT_DIAG_DRIVE));
+    nbt_diag_policy alone;
+    assert(!nbt_diag_policy_parse("12:mhd-control", &alone));
+    unsigned allowed = 0;
+    for (unsigned id = 0; id < 256; ++id) {
+        for (unsigned value = 0; value < 256; ++value) {
+            const uint8_t uds[] = {0x2f, static_cast<uint8_t>(id), static_cast<uint8_t>(value), 0};
+            const unsigned kind = nbt_diag_request_class(uds, 3);
+            const unsigned expected = id == 0x02 ? NBT_DIAG_MHD_CONTROL | NBT_DIAG_DRIVE
+                                                 : static_cast<unsigned>(NBT_DIAG_MHD_CONTROL);
+            assert(kind == 0 || kind == NBT_DIAG_MHD_CONTROL);
+            allowed += kind != 0;
+            // The rule's `drive` never lifts the standstill of the map and Max Cooling.
+            assert(nbt_diag_policy_allows(&policy, 0x12, uds, 3) == (kind ? expected : 0));
+            assert(nbt_diag_policy_allows(&alone, 0x12, uds, 3) == (kind ? expected : 0));
+            assert(!nbt_diag_policy_allows(&policy, 0x13, uds, 3)); // control does not cover it
+            assert(nbt_diag_request_class(uds, 4) == NBT_DIAG_CONTROL);
+            assert(!nbt_diag_policy_allows(&alone, 0x12, uds, 4)); // nor it a control
+        }
+    }
+    assert(allowed == 9);
+    const uint8_t session[] = {0x10, 0x03};
+    assert(!nbt_diag_policy_allows(&alone, 0x12, session, sizeof(session)));
+    nbt_bridge_requirement need;
+    char *p;
+    char old[] = "bridge=1.26\nbridge-uses=\nbridge-optional=diag\nbridge-diag=12:mhd-control\n";
+    p = old;
+    assert(nbt_bridge_requirement_parse(&p, "", &need)); /* came with 1.27 */
+    char good[] = "bridge=1.27\nbridge-uses=\nbridge-optional=diag\nbridge-diag=12:mhd-control\n";
+    p = good;
+    assert(!nbt_bridge_requirement_parse(&p, "", &need) &&
+           nbt_permissions(&need) == (NBT_PERM_CONTROL | NBT_PERM_DRIVE));
 }
 
 /* Diagnostics (bridge 1.8): the policy, the request classes and the wire. */
@@ -2055,6 +2100,7 @@ int main(void) {
     accessory_declarations_and_wire();
     panel_declarations();
     diag_policy_and_wire();
+    diag_mhd_control();
     diag_standstill();
     service_declarations();
     gateway_file();
@@ -2085,7 +2131,7 @@ int main(void) {
     assert(!nbt_bridge_caps_valid(text));
     nbt_bridge_current(&provider);
     assert(provider.count == 1 && provider.versions[0].major == 1 &&
-           provider.versions[0].minor == 26 &&
+           provider.versions[0].minor == 27 &&
            provider.versions[0].oldest == NBT_BRIDGE_OLDEST_MINOR &&
            !strcmp(provider.versions[0].caps, "show,status,live-settings,most,gamepad,controller,"
                                               "files,hold,car-data,net,runner,diag,service,"

@@ -18,12 +18,14 @@ hex digits in ascending order, classes in this order.
 | `mhd-monitor` (1.24) | exactly `2C 88 01`: MHD's monitor block (`6C 88` and its data; a unit without MHD answers `7F 2C`) | |
 | `clear` | `14` clear fault codes | the car standing still |
 | `control` (1.9) | `2E` write data, `2F` input/output control, `31 01/02/03` routines | the car standing still |
+| `mhd-control` (1.27) | exactly MHD+'s live controls: `2F 01 00`-`03` map slot 1 to 4, `2F 03 00`/`01` Max Cooling off/on; `2F 02 00`-`02` exhaust flap OEM/open/closed (answers `6F` and the two bytes) | the car standing still for the map and Max Cooling, with `drive` too; the flap at any speed |
 | `drive` (1.9) | lifts "standing still" from `clear` and `control` of the rule | with one of them |
 
 `clear` and `control` allow `10 01/03` (default and extended session), standing
 still too unless `drive`. Every other request is refused on the head unit:
 security access (`27`), resets (`11`), programming and transfers; `read`
-never covers `2C 88 01`, nor `mhd-monitor` anything else. Examples:
+never covers `2C 88 01`, nor `mhd-monitor` anything else; `control` never covers `mhd-control`'s
+requests, nor the other way round. Examples:
 `12:read+codes+clear` (the engine), `12:read+mhd-monitor` (the engine's data
 and an MHD tune's monitor block). The install review lists what a policy
 allows as permissions ([permissions.md](permissions.md)).
@@ -64,7 +66,7 @@ the SDK): one request, one reply, in order. Applications with `runner` declare b
 - A lease: `state/manager/diag.lock` and the loopback lock `127.0.0.1:42861`
   other testers on the head unit hold, held while requests come, released
   150 ms after the last one, or after 1 s when another tester waits.
-- A policy with `clear` or `control` adds `driving.speedActual` to the car
+- A policy with `clear`, `control` or `mhd-control` adds `driving.speedActual` to the car
   data the host asks for and reads it four times a second
   (`include/nbt/diag/standstill.hpp`). Standing still: a 0 the plugin wrote
   (a new sequence) at most 3 s ago, and no other speed read since; a line

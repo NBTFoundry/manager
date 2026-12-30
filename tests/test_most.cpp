@@ -677,6 +677,15 @@ static void tunnel(void) {
     assert(tunnelReply(monitorRefused, sizeof(monitorRefused), 0x12, monitor, 3, &answer, &size,
                        &code) == TunnelAnswer &&
            size == 3 && answer[2] == 0x12);
+    // MHD+'s live controls (mhd-control, bridge 1.27): 6F and the two bytes asked.
+    const uint8_t flap[3] = {0x2F, 0x02, 0x01}, map[3] = {0x2F, 0x01, 0x01};
+    const uint8_t flapOk[] = {0xF0, 0x63, 0x71, 0x01, 0x0F, 0x0B,
+                              0x12, 0x00, 0x03, 0x6F, 0x02, 0x01};
+    assert(tunnelReply(flapOk, sizeof(flapOk), 0x12, flap, 3, &answer, &size, &code) ==
+               TunnelAnswer &&
+           size == 3 && answer[1] == 0x02);
+    assert(tunnelReply(flapOk, sizeof(flapOk), 0x12, map, 3, &answer, &size, &code) ==
+           TunnelUnrelated); // the flap's answer is no answer to a map change
     const uint8_t define[2] = {0x2C, 0x01};
     assert(tunnelReply(monitorOk, sizeof(monitorOk), 0x12, define, 2, &answer, &size, &code) ==
            TunnelUnrelated); // 6C 88 is no answer to 2C 01

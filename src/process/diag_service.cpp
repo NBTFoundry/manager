@@ -80,8 +80,7 @@ bool DiagService::start(nbt_fs *fs, const char *app, const nbt_diag_policy &poli
     policy_ = policy;
     watchSpeed_ = false;
     for (unsigned i = 0; i < policy.count; ++i) {
-        watchSpeed_ =
-            watchSpeed_ || (policy.rules[i].classes & (NBT_DIAG_CLEAR | NBT_DIAG_CONTROL));
+        watchSpeed_ = watchSpeed_ || (policy.rules[i].classes & NBT_DIAG_CHANGES);
     }
     fd_ = fd;
     (void)fcntl(fd_, F_SETFD, FD_CLOEXEC);
@@ -255,7 +254,7 @@ void DiagService::answer(const uint8_t *data, size_t size, uint64_t now) {
         return;
     }
     // What changes the car waits for it to stand still, unless allowed while moving.
-    const bool changes = (kind & (NBT_DIAG_CLEAR | NBT_DIAG_CONTROL | NBT_DIAG_SESSION)) != 0;
+    const bool changes = (kind & (NBT_DIAG_CHANGES | NBT_DIAG_SESSION)) != 0;
     if (changes && !(kind & NBT_DIAG_DRIVE) && !parked(now)) {
         reply(request.ecu, request.id, NBT_DIAG_NOT_PARKED, NBT_DIAG_VIA_NONE, NULL, 0);
         return;

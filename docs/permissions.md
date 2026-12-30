@@ -21,10 +21,10 @@ any permission: the driver decides.
 | microphone | `mic` | Uses |
 | MOST bus | `most` `rx`; `dsi` (what iDrive's services tell); `tap` (copies of traffic on the car's Ethernet) | Uses |
 | clear fault codes | `diag` `clear` | Can |
-| control the car | `diag` `control`: writes, input/output control, routines | Can |
+| control the car | `diag` `control`: writes, input/output control, routines; `mhd-control`: MHD+'s map, exhaust flap and Max Cooling | Can |
 | send car commands | `hud` (shared cluster display), `most` `tx`; `someip` (requests to control units on the car's Ethernet); `dsi` (requests to iDrive's services) | Can |
 | send any car command | `most` `tx:*.*.*`, or a reserved function | Can |
-| (when parked) / (even while driving) | `diag` without / with `drive` | after Can |
+| (when parked) / (even while driving) | `diag` without / with `drive` or `mhd-control` (its exhaust flap) | after Can |
 
 The screen, controller, gamepads, status line, settings and runner are not
 listed: every application with a screen uses them.

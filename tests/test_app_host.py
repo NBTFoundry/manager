@@ -762,7 +762,7 @@ while not stopping:
         self.wait_for(lambda: show_holder(self.host_lock))
         host, application = lock_holder(self.host_lock), lock_holder(self.lease)
         self.assertEqual(show_holder(self.host_lock), host)
-        self.assertIn("bridge=1.26", self.events())
+        self.assertIn("bridge=1.27", self.events())
         self.assertIn("caps=show", self.events())
         # The one application surface, held by this host for its life.
         self.assertIn("surface=1291", self.events())
@@ -2356,6 +2356,62 @@ event("exit")
             self.assertIn(f"reply {ident} status 2 via 0 \n", log)
         self.assertEqual([(dst, uds.hex()) for _, dst, uds in gateway.requests if dst != 0x10],
                          [(0x12, "2c8801")])
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: command("STATUS").split("\t")[7] == "Application stopped")
+        self.assertEqual(command("QUIT"), "OK")
+
+    def test_diag_mhd_control_map_and_cooling_only_standing_still(self):
+        """Bridge 1.27 `mhd-control`: MHD+'s exhaust flap at any speed; its map and
+        Max Cooling only while the car stands still, though the rule has `drive`."""
+        gateway = FakeHsfzGateway()
+        self.addCleanup(gateway.close)
+        gateway.ANSWERS = dict(FakeHsfzGateway.ANSWERS, **{
+            "2f0201": "6f0201", "2f0101": "6f0101", "2f0301": "6f0301"})
+        self.enterContext(mock.patch.dict(os.environ, {"NBT_DIAG_GATEWAY": f"127.0.0.1:{gateway.port}"}))
+        go = self.root / "go"
+        self.script_app(
+            "import socket, struct\n"
+            "os.write(3, b'R')\n"
+            "link = socket.socket(fileno=10)\n"
+            "def ask(ecu, uds, ident):\n"
+            "    link.send(bytes([1, ecu]) + struct.pack('<HH', ident, 0) + uds)\n"
+            "    reply = link.recv(8192)\n"
+            "    print('reply %d status %d via %d %s' % (ident, reply[4], reply[5], reply[6:].hex()), flush=True)\n"
+            "asks = [(0x12, '2f0201'), (0x12, '2f0101'), (0x12, '2f0301'), (0x12, '2f0104'),\n"
+            "        (0x12, '2f0400'), (0x29, '2f0201')]\n"
+            "for ident, (ecu, uds) in enumerate(asks, 1):\n"
+            "    ask(ecu, bytes.fromhex(uds), ident)\n"
+            f"while not os.path.exists({str(go)!r}):\n"
+            "    time.sleep(0.05)\n"
+            "    os.write(3, b'R')\n"
+            "ask(0x12, bytes.fromhex('2f0101'), 7)\n"
+            "ask(0x12, bytes.fromhex('2f0301'), 8)\n"
+            "while True:\n    time.sleep(0.5)\n    os.write(3, b'R')\n")
+        record = (self.root / "state/test/installed").read_text().replace("NBTSTATE1\n", "NBTSTATE6\n")
+        record += ("bridge=1.27\nbridge-uses=\nbridge-optional=diag\n"
+                   "bridge-diag=12:control+mhd-control+drive,29:control+drive\n")
+        (self.root / "state/test/installed").write_text(record)
+        speed = self.root / "nbt-bridge1-cds-driving.speedActual"
+        speed.write_text('7 {"speedActual":12}\n')
+        plugin = FakeSpeed(speed, sequence=7)
+        self.addCleanup(plugin.close)
+        plugin.set('{"speedActual":12}')
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        self.wait_for(lambda: "reply 6 status" in self.app_log())
+        log = self.app_log()
+        self.assertIn("reply 1 status 0 via 1 6f0201\n", log)  # moving: the flap alone
+        for ident, status in ((2, 4), (3, 4), (4, 2), (5, 2), (6, 2)):
+            self.assertIn(f"reply {ident} status {status} via 0 \n", log)
+        plugin.set(FakeSpeed.ZERO)
+        time.sleep(self.SEEN)
+        go.touch()
+        self.wait_for(lambda: "reply 8 status" in self.app_log())
+        log = self.app_log()
+        self.assertIn("reply 7 status 0 via 1 6f0101\n", log)
+        self.assertIn("reply 8 status 0 via 1 6f0301\n", log)
+        self.assertEqual([(dst, uds.hex()) for _, dst, uds in gateway.requests if dst != 0x10],
+                         [(0x12, "2f0201"), (0x12, "2f0101"), (0x12, "2f0301")])
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: command("STATUS").split("\t")[7] == "Application stopped")
         self.assertEqual(command("QUIT"), "OK")

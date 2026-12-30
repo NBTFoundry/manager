@@ -10,7 +10,8 @@ const struct {
     unsigned bit;
 } kClasses[] = {
     {"read", NBT_DIAG_READ},   {"codes", NBT_DIAG_CODES},     {"mhd-monitor", NBT_DIAG_MHD_MONITOR},
-    {"clear", NBT_DIAG_CLEAR}, {"control", NBT_DIAG_CONTROL}, {"drive", NBT_DIAG_DRIVE},
+    {"clear", NBT_DIAG_CLEAR}, {"control", NBT_DIAG_CONTROL}, {"mhd-control", NBT_DIAG_MHD_CONTROL},
+    {"drive", NBT_DIAG_DRIVE},
 };
 
 int hexDigit(char c) {
@@ -103,8 +104,16 @@ unsigned nbt_diag_request_class(const uint8_t *uds, size_t size) {
     case 0x10: // the default or the extended session, before a clear or a control
         return size == 2 && ((uds[1] & 0x7f) == 0x01 || (uds[1] & 0x7f) == 0x03) ? NBT_DIAG_SESSION
                                                                                  : 0;
+    case 0x2F:
+        if (size == 3) { // MHD+'s live controls: these nine requests, nothing else
+            return (uds[1] == 0x01 && uds[2] <= 0x03) || (uds[1] == 0x02 && uds[2] <= 0x02) ||
+                           (uds[1] == 0x03 && uds[2] <= 0x01)
+                       ? NBT_DIAG_MHD_CONTROL
+                       : 0;
+        }
+        // input/output control: the identifier and its parameter
+        return size >= 4 ? NBT_DIAG_CONTROL : 0;
     case 0x2E: // write data by identifier: the identifier and at least one byte
-    case 0x2F: // input/output control by identifier: the identifier and its parameter
         return size >= 4 ? NBT_DIAG_CONTROL : 0;
     case 0x31: // routine control: start, stop or results of a routine
         return size >= 4 && (uds[1] & 0x7f) >= 0x01 && (uds[1] & 0x7f) <= 0x03 ? NBT_DIAG_CONTROL
@@ -125,6 +134,9 @@ unsigned nbt_diag_policy_allows(const nbt_diag_policy *policy, unsigned ecu, con
             const unsigned classes = policy->rules[i].classes;
             const unsigned needed =
                 kind == NBT_DIAG_SESSION ? (NBT_DIAG_CLEAR | NBT_DIAG_CONTROL) : kind;
+            if (kind == NBT_DIAG_MHD_CONTROL) { // the exhaust flap (02) alone while driving
+                return !(classes & kind) ? 0 : uds[1] == 0x02 ? kind | NBT_DIAG_DRIVE : kind;
+            }
             return (classes & needed) ? kind | (classes & NBT_DIAG_DRIVE) : 0;
         }
     }

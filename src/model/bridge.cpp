@@ -143,7 +143,7 @@ bool validRequirement(const nbt_bridge_requirement *v) {
         return false;
     }
     // `diag` came with bridge 1.8, its classes control and drive with 1.9,
-    // mhd-monitor with 1.24.
+    // mhd-monitor with 1.24, mhd-control with 1.27.
     if (declared(v, "diag")) {
         nbt_diag_policy policy;
         if (!v->diag[0] || nbt_diag_policy_parse(v->diag, &policy) || minor < 8) {
@@ -152,7 +152,8 @@ bool validRequirement(const nbt_bridge_requirement *v) {
         for (unsigned i = 0; i < policy.count; ++i) {
             const unsigned classes = policy.rules[i].classes;
             if (((classes & (NBT_DIAG_CONTROL | NBT_DIAG_DRIVE)) && before19) ||
-                ((classes & NBT_DIAG_MHD_MONITOR) && minor < 24)) {
+                ((classes & NBT_DIAG_MHD_MONITOR) && minor < 24) ||
+                ((classes & NBT_DIAG_MHD_CONTROL) && minor < 27)) {
                 return false;
             }
         }

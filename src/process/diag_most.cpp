@@ -131,7 +131,7 @@ void DiagService::answerViaMost(const nbt_diag_request &request, unsigned kind) 
 }
 
 void DiagService::logChange(unsigned kind, const nbt_diag_request &request, bool done) {
-    if (kind & (NBT_DIAG_CLEAR | NBT_DIAG_CONTROL)) {
+    if (kind & NBT_DIAG_CHANGES) {
         nbt_logf("host %s: diag %s %02x on %02x%s: %s", app_,
                  kind & NBT_DIAG_CLEAR ? "clear" : "control", request.uds[0], request.ecu,
                  viaMost_ ? " (MOST)" : "", done ? "done" : "not done");

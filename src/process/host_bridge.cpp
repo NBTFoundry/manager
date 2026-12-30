@@ -159,7 +159,7 @@ void HostBridge::prepareDiag(const nbt_bridge_requirement &need, const char *gra
     // A clear or a control waits for the car to stand still: its speed, as car data.
     bool changes = false;
     for (unsigned i = 0; i < policy.count; ++i) {
-        changes = changes || (policy.rules[i].classes & (NBT_DIAG_CLEAR | NBT_DIAG_CONTROL));
+        changes = changes || (policy.rules[i].classes & NBT_DIAG_CHANGES);
     }
     if (!changes) {
         return;

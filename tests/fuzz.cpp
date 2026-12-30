@@ -1164,6 +1164,12 @@ void runOne(Target target, const std::vector<uint8_t> &input, FILE *scratch,
                 (input.size() != 3 || memcmp(&input[0], kMonitor, 3) != 0)) {
                 abort();
             }
+            // mhd-control: 3 bytes from 2F, never more.
+            if (nbt_diag_request_class(&input[0], input.size()) == NBT_DIAG_MHD_CONTROL &&
+                (input.size() != 3 || input[0] != 0x2f || input[1] < 1 || input[1] > 3 ||
+                 input[2] > 3)) {
+                abort();
+            }
         }
         break;
     }

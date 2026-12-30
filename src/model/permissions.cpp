@@ -26,6 +26,8 @@ unsigned diagPermissions(const char *text) {
         (classes & (NBT_DIAG_READ | NBT_DIAG_CODES | NBT_DIAG_MHD_MONITOR)) ? NBT_PERM_ENGINE : 0u;
     out |= (classes & NBT_DIAG_CLEAR) ? NBT_PERM_CLEAR : 0u;
     out |= (classes & NBT_DIAG_CONTROL) ? NBT_PERM_CONTROL : 0u;
+    // One of its controls, the exhaust flap, works while driving too.
+    out |= (classes & NBT_DIAG_MHD_CONTROL) ? NBT_PERM_CONTROL | NBT_PERM_DRIVE : 0u;
     return out | ((classes & NBT_DIAG_DRIVE) ? NBT_PERM_DRIVE : 0u);
 }
 

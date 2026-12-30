@@ -22,8 +22,8 @@
 #define NBT_PERM_MOST_SEND 0x040u /* `most` tx, `someip`, `dsi` */
 #define NBT_PERM_MOST_ANY 0x080u  /* `tx:*.*.*`, or a reserved function */
 #define NBT_PERM_CLEAR 0x100u     /* `diag` clear */
-#define NBT_PERM_CONTROL 0x200u   /* `diag` control */
-#define NBT_PERM_DRIVE 0x400u     /* `diag` drive: clear or control while moving */
+#define NBT_PERM_CONTROL 0x200u   /* `diag` control or mhd-control */
+#define NBT_PERM_DRIVE 0x400u     /* `diag` drive, or mhd-control (its flap) */
 #define NBT_PERM_DANGEROUS 0x7C0u
 #define NBT_PERM_ALL 0x1FFFu
 

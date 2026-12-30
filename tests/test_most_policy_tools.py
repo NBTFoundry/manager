@@ -58,6 +58,16 @@ class DiagPolicyToolTests(unittest.TestCase):
             with self.subTest(policy=bad), self.assertRaises(ValueError):
                 bridge.diag_policy(bad)
 
+    def test_mhd_control_from_bridge_1_27(self):
+        for policy in ("12:mhd-control", "12:read+control+mhd-control+drive,13:read"):
+            self.assertEqual(bridge.diag_policy(policy), policy)
+            bridge.requirement("1.27", "", "diag", diag=policy)
+            with self.assertRaisesRegex(ValueError, "mhd-control requires bridge 1.27"):
+                bridge.requirement("1.26", "", "diag", diag=policy)
+        for bad in ("12:mhd-control+read", "12:mhd-control+control", "12:mhd-control+drive"):
+            with self.subTest(policy=bad), self.assertRaises(ValueError):
+                bridge.diag_policy(bad)
+
 
 if __name__ == "__main__":
     unittest.main()
