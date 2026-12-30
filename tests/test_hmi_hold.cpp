@@ -602,7 +602,7 @@ static void test_application_hold_unanswered(void) {
     nbt::gui::AppAnswer answer;
     unsigned ms = 0;
     nbt::gui::AppRequest aa = request("android-auto", 20, NBT_HOLD_HOLD);
-    nbt::gui::IdriveScreen screen = {true, 595, 0, false};
+    nbt::gui::IdriveScreen screen = {true, 595, 0};
     /* Not before the last try had its second: iDrive may still answer. */
     CHECK(unanswered(a, aa, screen, ms) == nbt::gui::AnswerHeld && ms >= 4000 && ms <= 4500);
     CHECK(a.active() && a.overIdrive());

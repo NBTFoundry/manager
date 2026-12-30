@@ -70,8 +70,7 @@ struct PhoneRuntime {
         // NBT's iDrive shows no popup of the plugin's (simulator); EntryNav2's is not tried.
         const bool popup =
             !kKeysReachIdrive && safe && context >= 0 && context != gui::kWelcomeScreen;
-        const gui::IdriveScreen now = {safe, context, keyMs, popup};
-        return now;
+        return gui::IdriveScreen(safe, context, keyMs, popup);
     }
     /* Why, for the log ("reverse or park assist", "a camera or pairing screen",
      * "a call"), else NULL. */

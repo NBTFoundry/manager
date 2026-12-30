@@ -108,6 +108,10 @@ struct AppRequest {
  * iDrive, 0 never; `popup`, the plugin's own popup may go over that screen:
  * known, `safe` and not the welcome screen, which stays on top of it. */
 struct IdriveScreen {
+    IdriveScreen(bool isSafe, int visible, uint64_t chosenMs, bool mayPopup = false)
+        : safe(isSafe), context(visible), keyMs(chosenMs), popup(mayPopup) {
+    }
+
     bool safe;
     int context;
     uint64_t keyMs;
