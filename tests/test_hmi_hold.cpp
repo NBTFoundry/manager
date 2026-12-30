@@ -845,26 +845,32 @@ static void test_hold_past_a_popup(void) {
     CHECK(!h.seeking());
 }
 
-/* What becomes of that popup: never left for iDrive to show later. */
 /* The application lets go between the focus event and iDrive's answer: iDrive came
  * to the plugin's empty state and stayed there, black, until MENU. */
 static void test_left_over(void) {
     nbt::gui::LeftOver l = nbt::gui::LeftOver();
     CHECK(!l.poll(1000, false) && !l.here());
-    l.focus(nbt::gui::HoldParent, true, 2000);
+    l.focus(nbt::gui::HoldParent, true);
     CHECK(l.here() && !l.poll(2100, true)); // held: for as long as that takes
     CHECK(!l.poll(60000, true) && !l.poll(60250, false) && !l.poll(60999, false));
-    CHECK(l.poll(61000, false)); // let go for a second, and still there
-    CHECK(!l.poll(61250, false) && l.poll(62000, false));
-    l.focus(nbt::gui::HoldParent, false, 62100);
+    CHECK(!l.poll(61000, false));
+    CHECK(l.poll(61250, false)); // let go for a second, and still there
+    CHECK(!l.poll(61500, false) && l.poll(62250, false));
+    l.focus(nbt::gui::HoldParent, false);
     CHECK(!l.poll(64000, false) && !l.here());
+    /* The polls were slow while it was held: a second from the first one after. */
+    l.focus(nbt::gui::HoldBlank, true);
+    CHECK(!l.poll(65100, true) && !l.poll(68000, false) && !l.poll(68900, false));
+    CHECK(l.poll(69000, false));
+    l.focus(nbt::gui::HoldBlank, false);
+    CHECK(!l.poll(69200, false));
     /* A release under way: iDrive leaves in time, nothing is sent. */
-    l.focus(nbt::gui::HoldBlank, true, 70000);
+    l.focus(nbt::gui::HoldBlank, true);
     CHECK(!l.poll(70250, true) && !l.poll(70500, false));
-    l.focus(nbt::gui::HoldBlank, false, 70700);
+    l.focus(nbt::gui::HoldBlank, false);
     CHECK(!l.poll(72000, false));
     /* Never without an end. */
-    l.focus(nbt::gui::HoldBlank, true, 80000);
+    l.focus(nbt::gui::HoldBlank, true);
     unsigned sent = 0;
     for (uint64_t at = 80000; at < 100000; at += 250) {
         sent += l.poll(at, false) ? 1u : 0u;
@@ -872,6 +878,7 @@ static void test_left_over(void) {
     CHECK(sent == nbt::gui::kLeftOverTries);
 }
 
+/* What becomes of that popup: never left for iDrive to show later. */
 static void test_own_popup(void) {
     typedef nbt::gui::OwnPopup P;
     P p = P();

@@ -15,7 +15,7 @@ gui::FocusLoss tracker; // zero-initialized
 void blankFocus(bool focused, uint64_t now, const gui::HmiHold &hold, const gui::AppHold &appHold,
                 const PhoneRuntime &phone, MediaFocus &media) {
     nbt_logf("blank state focus %d", focused ? 1 : 0);
-    idriveOnOurs(gui::HoldBlank, focused, now);
+    idriveOnOurs(gui::HoldBlank, focused);
     const bool manager = hold.blank && hold.shown;
     if (!focused && manager) {
         media.lost(now, phone.contextSafe ? phone.context : -1);
@@ -39,7 +39,7 @@ void blankFocus(bool focused, uint64_t now, const gui::HmiHold &hold, const gui:
 
 void parentFocus(bool focused, uint64_t now) {
     nbt_logf("parent state focus %d", focused ? 1 : 0);
-    idriveOnOurs(gui::HoldParent, focused, now);
+    idriveOnOurs(gui::HoldParent, focused);
     if (focused) {
         tracker.parent(now);
     }

@@ -76,8 +76,8 @@ unsigned pollAppHold(gui::AppHold &hold, bool manager, uint64_t now, bool &open,
            (step == gui::HeldBack::Wait ? static_cast<unsigned>(gui::HoldPoll) : 0u);
 }
 
-void idriveOnOurs(gui::HoldState state, bool focused, uint64_t now) {
-    leftOver.focus(state, focused, now);
+void idriveOnOurs(gui::HoldState state, bool focused) {
+    leftOver.focus(state, focused);
 }
 
 void resetAppHoldPoll() {

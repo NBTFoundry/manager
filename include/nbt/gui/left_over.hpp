@@ -20,12 +20,12 @@ static const unsigned kLeftOverTries = 5;
 struct LeftOver {
     bool blank;
     bool parent;
+    bool idle; // nobody wants iDrive here, since sinceMs at the earliest
     unsigned sent;
     uint64_t sinceMs;
 
-    void focus(HoldState state, bool focused, uint64_t now) {
+    void focus(HoldState state, bool focused) {
         (state == HoldParent ? parent : blank) = focused;
-        sinceMs = now;
     }
     bool here() const {
         return blank || parent;
@@ -34,8 +34,12 @@ struct LeftOver {
     bool poll(uint64_t now, bool wanted) {
         if (wanted || !here()) {
             sent = 0;
-            sinceMs = now;
+            idle = false;
             return false;
+        }
+        if (!idle) { // the polls before may be long ago
+            idle = true;
+            sinceMs = now;
         }
         if (now < sinceMs || now - sinceMs < kLeftOverMs || sent >= kLeftOverTries) {
             return false;

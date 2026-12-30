@@ -21,7 +21,7 @@ void answerApp(const char *name, gui::AppAnswer answer);
 unsigned pollAppHold(gui::AppHold &hold, bool manager, uint64_t nowMs, bool &open,
                      const gui::IdriveScreen &screen);
 /* iDrive came to or left one of the plugin's states (nbt/gui/left_over.hpp). */
-void idriveOnOurs(gui::HoldState state, bool focused, uint64_t nowMs);
+void idriveOnOurs(gui::HoldState state, bool focused);
 /* Forgets a pending opening (iDrive not answering, the plugin's end). */
 void resetAppHoldPoll();
 /* iDrive has not answered a focus event for 3 s: both holds dropped, the
