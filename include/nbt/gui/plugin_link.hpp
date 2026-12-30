@@ -27,6 +27,10 @@ public:
     /* Rewrites the liveness line every 500 ms; false when it could not. */
     bool beat(uint64_t nowMs);
     bool next(HoldSignal &signal);
+    /* The sequence of the last signal next() gave. */
+    uint64_t sequence() const {
+        return sequence_;
+    }
     /* The plugin's last signal at start() was "show": iDrive was held for the
      * GUI that ended for a manager update (NBT_MANAGER_HANDOVER_ENV). */
     bool shownAtStart() const {

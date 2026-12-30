@@ -19,6 +19,7 @@
 #include "focus_events.hpp"
 #include "focus_loss_poll.hpp"
 #include "framework.hpp"
+#include "hold_signal.hpp"
 #include "launcher_spawn.hpp"
 #include "media_focus.hpp"
 #include "phone_runtime.hpp"
@@ -76,15 +77,7 @@ void apply(bmw::PluginApp *app, unsigned actions) {
         nbt::plugin::holdActionsText(actions, text, sizeof(text));
         nbt_logf("hold phase %d:%s", static_cast<int>(hold->phase), text);
     }
-    if (actions & nbt::gui::HoldAside) {
-        signalGui(nbt::gui::SignalAside);
-    }
-    if (actions & nbt::gui::HoldShow) {
-        signalGui(nbt::gui::SignalShow);
-    }
-    if (actions & nbt::gui::HoldPause) {
-        signalGui(nbt::gui::SignalPause);
-    }
+    nbt::plugin::signalHoldActions(actions);
     sendFocus(app, actions);
 }
 
@@ -114,6 +107,10 @@ void pollAppHold(bmw::PluginApp *app) {
 }
 
 void runnableNoop(void *) {
+}
+nbt::gui::BriefHint brief() { // what iDrive shows while kept, the car first (brief_aside.hpp)
+    return mediaFocus.brief(phoneRuntime.context, phoneRuntime.contextSafe,
+                            phoneRuntime.carNeedsScreen(), captureDiagState.keyMs);
 }
 
 void runnablePoll(void *) {
@@ -159,7 +156,7 @@ void runnablePoll(void *) {
                           !nbt::gui::phoneParking(phoneRuntime.gear, phoneRuntime.pdc);
         apply(instance, mediaFocus.holdActions(*hold, now, running, captureDiagState.mediaMs,
                                                captureDiagState.keyMs, phoneRuntime.context,
-                                               phoneRuntime.contextMs, safe));
+                                               phoneRuntime.contextMs, safe, brief()));
         if (nbt::plugin::shortcutOpenDue(now)) {
             (void)requestOpen(instance, false);
         }
@@ -200,7 +197,7 @@ bool openManager(void *object, const bmw::Parcel &) {
     return !work.stopped() && requestOpen(static_cast<bmw::PluginApp *>(object), false);
 }
 
-bool onBlankFocus(void *, const bmw::Parcel &parcel) {
+bool onBlankFocus(void *object, const bmw::Parcel &parcel) {
     const nbt::plugin::Working work;
     if (work.stopped()) {
         return true;
@@ -211,6 +208,9 @@ bool onBlankFocus(void *, const bmw::Parcel &parcel) {
     nbt::plugin::blankFocus(focused, now, *hold, *appHold, phoneRuntime, mediaFocus);
     hold->focus(nbt::gui::HoldBlank, focused, now);
     appHold->focus(nbt::gui::HoldBlank, focused, now);
+    if (focused && hold->kept) { // a kept application resumes now, not at the next poll
+        apply(static_cast<bmw::PluginApp *>(object), hold->poll(now, guiRunning(), brief()));
+    }
     return true;
 }
 
@@ -227,7 +227,7 @@ bool onParentFocus(void *object, const bmw::Parcel &parcel) {
     if (focused) {
         // Hold again now, not at the next poll (up to 250 ms): a second BACK or
         // a knob turn in that window took iDrive out of the manager (dev88).
-        apply(static_cast<bmw::PluginApp *>(object), hold->poll(nowMs(), guiRunning()));
+        apply(static_cast<bmw::PluginApp *>(object), hold->poll(nowMs(), guiRunning(), brief()));
         pollAppHold(static_cast<bmw::PluginApp *>(object));
     }
     return true;

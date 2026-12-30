@@ -588,6 +588,87 @@ class LayerManagerTests(unittest.TestCase):
         self.assertEqual(self.app_aside(running=False), "")
         self.assertNotIn("test paused", self.debug.read_text())
 
+    def kept_app(self, refuse=False):
+        """iDrive's Driving Experience Control display (1695) over "test": the plugin's
+        aside marked kept (include/nbt/gui/brief_aside.hpp). The GUI and the worker stay,
+        the application paused; the worker notes each request, and refuses the next
+        START of "test" when `refuse`."""
+        self.put_state(dict(self.state(), bound_after=1))
+        self.hold.start()
+        worker, env = self.app_env(2500)
+        env["NBT_TEST_APP_RETURN"] = str(Path(self.tmp.name) / "app-return")
+        text = worker.read_text()
+        split = "        line, pending = pending.split(b\"\\n\", 1)\n"
+        start = "        if line == b\"START test\":\n"
+        self.assertEqual((text.count(split), text.count(start)), (1, 1))
+        text = text.replace(split, split + "        open(sys.argv[0] + \".lines\", \"a\").write(line.decode() + \"\\n\")\n")
+        text = text.replace(start, "        if line == b\"START test\" and os.path.exists(sys.argv[0] + \".refuse\"):\n"
+                                   "            reply = b\"ERR quarantined\\n\"\n" + start.replace("if", "elif", 1))
+        worker.write_text(text)
+        host = self.fake_host()
+        self.start(worker, env)
+        self.wait_for(lambda: "surface 1291: on the panel" in self.debug.read_text(), timeout=10)
+        if refuse:
+            Path(str(worker) + ".refuse").touch()
+        self.hold.send("aside", "keep")
+        self.wait_for(lambda: "kept for iDrive's short display" in self.debug.read_text())
+        self.assertEqual(host.stdout.readline(), "paused\n")
+        time.sleep(0.5)
+        self.assertIsNone(self.process.poll())  # the same GUI and worker, the list hidden
+        self.assertNotIn(1290, self.state()["order"])
+        self.assertNotIn(1291, self.state()["order"])
+        starts = lambda: (Path(str(worker) + ".lines").read_text().splitlines()).count("START test")
+        self.assertEqual(starts(), 1)
+        return host, starts
+
+    def test_kept_app_resumes_when_idrive_gives_the_screen_back(self):
+        host, starts = self.kept_app()
+        self.hold.send("show", "resume")
+        self.wait_for(lambda: "test resumed after" in self.debug.read_text())
+        self.wait_for(lambda: starts() == 2)  # the worker's show, no fresh start of the manager
+        self.wait_for(lambda: self.debug.read_text().count("surface 1291: on the panel") == 2)
+        self.assertEqual(self.state()["order"], [1291])
+        self.assertNotIn("not resumed", self.debug.read_text())
+        self.assertIsNone(self.process.poll())
+        self.process.send_signal(signal.SIGTERM)
+        self.assertEqual(self.process.wait(timeout=10), 0)
+
+    def test_an_app_that_ended_while_kept_is_not_started_again(self):
+        """Review of PR 24: the kept application ended (BACK, a crash) while iDrive showed
+        its display; the resume started it anew instead of showing the list."""
+        host, starts = self.kept_app()
+        host.kill()
+        host.wait()
+        self.hold.send("show", "resume")
+        self.wait_for(lambda: "test ended while aside: the list" in self.debug.read_text())
+        self.wait_for(self.back)
+        time.sleep(1)
+        self.assertEqual(starts(), 1)
+        self.assertNotIn("test resumed after", self.debug.read_text())
+        self.assertIsNone(self.process.poll())
+        self.process.send_signal(signal.SIGTERM)
+        self.assertEqual(self.process.wait(timeout=10), 0)
+
+    def test_a_refused_resume_shows_the_list(self):
+        """Review of PR 24: the worker refused the resume's start (ERR quarantined); the
+        reason went to the list, but the list stayed hidden and the screen empty."""
+        host, starts = self.kept_app(refuse=True)
+        self.hold.send("show", "resume")
+        self.wait_for(lambda: starts() == 2)
+        self.wait_for(self.back)
+        self.assertIn("test not resumed: the list", self.debug.read_text())
+        self.assertIsNone(self.process.poll())
+        self.process.send_signal(signal.SIGTERM)
+        self.assertEqual(self.process.wait(timeout=10), 0)
+
+    def test_a_keep_with_no_word_from_idrive_closes_after_20_s(self):
+        """The plugin's resume or aside lost: the GUI's own bound (kBriefGuiMs) closes it as before."""
+        self.kept_app()
+        self.assertEqual(self.process.wait(timeout=30), 0)
+        text = self.debug.read_text()
+        self.assertIn("test kept 20 s with no word from iDrive; closing", text)
+        self.assertNotIn("test resumed after", text)
+
     def test_app_is_paused_when_menu_comes_as_it_gets_the_panel(self):
         """EntryNav2 in the simulator, 0.55.3 and older: MENU reached the manager in the
         very step that handed the panel to the application. The manager closed and the

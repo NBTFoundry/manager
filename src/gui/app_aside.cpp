@@ -9,6 +9,7 @@
 #include "nbt/display/layer_manager.hpp"
 #include "nbt/fs.h"
 #include "nbt/gui/app_return.hpp"
+#include "nbt/gui/brief_aside.hpp"
 #include "nbt/gui/gui_session.hpp"
 #include "nbt/gui/shortcut_record.hpp"
 #include "nbt/log.h"
@@ -32,7 +33,10 @@ const uint64_t kMenuMs = 1500;
 
 } // namespace
 
-bool GuiSession::pauseShownApp(bool toReturn) {
+bool GuiSession::pauseShownApp(bool toReturn, bool *paused) {
+    if (paused) {
+        *paused = false;
+    }
     if (!panel_.active(display::kAppSurface) || !ui_.target[0]) {
         return true;
     }
@@ -52,6 +56,9 @@ bool GuiSession::pauseShownApp(bool toReturn) {
         nbt_logf("cannot pause %s (errno %d)", ui_.target, errno);
         return true;
     }
+    if (paused) {
+        *paused = true;
+    }
     nbt_logf("%s paused while iDrive is shown; stopped after 2 minutes", ui_.target);
     if (!toReturn) {
         return true;
@@ -65,6 +72,60 @@ bool GuiSession::pauseShownApp(bool toReturn) {
         nbt_logf("cannot note %s to come back (errno %d)", ui_.target, errno);
     }
     return true;
+}
+
+// Kept for a short iDrive display (nbt/gui/brief_aside.hpp): the GUI and the
+// worker go on, the application paused (its host), the panel back with iDrive
+// (as for an installation), touch and the controller with iDrive.
+void GuiSession::keep() {
+    snprintf(keptApp_, sizeof(keptApp_), "%s", ui_.target);
+    keptMs_ = nowMs_;
+}
+// iDrive gave the blank state back: the worker's show continues the paused
+// application (as front() does on close), with no "Starting" screen. One that
+// ended while kept is not started again: the list, as front() does.
+int GuiSession::resumeKept() {
+    const uint64_t ms = nowMs_ > keptMs_ ? nowMs_ - keptMs_ : 0;
+    char app[sizeof(keptApp_)];
+    snprintf(app, sizeof(app), "%s", keptApp_);
+    keptApp_[0] = 0;
+    nbt_fs fs;
+    char error[128];
+    if (config_.root && !nbt_fs_init(&fs, config_.root, error, sizeof(error)) &&
+        !nbt_app_host_pid(&fs, app)) {
+        nbt_logf("iDrive signal show; %s ended while aside: the list", app);
+        return showManager();
+    }
+    nbt_logf("iDrive signal show; %s resumed after %llu.%u s aside", app,
+             static_cast<unsigned long long>(ms / 1000u), static_cast<unsigned>(ms % 1000u / 100u));
+    snprintf(ui_.target, sizeof(ui_.target), "%s", app);
+    snprintf(resuming_, sizeof(resuming_), "%s", app);
+    ui_.message[0] = 0;
+    ui_.queued = R_START; // running: shown again (the worker's show)
+    return 0;
+}
+// The worker answered the resume's start without handing the panel back (ERR
+// quarantined, ...): the list, saying why, not an empty screen.
+void GuiSession::resumeAnswered() {
+    if (!resuming_[0] || ui_.queued == R_START || ui_.outstanding == R_START || ui_.handover) {
+        return;
+    }
+    if (!panel_.active(display::kAppSurface) && hidden_) {
+        nbt_logf("%s not resumed: the list", resuming_);
+        (void)showManager();
+    }
+    resuming_[0] = 0;
+}
+// The plugin's resume or aside never came: closed as before.
+void GuiSession::keptTooLong(bool &shouldExit) {
+    if (!keptApp_[0] || ui_.installing() || nowMs_ < keptMs_ || nowMs_ - keptMs_ < kBriefGuiMs) {
+        return;
+    }
+    nbt_logf("%s kept %llu s with no word from iDrive; closing", keptApp_,
+             static_cast<unsigned long long>(kBriefGuiMs / 1000u));
+    keptApp_[0] = 0;
+    exitReason_ = "iDrive did not give the screen back";
+    shouldExit = true;
 }
 
 /* MENU over an application is iDrive's: it takes the screen, and the plugin sends the manager

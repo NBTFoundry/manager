@@ -129,11 +129,16 @@ void holdActionsText(unsigned actions, char *out, size_t size) {
     static const struct {
         unsigned bit;
         const char *text;
-    } kNames[] = {
-        {nbt::gui::HoldSpawn, " spawn"},     {nbt::gui::HoldReopen, " reopen (list, then open)"},
-        {nbt::gui::HoldToParent, " open"},   {nbt::gui::HoldFocus, " hold"},
-        {nbt::gui::HoldRelease, " release"}, {nbt::gui::HoldAside, " aside"},
-        {nbt::gui::HoldPause, " pause"},     {nbt::gui::HoldShow, " show"}};
+    } kNames[] = {{nbt::gui::HoldSpawn, " spawn"},
+                  {nbt::gui::HoldReopen, " reopen (list, then open)"},
+                  {nbt::gui::HoldToParent, " open"},
+                  {nbt::gui::HoldFocus, " hold"},
+                  {nbt::gui::HoldRelease, " release"},
+                  {nbt::gui::HoldAside, " aside"},
+                  {nbt::gui::HoldPause, " pause"},
+                  {nbt::gui::HoldShow, " show"},
+                  {nbt::gui::HoldKeepAside, " keep aside"},
+                  {nbt::gui::HoldResume, " resume"}};
     if (!out || !size) {
         return;
     }
