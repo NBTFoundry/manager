@@ -427,7 +427,10 @@ Static findings in `HmiMain3D` (NBTevo_Y21432J, SHA-256 `f397906974addd57…`, t
 - `PluginApp::triggerEvent(id)` reaches `CFocusEvent::perform` (`0x10e7604`)
   for a `<focusEvent>`. It first asks `isCurrentlyAllowed` (`0x10e53b8`):
   refused while a popup is open unless the topmost popup is a plugin's
-  (remote) one, or when the event carries the parameter `force`.
+  (remote) one, or when the event carries the parameter `force` (58). A plugin
+  cannot send that: the connector behind `triggerEventWithMap` is an empty
+  function (`0x23b53e4`, returns 0) and `triggerEvent(id, Parcel)` fills
+  parameter 0 only; iDrive also ignores it unless CARSHARING is coded (20081).
 - Opening a state (`performInternal` for a container, `0x10e56cc`) is refused
   under speed lock "LeaveApp", and with "FORBIDDEN: No UNLIMITED_FOCUS_EVENTS
   or FocusEvent counter > 10" when the event object's counter (offset 36, one
@@ -452,6 +455,12 @@ Static findings in `HmiMain3D` (NBTevo_Y21432J, SHA-256 `f397906974addd57…`, t
   0-4 ms with no effect (0.18.2, 0.18.3). A taken event is followed by the
   target state's focus callback; the time `triggerEvent` takes says little
   (4-150 ms when taken).
+- A way past a refusal (simulator, NBTevo_Y21432J, 2026-12-30; not in a car):
+  event 53 opens the plugin's own popup on top, which makes the topmost popup
+  a plugin's, and event 52 is then taken. It worked over iDrive's options
+  panel (state 2) and the ringing call (510). The welcome screen (1171) and
+  the parking screen (692) stay on top and still refuse; the plugin's popup
+  then waits under them and shows once they close, so it has to be closed.
 - `<popupEvent id priority target>` opens a `<popupHmiState>` over any screen
   (`CPopupEvent`, refused only under speed lock "LeaveApp"); BMW's SecurityMenu
   raises its popups with `triggerEvent(id)` from car data
