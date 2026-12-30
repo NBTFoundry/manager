@@ -46,7 +46,8 @@ bool privatePipe(int (&ends)[2]) {
 
 WorkerChannel::WorkerChannel(WorkerClient &client)
     : client_(client), mutex_(), thread_(), started_(false), stopping_(false), connected_(false),
-      phase_(Idle), request_(), ok_(false), answered_(false), lastOkMs_(0), deadlineMs_(0) {
+      phase_(Idle), request_(), ok_(false), failure_(), answered_(false), lastOkMs_(0),
+      deadlineMs_(0) {
     reply_[0] = 0;
     request_.command[0] = 0;
     request_.timeoutMs = 0;
@@ -69,6 +70,7 @@ core::Status WorkerChannel::start() {
     stopping_ = false;
     connected_ = true;
     phase_ = Idle;
+    failure_[0] = 0;
     answered_ = false; // HELLO is not enough: a LIST must succeed before ready
     lastOkMs_ = 0;
     // Signals (SIGTERM, SIGCHLD) stay with the UI thread, which handles them.
@@ -208,6 +210,8 @@ void WorkerChannel::loop() {
                 connected_ = ok;
                 if (ok) {
                     lastOkMs_ = lastActivityMs;
+                } else {
+                    note(request.command, status.code());
                 }
                 phase_ = Done;
             }
@@ -236,6 +240,10 @@ void WorkerChannel::loop() {
         wait.tv_usec = static_cast<suseconds_t>(waitMs % 1000) * 1000;
         const int rc = select(toThread_[0] + 1, &readers, NULL, NULL, &wait);
         if (rc < 0 && errno != EINTR) {
+            {
+                core::LockGuard guard(mutex_);
+                note("IDLE", errno);
+            }
             client_.terminate();
             break;
         }
@@ -279,6 +287,8 @@ bool WorkerChannel::ping(uint64_t nowMs, bool &cancelled) {
         if (ok) {
             lastOkMs_ = nowOr(nowMs);
             answered_ = true;
+        } else {
+            note("LIST", status.code());
         }
     }
     if (!ok) {

@@ -299,7 +299,11 @@ void UiController::pump(WorkerChannel &channel) {
         }
         nbt_logf("worker request %.*s failed%s", static_cast<int>(strcspn(command, " ")), command,
                  ok ? ": its reply not understood" : "");
-        channel.stop(); // no reply, or a garbled one to the driver's request: both end
+        if (ok) {
+            channel.refuse(command); // a garbled one to the driver's request: both end
+        } else {
+            channel.stop(); // no reply
+        }
         requestFailed();
         return;
     }

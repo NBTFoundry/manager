@@ -47,6 +47,14 @@ public:
     bool take(char *reply, size_t size, bool *ok, char *command, size_t commandSize);
     bool busy() const;
     bool connected() const;
+    /* The reply taken for `command` could not be read and the driver waits for
+     * it: noted as the failure, and the channel stops. */
+    void refuse(const char *command);
+    /* What closed the channel first, as `LIST.timeout`: the command's first
+     * word, then `timeout`, `ended` (the worker is gone), `garbled` (bytes no
+     * reply has), `unread` (refuse()) or `err<n>`. At most 17 characters, for
+     * the crash report's stage; stop() keeps it. NULL: nothing failed. */
+    const char *failure() const;
     /* The worker has answered (the thread asks for its list at once), and
      * answered within the last 3 s or has a request in flight within its
      * deadline: the GUI's heartbeat may go on. */
@@ -63,6 +71,8 @@ private:
     bool ping(uint64_t nowMs, bool &cancelled);
     /* The connection is gone: a queued or running request fails, the UI wakes. */
     void lost();
+    void note(const char *command, const char *why); // under mutex_; the first stays
+    void note(const char *command, int code);
     void wake(int fd);
     static void drain(int fd);
 
@@ -76,6 +86,7 @@ private:
     Request request_;
     char reply_[kReplyMax];
     bool ok_;
+    char failure_[18];
     bool answered_; // the worker has answered a LIST: ready may be reported
     uint64_t lastOkMs_;
     uint64_t deadlineMs_;

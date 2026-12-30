@@ -167,9 +167,11 @@ int GuiSession::start(bool &workerStarted) {
 }
 int GuiSession::stepWorkerAndUi() {
     if (!channel_.connected() && !channel_.busy()) { // a failed reply is taken first
-        nbt_logf("worker channel lost; closing so the launcher restarts both");
+        // Which request and why: "run.worker" alone left a car's report without a cause.
+        const char *failure = channel_.failure() ? channel_.failure() : "run.worker";
+        nbt_logf("worker channel lost; closing so the launcher restarts both (%s)", failure);
         exitReason_ = "worker channel lost";
-        noteFailure("run.worker");
+        noteFailure(failure);
         return -1;
     }
     guiStep("run.input");

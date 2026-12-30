@@ -260,6 +260,88 @@ static int standsStill(bool silent) {
     return 0;
 }
 
+/* The channel names the request that closed it and why, for the crash report:
+ * the worker answers the channel's first LIST, then does `act` on `command`
+ * ('s'ilent, 'e'nds, 'g'arbled bytes, 'a'nswers). */
+static int failure(const char *command, char act, const char *expected) {
+    int ends[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, ends)) {
+        return 1;
+    }
+    const pid_t worker = fork();
+    if (worker < 0) {
+        return 1;
+    }
+    if (worker == 0) {
+        char line[128];
+        close(ends[0]);
+        bool listed = false;
+        while (readLine(ends[1], line, sizeof(line))) {
+            const bool list = !strcmp(line, "LIST");
+            const char *reply = !strcmp(line, "HELLO 1") ? "HELLO\t1\n" : "APPS\t0\n";
+            if (!strcmp(line, command) && (!list || listed)) {
+                if (act == 'e') {
+                    _exit(0);
+                }
+                reply = act == 's' ? "" : act == 'g' ? "OK\001\n" : "OK\n";
+            }
+            listed = listed || list;
+            if (write(ends[1], reply, strlen(reply)) != static_cast<ssize_t>(strlen(reply))) {
+                break;
+            }
+        }
+        _exit(0);
+    }
+    close(ends[1]);
+    char got[32] = "";
+    {
+        nbt::gui::WorkerClient client;
+        nbt::gui::WorkerChannel channel(client);
+        if (!client.attach(ends[0]).ok() || !channel.start().ok() || channel.failure()) {
+            return 1;
+        }
+        bool ok = true;
+        const struct timespec tick = {0, 20000000};
+        if (strcmp(command, "LIST")) {
+            nbt::gui::Request request;
+            snprintf(request.command, sizeof(request.command), "%s", command);
+            request.timeoutMs = 600;
+            char reply[64], asked[128];
+            if (!channel.submit(request)) {
+                return 1;
+            }
+            for (unsigned i = 0; i < 250; ++i) {
+                if (channel.take(reply, sizeof(reply), &ok, asked, sizeof(asked))) {
+                    break;
+                }
+                nanosleep(&tick, NULL);
+            }
+            if (ok && expected) {
+                channel.refuse(asked); // answered, but nothing the menu can read
+            }
+        } else { // the channel's own, once idle for a second
+            for (unsigned i = 0; i < 250 && channel.connected(); ++i) {
+                nanosleep(&tick, NULL);
+            }
+        }
+        channel.stop(); // the menu stops it before it writes the report's stage
+        snprintf(got, sizeof(got), "%s", channel.failure() ? channel.failure() : "-");
+    }
+    (void)waitpid(worker, NULL, 0);
+    if (strcmp(got, expected ? expected : "-")) {
+        fprintf(stderr, "%s: noted %s, expected %s\n", command, got, expected ? expected : "-");
+        return 1;
+    }
+    return 0;
+}
+
+static int failures() {
+    return failure("AUTOSTART some-app 1", 's', "AUTOSTART.timeout") |
+           failure("PHONE STATUS", 'e', "PHONE.ended") | failure("LIST", 'e', "LIST.ended") |
+           failure("FILES some-app", 'g', "FILES.garbled") |
+           failure("REMOVE some-app", 'a', "REMOVE.unread") | failure("STATUS", 'a', NULL);
+}
+
 int main(int argc, char **argv) {
     nbt::gui::WorkerClient client;
     char reply[512];
@@ -268,6 +350,9 @@ int main(int argc, char **argv) {
     }
     if (argc == 2 && !strcmp(argv[1], "list-error")) {
         return keepAlive(true);
+    }
+    if (argc == 2 && !strcmp(argv[1], "failures")) {
+        return failures();
     }
     if (argc == 2 && !strcmp(argv[1], "stop")) {
         return stopWhileBusy();

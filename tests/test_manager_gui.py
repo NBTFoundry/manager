@@ -834,6 +834,26 @@ open(root + "/stopped", "w").close()
         (self.root / "silent").touch()
         self.assertEqual(process.wait(timeout=12), 1)
         self.assertIn("exit (worker channel lost), status 1", debug.read_text())
+        # The crash report names the request that had no answer, whichever was next.
+        self.assertRegex((self.root / "gui-stage").read_text(),
+                         rf"^{process.pid} closing\.done \([A-Z]{{4,9}}\.timeout\)\n$")
+
+    def test_the_crash_report_names_the_request_that_closed_the_menu(self):
+        # crash-intake #36: "closing.done (run.worker)" was all a car's report said.
+        try:
+            left, right = socket.socketpair()
+        except PermissionError:
+            self.skipTest("sandbox blocks local socket traffic")
+        left.close()
+        right.close()
+        debug = self.root / "manager" / "debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        process, _ = self.supervised(self.scripted_worker(b"PHONE STATUS", b"PHONE\x01"))
+        self.assertEqual(process.wait(timeout=12), 1)
+        self.assertEqual((self.root / "gui-stage").read_text(),
+                         f"{process.pid} closing.done (PHONE.garbled)\n")
+        self.assertIn("restarts both (PHONE.garbled)", debug.read_text())
 
     def test_worker_death_ends_the_gui_without_a_respawn(self):
         # The launcher owns the worker: the GUI never starts another one. A lost
@@ -862,7 +882,7 @@ os._exit(0)
         self.assertIn("exit (worker channel lost), status 1", text)
         self.assertEqual(len((self.root / "starts").read_text().splitlines()), 1)
         self.assertEqual((self.root / "gui-stage").read_text(),
-                         f"{process.pid} closing.done (run.worker)\n")
+                         f"{process.pid} closing.done (LIST.ended)\n")
 
     def test_gui_liveness_heartbeat_and_crash_recovery_notice(self):
         process = self.start()

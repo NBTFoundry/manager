@@ -1198,7 +1198,7 @@ open(root + "/worker-stopped", "w").close()
             self.assertEqual(fields[-2], "Ended: manager GUI exited with status 1")
             self.assertRegex(fields[-1], r"^Car ID: [0-9a-f]{32}$")
             # ... and named the step that failed (crash-intake #32)
-            self.assertRegex(body, r"\[manager\] stage: closing\.done \((start|run)\.worker\)\n")
+            self.assertRegex(body, r"\[manager\] stage: closing\.done \((start\.worker|LIST\.ended)\)\n")
         finally:
             process.send_signal(signal.SIGTERM)
             process.wait(timeout=10)

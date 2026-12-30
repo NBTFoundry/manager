@@ -1104,6 +1104,11 @@ class TransactionTests(unittest.TestCase):
         result = run(CLIENT, "silent")
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_the_channel_names_the_request_that_closed_it_and_why(self):
+        # crash-intake #36: a car's crash report said only that the worker was lost.
+        result = run(CLIENT, "failures")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_idle_list_error_keeps_a_ready_worker_alive(self):
         result = run(CLIENT, "list-error")
         self.assertEqual(result.returncode, 0, result.stderr)
