@@ -32,8 +32,8 @@ GuiSession::GuiSession()
       touchApp_(), touchTarget_(), touchConnectMs_(0), touchSinceMs_(0), touchSequence_(0),
       touchResetPending_(false), touchFrames_(), touchTracker_(60, 24, 320), nowMs_(0),
       deadlineMs_(0), heartbeatMs_(0), backHoldMs_(0), pacer_(), inputFd_(-1), hidden_(true),
-      updating_(false), readySent_(false), closing_(false), closed_(false), exitReason_("error"),
-      failedAt_(NULL) {
+      updating_(false), heldForNext_(false), readySent_(false), closing_(false), closed_(false),
+      exitReason_("error"), failedAt_(NULL) {
 }
 
 GuiSession::~GuiSession() {
@@ -171,6 +171,11 @@ int GuiSession::stepWorkerAndUi() {
         const char *failure = channel_.failure() ? channel_.failure() : "run.worker";
         nbt_logf("worker channel lost; closing so the launcher restarts both (%s)", failure);
         exitReason_ = "worker channel lost";
+        if (config_.readyFd >= 0 && !hidden_ && panel_.active(display::kManagerSurface)) {
+            // On the screen: iDrive stays held, and the next GUI shows itself (the launcher).
+            heldForNext_ = true;
+            handLivenessToLauncher();
+        }
         noteFailure(failure);
         return -1;
     }

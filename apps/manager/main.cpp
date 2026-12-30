@@ -152,7 +152,7 @@ int main(int argc, char **argv) {
                                          recovered,
                                          nbt::gui::kCarLanguagePath,
                                          nbt::model::kCarMakePath,
-                                         false};
+                                         '\0'};
     const char *inputLibrary = NULL;
 #ifdef NBT_TESTING
     char testLivenessPath[PATH_MAX];
@@ -189,9 +189,10 @@ int main(int argc, char **argv) {
     }
     inputLibrary = getenv("NBT_TEST_INPUT_LIBRARY");
 #endif
-    /* Started right after a GUI that ended for a manager update: the launcher
+    /* Started right after a GUI that ended for a manager update or without its worker: the launcher
      * holds iDrive's liveness line until this one writes its own, at once. */
-    config.handover = readyFd >= 0 && getenv(NBT_MANAGER_HANDOVER_ENV);
+    const char *handover = readyFd >= 0 ? getenv(NBT_MANAGER_HANDOVER_ENV) : NULL;
+    config.handover = handover ? *handover : '\0';
     (void)unsetenv(NBT_MANAGER_HANDOVER_ENV);
     if (config.handover) {
         const nbt::core::Result<uint64_t> startMs = nbt::core::monotonicMs();
@@ -200,8 +201,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    // Each status-1 exit from here names its step in the last stage
-    // (GuiSession::noteFailure): the session's end writes it.
+    // Each status-1 exit from here names its step (noteFailure); the session's end writes it.
     nbt::gui::GuiSession session;
     if (!nbt::core::childReapingInit().ok() || install_signals()) {
         session.noteFailure("main.setup");
@@ -299,7 +299,7 @@ done:
     nbt_logf("exit (%s), status %d", overrideReason ? overrideReason : session.exitReason(),
              result);
     nbt_log_close();
-    if (session.updating()) {
+    if (session.keepsHold()) {
         session.handLivenessToLauncher(); // fresh again after the slow steps above
     } else {
         (void)unlink(config.livenessPath);

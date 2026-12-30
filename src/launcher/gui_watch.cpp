@@ -74,6 +74,10 @@ core::Status watchGui(process::ChildProcess &gui, ManagerWorker &worker, SlotSto
                 ended = Ended::Update;
                 return core::Status();
             }
+            if (!trial && !gui.exitSignal() && handover.handed()) {
+                handover.startBeats();
+                ended = Ended::Held;
+            }
             if (gui.exitSignal()) {
                 snprintf(reason, size, "manager GUI terminated by signal %d", gui.exitSignal());
             } else {

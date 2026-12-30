@@ -89,7 +89,8 @@ private:
     char failure_[18];
     bool answered_; // the worker has answered a LIST: ready may be reported
     uint64_t lastOkMs_;
-    uint64_t deadlineMs_;
+    uint64_t deadlineMs_;     // of the request in flight
+    uint64_t pingDeadlineMs_; // of the ping in flight, 0: none
     int toThread_[2];
     int toUi_[2];
     int stopPipe_[2];

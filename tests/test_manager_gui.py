@@ -838,6 +838,54 @@ open(root + "/stopped", "w").close()
         self.assertRegex((self.root / "gui-stage").read_text(),
                          rf"^{process.pid} closing\.done \([A-Z]{{4,9}}\.timeout\)\n$")
 
+    def slow_worker(self):
+        """A worker that takes as long for its next LIST as the file "slow" says."""
+        worker = Path(self.tmp.name) / "slow-worker"
+        worker.write_text('''#!/usr/bin/python3
+import os, sys, time
+fd, root = int(sys.argv[2]), sys.argv[4]
+while True:
+    data = b""
+    while not data.endswith(b"\\n"):
+        byte = os.read(fd, 1)
+        if not byte:
+            sys.exit(0)
+        data += byte
+    if data == b"HELLO 1\\n":
+        os.write(fd, b"HELLO\\t1\\n")
+        continue
+    if data == b"LIST\\n" and os.path.exists(root + "/slow"):
+        seconds = float(open(root + "/slow").read())
+        os.unlink(root + "/slow")
+        time.sleep(seconds)
+        open(root + "/slept", "w").close()
+    os.write(fd, b"APPS\\t0\\n" if data == b"LIST\\n" else b"RUNNING\\t-\\n")
+''')
+        worker.chmod(0o700)
+        return worker
+
+    def test_a_worker_held_up_for_four_seconds_keeps_the_menu(self):
+        # Simulator, 30 Dec 2026: 2 s without an answer to a LIST closed the menu.
+        debug = self.root / "manager" / "debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        process, reader = self.supervised(self.slow_worker())
+        for _ in range(2):
+            self.assertTrue(select.select([reader], [], [], 8)[0])
+            self.assertEqual(os.read(reader, 1), b"R")
+        slow = self.root / "slow.new"
+        slow.write_text("4")
+        slow.rename(self.root / "slow")
+        until = time.monotonic() + 9
+        while time.monotonic() < until:  # never 3 s without a beat: the launcher's limit
+            self.assertTrue(select.select([reader], [], [], 3)[0], debug.read_text())
+            self.assertTrue(os.read(reader, 16), debug.read_text())
+        self.assertTrue((self.root / "slept").exists())
+        self.assertIsNone(process.poll(), debug.read_text())
+        self.assertNotIn("worker channel lost", debug.read_text())
+        process.terminate()
+        self.assertEqual(process.wait(timeout=10), 0)
+
     def test_the_crash_report_names_the_request_that_closed_the_menu(self):
         # crash-intake #36: "closing.done (run.worker)" was all a car's report said.
         try:

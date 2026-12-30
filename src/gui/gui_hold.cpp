@@ -206,13 +206,14 @@ void GuiSession::handOver() {
     hidden_ = true;
 }
 
-// After a manager update the launcher kept iDrive held for this GUI: the
+// After a manager update, or for a menu that lost its worker, the launcher kept iDrive held: the
 // plugin's "show" was for the GUI before, and no new one comes.
 int GuiSession::showHandedOver() {
     if (!config_.handover || !plugin_.shownAtStart()) {
         return 0;
     }
-    nbt_logf("started after the manager update; shown at once");
+    nbt_logf("started after %s; shown at once",
+             config_.handover == '2' ? "a lost worker" : "the manager update");
     return showManager();
 }
 

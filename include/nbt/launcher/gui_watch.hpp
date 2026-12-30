@@ -14,11 +14,12 @@
 namespace nbt {
 namespace launcher {
 
-enum class Ended { Failed, Closed, Update };
+enum class Ended { Failed, Held, Closed, Update };
 
 /* Watches the GUI and the worker until either ends. Closed: the user closed
  * the GUI; Update: it ended for an approved manager update; Failed: `reason`
- * says what failed and the GUI is stopped.
+ * says what failed and the GUI is stopped. Held: failed too, but the shown GUI left iDrive held
+ * for the next one (it lost its worker), and the launcher beats for it.
  *
  * The worker ends when the GUI closes its channel, so at a normal close it is
  * often gone first: the GUI then has kWorkerGoneMs to end by itself, and how it

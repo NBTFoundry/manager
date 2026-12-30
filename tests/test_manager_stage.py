@@ -9,6 +9,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -1229,6 +1230,99 @@ open(root + "/worker-stopped", "w").close()
         finally:
             process.send_signal(signal.SIGTERM)
             process.wait(timeout=15)
+
+    def worker_that_goes(self, times):
+        """A worker that ends `times` times, each once the test says so (the file "go")."""
+        worker = Path(self.tmp.name) / "worker-goes"
+        worker.write_text('''#!/usr/bin/python3
+import os, select, sys
+fd, root = int(sys.argv[2]), sys.argv[4]
+while True:
+    data = b""
+    while not data.endswith(b"\\n"):
+        if os.path.exists(root + "/go"):
+            left = int(open(root + "/go").read())
+            if left:
+                open(root + "/go", "w").write(str(left - 1))
+                sys.exit(3)
+        if not select.select([fd], [], [], 0.05)[0]:
+            continue
+        byte = os.read(fd, 1)
+        if not byte:
+            sys.exit(0)
+        data += byte
+    os.write(fd, b"HELLO\\t1\\n" if data == b"HELLO 1\\n" else
+             b"APPS\\t0\\n" if data == b"LIST\\n" else b"RUNNING\\t-\\n")
+''')
+        worker.chmod(0o700)
+        return worker
+
+    def shown_menu(self, worker):
+        """The real menu under the launcher, shown over an iDrive that holds the entry's state."""
+        from fake_hold import FakeHold
+        from test_layer_manager import fake_layer_manager
+        self.baseline()
+        debug = self.root / "manager/debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        lm = fake_layer_manager(self.tmp.name, bound_after=1)
+        hold = FakeHold(self.tmp.name).start()
+        self.addCleanup(hold.stop)
+        env = dict(os.environ, NBT_TEST_MANAGER_ROOT=str(self.root), NBT_TEST_MANAGER_GUI=str(GUI),
+                   NBT_TEST_MANAGER_WORKER=str(worker), **lm, **hold.env)
+        process = subprocess.Popen([LAUNCHER, "--open"], env=env, stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL)
+        self.addCleanup(process.wait, 15)
+        self.addCleanup(process.terminate)
+        state = Path(lm["NBT_FAKE_LM_STATE"])
+        self.wait_for(lambda: json.loads(state.read_text())["order"] == [1290])
+        self.wait_for(lambda: "GUI ready" in debug.read_text())
+        hold.stop()  # iDrive held already: the plugin says nothing more
+        return process, debug, state, hold
+
+    def test_a_menu_that_lost_its_worker_comes_back_by_itself(self):
+        # Simulator, 30 Dec 2026: the menu started again hidden, iDrive let go, and stayed so
+        # for the two minutes of idling.
+        process, debug, state, hold = self.shown_menu(self.worker_that_goes(1))
+        gone = []  # the plugin's own look, each 100 ms: the line fresh, its writer running
+        ended = threading.Event()
+
+        def watch():
+            while not ended.wait(0.1):
+                try:
+                    pid, beat = map(int, hold.liveness.read_text().split())
+                    os.kill(pid, 0)
+                    if time.monotonic() * 1000 - beat > 3000:
+                        gone.append("stale")
+                except (OSError, ValueError) as error:
+                    gone.append(repr(error))
+        watcher = threading.Thread(target=watch)
+        watcher.start()
+        try:
+            (self.root / "go").write_text("1")
+            try:
+                self.wait_for(lambda: "started after a lost worker; shown at once" in debug.read_text())
+            except AssertionError:
+                self.fail(debug.read_text()[-4000:])
+            self.wait_for(lambda: json.loads(state.read_text())["order"] == [1290])
+        finally:
+            ended.set()
+            watcher.join()
+        self.assertLessEqual(len(gone), 1, gone)  # a line being written may be read empty
+        log = debug.read_text()
+        self.assertIn("worker channel lost", log)
+        self.assertNotIn("iDrive released", log)
+        self.assertIsNone(process.poll())
+        # Reported as before.
+        self.assertIn("Ended: manager GUI exited with status 1",
+                      (self.root / "state/manager/crash.0").read_text())
+
+    def test_a_menu_that_keeps_losing_its_worker_lets_idrive_go(self):
+        process, debug, state, hold = self.shown_menu(self.worker_that_goes(9))
+        (self.root / "go").write_text("9")
+        self.assertNotEqual(process.wait(timeout=25), 0)
+        self.assertFalse(hold.liveness.exists(), "the plugin would keep iDrive held")
+        self.assertNotEqual(json.loads(state.read_text())["order"], [1290])
 
     def test_candidate_worker_failure_rolls_back(self):
         self.baseline()

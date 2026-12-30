@@ -16,7 +16,9 @@ namespace gui {
 namespace {
 
 const uint64_t kPingIdleMs = 1000;
-const unsigned kPingTimeoutMs = 2000;
+// As long as the menu's own lists wait (UiController, 5 s): at 2 s a worker held up by a busy
+// unit or its disk closed the menu (simulator, 30 Dec 2026: LIST.timeout).
+const unsigned kPingTimeoutMs = 5000;
 const uint64_t kAliveMs = 3000;
 
 uint64_t nowOr(uint64_t fallback) {
@@ -47,7 +49,7 @@ bool privatePipe(int (&ends)[2]) {
 WorkerChannel::WorkerChannel(WorkerClient &client)
     : client_(client), mutex_(), thread_(), started_(false), stopping_(false), connected_(false),
       phase_(Idle), request_(), ok_(false), failure_(), answered_(false), lastOkMs_(0),
-      deadlineMs_(0) {
+      deadlineMs_(0), pingDeadlineMs_(0) {
     reply_[0] = 0;
     request_.command[0] = 0;
     request_.timeoutMs = 0;
@@ -160,7 +162,8 @@ bool WorkerChannel::alive(uint64_t nowMs) const {
     if (nowMs >= lastOkMs_ && nowMs - lastOkMs_ < kAliveMs) {
         return true;
     }
-    return (phase_ == Pending || phase_ == Running) && nowMs < deadlineMs_;
+    return ((phase_ == Pending || phase_ == Running) && nowMs < deadlineMs_) ||
+           nowMs < pingDeadlineMs_;
 }
 
 void *WorkerChannel::run(void *self) {
@@ -269,6 +272,10 @@ void WorkerChannel::lost() {
 bool WorkerChannel::ping(uint64_t nowMs, bool &cancelled) {
     char reply[kReplyMax];
     cancelled = false;
+    {
+        core::LockGuard guard(mutex_);
+        pingDeadlineMs_ = nowMs + kPingTimeoutMs;
+    }
     const core::Status status = client_.request("LIST", core::Span<char>(reply, sizeof(reply)),
                                                 kPingTimeoutMs, stopPipe_[0]);
     if (status.code() == ECANCELED) {
@@ -276,6 +283,10 @@ bool WorkerChannel::ping(uint64_t nowMs, bool &cancelled) {
         core::LockGuard guard(mutex_);
         connected_ = false;
         return false;
+    }
+    {
+        core::LockGuard guard(mutex_);
+        pingDeadlineMs_ = 0;
     }
     // Any answer in time is a live worker, the first one too: what it says of the list is
     // the menu's to show (an `ERR list` at start closed the manager for good,

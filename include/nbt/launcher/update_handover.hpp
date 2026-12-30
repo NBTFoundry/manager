@@ -11,7 +11,8 @@ namespace nbt {
 namespace launcher {
 
 /* Keeps iDrive held on the manager while the launcher replaces the GUI with
- * a manager release the driver just approved (NBT_MANAGER_GUI_EXIT_UPDATE).
+ * a manager release the driver just approved (NBT_MANAGER_GUI_EXIT_UPDATE),
+ * or with the same one again when a shown menu lost its worker.
  * The plugin (unchanged, plugin/launcher_spawn.cpp) counts the manager as
  * running while gui.lock is locked and the liveness line is fresh; both stay
  * so from the old GUI to the new one:
@@ -36,6 +37,8 @@ public:
         return armed_;
     }
     void release();
+    /* The GUI that has just ended left the line to this process, iDrive still held. */
+    bool handed() const;
     /* The liveness line with the launcher's pid, now and every 250 ms. */
     void startBeats();
     /* A last line, then no more: the next GUI writes its own. */

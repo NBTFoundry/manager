@@ -145,6 +145,11 @@ void *UpdateHandover::beatMain(void *self) {
     }
 }
 
+bool UpdateHandover::handed() const {
+    pid_t pid = 0;
+    return armed_ && gui::holdLivenessRead(livenessPath_, nowMs(), &pid) && pid == getpid();
+}
+
 void UpdateHandover::startBeats() {
     if (running_) {
         return;

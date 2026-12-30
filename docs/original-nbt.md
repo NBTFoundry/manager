@@ -230,9 +230,13 @@ On by default; not yet run on a unit. No QNX Screen there (its
 - Shown: `layer_manager.hpp`'s `show`, `holds`, `surfaceBound`, `restore`
   run WalControl instead (`src/display/wal_*.cpp`), driven by `Placement` as
   on NBT EVO (plugin open, iDrive's focus back, reverse/call come-back).
-  - `show`: `WalControl info`, its window table read back from the system
-    log, `/dev/slog` read directly (the lines after its own start line, by
-    pid; no `sloginfo`). Refused while EARLYVIDEO
+  - `show`: `WalControl info` and the window table it prints: libwal 1004f
+    (NBT_L15184A, NBT_O16255A) writes it with `printf`, from `[wal] version =`
+    to `[wal] TOTAL`; the system log has only its start line. Up to 0.60.3 only
+    the log was read, and the menu closed with "no window in WalControl's
+    dump" (#21, #31). A tool that prints none: the table from `/dev/slog`, read
+    directly (the lines after its own start line, by pid; no `sloginfo`). A
+    table that is not whole is refused. Refused too while EARLYVIDEO
     0x400, VIDEO 0x41c or 0x41d is visible, or when no z lies between them
     and iDrive's 0x100 (lower is in front): z = iDrive's - 1, which must be
     above every video window's. Then `zorder <id> <z>`, `<id> visible 1`.

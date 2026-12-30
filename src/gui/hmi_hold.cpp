@@ -185,7 +185,7 @@ int holdLivenessWrite(const char *path, pid_t pid, uint64_t nowMs) {
     return writeLine(path, text, static_cast<size_t>(length));
 }
 
-bool holdLivenessRead(const char *path, uint64_t nowMs) {
+bool holdLivenessRead(const char *path, uint64_t nowMs, pid_t *writer) {
     if (!path) {
         return false;
     }
@@ -211,6 +211,9 @@ bool holdLivenessRead(const char *path, uint64_t nowMs) {
         offset + 1 != static_cast<size_t>(count) || text[offset] != '\n' || nowMs < heartbeat ||
         nowMs - heartbeat > kHoldLivenessMs) {
         return false;
+    }
+    if (writer) {
+        *writer = static_cast<pid_t>(pidValue);
     }
     return kill(static_cast<pid_t>(pidValue), 0) == 0 || errno == EPERM;
 }

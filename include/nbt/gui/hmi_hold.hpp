@@ -241,7 +241,8 @@ int holdSignalParse(const char *text, size_t size, uint64_t &sequence, HoldSigna
 HoldReadResult holdSignalRead(const char *path, uint64_t &sequence, HoldSignal &signal);
 int holdSignalWrite(const char *path, uint64_t sequence, HoldSignal signal);
 int holdLivenessWrite(const char *path, pid_t pid, uint64_t nowMs);
-bool holdLivenessRead(const char *path, uint64_t nowMs);
+/* A fresh line of a process that runs; `writer`, when given, receives its pid. */
+bool holdLivenessRead(const char *path, uint64_t nowMs, pid_t *writer = NULL);
 
 } // namespace gui
 } // namespace nbt

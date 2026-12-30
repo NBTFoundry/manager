@@ -43,7 +43,7 @@ struct GuiSessionConfig {
     bool recovered;
     const char *languagePath; // iDrive's language from the plugin (car_language.hpp); NULL: none
     const char *makePath;     // the car's CarPlay configuration (model/theme.hpp); NULL: none
-    bool handover;            // started right after a GUI that ended for a manager update
+    char handover;            // after a manager update ('1') or a lost worker ('2'), or 0
 };
 
 class GuiSession {
@@ -73,6 +73,10 @@ public:
     /* The GUI ended for an approved manager update (NBT_MANAGER_GUI_EXIT_UPDATE). */
     bool updating() const {
         return updating_;
+    }
+    /* iDrive stays held for the next GUI: an update's, or the restart after a lost worker. */
+    bool keepsHold() const {
+        return updating_ || heldForNext_;
     }
     /* Gives the liveness line to the launcher, which keeps iDrive held until
      * the new release's GUI runs (src/launcher/update_handover.cpp). */
@@ -170,6 +174,7 @@ private:
 #endif
     char frontApp_[sizeof(UiController::target)] = {}; // the app the phone put the manager over
     bool updating_;
+    bool heldForNext_; // shown, and its worker lost
     bool readySent_;
     bool closing_;
     bool closed_;

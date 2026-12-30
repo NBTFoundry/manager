@@ -138,6 +138,11 @@ at once. When the launcher could not keep both (byte 1 not held, a gap over
 1 s in the line), it removes the line and waits 1 s: the plugin releases
 iDrive, and the new GUI shows when the driver opens App Manager.
 
+A shown menu that lost its worker ends the same way, with status 1: the line goes to the
+launcher, which restarts both (after 0.5 s or more) with `NBT_MANAGER_HANDOVER=2`, and
+the new menu shows itself at once. Up to 0.60.3 iDrive was let go and the new menu stayed
+hidden. Once the restart budget is used up the launcher lets iDrive go.
+
 `GET /v1/manager` (worker and door) answers
 `MANAGER\t<version>\t<sequence>\t<formats>[\t<platform>]\n`: the active release's version and
 sequence, and the formats an upload can use now: `NBTRLS1` and those the stable
@@ -857,7 +862,8 @@ A reply the GUI cannot read to a request it sends by itself (`LIST`,
 ends the worker either: the lists show "Cannot list applications" with Retry,
 the others keep what the last good reply showed, and the debug log says so
 once. The GUI exits with status 1 if the worker stops responding or closes the
-channel, or sends a malformed reply to the driver's own request. The
+channel, or sends a malformed reply to the driver's own request. The idle `LIST` waits 5 s,
+as the menu's own requests do (2 s up to 0.60.3). The
 launcher stops the worker and restarts both. The GUI also exits when the readiness
 pipe closes. The ordinary unsupervised preview closes after 15
 seconds; the supervised preview currently closes after 45 seconds.

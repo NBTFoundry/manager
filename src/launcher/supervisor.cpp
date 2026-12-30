@@ -126,7 +126,8 @@ core::Status Supervisor::run(storage::ManagedRoot &root) {
     }
 
     UpdateHandover handover(root);
-    bool handoverStart = false; // the next GUI follows one that ended for an update
+    // The next GUI follows one that left iDrive held: "1" an update, "2" a lost worker.
+    const char *handoverStart = NULL;
     for (;;) {
         uint64_t now;
         if (nbt_monotonic_ms(&now)) {
@@ -144,17 +145,17 @@ core::Status Supervisor::run(storage::ManagedRoot &root) {
                      strerror(channel.status().code()));
             if (handoverStart) { // no GUI follows now: let iDrive go
                 handover.abandon();
-                handoverStart = false;
+                handoverStart = NULL;
             }
         } else {
             if (handoverStart) {
                 handover.stopBeats(); // the new GUI writes its own line first thing
-                (void)setenv(NBT_MANAGER_HANDOVER_ENV, "1", 1);
+                (void)setenv(NBT_MANAGER_HANDOVER_ENV, handoverStart, 1);
             }
             core::Result<process::ChildProcess> started = process::ChildProcess::startManager(
                 root, state.active.slot, channel.value().get(), now);
             (void)unsetenv(NBT_MANAGER_HANDOVER_ENV);
-            handoverStart = false;
+            handoverStart = NULL;
             channel.value().reset();
             if (!started.ok()) {
                 snprintf(reason, sizeof(reason), "manager GUI start failed (%s)",
@@ -190,7 +191,7 @@ core::Status Supervisor::run(storage::ManagedRoot &root) {
             if (!status.ok()) {
                 return status;
             }
-            handoverStart = handover.continuous();
+            handoverStart = handover.continuous() ? "1" : NULL;
             if (!handoverStart) {
                 nbt_logf("update handover: iDrive released (%s); the driver opens the new release",
                          handover.broken());
@@ -198,18 +199,29 @@ core::Status Supervisor::run(storage::ManagedRoot &root) {
             }
             continue;
         }
-        handover.release();
+        const bool held = ended == Ended::Held;
+        if (!held) {
+            handover.release();
+        }
         if (ended == Ended::Closed) {
             nbt_logf("manager closed");
             return state.restarts ? store.clearRestarts() : core::Status();
         }
         reportManagerCrash(root, state, reason, guiPid, guiFault);
         status = restart(store, trial, reason);
+        if (status.ok() && !store.load(state).ok()) {
+            status = failure("manager state reload failed");
+        }
+        if (held) {
+            (void)handover.rearm();
+            handoverStart = status.ok() && handover.continuous() ? "2" : NULL;
+            if (!handoverStart) {
+                nbt_logf("iDrive released (%s)", status.ok() ? handover.broken() : "no restart");
+                handover.abandon();
+            }
+        }
         if (!status.ok()) {
             return status;
-        }
-        if (!store.load(state).ok()) {
-            return failure("manager state reload failed");
         }
     }
 }
