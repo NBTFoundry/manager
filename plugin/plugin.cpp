@@ -102,11 +102,11 @@ void applyApp(bmw::PluginApp *app, unsigned actions) {
 
 void pollAppHold(bmw::PluginApp *app) {
     bool open = false;
-    const uint64_t now = nowMs();
-    applyApp(app, nbt::plugin::pollAppHold(*appHold, hold->phase != nbt::gui::HoldIdle, now, open));
+    applyApp(app, nbt::plugin::pollAppHold(*appHold, hold->phase != nbt::gui::HoldIdle, nowMs(),
+                                           open, phoneRuntime.screen(captureDiagState.choseMs())));
     if (appHold->idriveTook()) {
         nbt::plugin::appReturnLeft(appHold->app(), nbt::gui::ReturnHeld, nbt::gui::ReturnForCar,
-                                   now);
+                                   nowMs());
     }
     if (open && !requestOpen(app, false)) {
         sendFocus(app, nbt::gui::HoldRelease); // iDrive back to a screen of its own

@@ -17,6 +17,9 @@ namespace plugin {
 
 /* The manager has just been shown over iDrive's `screen`. */
 void shownOver(int screen);
+/* Off its welcome screen, when `screen` is it: one MENU press handed to iDrive
+ * (an application shown over it too: app_hold_poll.cpp). */
+void leaveWelcome(int screen);
 
 /* The knob's instance and its MENU slot: manager/controller.conf's
  * knob_instance and knob_menu_slot when the file has the NBTCTL1 tag, else 03
@@ -29,6 +32,10 @@ void menuKey(const char *text, unsigned long size, unsigned *instance, unsigned 
  * BACK alone. The shim's answer (1 BACK down, 0 up, -1 none: an older or
  * observing shim) and *upMs BACK's last release. */
 int keepKeys(bool keep, uint64_t *upMs);
+/* The knob kept from iDrive while an application is shown over iDrive's own
+ * screen (gui::AppHold::overIdrive): renewed or ended as above; a shim older
+ * than 0.60.1 lets it through. */
+void keepKnob(bool keep);
 /* The knob's and the older controller's instances, BACK and OPTION slots from
  * manager/controller.conf (NBTCTL1), else 03, 01, 1 and 2. OPTION is the first
  * slot that is neither MENU nor BACK (nbt/ccs.h). For the host tests. */

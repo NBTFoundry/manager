@@ -17,6 +17,10 @@ int nbt_shim_acts(void);
 int nbt_shim_back_hold(const nbt_dsi_c_stream *stream, uint64_t now_ms, nbt_capture_packet *packet,
                        int *step, nbt_capture_packet *option_packet, int *option_step);
 
+/* 1 when iDrive must not get `stream`, the knob's while it is kept
+ * (NBT_CAPTURE_KNOB_SYMBOL); *packet as classified. */
+int nbt_shim_knob_hold(const nbt_dsi_c_stream *stream, uint64_t now_ms, nbt_capture_packet *packet);
+
 /* A controller message (FBlock 0xE5) classified into *packet with the layout
  * the plugin last gave (the defaults before); returns a bit per hard key slot
  * of its controller that chooses no function of iDrive's: BACK's and OPTION's

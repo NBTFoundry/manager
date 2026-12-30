@@ -68,6 +68,15 @@ typedef struct {
 typedef int (*nbt_capture_keep_keys_fn)(int keep, const nbt_capture_keys_layout *layout,
                                         uint64_t *up_ms);
 
+/* The knob (turn, push, tilt) kept from iDrive too: an application shown over
+ * iDrive's own screen, which iDrive never left for it (nbt/gui/hmi_hold.hpp,
+ * AppHold::overIdrive), would drive that hidden screen. MENU and the mode keys
+ * stay iDrive's: the driver's way out. keep: 1 keeps it for
+ * NBT_CAPTURE_BACK_KEEP_MS from now, 0 ends the keep. Returns 0; -1 from the
+ * observer build. The layout is the one last given with the keys above. */
+#define NBT_CAPTURE_KNOB_SYMBOL "nbt_capture_keep_knob"
+typedef int (*nbt_capture_keep_knob_fn)(int keep);
+
 /* The packet's BACK as the controller layout gives it: `layout` NULL, the
  * defaults (knob 03, older controller 01, slot 1 on both). */
 void nbt_capture_back_control(const nbt_capture_back_layout *layout, nbt_capture_control *out);

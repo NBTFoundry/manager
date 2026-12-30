@@ -83,6 +83,10 @@ void menuKey(const char *text, unsigned long size, unsigned *instance, unsigned 
 
 void shownOver(int screen) {
     nbt_logf("phone wake: the manager shown over iDrive's screen %d, iDrive left there", screen);
+    leaveWelcome(screen);
+}
+
+void leaveWelcome(int screen) {
     if (screen != gui::kWelcomeScreen) {
         return;
     }
@@ -101,7 +105,7 @@ void shownOver(int screen) {
                  "MENU press");
     } else {
         nbt_logf("phone wake: iDrive on its welcome screen; MENU (knob %02x, slot %u) handed to "
-                 "it, so it goes on to its menu under the manager",
+                 "it, so it goes on to its menu underneath",
                  instance, slot);
     }
 }
@@ -139,6 +143,22 @@ void keysLayout(const char *text, unsigned long size, nbt_capture_keys_layout *l
         optionSlot(slotValue(text, size, "knob_menu_slot=", 0), layout->knob_back_slot);
     layout->ccs_option_slot =
         optionSlot(slotValue(text, size, "ccs_menu_slot=", 0), layout->ccs_back_slot);
+}
+
+void keepKnob(bool keep) {
+    static bool kept = false;
+    if (!keep && !kept) {
+        return;
+    }
+    const nbt_capture_keep_knob_fn knob =
+        reinterpret_cast<nbt_capture_keep_knob_fn>(dlsym(RTLD_DEFAULT, NBT_CAPTURE_KNOB_SYMBOL));
+    const int rc = knob ? knob(keep ? 1 : 0) : -1;
+    if (keep && !kept) {
+        nbt_logf(rc == 0 ? "application hold: the knob kept from iDrive's screen"
+                         : "application hold: the knob goes on to iDrive's screen too: its capture "
+                           "shim cannot keep it (an older one, or none)");
+    }
+    kept = keep;
 }
 
 int keepKeys(bool keep, uint64_t *upMs) {

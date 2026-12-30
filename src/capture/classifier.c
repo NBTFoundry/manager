@@ -107,6 +107,7 @@ int nbt_capture_classify_bytes(const unsigned char *bytes, size_t length,
         if (out->fkt == 0x0C46u) {
             if (data_len >= 5u) {
                 out->is_candidate = 1u;
+                out->knob = 1u;
             }
         } else if (out->fkt == 0x0C47u || out->fkt == 0x0C4Fu) {
             if (data_len >= 1u) {
@@ -126,12 +127,14 @@ int nbt_capture_classify_bytes(const unsigned char *bytes, size_t length,
             const uint32_t need = out->inst == 1u ? 7u : 8u;
             if (data_len >= need && data[2] != 0xFFu && data[need - 2u] == 0x1Eu) {
                 out->is_candidate = 1u;
+                out->knob = 1u;
             }
         } else if (out->fkt == 0x0C20u) {
             if (data_len >= 7u && data[2] != 0xFFu && data[3] <= 2u) {
                 const uint8_t cluster = data[5];
                 const uint8_t sensor = data[6];
                 out->is_candidate = 1u;
+                out->knob = (uint8_t)(cluster != 0u);
                 if (cluster == 0u && (data[3] == 1u || data[3] == 2u)) {
                     out->hard_keys =
                         (uint8_t)(sensor & 0x7Fu); /* the key cluster: a bit per slot */

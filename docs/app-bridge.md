@@ -536,6 +536,15 @@ underneath ([bridge-design.md](bridge-design.md)).
   when the manager's window opens (it keeps priority) or another application
   holds: the application then leaves the screen, and only a new request (a
   new sequence) holds again. The 3 s stuck-focus guard drops it too.
+- **Refused.** When iDrive answers none of the hold's focus events (its welcome
+  screen or a popup on top), `held` is written all the same, about 5 s after the
+  request: the application is shown over iDrive's own screen, as the manager's
+  window is, with touch and controller; the shim keeps the knob from iDrive
+  ([input-capture.md](input-capture.md)). Then `aside` comes when that screen
+  changes for 1 s (not from the welcome screen to iDrive's first), 1 s after
+  MENU, another mode key or a number key, or for a camera, parking or a call;
+  once iDrive answers late, the hold is the usual one. Up to 0.60.0 nothing was
+  written: a picture without touch or controller.
 - **Chosen in the manager.** When the driver starts or chooses the
   application in the manager's list (`START` answers `OK`), the manager
   closes once its hold begins, as when another surface takes the panel, and

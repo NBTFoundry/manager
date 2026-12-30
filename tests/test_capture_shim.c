@@ -354,6 +354,54 @@ int main(int argc, char **argv) {
         DSIClientDataResponse(client_most, &ks);
     }
 
+    /* The knob kept too (NBT_CAPTURE_KNOB_SYMBOL): an application shown over
+     * iDrive's own screen. MENU stays iDrive's; a keep not renewed ends. */
+    {
+        nbt_capture_keep_knob_fn keep;
+        nbt_dsi_c_stream ks;
+        unsigned char kbuf[64];
+        *(void **)&keep = dlsym(RTLD_DEFAULT, NBT_CAPTURE_KNOB_SYMBOL);
+        if (!keep) {
+            return 40;
+        }
+        write_clock(clock_path, 12000);
+        uint32_t count = nbt_fake_dsi_base_count();
+        make_rotary_stream(kbuf, &ks);
+        DSIClientDataResponse(client_most, &ks);
+        if (nbt_fake_dsi_base_count() != ++count) {
+            return 41; /* no keep: to iDrive */
+        }
+        if (keep(1) != (expect_active ? 0 : -1)) {
+            return 42;
+        }
+        DSIClientDataResponse(client_most, &ks);
+        count += expect_active ? 0u : 1u;
+        if (nbt_fake_dsi_base_count() != count) {
+            return 43;
+        }
+        make_hard_key_stream(kbuf, &ks, 0u, 1);
+        DSIClientDataResponse(client_most, &ks);
+        make_hard_key_stream(kbuf, &ks, 0u, 0);
+        DSIClientDataResponse(client_most, &ks);
+        count += 2u;
+        if (nbt_fake_dsi_base_count() != count) {
+            return 44; /* MENU, the driver's way out */
+        }
+        write_clock(clock_path, 12000 + NBT_CAPTURE_BACK_KEEP_MS);
+        make_rotary_stream(kbuf, &ks);
+        DSIClientDataResponse(client_most, &ks);
+        if (nbt_fake_dsi_base_count() != ++count) {
+            return 45; /* not renewed */
+        }
+        if (keep(1) != (expect_active ? 0 : -1) || keep(0) != (expect_active ? 0 : -1)) {
+            return 46;
+        }
+        DSIClientDataResponse(client_most, &ks);
+        if (nbt_fake_dsi_base_count() != ++count) {
+            return 47;
+        }
+    }
+
     /* The number keys: the manager's while it captures, iDrive's while an
      * application that leaves them to it is shown (nbt/capture/number_keys.h).
      * Everything else stays held, and a press stays where it went. */

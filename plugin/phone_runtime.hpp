@@ -63,6 +63,12 @@ struct PhoneRuntime {
     /* The car needs iDrive's screen: reverse gear, park assist, a camera view
      * or a call (gui::AppReturn waits for it to pass). */
     bool carNeedsScreen() const;
+    /* iDrive's screen, for an application shown over it (gui::AppHold); `keyMs`:
+     * the last key that chose one. */
+    gui::IdriveScreen screen(uint64_t keyMs) const {
+        const gui::IdriveScreen now = {!carNeedsScreen(), context, keyMs};
+        return now;
+    }
     /* Why, for the log ("reverse or park assist", "a camera or pairing screen",
      * "a call"), else NULL. */
     const char *screenNeed() const;

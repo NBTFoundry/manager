@@ -572,6 +572,116 @@ static void test_application_hold(void) {
           !strcmp(a.app(), "demo"));
 }
 
+/* Holds an application until iDrive has ignored every focus event: returns
+ * with the first poll that told it something, or after 6 s with none. */
+static nbt::gui::AppAnswer unanswered(nbt::gui::AppHold &a, const nbt::gui::AppRequest &r,
+                                      const nbt::gui::IdriveScreen &screen, unsigned &ms) {
+    char who[NBT_HOLD_APP_MAX + 1];
+    nbt::gui::AppAnswer answer = nbt::gui::AnswerNone;
+    for (ms = 0; ms <= 6000; ms += nbt::gui::kHoldPollMs) {
+        const unsigned actions = a.poll(now, &r, false, who, answer, &screen);
+        CHECK(!(actions & SHOW)); /* the plugin has no window of its own to show */
+        if (answer != nbt::gui::AnswerNone) {
+            CHECK(!strcmp(who, r.app));
+            return answer;
+        }
+        now += nbt::gui::kHoldPollMs;
+    }
+    return answer;
+}
+
+/* Back in the car (30 Dec 2026, 0.60.0): iDrive answered none of the focus
+ * events of Android Auto's hold (its welcome screen or a popup on top). Its
+ * picture was on the panel and moved, but it was never told `held`: no touch,
+ * no key, until it was closed. It is held over iDrive's screen instead, as the
+ * manager's own window has been since 0.35.3. */
+static void test_application_hold_unanswered(void) {
+    nbt::gui::AppHold a;
+    char who[NBT_HOLD_APP_MAX + 1];
+    nbt::gui::AppAnswer answer;
+    unsigned ms = 0;
+    nbt::gui::AppRequest aa = request("android-auto", 20, NBT_HOLD_HOLD);
+    nbt::gui::IdriveScreen screen = {true, 595, 0};
+    /* Not before the last try had its second: iDrive may still answer. */
+    CHECK(unanswered(a, aa, screen, ms) == nbt::gui::AnswerHeld && ms >= 4000 && ms <= 4500);
+    CHECK(a.active() && a.overIdrive());
+    /* Told once; it stays for as long as iDrive's screen does. */
+    for (int i = 0; i < 40; ++i) {
+        now += nbt::gui::kHoldPollMs;
+        CHECK(a.poll(now, &aa, false, who, answer, &screen) == POLL &&
+              answer == nbt::gui::AnswerNone && a.overIdrive());
+    }
+    /* iDrive's favourites bar over it (`peek`): kept. */
+    nbt::gui::AppRequest peek = request("android-auto", 21, NBT_HOLD_PEEK);
+    now += nbt::gui::kHoldPollMs;
+    CHECK(a.poll(now, &peek, false, who, answer, &screen) == POLL && a.overIdrive());
+    aa.sequence = 22;
+    /* MENU while iDrive is on its menu already: nothing changes there to see,
+     * the key alone brings iDrive up, a second later. */
+    now += nbt::gui::kHoldPollMs;
+    screen.keyMs = now;
+    CHECK(a.poll(now, &aa, false, who, answer, &screen) == POLL && answer == nbt::gui::AnswerNone);
+    now += nbt::gui::kShowChangedMs;
+    CHECK(a.poll(now, &aa, false, who, answer, &screen) == POLL &&
+          answer == nbt::gui::AnswerAside && a.idriveTook() && !a.active() && !a.overIdrive());
+    now += nbt::gui::kHoldPollMs;
+    CHECK(a.poll(now, &aa, false, who, answer, &screen) == 0 && !a.idriveTook());
+    /* iDrive's screen changes (a warning, NAV): aside. */
+    aa.sequence = 23;
+    CHECK(unanswered(a, aa, screen, ms) == nbt::gui::AnswerHeld);
+    screen.context = 40;
+    now += nbt::gui::kHoldPollMs;
+    CHECK(a.poll(now, &aa, false, who, answer, &screen) == POLL && answer == nbt::gui::AnswerNone);
+    now += nbt::gui::kShowChangedMs;
+    CHECK(a.poll(now, &aa, false, who, answer, &screen) == POLL &&
+          answer == nbt::gui::AnswerAside && a.idriveTook());
+    /* The car switches on: from the welcome screen iDrive goes to its first
+     * screen, which is no reason to leave. */
+    aa.sequence = 24;
+    screen.context = nbt::gui::kWelcomeScreen;
+    CHECK(unanswered(a, aa, screen, ms) == nbt::gui::AnswerHeld);
+    screen.context = 3;
+    for (int i = 0; i < 12; ++i) {
+        now += nbt::gui::kHoldPollMs;
+        CHECK(a.poll(now, &aa, false, who, answer, &screen) == POLL &&
+              answer == nbt::gui::AnswerNone);
+    }
+    /* Reverse gear, a camera, a call: aside at once (it comes back after). */
+    screen.safe = false;
+    now += nbt::gui::kHoldPollMs;
+    CHECK(a.poll(now, &aa, false, who, answer, &screen) == POLL &&
+          answer == nbt::gui::AnswerAside && a.idriveTook());
+    /* Never over them: held once they have passed. */
+    aa.sequence = 25;
+    CHECK(unanswered(a, aa, screen, ms) == nbt::gui::AnswerNone && !a.overIdrive());
+    screen.safe = true;
+    CHECK(a.poll(now, &aa, false, who, answer, &screen) == POLL && answer == nbt::gui::AnswerHeld &&
+          a.overIdrive());
+    /* iDrive answers after all: the hold goes on as usual. */
+    a.focus(nbt::gui::HoldParent, 1, now);
+    now += nbt::gui::kHoldPollMs;
+    CHECK(a.poll(now, &aa, false, who, answer, &screen) == (FOCUS | POLL) && !a.overIdrive());
+    a.focus(nbt::gui::HoldParent, 0, now);
+    a.focus(nbt::gui::HoldBlank, 1, now);
+    now += nbt::gui::kHoldPollMs;
+    CHECK(a.poll(now, &aa, false, who, answer, &screen) == POLL && answer == nbt::gui::AnswerHeld &&
+          a.active());
+    /* The application leaves by itself while over iDrive's screen: nothing is
+     * asked of iDrive, which never left it. */
+    a.focus(nbt::gui::HoldBlank, 0, now);
+    a.reset();
+    aa.sequence = 26;
+    CHECK(unanswered(a, aa, screen, ms) == nbt::gui::AnswerHeld);
+    nbt::gui::AppRequest release = request("android-auto", 27, NBT_HOLD_RELEASE);
+    CHECK(a.poll(now, &release, false, who, answer, &screen) == 0 && !a.active() &&
+          !a.overIdrive() && !a.idriveTook());
+    /* The manager opens over it: aside, not iDrive's doing. */
+    aa.sequence = 28;
+    CHECK(unanswered(a, aa, screen, ms) == nbt::gui::AnswerHeld);
+    CHECK(a.poll(now, &aa, true, who, answer, &screen) == 0 && answer == nbt::gui::AnswerAside &&
+          !a.idriveTook() && !a.overIdrive());
+}
+
 /* BACK while an application holds iDrive: the manager opens when it lets go
  * with BACK down, once BACK is up. */
 static void test_held_back(void) {
@@ -711,6 +821,7 @@ int main(void) {
     test_liveness();
     test_shmem_hardening();
     test_application_hold();
+    test_application_hold_unanswered();
     test_held_back();
     test_bridge_files();
     return 0;

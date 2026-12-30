@@ -27,13 +27,26 @@ void answerApp(const char *name, gui::AppAnswer answer) {
     nbt_logf("application hold %s: %s", name, answer == gui::AnswerHeld ? "held" : "aside");
 }
 
-unsigned pollAppHold(gui::AppHold &hold, bool manager, uint64_t now, bool &open) {
+unsigned pollAppHold(gui::AppHold &hold, bool manager, uint64_t now, bool &open,
+                     const gui::IdriveScreen &screen) {
     gui::AppRequest request;
     const bool fresh = gui::appHoldRelayRead(gui::kAppHoldRelayPath, now, request);
     char name[NBT_HOLD_APP_MAX + 1];
     gui::AppAnswer answer = gui::AnswerNone;
-    const bool was = hold.active();
-    const unsigned actions = hold.poll(now, fresh ? &request : NULL, manager, name, answer);
+    const bool was = hold.active(), wasOver = hold.overIdrive();
+    const unsigned actions =
+        hold.poll(now, fresh ? &request : NULL, manager, name, answer, &screen);
+    const bool over = hold.overIdrive();
+    if (over && !wasOver) {
+        nbt_logf("application hold %s: iDrive answered none of its focus events; shown over its "
+                 "screen %d",
+                 hold.app(), screen.context);
+        leaveWelcome(screen.context);
+    } else if (wasOver && !over) {
+        nbt_logf("application hold %s: no longer over iDrive's screen (screen %d%s)", hold.app(),
+                 screen.context, screen.safe ? "" : ", the car needs it");
+    }
+    keepKnob(over);
     if (answer != gui::AnswerNone) {
         answerApp(name, answer);
     }

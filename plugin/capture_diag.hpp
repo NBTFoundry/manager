@@ -21,6 +21,10 @@ struct CaptureDiagLogState {
      * press of MENU or a mode key, the last key that may have chosen a screen (a
      * number key, the centre stack's source keys), the last number key pressed. */
     uint64_t modeMs, maybeMs, pressMs;
+    /* The last of MENU, the mode keys and the number keys. */
+    uint64_t choseMs() const {
+        return modeMs > pressMs ? modeMs : pressMs;
+    }
     bool live; /* the last poll read the shim's ring: its keys are known */
 };
 

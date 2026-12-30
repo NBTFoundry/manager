@@ -165,6 +165,7 @@ typedef struct {
      * or held record (0 from an older shim). */
     uint8_t favourite;
     uint8_t hard_keys; /* the controller's hard key slots down, a bit per slot */
+    uint8_t knob;      /* the controller's turn, push or tilt, not a hard key */
 } nbt_capture_packet;
 
 /* Lock-free shared-memory diagnostic ring slot (32 bytes). */

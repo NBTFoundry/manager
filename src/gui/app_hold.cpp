@@ -9,8 +9,9 @@ namespace nbt {
 namespace gui {
 
 AppHold::AppHold()
-    : hold_(), app_(), sequence_(0), active_(false), idriveTook_(false), asideKnown_(false),
-      asideSequence_(0), asideApp_() {
+    : hold_(), over_(), app_(), sequence_(0), active_(false), idriveTook_(false),
+      asideKnown_(false), asideSequence_(0), asideApp_() {
+    over_.reset();
 }
 
 void AppHold::readmit(const char *app) {
@@ -34,12 +35,14 @@ unsigned AppHold::stepAside(char answerApp[NBT_HOLD_APP_MAX + 1], AppAnswer &ans
     asideSequence_ = sequence_;
     memcpy(asideApp_, app_, sizeof(app_));
     active_ = false;
+    over_.reset();
     hold_.reset();
     return 0;
 }
 
 unsigned AppHold::poll(uint64_t now, const AppRequest *request, bool manager,
-                       char answerApp[NBT_HOLD_APP_MAX + 1], AppAnswer &answer) {
+                       char answerApp[NBT_HOLD_APP_MAX + 1], AppAnswer &answer,
+                       const IdriveScreen *screen) {
     answer = AnswerNone;
     answerApp[0] = 0;
     idriveTook_ = false;
@@ -58,6 +61,7 @@ unsigned AppHold::poll(uint64_t now, const AppRequest *request, bool manager,
             // Released, or its host stopped refreshing the request (it ended).
             const unsigned actions = hold_.blank || hold_.parent ? HoldRelease : 0;
             active_ = false;
+            over_.reset();
             hold_.reset();
             return actions;
         } else {
@@ -75,6 +79,19 @@ unsigned AppHold::poll(uint64_t now, const AppRequest *request, bool manager,
                 idriveTook_ = true;
                 return HoldPoll;
             }
+            if (screen) {
+                const PhoneShow::Action over =
+                    over_.poll(now, hold_.unanswered, true, hold_.blank || hold_.parent,
+                               screen->safe, screen->context, screen->keyMs);
+                if (over == PhoneShow::Show) {
+                    memcpy(answerApp, app_, sizeof(app_));
+                    answer = AnswerHeld;
+                } else if (over == PhoneShow::Aside) {
+                    stepAside(answerApp, answer);
+                    idriveTook_ = true;
+                    return HoldPoll;
+                }
+            }
             return actions & ~static_cast<unsigned>(HoldShow);
         }
     }
@@ -88,6 +105,7 @@ unsigned AppHold::poll(uint64_t now, const AppRequest *request, bool manager,
     asideKnown_ = false;
     memcpy(app_, request->app, sizeof(app_));
     sequence_ = request->sequence;
+    over_.reset();
     hold_.reset();
     return hold_.entry(now, true) & ~static_cast<unsigned>(HoldSpawn);
 }

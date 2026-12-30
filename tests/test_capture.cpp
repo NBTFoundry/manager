@@ -657,6 +657,41 @@ static int test_key_for_idrive(void) {
     return 0;
 }
 
+/* The knob alone (turn, push, tilt), of either controller: what is kept from
+ * iDrive while an application is shown over its own screen. Not a hard key's
+ * press or release, nor a number key. */
+static int test_knob_of_a_message(void) {
+    struct {
+        uint8_t fblock, inst;
+        uint16_t fkt;
+        unsigned char data[8];
+        uint32_t size;
+        int knob;
+    } const kMessages[] = {
+        {0xE5, 0x03, 0x0C46, {0, 0, 1, 0, 0}, 5, 1},          /* a turn */
+        {0xE5, 0x03, 0x0C46, {0, 0, 0, 0, 10}, 5, 1},         /* a tilt */
+        {0xE5, 0x03, 0x0C47, {1, 0, 0, 0, 0, 0, 0}, 7, 0},    /* MENU */
+        {0xE5, 0x03, 0x0C4F, {0, 0, 0, 0, 0, 0, 0}, 7, 0},    /* let go */
+        {0xE5, 0x01, 0x0C10, {0, 0, 0, 0, 0, 0x1E, 0}, 7, 1}, /* the older one's turn */
+        {0xE5, 0x01, 0x0C20, {0, 0, 0, 1, 0, 0x1E, 1}, 7, 1}, /* its push */
+        {0xE5, 0x01, 0x0C20, {0, 0, 0, 1, 0, 0, 1}, 7, 0},    /* its MENU */
+        {0xE5, 0x01, 0x0C20, {0, 0, 0, 0, 0, 0, 1}, 7, 0},    /* let go */
+        {0x15, 0x0C, 0x0C02, {0, 0, 2, 0, 0, 0, 0, 0}, 8, 0}, /* a number key */
+    };
+    unsigned char msg[64];
+    nbt_capture_control ctrl;
+    nbt_capture_back_control(NULL, &ctrl);
+    for (size_t i = 0; i < sizeof(kMessages) / sizeof(kMessages[0]); ++i) {
+        nbt_capture_packet packet;
+        const size_t n =
+            build_dsi_most(msg, 0x80000001u, 0, 2, 1, kMessages[i].fblock, kMessages[i].inst,
+                           kMessages[i].fkt, 0x0C, kMessages[i].data, kMessages[i].size);
+        CHECK(nbt_capture_classify_bytes(msg, n, &ctrl, &packet) == 0 && packet.is_candidate &&
+              packet.knob == kMessages[i].knob);
+    }
+    return 0;
+}
+
 /* BACK kept from iDrive while an application holds it (nbt/capture/back.h). */
 static int test_back_keep(void) {
     nbt_capture_back_layout layout = {0x05, 0x02, 3, 4};
@@ -922,8 +957,8 @@ int main(void) {
     if (test_control_format_parse_and_shmem() || test_classifier_and_escape() ||
         test_diag_ring_overrun() || test_capture_watch() || test_route_note_and_table() ||
         test_table_published() || test_table_told() || test_table_told_guidance() ||
-        test_key_for_idrive() || test_back_keep() || test_option_keep() || test_number_keys() ||
-        test_native_key_class()) {
+        test_key_for_idrive() || test_back_keep() || test_option_keep() ||
+        test_knob_of_a_message() || test_number_keys() || test_native_key_class()) {
         return 1;
     }
     puts("capture-test: OK");

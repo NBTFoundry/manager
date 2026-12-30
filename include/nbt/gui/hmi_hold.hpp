@@ -3,6 +3,7 @@
 #define NBT_GUI_HMI_HOLD_HPP
 
 #include "nbt/bridge_hold.h"
+#include "nbt/gui/phone_show.hpp"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -91,6 +92,17 @@ struct AppRequest {
     nbt_hold_word word;
 };
 
+/* iDrive's screen, for an application whose hold iDrive never answered: `safe`,
+ * the car needs it for nothing (no reverse gear, park assist, camera view or
+ * call); `context`, the visible one, -1 unknown; `keyMs`, when a key that
+ * chooses a screen of iDrive's (MENU, a mode key, a number key) last reached
+ * iDrive, 0 never. */
+struct IdriveScreen {
+    bool safe;
+    int context;
+    uint64_t keyMs;
+};
+
 /* The decisions, host-testable: poll() is given the relay's request when it is
  * fresh (else NULL) and whether the manager's own hold is in use, which has
  * priority. It returns HoldAction bits for the focus events and says what to
@@ -98,19 +110,33 @@ struct AppRequest {
  * entry does and keeps it there after BACK; `peek` keeps it without
  * re-asserting it (iDrive's favourites preview); iDrive leaving for its own
  * screen, the manager or another application taking the hold, answer `aside`,
- * after which only a new request (a new sequence) holds again. */
+ * after which only a new request (a new sequence) holds again.
+ *
+ * iDrive may answer none of the hold's focus events: back in the car, its
+ * welcome screen or another popup of its own is on top (car, 0.60.0: Android
+ * Auto drew its picture and got no key and no touch until it was closed). The
+ * application is then told `held` all the same, over iDrive's screen as the
+ * manager's own window (phone_show.hpp): its keys and touches come, the plugin
+ * keeps the knob from iDrive (overIdrive()), and iDrive's screen changing, a
+ * key that chooses one, or the car needing it, answer `aside`. */
 class AppHold {
 public:
     AppHold();
     void reset();
     unsigned poll(uint64_t nowMs, const AppRequest *request, bool manager,
-                  char answerApp[NBT_HOLD_APP_MAX + 1], AppAnswer &answer);
+                  char answerApp[NBT_HOLD_APP_MAX + 1], AppAnswer &answer,
+                  const IdriveScreen *screen = NULL);
     void focus(HoldState state, bool focused, uint64_t nowMs);
     bool active() const {
         return active_;
     }
     const char *app() const {
         return app_;
+    }
+    /* Told `held` without iDrive's answer: iDrive's own screen is under the
+     * application, and would follow the knob. */
+    bool overIdrive() const {
+        return active_ && over_.on;
     }
     /* The last poll told app() aside because iDrive took the screen. */
     bool idriveTook() const {
@@ -124,6 +150,7 @@ private:
     unsigned stepAside(char answerApp[NBT_HOLD_APP_MAX + 1], AppAnswer &answer);
 
     HmiHold hold_;
+    PhoneShow over_;
     char app_[NBT_HOLD_APP_MAX + 1];
     uint64_t sequence_;
     bool active_;

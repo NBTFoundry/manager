@@ -276,10 +276,10 @@ def main():
         cap_exports = symbols(capture, "--defined-only") - TOOLCHAIN_EXPORTS
         # The interposed call, the install's self-test entry (refused inside HmiMain3D),
         # the plugin's key for iDrive (nbt/capture/key.h) and its BACK and OPTION
-        # keep, with the BACK-only one for older plugins (nbt/capture/back.h).
+        # keep, with the BACK-only one for older plugins, and its knob keep (nbt/capture/back.h).
         expected_exports = {"DSIClientDataResponse", "nbt_capture_selftest_begin",
                             "nbt_capture_press_key", "nbt_capture_keep_back",
-                            "nbt_capture_keep_keys"}
+                            "nbt_capture_keep_keys", "nbt_capture_keep_knob"}
         if cap_exports != expected_exports:
             errors.append("libnbt-capture.so exports differ from {" +
                           ", ".join(sorted(expected_exports)) + "}: " +
