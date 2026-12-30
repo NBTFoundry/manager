@@ -19,6 +19,8 @@ void appReturnAside(uint64_t nowMs);
 void appReturnLeft(const char *app, gui::ReturnKind kind, gui::ReturnCause cause, uint64_t nowMs);
 /* The driver opened the manager or an application took iDrive: none returns. */
 void appReturnCancel();
+/* A kept application was resumed (nbt/gui/brief_aside.hpp): none returns. */
+void appReturnResumed();
 /* One poll. `busy`: the car needs the screen. `manager`: the GUI is running
  * or opening. The hold supplies the currently focused iDrive state.
  * An application shown by the manager comes back through `open` (the manager

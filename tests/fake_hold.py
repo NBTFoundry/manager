@@ -15,8 +15,13 @@ class FakeHold:
         self._stop = threading.Event()
         self._thread = None
 
-    def send(self, word):
-        self.signal.write_text("%d %s\n" % (time.monotonic_ns(), word))
+    def send(self, word, keep=None):
+        """`keep` ("keep" or "resume"): the plugin's marker for a short iDrive display
+        (include/nbt/gui/brief_aside.hpp), written first with the signal's sequence."""
+        sequence = time.monotonic_ns()
+        if keep:
+            Path(str(self.signal) + "-keep").write_text("%d %s\n" % (sequence, keep))
+        self.signal.write_text("%d %s\n" % (sequence, word))
 
     def start(self):
         """Show every new GUI as soon as it runs, as the plugin does once iDrive is held."""

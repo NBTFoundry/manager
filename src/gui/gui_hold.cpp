@@ -4,6 +4,7 @@
  * GUI around a manager update (src/launcher/update_handover.cpp). */
 #include "nbt/core/system.hpp"
 #include "nbt/display/layer_manager.hpp"
+#include "nbt/gui/brief_aside.hpp"
 #include "nbt/gui/gui_session.hpp"
 #include "nbt/gui/phone_wake.hpp"
 #include "nbt/gui/restart_ui.hpp"
@@ -24,17 +25,29 @@ int GuiSession::pollHoldSignal(bool &shouldExit) {
     shouldExit = false;
     HoldSignal signal = SignalShow;
     if (!plugin_.next(signal)) {
+        keptTooLong(shouldExit);
         return 0;
     }
     if (signal == SignalFront) {
         return front();
     }
+    const bool app = panel_.active(display::kAppSurface) && ui_.target[0];
+    const AsideStep step =
+        asideStep(signal, keepPath_[0] ? holdKeepRead(keepPath_, plugin_.sequence()) : KeepNone,
+                  ui_.installing(), app, keptApp_[0] != 0);
+    if (step == StepResume) {
+        return resumeKept();
+    }
+    resuming_[0] = 0; // what follows decides the panel
+    if (step == StepNothing) {
+        nbt_logf("iDrive signal show to resume; nothing kept");
+        return 0;
+    }
     const bool show = signal == SignalShow;
-    const bool closing = signal == SignalAside && !ui_.installing();
+    bool closing = step == StepClose;
     // What iDrive took the screen from, and since when (with the plugin's
     // "focus lost" line, nbt/gui/focus_loss.hpp).
     char front[sizeof(ui_.target) + 48] = "";
-    const bool app = panel_.active(display::kAppSurface) && ui_.target[0];
     if (!show && (app || panel_.active(display::kManagerSurface))) {
         const uint64_t ms = nowMs_ > panel_.placedMs() ? nowMs_ - panel_.placedMs() : 0;
         snprintf(front, sizeof(front), "; %s on the panel for %llu.%u s",
@@ -45,7 +58,8 @@ int GuiSession::pollHoldSignal(bool &shouldExit) {
              show                    ? "show"
              : signal == SignalPause ? "pause"
                                      : "aside",
-             front, closing ? "; closing" : "");
+             front,
+             closing ? "; closing" : (step == StepKeep ? "; kept for iDrive's short display" : ""));
     if (!show) {
         endTouch();
         capture_.setOff();
@@ -54,7 +68,13 @@ int GuiSession::pollHoldSignal(bool &shouldExit) {
         }
         if (signal == SignalAside) {
             nbt_most_input_log_recent("iDrive took the screen");
-            (void)pauseShownApp(true);
+            bool paused = false;
+            (void)pauseShownApp(true, &paused);
+            if (step == StepKeep && paused) {
+                keep();
+            } else if (step == StepKeep) {
+                closing = true; // not paused: closed as before
+            }
         }
     }
     if (closing) {
@@ -70,6 +90,7 @@ int GuiSession::pollHoldSignal(bool &shouldExit) {
 #endif
         return screen_.setVisible(false).ok() ? 0 : -1;
     }
+    keptApp_[0] = 0; // the driver or the phone opened the manager: its list
     if (panel_.active(display::kAppSurface)) {
         // The pause before ended the application's touch (endTouch) and left it
         // the panel: its channel again, or its touches stay dropped.
