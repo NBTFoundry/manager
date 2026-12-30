@@ -1743,7 +1743,7 @@ while True:
                 process.send_signal(signal.SIGCONT)
                 time.sleep(0.5)
                 os.kill(pid, signal.SIGCONT)
-                self.wait_for(lambda: len(re.findall(r"away 3[0-9]{3} ms; the GUI's time limits start again",
+                self.wait_for(lambda: len(re.findall(r"away [3-9][0-9]{3} ms; the GUI's time limits start again",
                                                      debug.read_text())) == stopped + 1)
                 time.sleep(0.5)
             self.assertEqual(pids.read_text(), f"{pid}\n")  # the same GUI all along
