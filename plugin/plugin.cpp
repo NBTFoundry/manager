@@ -103,7 +103,7 @@ void applyApp(bmw::PluginApp *app, unsigned actions) {
 void pollAppHold(bmw::PluginApp *app) {
     bool open = false;
     applyApp(app, nbt::plugin::pollAppHold(*appHold, hold->phase != nbt::gui::HoldIdle, nowMs(),
-                                           open, phoneRuntime.screen(captureDiagState.choseMs())));
+                                           open, phoneRuntime.under(captureDiagState.choseMs())));
     if (appHold->idriveTook()) {
         nbt::plugin::appReturnLeft(appHold->app(), nbt::gui::ReturnHeld, nbt::gui::ReturnForCar,
                                    nowMs());

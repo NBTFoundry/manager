@@ -65,7 +65,7 @@ struct PhoneRuntime {
     bool carNeedsScreen() const;
     /* iDrive's screen, for an application shown over it (gui::AppHold); `keyMs`:
      * the last key that chose one. */
-    gui::IdriveScreen screen(uint64_t keyMs) const {
+    gui::IdriveScreen under(uint64_t keyMs) const {
         const gui::IdriveScreen now = {!carNeedsScreen(), context, keyMs};
         return now;
     }
