@@ -573,22 +573,24 @@ static void test_application_hold(void) {
           !strcmp(a.app(), "demo"));
 }
 
-/* Holds an application until iDrive has ignored every focus event: returns
- * with the first poll that told it something, or after 6 s with none. */
+/* Holds an application until iDrive has ignored every focus event: what it was
+ * told first, `ms` after its request, and nothing more, or none. */
 static nbt::gui::AppAnswer unanswered(nbt::gui::AppHold &a, const nbt::gui::AppRequest &r,
                                       const nbt::gui::IdriveScreen &screen, unsigned &ms) {
     char who[NBT_HOLD_APP_MAX + 1];
     nbt::gui::AppAnswer answer = nbt::gui::AnswerNone;
-    for (ms = 0; ms <= 6000; ms += nbt::gui::kHoldPollMs) {
+    nbt::gui::AppAnswer first = nbt::gui::AnswerNone;
+    for (unsigned at = 0; at <= 6000; at += nbt::gui::kHoldPollMs) {
         const unsigned actions = a.poll(now, &r, false, who, answer, &screen);
         CHECK(!(actions & SHOW)); /* the plugin has no window of its own to show */
         if (answer != nbt::gui::AnswerNone) {
-            CHECK(!strcmp(who, r.app));
-            return answer;
+            CHECK(!strcmp(who, r.app) && first == nbt::gui::AnswerNone);
+            first = answer;
+            ms = at;
         }
         now += nbt::gui::kHoldPollMs;
     }
-    return answer;
+    return first;
 }
 
 /* Back in the car (30 Dec 2026, 0.60.0): iDrive answered none of the focus
@@ -603,8 +605,9 @@ static void test_application_hold_unanswered(void) {
     unsigned ms = 0;
     nbt::gui::AppRequest aa = request("android-auto", 20, NBT_HOLD_HOLD);
     nbt::gui::IdriveScreen screen = {true, 595, 0};
-    /* Not before the last try had its second: iDrive may still answer. */
-    CHECK(unanswered(a, aa, screen, ms) == nbt::gui::AnswerHeld && ms >= 4000 && ms <= 4500);
+    /* Its picture is up from its request on: its input soon after, not once every
+     * try has failed (0.60.1: some 5 s). */
+    CHECK(unanswered(a, aa, screen, ms) == nbt::gui::AnswerHeld && ms == nbt::gui::kAppInputMs);
     CHECK(a.active() && a.overIdrive());
     /* Told once; it stays for as long as iDrive's screen does. */
     for (int i = 0; i < 40; ++i) {
@@ -683,6 +686,78 @@ static void test_application_hold_unanswered(void) {
           !a.idriveTook() && !a.overIdrive());
 }
 
+/* An application's input comes with its picture, whatever iDrive answers (Android
+ * Auto 0.4.0 to manager 0.60.0: only on iDrive's answer, a frozen picture
+ * without one), and iDrive's answer, asked for on, still makes the usual hold. */
+static void test_application_input_with_its_picture(void) {
+    nbt::gui::AppHold a;
+    char who[NBT_HOLD_APP_MAX + 1];
+    nbt::gui::AppAnswer answer;
+    nbt::gui::AppRequest aa = request("android-auto", 40, NBT_HOLD_HOLD);
+    nbt::gui::IdriveScreen screen = {true, 595, 0};
+    /* iDrive answers as usual: never over its screen. */
+    CHECK(a.poll(now, &aa, false, who, answer, &screen) == (PARENT | POLL));
+    a.focus(nbt::gui::HoldParent, 1, now + 50);
+    now += nbt::gui::kHoldPollMs;
+    CHECK(a.poll(now, &aa, false, who, answer, &screen) == (FOCUS | POLL) && !a.overIdrive());
+    a.focus(nbt::gui::HoldParent, 0, now);
+    a.focus(nbt::gui::HoldBlank, 1, now);
+    now += nbt::gui::kHoldPollMs;
+    CHECK(a.poll(now, &aa, false, who, answer, &screen) == POLL && answer == nbt::gui::AnswerHeld &&
+          !a.overIdrive());
+    /* Held once, then iDrive leaves (MENU, a warning): aside, never over that. */
+    now += 5000;
+    a.focus(nbt::gui::HoldBlank, 0, now);
+    screen.context = 20;
+    do {
+        CHECK(a.poll(now, &aa, false, who, answer, &screen) == POLL && !a.overIdrive());
+        now += nbt::gui::kHoldPollMs;
+    } while (answer == nbt::gui::AnswerNone);
+    CHECK(answer == nbt::gui::AnswerAside && !a.active());
+    /* No answer: input after kAppInputMs, and iDrive is asked on. */
+    unsigned tries = 0;
+    aa.sequence = 41;
+    const uint64_t asked = now;
+    CHECK(a.poll(now, &aa, false, who, answer, &screen) == (PARENT | POLL));
+    while (now - asked < 3000) {
+        now += nbt::gui::kHoldPollMs;
+        /* The hold's own events move iDrive, for longer than a change takes. */
+        screen.context = now - asked < 1500 ? 20 : 595;
+        tries += a.poll(now, &aa, false, who, answer, &screen) & nbt::gui::HoldReopen ? 1u : 0u;
+        CHECK((answer == nbt::gui::AnswerHeld) == (now - asked == nbt::gui::kAppInputMs));
+        CHECK(a.overIdrive() == (now - asked >= nbt::gui::kAppInputMs));
+    }
+    CHECK(tries == 3);
+    /* The late answer: the usual hold. */
+    a.focus(nbt::gui::HoldParent, 1, now);
+    now += nbt::gui::kHoldPollMs;
+    CHECK(a.poll(now, &aa, false, who, answer, &screen) == (FOCUS | POLL) && !a.overIdrive());
+    a.focus(nbt::gui::HoldParent, 0, now);
+    a.focus(nbt::gui::HoldBlank, 1, now);
+    now += nbt::gui::kHoldPollMs;
+    CHECK(a.poll(now, &aa, false, who, answer, &screen) == POLL && answer == nbt::gui::AnswerHeld &&
+          a.active() && !a.overIdrive());
+    /* The driver's MENU, or a call, while iDrive is still being asked: aside. */
+    for (int call = 0; call < 2; ++call) {
+        a.reset();
+        aa.sequence += 1;
+        for (unsigned ms = 0; ms <= 750; ms += nbt::gui::kHoldPollMs) {
+            (void)a.poll(now, &aa, false, who, answer, &screen);
+            now += nbt::gui::kHoldPollMs;
+        }
+        CHECK(a.overIdrive());
+        screen.safe = !call;
+        screen.keyMs = call ? 0 : now;
+        (void)a.poll(now, &aa, false, who, answer, &screen);
+        if (!call) {
+            CHECK(answer == nbt::gui::AnswerNone);
+            now += nbt::gui::kShowChangedMs;
+            (void)a.poll(now, &aa, false, who, answer, &screen);
+        }
+        CHECK(answer == nbt::gui::AnswerAside && a.idriveTook() && !a.active());
+    }
+}
+
 /* iDrive refuses the parent's event while a popup of its own is on top, shown
  * or stuck: the plugin's own popup is raised as the second try, and the parent
  * asked for again from it (30 Dec 2026: refused for 250 s, until iDrive was
@@ -709,19 +784,18 @@ static void test_hold_past_a_popup(void) {
     now += nbt::gui::kHoldPollMs;
     CHECK(a.poll(now, &aa, false, who, answer, &screen) == POLL && answer == nbt::gui::AnswerHeld &&
           !a.overIdrive() && !a.seeking());
-    /* Refused even so: once, then as before, over iDrive's screen in the same time. */
+    /* Refused even so: once, then as before, its input there meanwhile. */
     a.reset();
     aa.sequence = 31;
-    unsigned popups = 0, reopens = 0;
-    const uint64_t asked = now;
-    do {
+    unsigned popups = 0, reopens = 0, helds = 0;
+    for (unsigned ms = 0; ms < 5000; ms += nbt::gui::kHoldPollMs) {
         const unsigned actions = a.poll(now, &aa, false, who, answer, &screen);
-        popups += actions & POPUP ? 1 : 0;
-        reopens += actions & REOPEN ? 1 : 0;
+        popups += actions & POPUP ? 1u : 0u;
+        reopens += actions & REOPEN ? 1u : 0u;
+        helds += answer == nbt::gui::AnswerHeld ? 1u : 0u;
         now += nbt::gui::kHoldPollMs;
-    } while (answer == nbt::gui::AnswerNone && now - asked < 6000);
-    CHECK(popups == 1 && reopens == 2 && answer == nbt::gui::AnswerHeld && a.overIdrive() &&
-          now - asked <= 4750);
+    }
+    CHECK(popups == 1 && reopens == 2 && helds == 1 && a.overIdrive());
     /* Never over the welcome screen, a camera, parking or a call. */
     a.reset();
     aa.sequence = 32;
@@ -920,6 +994,7 @@ int main(void) {
     test_shmem_hardening();
     test_application_hold();
     test_application_hold_unanswered();
+    test_application_input_with_its_picture();
     test_hold_past_a_popup();
     test_own_popup();
     test_held_back();

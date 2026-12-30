@@ -40,3 +40,5 @@ v0.59.4 tests/test_transaction.py::TransactionTests.test_bridge_grants_and_recor
 v0.59.4 tests/test_bridge.cpp::main: the manager offers bridge 1.27 (diag class mhd-control), not 1.26; nothing else in it changed
 v0.59.4 tests/test_bridge.cpp::cds_net_declarations: the manager offers bridge 1.27 (diag class mhd-control), not 1.26; nothing else in it changed
 v0.59.4 tests/test_transaction.py::TransactionTests.test_bridge_dependency_rejection_precedes_executable_changes: the bridge too new for the manager is 1.28 now, 1.27 came (diag class mhd-control); nothing else in it changed
+v0.60.2 tests/test_hmi_hold.cpp::test_application_hold_unanswered: an application iDrive does not answer has its touch and controller 0.5 s after its picture, no longer some 5 s (the maintainer's request, 30 Dec 2026); every other step of it is unchanged
+v0.60.2 tests/test_hmi_hold.cpp::test_hold_past_a_popup: the same: `held` comes before the popup's try, not after the last one; the tries and their order are unchanged

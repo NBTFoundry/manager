@@ -38,8 +38,8 @@ unsigned pollAppHold(gui::AppHold &hold, bool manager, uint64_t now, bool &open,
         hold.poll(now, fresh ? &request : NULL, manager, name, answer, &screen);
     const bool over = hold.overIdrive();
     if (over && !wasOver) {
-        nbt_logf("application hold %s: iDrive answered none of its focus events; shown over its "
-                 "screen %d",
+        nbt_logf("application hold %s: no answer from iDrive yet; shown over its screen %d, with "
+                 "touch and controller",
                  hold.app(), screen.context);
         leaveWelcome(screen.context);
     } else if (wasOver && !over) {

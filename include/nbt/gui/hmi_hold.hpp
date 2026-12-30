@@ -93,6 +93,11 @@ public:
 static const char kAppHoldRelayPath[] = "/dev/shmem/nbt-bridge1-hmi";
 static const char kAppHoldAnswerDir[] = "/dev/shmem";
 
+/* An application's picture is on the panel from its request on (its host composes
+ * it), so its input does not wait for iDrive longer than its usual answer takes
+ * (some 0.3 s in the car). */
+static const unsigned kAppInputMs = 500;
+
 enum AppAnswer { AnswerNone = 0, AnswerHeld = 1, AnswerAside = 2 };
 
 struct AppRequest {
@@ -131,10 +136,13 @@ struct IdriveScreen {
  * welcome screen or another popup of its own is on top (car, 0.60.0: Android
  * Auto drew its picture and got no key and no touch until it was closed). The
  * plugin's own popup, raised first, gets the hold past most of those
- * (own_popup.hpp). Where iDrive refuses even so, the application is told `held` all the same, over
- * iDrive's screen as the manager's own window (phone_show.hpp): its keys and touches come, the
- * plugin keeps the knob from iDrive (overIdrive()), and iDrive's screen changing, a key that
- * chooses one, or the car needing it, answer `aside`. */
+ * (own_popup.hpp). Its input does not wait for that: without an answer for
+ * kAppInputMs the application is told `held` all the same, over iDrive's screen
+ * as the manager's own window (phone_show.hpp): its keys and touches come, the
+ * plugin keeps the knob from iDrive (overIdrive()). iDrive is asked on, its late
+ * answer makes the hold the usual one, and the screens it passes until the last
+ * try are the hold's own doing. After that iDrive's screen changing, and at any
+ * time a key that chooses one, or the car needing it, answer `aside`. */
 class AppHold {
 public:
     AppHold();
@@ -176,6 +184,7 @@ private:
     PhoneShow over_;
     char app_[NBT_HOLD_APP_MAX + 1];
     uint64_t sequence_;
+    uint64_t askedMs_; // when this hold began
     bool active_;
     bool idriveTook_;
     bool asideKnown_;

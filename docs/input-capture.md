@@ -275,8 +275,8 @@ OPTION from iDrive (`nbt/capture/back.h`, `src/capture/shim_back.c`,
   2.5 s, the plugin keeps iDrive on the blank state and opens the manager once
   BACK is up, at most 5 s later (`application hold <app>: let go with BACK
   down; the manager opens in its place`; `HeldBack`, `plugin/app_hold_poll.cpp`).
-- Shown over iDrive's own screen (iDrive refused the hold), the application's
-  knob would move iDrive's focus behind it: the plugin then renews
+- Shown over iDrive's own screen (iDrive has not answered the hold, or refuses
+  it), the application's knob would move iDrive's focus behind it: the plugin then renews
   `nbt_capture_keep_knob(keep)` too, and turns, pushes and tilts stay from
   iDrive (kind 3, held). MENU, the mode keys and the number keys still go to
   it. An older shim, before iDrive's next start, has no such call: iDrive gets

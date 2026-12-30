@@ -536,18 +536,19 @@ underneath ([bridge-design.md](bridge-design.md)).
   when the manager's window opens (it keeps priority) or another application
   holds: the application then leaves the screen, and only a new request (a
   new sequence) holds again. The 3 s stuck-focus guard drops it too.
-- **Refused.** iDrive takes no focus event under a popup of its own; on NBT EVO
-  the plugin raises its own popup over it after 1 s and asks again from there
-  (0.60.2; [controller-input.md](controller-input.md)): the hold is then the
-  usual one, some 2 s after the request. When iDrive answers none of the hold's
-  focus events even so (its welcome screen on top), `held` is written all the same, about 5 s after the
-  request: the application is shown over iDrive's own screen, as the manager's
-  window is, with touch and controller; the shim keeps the knob from iDrive
-  ([input-capture.md](input-capture.md)). Then `aside` comes when that screen
-  changes for 1 s (not from the welcome screen to iDrive's first), 1 s after
-  MENU, another mode key or a number key, or for a camera, parking or a call;
-  once iDrive answers late, the hold is the usual one. Up to 0.60.0 nothing was
-  written: a picture without touch or controller.
+- **Input with the picture.** The host puts the application's surfaces on the
+  panel at its request; its touch and controller follow within 0.5 s, whatever
+  iDrive answers (0.60.3; from Android Auto 0.4.0 to manager 0.60.0 they waited
+  for iDrive's answer, and a refusal was a frozen picture). Without that answer
+  `held` is written all the same: the application is over iDrive's own screen,
+  as the manager's window is, and the shim keeps the knob from iDrive
+  ([input-capture.md](input-capture.md)). iDrive is asked on meanwhile, on NBT
+  EVO from the plugin's own popup too, as it takes no focus event under a popup
+  of its own ([controller-input.md](controller-input.md)); once it answers, the
+  hold is the usual one. `aside` comes 1 s after MENU, another mode key or a
+  number key, at once for a camera, parking or a call, and, after the last try
+  (some 4 s), when iDrive's screen changes for 1 s (not from the welcome screen
+  to iDrive's first).
 - **Chosen in the manager.** When the driver starts or chooses the
   application in the manager's list (`START` answers `OK`), the manager
   closes once its hold begins, as when another surface takes the panel, and

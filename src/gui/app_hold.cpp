@@ -9,7 +9,7 @@ namespace nbt {
 namespace gui {
 
 AppHold::AppHold()
-    : hold_(), over_(), app_(), sequence_(0), active_(false), idriveTook_(false),
+    : hold_(), over_(), app_(), sequence_(0), askedMs_(0), active_(false), idriveTook_(false),
       asideKnown_(false), asideSequence_(0), asideApp_() {
     over_.reset();
 }
@@ -81,9 +81,15 @@ unsigned AppHold::poll(uint64_t now, const AppRequest *request, bool manager,
                 return HoldPoll;
             }
             if (screen) {
+                // Never held, and no answer in time: its input follows its picture.
+                const bool due = hold_.unanswered ||
+                                 (!hold_.seen && now >= askedMs_ && now - askedMs_ >= kAppInputMs);
+                if (over_.on && !hold_.unanswered && screen->context >= 0) {
+                    over_.screen = screen->context; // the hold's own events move iDrive
+                }
                 const PhoneShow::Action over =
-                    over_.poll(now, hold_.unanswered, true, hold_.blank || hold_.parent,
-                               screen->safe, screen->context, screen->keyMs);
+                    over_.poll(now, due, true, hold_.blank || hold_.parent, screen->safe,
+                               screen->context, screen->keyMs);
                 if (over == PhoneShow::Show) {
                     memcpy(answerApp, app_, sizeof(app_));
                     answer = AnswerHeld;
@@ -106,6 +112,7 @@ unsigned AppHold::poll(uint64_t now, const AppRequest *request, bool manager,
     asideKnown_ = false;
     memcpy(app_, request->app, sizeof(app_));
     sequence_ = request->sequence;
+    askedMs_ = now;
     over_.reset();
     hold_.reset();
     return hold_.entry(now, true) & ~static_cast<unsigned>(HoldSpawn);
