@@ -66,7 +66,11 @@ struct PhoneRuntime {
     /* iDrive's screen, for an application shown over it (gui::AppHold); `keyMs`:
      * the last key that chose one. */
     gui::IdriveScreen under(uint64_t keyMs) const {
-        const gui::IdriveScreen now = {!carNeedsScreen(), context, keyMs};
+        const bool safe = !carNeedsScreen();
+        // NBT's iDrive shows no popup of the plugin's (simulator); EntryNav2's is not tried.
+        const bool popup =
+            !kKeysReachIdrive && safe && context >= 0 && context != gui::kWelcomeScreen;
+        const gui::IdriveScreen now = {safe, context, keyMs, popup};
         return now;
     }
     /* Why, for the log ("reverse or park assist", "a camera or pairing screen",

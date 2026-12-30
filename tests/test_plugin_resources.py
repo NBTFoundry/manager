@@ -144,12 +144,15 @@ class PluginResourcesTest(unittest.TestCase):
                          menu.find("models/raPreviewModel").get("previewState"))
         # 0.18.3 to 0.18.7 opened for the phone with event 54 and popup 53. A
         # phone's opening now asks iDrive for nothing (nbt/gui/phone_show.hpp);
-        # both stay declared, unused, so the plugin's states keep their numbers.
+        # event 54 stays declared, unused. The popup, with a focus handler of its
+        # own, gets a hold past iDrive's popups (nbt/gui/own_popup.hpp).
         self.assertEqual(events[constant("kPhoneEvent")].get("target"), parent)
         self.assertNotIn(constant("kPhoneEvent"), {constant(n) for n in ("kHoldEvent", "kReleaseEvent", "kOpenEvent")})
         popup_event = menu.find("events/popupEvent[@id='%s']" % constant("kPopupEvent"))
         self.assertIsNotNone(popup_event)
         popup_state = popup_event.get("target")
+        source += (ROOT / "plugin/hold_popup_poll.cpp").read_text()
+        self.assertEqual(constant("kPopupState"), popup_state)
         runtime = (ROOT / "plugin/phone_runtime.cpp").read_text()
         self.assertNotIn("kPopupEvent", runtime)
         self.assertNotIn("kPhoneEvent", runtime)

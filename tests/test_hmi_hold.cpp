@@ -2,6 +2,7 @@
 #include "../plugin/media_focus.hpp"
 #include "nbt/gui/car_data_relay.hpp"
 #include "nbt/gui/hmi_hold.hpp"
+#include "nbt/gui/own_popup.hpp"
 #include "nbt/gui/phone_show.hpp"
 #include "nbt/gui/shortcut_record.hpp"
 
@@ -601,7 +602,7 @@ static void test_application_hold_unanswered(void) {
     nbt::gui::AppAnswer answer;
     unsigned ms = 0;
     nbt::gui::AppRequest aa = request("android-auto", 20, NBT_HOLD_HOLD);
-    nbt::gui::IdriveScreen screen = {true, 595, 0};
+    nbt::gui::IdriveScreen screen = {true, 595, 0, false};
     /* Not before the last try had its second: iDrive may still answer. */
     CHECK(unanswered(a, aa, screen, ms) == nbt::gui::AnswerHeld && ms >= 4000 && ms <= 4500);
     CHECK(a.active() && a.overIdrive());
@@ -680,6 +681,103 @@ static void test_application_hold_unanswered(void) {
     CHECK(unanswered(a, aa, screen, ms) == nbt::gui::AnswerHeld);
     CHECK(a.poll(now, &aa, true, who, answer, &screen) == 0 && answer == nbt::gui::AnswerAside &&
           !a.idriveTook() && !a.overIdrive());
+}
+
+/* iDrive refuses the parent's event while a popup of its own is on top, shown
+ * or stuck: the plugin's own popup is raised as the second try, and the parent
+ * asked for again from it (30 Dec 2026: refused for 250 s, until iDrive was
+ * restarted; 0.60.1 showed the application over iDrive after some 5 s). */
+static void test_hold_past_a_popup(void) {
+    enum { POPUP = nbt::gui::HoldPopup, REOPEN = nbt::gui::HoldReopen };
+    nbt::gui::AppHold a;
+    char who[NBT_HOLD_APP_MAX + 1];
+    nbt::gui::AppAnswer answer;
+    nbt::gui::AppRequest aa = request("android-auto", 30, NBT_HOLD_HOLD);
+    nbt::gui::IdriveScreen screen = {true, 595, 0, true};
+    CHECK(a.poll(now, &aa, false, who, answer, &screen) == (PARENT | POLL) && !a.seeking());
+    now += 999;
+    CHECK(a.poll(now, &aa, false, who, answer, &screen) == POLL);
+    now += 1;
+    CHECK(a.poll(now, &aa, false, who, answer, &screen) == (POPUP | POLL) && a.seeking());
+    /* iDrive takes the parent's event from the popup: held as usual, not over it. */
+    a.focus(nbt::gui::HoldParent, 1, now + 200);
+    CHECK(!a.seeking() && a.reached());
+    now += nbt::gui::kHoldPollMs;
+    CHECK(a.poll(now, &aa, false, who, answer, &screen) == (FOCUS | POLL));
+    a.focus(nbt::gui::HoldParent, 0, now);
+    a.focus(nbt::gui::HoldBlank, 1, now);
+    now += nbt::gui::kHoldPollMs;
+    CHECK(a.poll(now, &aa, false, who, answer, &screen) == POLL && answer == nbt::gui::AnswerHeld &&
+          !a.overIdrive() && !a.seeking());
+    /* Refused even so: once, then as before, over iDrive's screen in the same time. */
+    a.reset();
+    aa.sequence = 31;
+    unsigned popups = 0, reopens = 0;
+    const uint64_t asked = now;
+    do {
+        const unsigned actions = a.poll(now, &aa, false, who, answer, &screen);
+        popups += actions & POPUP ? 1 : 0;
+        reopens += actions & REOPEN ? 1 : 0;
+        now += nbt::gui::kHoldPollMs;
+    } while (answer == nbt::gui::AnswerNone && now - asked < 6000);
+    CHECK(popups == 1 && reopens == 2 && answer == nbt::gui::AnswerHeld && a.overIdrive() &&
+          now - asked <= 4750);
+    /* Never over the welcome screen, a camera, parking or a call. */
+    a.reset();
+    aa.sequence = 32;
+    screen.popup = false;
+    for (int i = 0; i < 16; ++i) {
+        CHECK(!(a.poll(now, &aa, false, who, answer, &screen) & POPUP));
+        now += nbt::gui::kHoldPollMs;
+    }
+    /* The manager's own hold: the same, once an opening. */
+    nbt::gui::HmiHold h;
+    for (int opening = 0; opening < 2; ++opening) {
+        CHECK(h.entry(now, true) == (PARENT | POLL));
+        h.mayPopup = true;
+        CHECK(poll_after(&h, 1000, 1) == (POPUP | POLL) && h.seeking());
+        CHECK(poll_after(&h, 1000, 1) == (REOPEN | POLL));
+    }
+    h.phase = nbt::gui::HoldSteppedAside;
+    CHECK(!h.seeking());
+}
+
+/* What becomes of that popup: never left for iDrive to show later. */
+static void test_own_popup(void) {
+    typedef nbt::gui::OwnPopup P;
+    P p = P();
+    CHECK(p.poll(1000, P::Unwanted) == P::Nothing);
+    /* On top: the parent's event; iDrive removes the popup as it goes there. */
+    p.raised(1000);
+    CHECK(p.poll(1050, P::Seeking) == P::Nothing);
+    CHECK(p.focus(true, 1100) == P::Open);
+    CHECK(p.focus(false, 1200) == P::Nothing);
+    CHECK(p.poll(3000, P::Reached) == P::Nothing);
+    /* iDrive on the plugin's state before the popup's end is told: no close, which
+     * would take it off that state. */
+    p.raised(1000);
+    CHECK(p.focus(true, 1100) == P::Open);
+    CHECK(p.poll(1200, P::Reached) == P::Nothing);
+    CHECK(p.focus(false, 1210) == P::Nothing && p.poll(4000, P::Reached) == P::Nothing);
+    /* Kept waiting under a screen of iDrive's: closed before the next try; one that
+     * comes up all the same is closed at once. */
+    p.raised(1000);
+    CHECK(p.poll(1000 + nbt::gui::kPopupWaitMs - 1, P::Seeking) == P::Nothing);
+    CHECK(p.poll(1000 + nbt::gui::kPopupWaitMs, P::Seeking) == P::Close);
+    CHECK(p.poll(3000, P::Seeking) == P::Nothing);
+    CHECK(p.focus(true, 9000) == P::Close && p.focus(false, 9100) == P::Nothing);
+    /* Shown, and the parent's event refused even so. */
+    p.raised(1000);
+    CHECK(p.focus(true, 1100) == P::Open);
+    CHECK(p.poll(1100 + nbt::gui::kPopupWaitMs, P::Seeking) == P::Close);
+    /* The application gone, a call, reverse gear: closed at once, shown or not. */
+    p.raised(1000);
+    CHECK(p.poll(1100, P::Unwanted) == P::Close && p.poll(1200, P::Unwanted) == P::Nothing);
+    p.raised(2000);
+    CHECK(p.focus(true, 2100) == P::Open && p.poll(2200, P::Unwanted) == P::Close);
+    /* iDrive went to the plugin's state without it: nothing to close under that. */
+    p.raised(1000);
+    CHECK(p.poll(3000, P::Reached) == P::Nothing);
 }
 
 /* BACK while an application holds iDrive: the manager opens when it lets go
@@ -822,6 +920,8 @@ int main(void) {
     test_shmem_hardening();
     test_application_hold();
     test_application_hold_unanswered();
+    test_hold_past_a_popup();
+    test_own_popup();
     test_held_back();
     test_bridge_files();
     return 0;

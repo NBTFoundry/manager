@@ -41,7 +41,9 @@ enum HoldAction {
     // Back to the list holding the entry (event 51), then the parent (52): a
     // fresh start of the move, when iDrive ignored the parent event.
     HoldReopen = 128u,
-    HoldPause = 256u
+    HoldPause = 256u,
+    // The plugin's own popup, for iDrive to take the parent event (own_popup.hpp).
+    HoldPopup = 512u
 };
 
 enum HoldInterruption { HoldYield, HoldWait, HoldRecover };
@@ -57,6 +59,10 @@ public:
     unsigned entry(uint64_t nowMs, bool running, bool fromPhone = false);
     void focus(HoldState state, bool focused, uint64_t nowMs);
     unsigned poll(uint64_t nowMs, bool running, HoldInterruption interruption = HoldYield);
+    /* Its popup was raised and iDrive is on neither of its states yet. */
+    bool seeking() const {
+        return popupAsked && (phase == HoldStarting || phase == HoldOpen) && !blank && !parent;
+    }
 
     HoldPhase phase;
     uint64_t startedMs;
@@ -76,6 +82,9 @@ public:
     // 0.35.2: after a USB phone left, iDrive moved to neither state): the
     // window covers iDrive's screen without a hold, as for a phone.
     bool unanswered;
+    // The caller's, at each poll: the plugin's popup may be raised (IdriveScreen::popup).
+    bool mayPopup;
+    bool popupAsked; // once an entry
 };
 
 /* An application's focus hold (capability `hold`, bridge 1.6): its host relays
@@ -96,11 +105,13 @@ struct AppRequest {
  * the car needs it for nothing (no reverse gear, park assist, camera view or
  * call); `context`, the visible one, -1 unknown; `keyMs`, when a key that
  * chooses a screen of iDrive's (MENU, a mode key, a number key) last reached
- * iDrive, 0 never. */
+ * iDrive, 0 never; `popup`, the plugin's own popup may go over that screen:
+ * known, `safe` and not the welcome screen, which stays on top of it. */
 struct IdriveScreen {
     bool safe;
     int context;
     uint64_t keyMs;
+    bool popup;
 };
 
 /* The decisions, host-testable: poll() is given the relay's request when it is
@@ -115,10 +126,11 @@ struct IdriveScreen {
  * iDrive may answer none of the hold's focus events: back in the car, its
  * welcome screen or another popup of its own is on top (car, 0.60.0: Android
  * Auto drew its picture and got no key and no touch until it was closed). The
- * application is then told `held` all the same, over iDrive's screen as the
- * manager's own window (phone_show.hpp): its keys and touches come, the plugin
- * keeps the knob from iDrive (overIdrive()), and iDrive's screen changing, a
- * key that chooses one, or the car needing it, answer `aside`. */
+ * plugin's own popup, raised first, gets the hold past most of those
+ * (own_popup.hpp). Where iDrive refuses even so, the application is told `held` all the same, over
+ * iDrive's screen as the manager's own window (phone_show.hpp): its keys and touches come, the
+ * plugin keeps the knob from iDrive (overIdrive()), and iDrive's screen changing, a key that
+ * chooses one, or the car needing it, answer `aside`. */
 class AppHold {
 public:
     AppHold();
@@ -137,6 +149,13 @@ public:
      * application, and would follow the knob. */
     bool overIdrive() const {
         return active_ && over_.on;
+    }
+    bool seeking() const {
+        return active_ && hold_.seeking();
+    }
+    /* iDrive is on one of the plugin's states for the application. */
+    bool reached() const {
+        return active_ && (hold_.blank || hold_.parent);
     }
     /* The last poll told app() aside because iDrive took the screen. */
     bool idriveTook() const {

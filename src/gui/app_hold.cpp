@@ -69,6 +69,7 @@ unsigned AppHold::poll(uint64_t now, const AppRequest *request, bool manager,
             if (request->word == NBT_HOLD_PEEK) {
                 return HoldPoll; // iDrive's own bar is up: keep the state, enforce nothing
             }
+            hold_.mayPopup = screen && screen->popup;
             unsigned actions = hold_.poll(now, true);
             if (actions & HoldShow) {
                 memcpy(answerApp, app_, sizeof(app_));

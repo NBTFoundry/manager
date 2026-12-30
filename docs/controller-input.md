@@ -303,7 +303,11 @@ on how iDrive holds its native CarPlay state; no NBT-AAD code was copied.
   The plugin retries up to four times, a second apart, from the second try
   with event 51 first (back to the entry's list, as the driver's MENU), then
   leaves iDrive alone for that hold (`hold phase ...: reopen (list, then
-  open)` in the log). What wanted the screen is then shown over iDrive's own:
+  open)` in the log). On NBT EVO, since 0.60.2, the second try is the plugin's
+  own popup (event 53, `popup (then open)`): with it on top iDrive takes event
+  52, and removes the popup as it goes to the parent. Not over the welcome
+  screen, a camera, parking or a call; one that iDrive keeps waiting is closed
+  after 0.9 s (`include/nbt/gui/own_popup.hpp`). What wanted the screen is then shown over iDrive's own:
   the manager's window since 0.35.3, an application with `hold` since 0.60.1
   (car, 0.59.4 and 0.60.0, 2026-12-30: Android Auto's picture after getting
   back in, touch and knob still iDrive's; [app-bridge.md](app-bridge.md), 5).

@@ -460,7 +460,10 @@ Static findings in `HmiMain3D` (NBTevo_Y21432J, SHA-256 `f397906974addd57…`, t
   a plugin's, and event 52 is then taken. It worked over iDrive's options
   panel (state 2) and the ringing call (510). The welcome screen (1171) and
   the parking screen (692) stay on top and still refuse; the plugin's popup
-  then waits under them and shows once they close, so it has to be closed.
+  then waits under them and shows once they close. Event 53 with
+  `Parcel(false)` cancels one that waits. NBT Manager uses it on NBT EVO since
+  0.60.2 (`include/nbt/gui/own_popup.hpp`). On the NBT the plugin's popup never
+  got the focus, over a ringing call (517) neither, and helps nothing there.
 - `<popupEvent id priority target>` opens a `<popupHmiState>` over any screen
   (`CPopupEvent`, refused only under speed lock "LeaveApp"); BMW's SecurityMenu
   raises its popups with `triggerEvent(id)` from car data
@@ -488,9 +491,8 @@ Static findings in `HmiMain3D` (NBTevo_Y21432J, SHA-256 `f397906974addd57…`, t
 
 NBT Manager opened for the phone with its popup and its own event 54 from
 0.18.3 to 0.18.7; it now asks iDrive for nothing and shows its window over
-iDrive's screen ([controller-input.md](controller-input.md)). Event 54, popup
-53 and its state stay declared, unused, so the plugin's states keep their
-numbers.
+iDrive's screen ([controller-input.md](controller-input.md)). Event 54 stays
+declared, unused; popup 53 has its new use above.
 
 ### iDrive taking the screen by itself
 

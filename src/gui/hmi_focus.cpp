@@ -17,7 +17,16 @@ unsigned focusAgain(HmiHold &hold, uint64_t now) {
     if (hold.parent || hold.blank) {
         return HoldFocus;
     }
-    return hold.tries >= 2 ? HoldReopen : HoldToParent;
+    if (hold.tries < 2) {
+        return HoldToParent;
+    }
+    // A popup of iDrive's on top, shown or stuck (car, 30 Dec 2026: 250 s of it, until
+    // iDrive was restarted), refuses 51 and 52 alike: the plugin's own goes over it first.
+    if (hold.mayPopup && !hold.popupAsked) {
+        hold.popupAsked = true;
+        return HoldPopup;
+    }
+    return HoldReopen;
 }
 
 unsigned finish(HmiHold &hold) {
@@ -29,7 +38,8 @@ unsigned finish(HmiHold &hold) {
 
 HmiHold::HmiHold()
     : phase(HoldIdle), startedMs(0), focusMs(0), leftMs(0), parentMs(0), tries(0), blank(false),
-      parent(false), seen(false), shown(false), phone(false), unanswered(false) {
+      parent(false), seen(false), shown(false), phone(false), unanswered(false), mayPopup(false),
+      popupAsked(false) {
 }
 
 unsigned HmiHold::entry(uint64_t now, bool running, bool fromPhone) {
@@ -45,7 +55,7 @@ unsigned HmiHold::entry(uint64_t now, bool running, bool fromPhone) {
     seen = blank;
     shown = false;     // the GUI shows once iDrive is held on the blank state (poll)
     phone = fromPhone; // iDrive may show any screen: see focusAgain
-    unanswered = false;
+    unanswered = popupAsked = false;
     tries = 0;
     focusMs = now;
     return actions | focusAgain(*this, now);

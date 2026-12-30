@@ -536,8 +536,11 @@ underneath ([bridge-design.md](bridge-design.md)).
   when the manager's window opens (it keeps priority) or another application
   holds: the application then leaves the screen, and only a new request (a
   new sequence) holds again. The 3 s stuck-focus guard drops it too.
-- **Refused.** When iDrive answers none of the hold's focus events (its welcome
-  screen or a popup on top), `held` is written all the same, about 5 s after the
+- **Refused.** iDrive takes no focus event under a popup of its own; on NBT EVO
+  the plugin raises its own popup over it after 1 s and asks again from there
+  (0.60.2; [controller-input.md](controller-input.md)): the hold is then the
+  usual one, some 2 s after the request. When iDrive answers none of the hold's
+  focus events even so (its welcome screen on top), `held` is written all the same, about 5 s after the
   request: the application is shown over iDrive's own screen, as the manager's
   window is, with touch and controller; the shim keeps the knob from iDrive
   ([input-capture.md](input-capture.md)). Then `aside` comes when that screen

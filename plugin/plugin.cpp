@@ -19,6 +19,7 @@
 #include "focus_events.hpp"
 #include "focus_loss_poll.hpp"
 #include "framework.hpp"
+#include "hold_popup_poll.hpp"
 #include "launcher_spawn.hpp"
 #include "media_focus.hpp"
 #include "phone_runtime.hpp"
@@ -72,9 +73,8 @@ void sendFocus(bmw::PluginApp *app, unsigned actions) {
 
 void apply(bmw::PluginApp *app, unsigned actions) {
     if (actions & ~static_cast<unsigned>(nbt::gui::HoldPoll)) {
-        char text[96];
-        nbt::plugin::holdActionsText(actions, text, sizeof(text));
-        nbt_logf("hold phase %d:%s", static_cast<int>(hold->phase), text);
+        nbt_logf("hold phase %d:%s", static_cast<int>(hold->phase),
+                 nbt::plugin::HoldActionsText(actions).text);
     }
     if (actions & nbt::gui::HoldAside) {
         signalGui(nbt::gui::SignalAside);
@@ -90,12 +90,9 @@ void apply(bmw::PluginApp *app, unsigned actions) {
 
 // Focus events for an application's hold; its answers are written by pollAppHold.
 void applyApp(bmw::PluginApp *app, unsigned actions) {
-    const unsigned told = actions & (nbt::gui::HoldReopen | nbt::gui::HoldToParent |
-                                     nbt::gui::HoldFocus | nbt::gui::HoldRelease);
+    const unsigned told = actions & ~static_cast<unsigned>(nbt::gui::HoldPoll);
     if (told) {
-        char text[96];
-        nbt::plugin::holdActionsText(told, text, sizeof(text));
-        nbt_logf("application hold %s:%s", appHold->app(), text);
+        nbt_logf("application hold %s:%s", appHold->app(), nbt::plugin::HoldActionsText(told).text);
     }
     sendFocus(app, actions);
 }
@@ -157,6 +154,7 @@ void runnablePoll(void *) {
         nbt::plugin::pollFocusLoss(now, phoneRuntime, captureDiagState);
         const bool safe = phoneRuntime.contextSafe &&
                           !nbt::gui::phoneParking(phoneRuntime.gear, phoneRuntime.pdc);
+        nbt::plugin::pollPopup(instance, now, *hold, *appHold, phoneRuntime.under(0));
         apply(instance, mediaFocus.holdActions(*hold, now, running, captureDiagState.mediaMs,
                                                captureDiagState.keyMs, phoneRuntime.context,
                                                phoneRuntime.contextMs, safe));
@@ -251,6 +249,7 @@ bool onInit(bmw::PluginApp *app) {
     app->addHandler(kOpenAction, action);
     nbt::plugin::addHandler(app, kBlankState, kFocusHandler, &onBlankFocus);
     nbt::plugin::addHandler(app, kParentState, kFocusHandler, &onParentFocus);
+    nbt::plugin::addPopupHandler(app);
     nbt::plugin::addShortcutHandlers(app);
     const bool initialized = app->onInit();
     if (initialized) {

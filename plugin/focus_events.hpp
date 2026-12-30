@@ -2,8 +2,6 @@
 #ifndef NBT_PLUGIN_FOCUS_EVENTS_HPP
 #define NBT_PLUGIN_FOCUS_EVENTS_HPP
 
-#include <stddef.h>
-
 namespace bmw {
 class PluginApp;
 }
@@ -14,7 +12,7 @@ namespace plugin {
 const unsigned kHoldEvent = 50;    // to the blank state 14 (NbtManager.xml)
 const unsigned kReleaseEvent = 51; // back to the list holding the entry
 const unsigned kOpenEvent = 52;    // to the parent state 15
-const unsigned kPopupEvent = 53;   // the popup state 18, on any screen (opening for the phone)
+const unsigned kPopupEvent = 53;   // the popup state 18, on any screen (hold_popup_poll.hpp)
 const unsigned kPhoneEvent = 54;   // to the parent state 15, from the popup (phone_runtime.cpp)
 // Added to kPopupEvent for focusEvent: close the popup (triggerEvent with Parcel(false)).
 const unsigned kPopupClose = 0x10000u;
@@ -36,10 +34,13 @@ void focusEvent(bmw::PluginApp *app, unsigned event);
 // True while an event has been in iDrive for 3 s or more.
 bool focusStuck();
 // The events a hold's actions ask for (nbt/gui/hmi_hold.hpp HoldAction):
-// reopen = 51 then 52, open = 52, hold = 50, release = 51, in that order.
+// reopen = 51 then 52, popup = 53, open = 52, hold = 50, release = 51, in that order.
 void holdFocusEvents(bmw::PluginApp *app, unsigned actions);
 // " spawn reopen (list, then open) open hold release aside show" for the log.
-void holdActionsText(unsigned actions, char *out, size_t size);
+struct HoldActionsText {
+    explicit HoldActionsText(unsigned actions);
+    char text[96];
+};
 
 } // namespace plugin
 } // namespace nbt
