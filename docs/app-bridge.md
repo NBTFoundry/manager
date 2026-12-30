@@ -550,7 +550,9 @@ underneath ([bridge-design.md](bridge-design.md)).
   (some 4 s), when iDrive's screen changes for 1 s (not from the welcome screen
   to iDrive's first). iDrive hanging in a focus event takes no input from an
   application over its screen. Off its welcome screen iDrive is sent (a MENU
-  press) after the last try only: its menu would take back a slow handover.
+  press) after the last try only: its menu would take back a slow handover. An application that lets go before
+  iDrive's answer leaves it on the plugin's empty state: it is sent back a second
+  later (`include/nbt/gui/left_over.hpp`).
 - **Chosen in the manager.** When the driver starts or chooses the
   application in the manager's list (`START` answers `OK`), the manager
   closes once its hold begins, as when another surface takes the panel, and

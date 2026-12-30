@@ -4,6 +4,7 @@
 #include "focus_events.hpp"
 #include "hmi_key.hpp"
 #include "launcher_spawn.hpp"
+#include "nbt/gui/left_over.hpp"
 #include "nbt/log.h"
 
 #include <errno.h>
@@ -14,6 +15,7 @@ namespace {
 
 uint64_t answerSequence = 0;
 gui::HeldBack heldBack; // zero-initialized, no constructor
+gui::LeftOver leftOver; // the same
 bool stuckHandled = false;
 
 } // namespace
@@ -58,8 +60,12 @@ unsigned pollAppHold(gui::AppHold &hold, bool manager, uint64_t now, bool &open,
     const bool released = was && !hold.active() && answer == gui::AnswerNone;
     const gui::HeldBack::Step step = heldBack.poll(now, released, back, upMs);
     open = step == gui::HeldBack::Open;
+    if (leftOver.poll(now, manager || hold.active() || step != gui::HeldBack::Nothing)) {
+        nbt_logf("iDrive is on the manager's empty screen, and nothing holds it: sent back");
+        return actions | gui::HoldRelease | gui::HoldPoll;
+    }
     if (step == gui::HeldBack::Nothing) {
-        return actions;
+        return actions | (leftOver.here() ? static_cast<unsigned>(gui::HoldPoll) : 0u);
     }
     if (released) {
         nbt_logf("application hold %s: let go with BACK down; the manager opens in its place%s",
@@ -68,6 +74,10 @@ unsigned pollAppHold(gui::AppHold &hold, bool manager, uint64_t now, bool &open,
     // iDrive stays on the blank state for the manager: no release.
     return (actions & ~static_cast<unsigned>(gui::HoldRelease)) |
            (step == gui::HeldBack::Wait ? static_cast<unsigned>(gui::HoldPoll) : 0u);
+}
+
+void idriveOnOurs(gui::HoldState state, bool focused, uint64_t now) {
+    leftOver.focus(state, focused, now);
 }
 
 void resetAppHoldPoll() {
