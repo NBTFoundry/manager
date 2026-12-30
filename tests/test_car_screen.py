@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 """The original NBT's car screen (nbt/display/wal.hpp): the GUI's KD window on the SDK's fake
-NVIDIA stack, shown and hidden through a fake WalControl whose window table goes to a fake
-system log (/dev/slog's records), WalServer's notices in that log, manager/display, and the
-launcher's switches."""
+NVIDIA stack, shown and hidden through a fake WalControl that prints its window table (as
+libwal 1004f does) or writes it to a fake system log (/dev/slog's records), WalServer's notices
+in that log, manager/display, and the launcher's switches."""
 import os
 from pathlib import Path
 import socket
@@ -29,6 +29,23 @@ def table_text(windows):
     return "".join(f"[wal] Window id: {id}\n[wal] Z-Order:    {z}\n"
                    f"[wal] Is visible: {'true' if shown else 'false'}\n"
                    for id, z, shown in windows)
+
+
+# The table as libwal 1004f prints it (its own formats; what a window's block holds besides).
+def printed_text(windows):
+    rule = "[wal] " + "-" * 54 + "\n"
+    blocks = "".join(
+        f"[wal] Window id: {id}\n[wal] Window name: W{id}\n{rule}"
+        "[wal] Destination Viewport:  [0/0] [1280/480]\n"
+        "[wal] Source      Viewport:  [0/0] [1280/480]\n[wal] Buffer      Size:      [1280/480]\n"
+        f"[wal] Z-Order:    {z}\n[wal] Alpha:      255\n"
+        f"[wal] Is visible: {'true' if shown else 'false'}\n[wal] Type:       1\n"
+        "[wal] Watchdogs active  : false\n[wal] Was never rendered: false\n"
+        f"[wal] fps:        0.000000\n{rule}" for id, z, shown in windows)
+    return ("[wal] version = 1004f, build date = Feb 26 2014 08:29:41\n"
+            f"[wal] current used WAL only heap: 8192 bytes\n[wal] {'=' * 54}\n{blocks}"
+            "[wal] pid =    12345, size =   70429696 =   68779k =   67M: HMI\n"
+            "[wal] TOTAL           size =  140859392 =  137558k =  134M\n")
 
 
 # A slogf() as /dev/slog gives it (sys/slog.h): three header words, the text ending in a NUL.
@@ -59,7 +76,11 @@ if sys.argv[1:] == ["info"]:
     lines = [f"[wal::libwal] version = 1004f, build date = Feb 26 2014 10:00:00, "
              f"pid = {{os.getpid()}}"]
     with open(os.environ["NBT_FAKE_WAL_TABLE"]) as table:
-        lines += table.read().splitlines()
+        text = table.read()
+    if os.environ.get("NBT_FAKE_WAL_PRINTS"):  # its log then has the start line alone
+        sys.stdout.write(text)
+    else:
+        lines += text.splitlines()
     # Another WalControl's start after so many of this one's lines, once for each number there.
     others = os.environ["NBT_FAKE_WAL_TABLE"] + ".others"
     if os.path.exists(others):
@@ -74,22 +95,28 @@ if sys.argv[1:] == ["info"]:
 """
 
 
-def fake_wal(work, windows):
-    """A fake WalControl whose `info` logs the table file's windows; the env to use it."""
+def fake_wal(work, windows, prints=False):
+    """A fake WalControl whose `info` prints (or logs) the table file's text; the env to use it."""
     work = Path(work)
     tool, table, slog = work / "WalControl", work / "wal-table", work / "slog"
     tool.write_text(FAKE_WAL_CONTROL)
     tool.chmod(0o755)
-    table.write_text(table_text(windows))
+    table.write_text((printed_text if prints else table_text)(windows))
     # An older dump first: only WalControl's own counts.
     slog.write_bytes(slog_event("[wal::libwal] version = 1004f, build date = x, pid = 1") +
                      b"".join(slog_event(line) for line in
                               table_text([(0x100, 9, True)]).splitlines()))
     return dict(NBT_TEST_WAL_CONTROL=str(tool), NBT_TEST_WAL_EVENTS=str(slog),
-                NBT_FAKE_WAL_LOG=str(work / "wal.log"), NBT_FAKE_WAL_TABLE=str(table))
+                NBT_FAKE_WAL_LOG=str(work / "wal.log"), NBT_FAKE_WAL_TABLE=str(table),
+                NBT_FAKE_WAL_PRINTS="1" if prints else "")
 
 
 class CarScreenTests(unittest.TestCase):
+    prints = False  # the fake WalControl's table: in its log
+
+    def text(self, windows):
+        return (printed_text if self.prints else table_text)(windows)
+
     @classmethod
     def setUpClass(cls):
         cls.libs_dir = tempfile.TemporaryDirectory()
@@ -118,7 +145,7 @@ class CarScreenTests(unittest.TestCase):
         (self.root / "state").chmod(0o700)
         (work / "WAL").touch()
         self.kd = work / "kd.log"
-        wal = fake_wal(work, TABLE)
+        wal = fake_wal(work, TABLE, self.prints)
         self.wal = Path(wal["NBT_FAKE_WAL_LOG"])
         self.slog = Path(wal["NBT_TEST_WAL_EVENTS"])
         self.table = Path(wal["NBT_FAKE_WAL_TABLE"])
@@ -193,16 +220,16 @@ class CarScreenTests(unittest.TestCase):
         notice_("visibility changed 768=BROWSER: 0 => 1")
         time.sleep(1.3)
         self.assertEqual(self.lines(self.wal).count("info"), 1)
-        self.table.write_text(table_text([(0x100, 5, True), (0x41d, 6, True)]))
+        self.table.write_text(self.text([(0x100, 5, True), (0x41d, 6, True)]))
         notice_("visibility changed 1053=VIDEO: 0 => 1")
         self.wait_for(lambda: "4752 visible 0" in self.lines(self.wal))
         self.wait_for(lambda: self.lines(self.wal).count("info") >= 2)
         self.assertLess(self.lines(self.wal).index("4752 visible 0"), self.lines(self.wal).index("info", 1))
-        self.table.write_text(table_text([(0x100, 5, True), (0x41d, 6, False)]))
+        self.table.write_text(self.text([(0x100, 5, True), (0x41d, 6, False)]))
         notice_("visibility changed 1053=VIDEO: 1 => 0")
         self.wait_for(lambda: self.lines(self.wal).count("info") >= 3)
         self.assertEqual(self.lines(self.wal).count("4752 visible 1"), 1)
-        self.table.write_text(table_text([(0x100, 9, True), (0x41d, 6, False)]))
+        self.table.write_text(self.text([(0x100, 9, True), (0x41d, 6, False)]))
         notice_("zorder changed 256: 5 => 9")
         self.wait_for(lambda: self.lines(self.wal).count("4752 visible 1") == 2)
         self.assertEqual(self.lines(self.wal)[-2:], ["zorder 4752 8", "4752 visible 1"])
@@ -212,7 +239,7 @@ class CarScreenTests(unittest.TestCase):
     def test_idrive_renumbering_moves_the_menu_without_hiding_it(self):
         process = self.start()
         self.wait_for(lambda: "4752 visible 1" in self.lines(self.wal))
-        self.table.write_text(table_text([(0x100, 7, True), (0x400, 1, False), (0x41c, 2, False)]))
+        self.table.write_text(self.text([(0x100, 7, True), (0x400, 1, False), (0x41c, 2, False)]))
         notice(self.slog, "zorder changed 256: 5 => 7")
         self.wait_for(lambda: "zorder 4752 6" in self.lines(self.wal))
         self.assertNotIn("4752 visible 0", self.lines(self.wal))
@@ -223,7 +250,7 @@ class CarScreenTests(unittest.TestCase):
     def test_destroyed_video_window_refreshes_the_open_menu(self):
         process = self.start()
         self.wait_for(lambda: "4752 visible 1" in self.lines(self.wal))
-        self.table.write_text(table_text([(0x100, 5, True), (0x41c, 2, False), (0x41d, 3, False)]))
+        self.table.write_text(self.text([(0x100, 5, True), (0x41c, 2, False), (0x41d, 3, False)]))
         with self.slog.open("ab") as out:
             out.write(slog_event("[wal::WalServer] Window 1024 == 0x400 destroyed.", 4))
 
@@ -244,7 +271,7 @@ class CarScreenTests(unittest.TestCase):
         self.assertEqual(process.wait(timeout=10), 0)
 
     def test_partial_or_malformed_camera_table_cannot_authorize_display(self):
-        self.table.write_text(table_text(TABLE).replace("Is visible: false", "Is visible: unknown"))
+        self.table.write_text(self.text(TABLE).replace("Is visible: false", "Is visible: unknown"))
         process = self.start()
         self.wait_for(lambda: "incomplete WalControl" in self.debug.read_text())
         self.assertNotIn("4752 visible 1", self.lines(self.wal))
@@ -252,7 +279,7 @@ class CarScreenTests(unittest.TestCase):
         process.wait(timeout=10)
 
     def test_a_visible_camera_keeps_the_menu_hidden(self):
-        self.table.write_text(table_text([(0x100, 5, True), (0x41c, 2, True)]))
+        self.table.write_text(self.text([(0x100, 5, True), (0x41c, 2, True)]))
         process = self.start()
         self.wait_for(lambda: "the camera or a video is on the screen" in self.debug.read_text())
         self.assertNotIn("4752 visible 1", self.lines(self.wal))
@@ -261,7 +288,7 @@ class CarScreenTests(unittest.TestCase):
         self.assertNotIn("4752 visible 1", self.lines(self.wal))
 
     def test_no_place_in_front_of_idrive_keeps_it_hidden(self):
-        self.table.write_text(table_text([(0x100, 2, True), (0x41c, 1, False), (0x400, 3, False)]))
+        self.table.write_text(self.text([(0x100, 2, True), (0x41c, 1, False), (0x400, 3, False)]))
         process = self.start()
         self.wait_for(lambda: "no z behind the videos" in self.debug.read_text())
         self.assertNotIn("4752 visible 1", self.lines(self.wal))
@@ -330,13 +357,13 @@ class CarScreenTests(unittest.TestCase):
         # The plugin's open from the phone (launcher --screen-check): a camera or a video
         # visible, or no z for the menu, is busy; an unreadable table is unknown.
         self.assertEqual(self.launcher("--screen-check"), (0, "SCREEN free"))
-        self.table.write_text(table_text([(0x100, 5, True), (0x41c, 2, True)]))
+        self.table.write_text(self.text([(0x100, 5, True), (0x41c, 2, True)]))
         self.assertEqual(self.launcher("--screen-check"), (1, "SCREEN busy 0x41c"))
-        self.table.write_text(table_text([(0x100, 5, True), (0x400, 1, True)]))
+        self.table.write_text(self.text([(0x100, 5, True), (0x400, 1, True)]))
         self.assertEqual(self.launcher("--screen-check"), (1, "SCREEN busy 0x400"))
-        self.table.write_text(table_text([(0x100, 2, True), (0x41c, 1, False), (0x400, 3, False)]))
+        self.table.write_text(self.text([(0x100, 2, True), (0x41c, 1, False), (0x400, 3, False)]))
         self.assertEqual(self.launcher("--screen-check"), (1, "SCREEN busy 0x0"))
-        self.table.write_text(table_text(TABLE).replace("Is visible: false", "Is visible: maybe"))
+        self.table.write_text(self.text(TABLE).replace("Is visible: false", "Is visible: maybe"))
         self.assertEqual(self.launcher("--screen-check"),
                          (2, "SCREEN unknown incomplete WalControl window table"))
         self.assertEqual(self.lines(self.wal).count("info"), 5)
@@ -352,7 +379,7 @@ class CarScreenTests(unittest.TestCase):
         self.others_ask(1)
         self.assertEqual(self.launcher("--screen-check"), (0, "SCREEN free"))
         self.assertEqual(self.lines(self.wal), ["info"] * 2)
-        self.table.write_text(table_text([(0x100, 5, True), (0x41c, 2, True)]))
+        self.table.write_text(self.text([(0x100, 5, True), (0x41c, 2, True)]))
         self.others_ask(1, 4)
         self.assertEqual(self.launcher("--screen-check"), (1, "SCREEN busy 0x41c"))
         self.assertEqual(self.lines(self.wal), ["info"] * 5)
@@ -417,6 +444,39 @@ class CarScreenTests(unittest.TestCase):
         self.assertEqual(self.launcher("--display-enable"), (0, "DISPLAY on"))
         self.assertIsNone(self.gate())
         self.assertEqual(self.launcher("--display-bogus")[0], 2)
+
+
+class PrintedCarScreenTests(CarScreenTests):
+    """All of it with the table where the units' libwal 1004f puts it: WalControl's own output
+    (NBTFoundry/manager#21, #31: "no window in WalControl's dump", and the menu closed)."""
+    prints = True
+
+    def test_two_programs_asking_at_once_are_told_apart(self):
+        # Each reads its own tool's output: another's start in the log changes nothing.
+        self.others_ask(*[1] * 50)
+        self.assertEqual(self.launcher("--screen-check"), (0, "SCREEN free"))
+        self.assertEqual(self.lines(self.wal), ["info"])
+
+    def test_the_log_is_not_needed(self):
+        self.slog.unlink()
+        self.assertEqual(self.launcher("--screen-check"), (0, "SCREEN free"))
+
+    def test_a_table_that_is_not_whole_is_refused(self):
+        whole = self.text([(0x100, 5, True), (0x400, 1, False), (0x41c, 2, True)])
+        cut = whole.index("[wal] TOTAL")
+        long = "[wal] Window name: " + "x" * 300 + "\n"
+        for bad in (whole[:cut], whole[:whole.index("[wal] Window id: 1052")],
+                    whole.replace("Z-Order:    2", "Z-Order:    x"),
+                    whole.replace("[wal] Z-Order:    1\n", ""),
+                    whole.replace("Window id: 1024", "Window id: 256"),
+                    self.text([]), whole[:cut] + long + whole[cut:],
+                    self.text([(i, 9, False) for i in range(1, 80)]),
+                    whole[:cut] + "[wal] pid = 1\n" * 3000 + whole[cut:]):
+            self.table.write_text(bad)
+            self.assertEqual(self.launcher("--screen-check"),
+                             (2, "SCREEN unknown incomplete WalControl window table"), bad[-200:])
+        self.table.write_text("another line\n" + whole + "and one after it\n")
+        self.assertEqual(self.launcher("--screen-check"), (1, "SCREEN busy 0x41c"))
 
 
 if __name__ == "__main__":

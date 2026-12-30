@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
-/* WalServer's window table (wal_layer.hpp): `WalControl info` writes it only to the system log,
- * a block per window ("[wal] Window id: 1052", "[wal] Z-Order: 3", "[wal] Is visible: yes"),
- * after the start line its library writes ("[wal::libwal] version = ..., pid = <pid>"). The
- * log is read directly (Slog): its history first, left aside, then what WalControl wrote, which
- * is all there once it has ended; of that, only the lines after its own start line count.
+/* WalServer's window table (wal_layer.hpp): `WalControl info` prints it, a block per window
+ * ("[wal] Window id: 1052", "[wal] Z-Order:    3", "[wal] Is visible: true"), between a first
+ * line ("[wal] version = 1004f, build date = ...") and a last one ("[wal] TOTAL size = ...").
+ * libwal 1004f does so with printf(), whatever its log settings (NBTFoundry/manager#21, #31).
+ * A tool that prints no such table may have it in the system log, after the start line its
+ * library writes ("[wal::libwal] version = ..., pid = <pid>"): the log is read directly (Slog),
+ * its history first, left aside, then what WalControl wrote, which is all there once it has
+ * ended; of that, only the lines after its own start line count.
  * Nothing tells whose a window's line is: when another WalControl writes at the same time (the
  * menu and the gamepad watcher are processes of their own), the dump is mixed and asked again. */
 #include "wal_layer.hpp"
@@ -132,6 +135,38 @@ void line(void *context, const char *text) {
     parseLine(r);
 }
 
+/* The table as WalControl printed it: whole, from its first line to its last, or refused. Lines
+ * that are not the table's (the tool's other output) are left aside. */
+enum Printed { kNotPrinted, kBroken, kWhole };
+Printed printedTable(Table &table, const char *output, size_t size) {
+    const char *text = strstr(output, "[wal] version = ");
+    if (!text) {
+        return kNotPrinted;
+    }
+    Reader r;
+    memset(&r, 0, sizeof(r));
+    r.table = &table;
+    r.counting = true;
+    bool ended = false;
+    while (*text) {
+        const size_t length = strcspn(text, "\n");
+        if (length >= sizeof(r.line)) {
+            r.invalid = true; // cut, a field could read as another
+            break;
+        }
+        memcpy(r.line, text, length);
+        r.line[length] = 0;
+        r.line[strcspn(r.line, "\r")] = 0;
+        ended = ended || !strncmp(r.line, "[wal] TOTAL ", 12);
+        parseLine(r);
+        text += length + (text[length] == '\n');
+    }
+    const bool cut = strlen(output) + 1 >= size;
+    return ended && !cut && table.count && r.haveZ && r.haveVisibility && !r.invalid && !r.mixed
+               ? kWhole
+               : kBroken;
+}
+
 const char *controlPath() {
 #ifdef NBT_TESTING
     const char *path = getenv("NBT_TEST_WAL_CONTROL");
@@ -159,35 +194,15 @@ int control(const char *a, const char *b, const char *c) {
     return layer_tool::runTool(controlPath(), args, output, sizeof(output), NULL);
 }
 
-// One question. `again`: the answer was mixed with another's, or is not there.
-static bool ask(Table &table, char *why, size_t size, bool &again) {
-    table.count = 0;
-    again = false;
-    // Not on the stack: the application host asks from a thread with the default one. One caller
-    // per process (wal_events.cpp), opened and closed at each read.
-    static Slog log;
-    if (!log.open() || log.read(skip, NULL, kHistoryReads) != 1) {
-        snprintf(why, size, "the system log could not be read (errno %d)", errno);
-        log.close();
-        return false;
-    }
-    const char *const args[] = {"info", NULL};
-    char output[128];
-    pid_t walControl = 0;
-    if (layer_tool::runTool(controlPath(), args, output, sizeof(output), &walControl) != 0) {
-        snprintf(why, size, "WalControl info failed (errno %d)", errno);
-        log.close();
-        return false;
-    }
+// The table from the system log, which holds it once the tool (`pid`) has ended.
+static bool loggedTable(Slog &log, long pid, Table &table, char *why, size_t size, bool &again) {
     Reader r;
     memset(&r, 0, sizeof(r));
     r.table = &table;
-    r.pid = static_cast<long>(walControl);
+    r.pid = pid;
     const int read = log.read(line, &r, kDumpReads);
-    const int error = errno;
-    log.close();
     if (read != 1) {
-        snprintf(why, size, "the system log could not be read after WalControl (errno %d)", error);
+        snprintf(why, size, "the system log could not be read after WalControl (errno %d)", errno);
         return false;
     }
     if (r.invalid) {
@@ -201,6 +216,41 @@ static bool ask(Table &table, char *why, size_t size, bool &again) {
         snprintf(why, size, "no window in WalControl's dump (pid %ld)", r.pid);
     }
     return !again;
+}
+
+// One question. `again`: the answer was mixed with another's, or is not there.
+static bool ask(Table &table, char *why, size_t size, bool &again) {
+    table.count = 0;
+    again = false;
+    // Not on the stack: the application host asks from a thread with the default one. One caller
+    // per process (wal_events.cpp), the log opened and closed at each question.
+    static Slog log;
+    static char output[32768];  // a few KB on a unit, about 700 bytes a window
+    static bool prints = false; // this unit's tool prints it: the log is not looked at
+    const bool logged = !prints && log.open() && log.read(skip, NULL, kHistoryReads) == 1;
+    const int logError = errno;
+    const char *const args[] = {"info", NULL};
+    pid_t walControl = 0;
+    if (layer_tool::runTool(controlPath(), args, output, sizeof(output), &walControl) != 0) {
+        snprintf(why, size, "WalControl info failed (errno %d)", errno);
+        log.close();
+        return false;
+    }
+    const Printed printed = printedTable(table, output, sizeof(output));
+    bool whole = printed == kWhole;
+    if (printed == kBroken) {
+        snprintf(why, size, "incomplete WalControl window table");
+    } else if (printed == kNotPrinted && prints) {
+        snprintf(why, size, "WalControl printed no window table");
+        again = true; // the next question looks at both
+    } else if (printed == kNotPrinted && !logged) {
+        snprintf(why, size, "the system log could not be read (errno %d)", logError);
+    } else if (printed == kNotPrinted) {
+        whole = loggedTable(log, static_cast<long>(walControl), table, why, size, again);
+    }
+    log.close();
+    prints = printed != kNotPrinted;
+    return whole;
 }
 
 bool readTable(Table &table, char *why, size_t size) {

@@ -3,7 +3,7 @@
 #define NBT_DISPLAY_WAL_LAYER_HPP
 
 /* layer_manager.hpp's calls on the original NBT (nbt/display/wal.hpp), and WalServer's window
- * table as `WalControl info` writes it to the system log. Private to src/display. */
+ * table as `WalControl info` prints it. Private to src/display. */
 #include "nbt/core/status.hpp"
 #include "nbt/display/wal.hpp"
 
@@ -49,8 +49,8 @@ private:
     void deliver(Sink sink, void *context);
 };
 
-/* `WalControl info`, then its lines from the system log (those after its own start line, which
- * carries its pid); false, with why, when either failed or the dump is not whole. */
+/* `WalControl info`: the table it prints, else its lines in the system log (those after its own
+ * start line, which carries its pid); false, with why, when it failed or the table is not whole. */
 bool readTable(Table &table, char *why, size_t size);
 /* The table's windows, one log line. */
 void logTable(const Table &table);
