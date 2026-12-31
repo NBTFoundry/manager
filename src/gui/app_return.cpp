@@ -93,6 +93,11 @@ ReturnKind AppReturn::poll(uint64_t now, bool busy, bool ours, bool blank, uint6
     if (busy && busySinceMs_ <= leftMs_ + kReturnLateMs) {
         carSeen_ = true; // a call's state can come after iDrive's call screen
     }
+    // iDrive back on our empty state under the camera or the call: the application
+    // is due once that ends, even when iDrive was sent on meanwhile (left_over.hpp).
+    if (busy && !ours && (blank || parentMs > leftMs_)) {
+        carSeen_ = true;
+    }
     if (ours) {
         oursSeen_ = true;
         return ReturnNone;

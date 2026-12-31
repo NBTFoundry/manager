@@ -3,6 +3,7 @@
 #include "../plugin/capture_diag.hpp"
 #include "nbt/capture/classifier.h"
 #include "nbt/gui/app_return.hpp"
+#include "nbt/gui/left_over.hpp"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -346,6 +347,44 @@ static void test_number_key(void) {
     CHECK(old.poll(r, 21600, false) == ReturnShown);
 }
 
+/* Reverse late after the application left: iDrive comes back to the plugin's empty
+ * state under the camera and is sent on from it (nbt/gui/left_over.hpp), so nothing of
+ * it is left when the camera closes. The application came back only without that
+ * sending on, 0.60.3 and 0.60.4 left it away. */
+static void test_late_reverse_over_our_empty_screen(void) {
+    for (unsigned parent = 0; parent < 2; ++parent) {
+        AppReturn r;
+        r.reset();
+        nbt::gui::LeftOver leftOver = nbt::gui::LeftOver();
+        r.left("android-auto", ReturnHeld, ReturnForCar, 10000);
+        uint64_t parentMs = 0;
+        unsigned sent = 0;
+        ReturnKind back = ReturnNone;
+        uint64_t backMs = 0;
+        for (uint64_t t = 10250; t < 40000 && back == ReturnNone; t += 250) {
+            const bool reverse = t >= 18000 && t < 30000; // 8 s after it left
+            if (t == 20000) {
+                leftOver.focus(parent ? nbt::gui::HoldParent : nbt::gui::HoldBlank, true);
+                parentMs = parent ? t : 0;
+            }
+            if (leftOver.poll(t, false)) { // as the plugin's polls: this first
+                ++sent;
+                leftOver.focus(parent ? nbt::gui::HoldParent : nbt::gui::HoldBlank, false);
+                parentMs = 0;
+            }
+            back = r.poll(t, reverse, false, leftOver.blank, 0, parentMs);
+            backMs = t;
+        }
+        CHECK(sent == 1 && back == ReturnHeld && backMs == 31000); // 1 s after the camera
+        // MENU after that: the driver's choice still wins.
+        r.left("android-auto", ReturnHeld, ReturnForCar, 50000);
+        CHECK(r.poll(58000, true, false, !parent, 0, parent ? 58000 : 0) == ReturnNone);
+        CHECK(r.poll(62000, true, false, false, 61000) == ReturnNone);
+        CHECK(r.poll(63000, false, false, false, 61000) == ReturnNone);
+        CHECK(r.poll(65000, false, false, false, 61000) == ReturnNone);
+    }
+}
+
 int main(void) {
     test_call_handled_with_the_knob();
     test_push_just_before_a_call();
@@ -362,6 +401,7 @@ int main(void) {
     test_blank_by_itself();
     test_manager_over();
     test_expiry_and_cancel();
+    test_late_reverse_over_our_empty_screen();
     puts("app return tests passed");
     return 0;
 }

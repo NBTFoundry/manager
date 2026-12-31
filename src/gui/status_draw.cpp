@@ -43,7 +43,8 @@ bool stickWell(lv_obj_t *parent, const Palette &c, const lv_font_t *font, int32_
     }
     const int32_t dot = px(10), travel = (side - dot - px(8)) / 2;
     const int32_t dx = side / 2 + static_cast<int32_t>(sx) * travel / 100 - dot / 2;
-    const int32_t dy = side / 2 + static_cast<int32_t>(sy) * travel / 100 - dot / 2;
+    // The pad's y is positive up (nbt/gamepad_wire.h), the screen's down.
+    const int32_t dy = side / 2 - static_cast<int32_t>(sy) * travel / 100 - dot / 2;
     const bool moved = sx > 6 || sx < -6 || sy > 6 || sy < -6;
     if (!box(well, dx, dy, dot, dot, moved ? ui::draw::kLive : c.muted, LV_OPA_COVER, radius)) {
         return false;

@@ -406,6 +406,54 @@ static void test_main_menu_and_banner(void) {
     CHECK(wantsExit(&ui));
 }
 
+/* The average row of what `with` draws and `without` does not, -1 for nothing. */
+static int drawnRow(const UiView &with, const UiView &without) {
+    static unsigned char pixels[2][640 * 240 * 4];
+    Frame frames[2];
+    const UiView *views[2] = {&with, &without};
+    for (int i = 0; i < 2; ++i) {
+        frames[i].pixels = pixels[i];
+        frames[i].width = 640;
+        frames[i].height = 240;
+        frames[i].stride = 640 * 4;
+        frames[i].bytes = sizeof(pixels[i]);
+        CHECK(renderUi(views[i], NULL, &frames[i]) == 0);
+    }
+    long rows = 0, count = 0;
+    for (int at = 0; at < 640 * 240; ++at) {
+        const unsigned char *a = pixels[0] + at * 4, *b = pixels[1] + at * 4;
+        const bool green = a[1] > a[2] + 40; // the moved dot (ui::draw::kLive)
+        if (green && memcmp(a, b, 3)) {
+            rows += at / 640;
+            ++count;
+        }
+    }
+    return count ? static_cast<int>(rows / count) : -1;
+}
+
+/* The gamepad test's dots go where the sticks go: up is up (they were upside
+ * down until 0.60.4, the numbers beside them right). */
+static void test_gamepad_dots(void) {
+    UiController ui;
+    loaded(&ui, "APPS\t1\tdemo", "RUNNING\t0");
+    strcpy(ui.facts.pad, "Gamepad: DualShock 4 (054c:09cc)");
+    ui.facts.padFamily = nbt::gamepad::DualShock4;
+    ui.facts.padState.connected = 1;
+    ui.go(nbt::gui::GamepadTest);
+    const UiView still = view(&ui);
+    CHECK(still.padConnected && !still.padLy && !still.padRy);
+    ui.facts.padState.ly = ui.facts.padState.ry = 32767; // up (nbt/gamepad_wire.h)
+    const UiView up = view(&ui);
+    ui.facts.padState.ly = ui.facts.padState.ry = -32768;
+    const UiView down = view(&ui);
+    CHECK(up.padLy == 100 && up.padRy == 100 && down.padLy == -100 && down.padRy == -100);
+    UiView left = still, right = still;
+    left.padLy = right.padRy = 100;
+    const int top = drawnRow(up, still), bottom = drawnRow(down, still);
+    CHECK(top >= 0 && bottom >= 0 && top + 10 < bottom);
+    CHECK(abs(drawnRow(left, still) - top) <= 1 && abs(drawnRow(right, still) - top) <= 1);
+}
+
 /* Settings > Status shows what the session gathered; its gamepad test shows
  * the pad's buttons, sticks and triggers and leaves on BACK only. */
 static void test_status_page(void) {
@@ -3828,6 +3876,7 @@ int main(void) {
     test_malformed_replies();
     test_errors_and_misuse();
     test_app_settings();
+    test_gamepad_dots();
     test_status_page();
     test_rendering();
     test_pairing_qr();
