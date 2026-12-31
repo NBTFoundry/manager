@@ -61,6 +61,7 @@ private:
     int overlay_;
     State state_;
     uint64_t nextMs_;
+    uint64_t noticeMs_; // the next look at WalServer's notices (NBT)
     uint64_t giveUpMs_;
     uint64_t placedMs_;
     unsigned unbound_; // checks in a row that found the surface without a window

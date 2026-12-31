@@ -12,11 +12,16 @@ namespace display {
 namespace {
 
 const uint64_t kBindMs = 10000u, kRetryMs = 250u, kCheckMs = 1000u;
+#if NBT_WAL_DISPLAY
+// A camera's window may lie behind ours: its notice is looked for more often than the rest.
+const uint64_t kNoticeMs = 200u;
+#endif
 
 } // namespace
 
 Placement::Placement()
-    : surface_(0), overlay_(0), state_(Off), nextMs_(0), giveUpMs_(0), placedMs_(0), unbound_(0) {
+    : surface_(0), overlay_(0), state_(Off), nextMs_(0), noticeMs_(0), giveUpMs_(0), placedMs_(0),
+      unbound_(0) {
 }
 
 Placement::~Placement() {
@@ -37,9 +42,16 @@ void Placement::place(int surface, uint64_t nowMs) {
 }
 
 Placement::State Placement::service(uint64_t nowMs) {
+    bool off = false;
 #if NBT_WAL_DISPLAY
     if (state_ == Covered && nowMs >= nextMs_) {
         state_ = OnPanel; // retry the placement check below, without another show()
+    } else if (state_ == OnPanel && walScreen() && nowMs < nextMs_ && nowMs >= noticeMs_) {
+        noticeMs_ = nowMs + kNoticeMs;
+        if (holds(surface_) == 0) { // reads the notices alone unless one matters
+            off = true;             // hidden or lost: told apart below, at once
+            nextMs_ = nowMs;
+        }
     }
 #endif
     if ((state_ != Waiting && state_ != OnPanel) || nowMs < nextMs_) {
@@ -56,7 +68,7 @@ Placement::State Placement::service(uint64_t nowMs) {
         nextMs_ = nowMs + kCheckMs;
         const int window = surfaceWindow(surface_);
         unbound_ = window > 0 ? 0 : (window < 0 ? unbound_ : unbound_ + 1);
-        if (holds(surface_) == 0 || unbound_ >= 2) {
+        if (off || holds(surface_) == 0 || unbound_ >= 2) {
 #if NBT_WAL_DISPLAY
             if (walScreen() && wal::covered() && unbound_ < 2) {
                 state_ = Covered;

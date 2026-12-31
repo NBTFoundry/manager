@@ -96,15 +96,21 @@ bool surfaceBound(int surface) {
 
 core::Status position(const Table &table, long &z, long &behind) {
     const unsigned videos[] = {kEarlyVideo, kVideo, kVideoRear};
+    const Window *hmi = table.find(kHmi);
     behind = -1; // the largest z of a video window: ours must be larger (further back)
     for (unsigned i = 0; i < 3; ++i) {
         const Window *video = table.find(videos[i]);
         if (video && video->visible) {
             return core::Status::error(EBUSY, "the camera or a video is on the screen");
         }
+        // The early video's, hidden and kept behind iDrive (NBT_M15392A: 300, iDrive at 256), is
+        // covered by iDrive as well: no place depends on it. Shown or moved, it is a notice
+        // (wal_events). The cameras' own windows always count.
+        if (video && videos[i] == kEarlyVideo && hmi && video->z > hmi->z) {
+            continue;
+        }
         behind = video && video->z > behind ? video->z : behind;
     }
-    const Window *hmi = table.find(kHmi);
     z = hmi && hmi->z > 0 ? hmi->z - 1 : -1;
     if (z < 0 || z <= behind) {
         nbt_logf("WAL: no z behind the videos (z %ld or more) and in front of iDrive (z %ld)",

@@ -239,9 +239,10 @@ On by default; not yet run on a unit. No QNX Screen there (its
     table that is not whole is refused. Refused too while EARLYVIDEO
     0x400, VIDEO 0x41c or 0x41d is visible, or when no z lies between them
     and iDrive's 0x100 (lower is in front): z = iDrive's - 1, which must be
-    above every video window's. Then `zorder <id> <z>`, `<id> visible 1`.
+    above every video window's. A hidden EARLYVIDEO behind iDrive does
+    not count (NBT_M15392A: 300, iDrive at 256); the cameras' windows always do. Then `zorder <id> <z>`, `<id> visible 1`.
     The table is logged (`WAL windows:`).
-  - While shown, the GUI checks WalServer notices in `/dev/slog` once a second.
+  - While shown, the GUI checks WalServer notices in `/dev/slog` every 200 ms.
     A camera or video window shown, WalServer woken or a record not read
     whole hides our window first. Then a fresh table decides: hidden until it
     permits a return. Other changes (iDrive's z, a video hidden, a window

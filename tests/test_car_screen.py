@@ -22,6 +22,9 @@ FAKE = Path(os.environ.get("NBT_SDK_DIR", Path(__file__).resolve().parents[2] / 
 CLEAN = "live windows=0 surfaces=0 contexts=0 displays=0 locked=0"
 # iDrive at z 5, the camera's and the videos' windows hidden at 1 to 3: ours goes to 4.
 TABLE = [(0x100, 5, True), (0x400, 1, False), (0x41c, 2, False), (0x41d, 3, False)]
+# A unit's own table (installer #4), the menu's window left out.
+M15392A = [(0x0, 0, False), (0x100, 256, True), (0x200, 512, False), (0x201, 513, False), (0x202, 511, False),
+           (0x207, 0, False), (0x310, 784, False), (0x330, 0, False), (0x400, 300, False)]
 
 
 # WalControl's lines as it logs them, one system log event each.
@@ -294,6 +297,50 @@ class CarScreenTests(unittest.TestCase):
         self.assertNotIn("4752 visible 1", self.lines(self.wal))
         process.terminate()
         process.wait(timeout=10)
+
+    def test_a_hidden_video_window_behind_idrive_leaves_the_menu_its_place(self):
+        # NBT_M15392A (installer #4): 0x400 hidden at 300, behind iDrive's 256.
+        self.table.write_text(self.text(M15392A))
+        self.assertEqual(self.launcher("--screen-check"), (0, "SCREEN free"))
+        process = self.start()
+        self.wait_for(lambda: "4752 visible 1" in self.lines(self.wal))
+        self.assertIn("zorder 4752 255", self.lines(self.wal))
+        # The camera in that window: the menu makes way, and comes back after it.
+        camera = [(i, z, i == 0x400 or shown) for i, z, shown in M15392A]
+        self.table.write_text(self.text(camera))
+        self.assertEqual(self.launcher("--screen-check"), (1, "SCREEN busy 0x400"))
+        notice(self.slog, "visibility changed 1024=EARLYVIDEO: 0 => 1")
+        self.wait_for(lambda: "4752 visible 0" in self.lines(self.wal))
+        self.assertEqual(self.lines(self.wal).count("4752 visible 1"), 1)
+        self.table.write_text(self.text(M15392A))
+        notice(self.slog, "visibility changed 1024=EARLYVIDEO: 1 => 0")
+        self.wait_for(lambda: self.lines(self.wal).count("4752 visible 1") == 2)
+        # Moved in front of iDrive, still hidden: no place is left between them.
+        self.table.write_text(self.text([(i, 255 if i == 0x400 else z, v) for i, z, v in M15392A]))
+        notice(self.slog, "zorder changed 1024: 300 => 255")
+        self.wait_for(lambda: self.lines(self.wal).count("4752 visible 0") == 2)
+        process.terminate()
+        self.assertEqual(process.wait(timeout=10), 0)
+
+    def test_a_camera_behind_the_menu_is_uncovered_at_once(self):
+        # Looked for once a second, it stayed covered for about half a second.
+        self.table.write_text(self.text(M15392A))
+        process = self.start()
+        self.wait_for(lambda: "4752 visible 1" in self.lines(self.wal))
+        took = []
+        for i in range(1, 8):
+            time.sleep(0.05 * (i % 4))
+            self.table.write_text(self.text([(w, z, w == 0x400 or v) for w, z, v in M15392A]))
+            began = time.monotonic()
+            notice(self.slog, "visibility changed 1024=EARLYVIDEO: 0 => 1")
+            self.wait_for(lambda: self.lines(self.wal).count("4752 visible 0") == i)
+            took.append(time.monotonic() - began)
+            self.table.write_text(self.text(M15392A))
+            notice(self.slog, "visibility changed 1024=EARLYVIDEO: 1 => 0")
+            self.wait_for(lambda: self.lines(self.wal).count("4752 visible 1") == i + 1)
+        self.assertLess(sorted(took)[3], 0.4, took)
+        process.terminate()
+        self.assertEqual(process.wait(timeout=10), 0)
 
     def test_lock_only_config_tries_gles_and_stays_headless_if_unavailable(self):
         process = self.start(NBT_FAKE_KD_L15184A="1")
