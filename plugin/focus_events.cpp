@@ -106,6 +106,10 @@ void focusEvent(bmw::PluginApp *app, unsigned event) {
     }
 }
 
+bool focusQueued(unsigned event) {
+    return threaded && sender.queued(event);
+}
+
 bool focusStuck() {
     return threaded && sender.stuck();
 }

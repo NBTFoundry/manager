@@ -35,17 +35,22 @@ struct OwnPopup {
         need = Seeking;
         sinceMs = now;
     }
-    /* Its focus, from iDrive. */
+    /* Its focus, from iDrive. On the plugin's states already, the event that led there takes
+     * the popup away, maybe before a close would reach iDrive (poll() ends one that stays). */
     Step focus(bool on, uint64_t now) {
         const bool wanted = on && asked && need == Seeking;
         asked = false;
         focused = on;
         sinceMs = now;
-        return wanted ? Open : on ? Close : Nothing;
+        return wanted ? Open : on && need != Reached ? Close : Nothing;
     }
-    /* At each of the plugin's polls, before the holds' own. */
-    Step poll(uint64_t now, Need what) {
+    /* At each of the plugin's polls, before the holds' own. `queued`: its event has not gone to
+     * iDrive yet, which is still busy with the one before; its time starts when it does. */
+    Step poll(uint64_t now, Need what, bool queued = false) {
         need = what;
+        if (asked && queued) {
+            sinceMs = now;
+        }
         if (!asked && !focused) {
             return Nothing;
         }

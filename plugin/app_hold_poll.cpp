@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "app_hold_poll.hpp"
 
+#include "app_return_poll.hpp"
 #include "focus_events.hpp"
 #include "hmi_key.hpp"
 #include "launcher_spawn.hpp"
@@ -60,7 +61,10 @@ unsigned pollAppHold(gui::AppHold &hold, bool manager, uint64_t now, bool &open,
     const bool released = was && !hold.active() && answer == gui::AnswerNone;
     const gui::HeldBack::Step step = heldBack.poll(now, released, back, upMs);
     open = step == gui::HeldBack::Open;
-    if (leftOver.poll(now, manager || hold.active() || step != gui::HeldBack::Nothing)) {
+    // Under a camera or a call, iDrive on our state is what brings the application back at once
+    // after it (app_return.hpp): left there.
+    const bool returns = !screen.safe && appReturnPending();
+    if (leftOver.poll(now, manager || hold.active() || step != gui::HeldBack::Nothing || returns)) {
         nbt_logf("iDrive is on the manager's empty screen, and nothing holds it: sent back");
         return actions | gui::HoldRelease | gui::HoldPoll;
     }
@@ -78,6 +82,12 @@ unsigned pollAppHold(gui::AppHold &hold, bool manager, uint64_t now, bool &open,
 
 void idriveOnOurs(gui::HoldState state, bool focused) {
     leftOver.focus(state, focused);
+}
+
+void startAppHoldPoll() {
+    heldBack = gui::HeldBack();
+    leftOver = gui::LeftOver();
+    stuckHandled = false;
 }
 
 void resetAppHoldPoll() {

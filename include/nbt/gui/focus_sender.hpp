@@ -38,6 +38,8 @@ public:
     // Queues an event; false when it is dropped (stuck, full, not started).
     // An event already waiting in the queue is not queued twice.
     bool send(unsigned event);
+    // True while `event` waits in the queue: not given to iDrive yet.
+    bool queued(unsigned event);
     // True while an event has been in iDrive for kFocusStuckMs or more.
     bool stuck();
     // The event in iDrive now (0 if none) and since when.

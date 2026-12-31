@@ -32,6 +32,10 @@ void appReturnLeft(const char *app, gui::ReturnKind kind, gui::ReturnCause cause
              cause == gui::ReturnForManager ? "the manager opened over it" : "iDrive took it");
 }
 
+bool appReturnPending() {
+    return tracker.pending();
+}
+
 void appReturnCancel() {
     asideMs = 0; // discard an outstanding GUI note when another entry wins
     if (tracker.pending()) {

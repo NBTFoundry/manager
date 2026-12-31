@@ -93,8 +93,9 @@ if sys.argv[1:] == ["info"]:
             lines.insert(int(left[0]), "[wal::libwal] version = 1004f, build date = x, pid = 1")
         with open(others, "w") as names:
             names.write(" ".join(left[1:]))
-    with open(os.environ["NBT_TEST_WAL_EVENTS"], "ab") as out:
-        out.write(b"".join(slog_event(line) for line in lines))
+    if not os.path.isdir(os.environ["NBT_TEST_WAL_EVENTS"]):  # a log that cannot be read
+        with open(os.environ["NBT_TEST_WAL_EVENTS"], "ab") as out:
+            out.write(b"".join(slog_event(line) for line in lines))
 """
 
 
@@ -341,6 +342,27 @@ class CarScreenTests(unittest.TestCase):
         self.assertLess(sorted(took)[3], 0.4, took)
         process.terminate()
         self.assertEqual(process.wait(timeout=10), 0)
+
+    def test_changes_that_hide_nothing_read_the_table_once_a_second_at_most(self):
+        # iDrive's order changing on and on, then a log that cannot be read (a change may be missed:
+        # the table each second). Each reading is a WalControl run, slow in the car.
+        logs = [{}]
+        if self.prints:  # else the table is in that log too, and nothing is shown
+            logs.append({"NBT_TEST_WAL_EVENTS": self.tmp.name})
+        for env in logs:
+            self.wal.write_text("")
+            process = self.start(**env)
+            self.wait_for(lambda: "4752 visible 1" in self.lines(self.wal))
+            before = self.lines(self.wal).count("info")
+            end = time.monotonic() + 3
+            while time.monotonic() < end:
+                notice(self.slog, "zorder changed 256: 5 => 5")
+                time.sleep(0.1)
+            count = self.lines(self.wal).count("info") - before
+            self.assertTrue(2 <= count <= 5, (env, count))
+            self.assertNotIn("4752 visible 0", self.lines(self.wal))
+            process.terminate()
+            self.assertEqual(process.wait(timeout=10), 0)
 
     def test_lock_only_config_tries_gles_and_stays_headless_if_unavailable(self):
         process = self.start(NBT_FAKE_KD_L15184A="1")

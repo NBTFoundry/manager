@@ -70,6 +70,9 @@ void closeEvents();
 bool covered();
 bool surfaceBound(int surface);
 int holds(int surface);
+/* Between two calls of holds(), often: the notices alone. A video may be coming, maybe behind
+ * our window: hidden at once, true, and holds() decides. All else waits for its next call. */
+bool makeWay(int surface);
 core::Status show(int surface, int *replaced, int overlay);
 bool restore();
 

@@ -36,6 +36,8 @@ gone; the last release's own tests run against every change (docs/manager-releas
 | Presses MENU, MEDIA or another button of iDrive: iDrive comes up | | `tests/test_hmi_hold.cpp: test_hard_key_steps_aside`, `tests/test_capture.cpp: test_key_for_idrive` |
 | Reverses, then has the application back | until 0.35 | `tests/test_app_return.cpp: test_reverse`, `tests/test_app_return.cpp: test_late_camera` |
 | Reverses a while after an application left the screen, then has it back | 0.60.3, 0.60.4 | `tests/test_app_return.cpp: test_late_reverse_over_our_empty_screen` |
+| Opens the manager or an application while iDrive answers slowly: it stays open | 0.60.2 to 0.60.5 | `tests/test_plugin_hold.cpp: testLateAnswer`, `tests/test_hmi_hold.cpp: test_own_popup` |
+| Has the application back as reverse, park assist or a call ends, a key pressed around it or not | 0.60.3 to 0.60.5 | `tests/test_plugin_hold.cpp: testReturnAfterReverse`, `tests/test_app_return.cpp: test_late_reverse_over_our_empty_screen` |
 | Sees the gamepad test's stick dots move the way the sticks do | until 0.60.4 | `tests/test_ui.cpp: test_gamepad_dots` |
 | Takes a call, then has the application back | until 0.35 | `tests/test_app_return.cpp: test_call_after_the_screen` |
 | Has an application back after a call or the reverse camera on NBT, wherever its frame was | until 0.57.4 | `tests/test_display_deadline.cpp: test_a_pause_is_not_the_frames_time` |

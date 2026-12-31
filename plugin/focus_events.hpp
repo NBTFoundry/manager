@@ -31,6 +31,8 @@ const unsigned kFocusTurnStep = 100;
 void startFocusEvents(bmw::PluginApp *app);
 void stopFocusEvents();
 void focusEvent(bmw::PluginApp *app, unsigned event);
+// True while `event` waits for iDrive to be done with the one before.
+bool focusQueued(unsigned event);
 // True while an event has been in iDrive for 3 s or more.
 bool focusStuck();
 // The events a hold's actions ask for (nbt/gui/hmi_hold.hpp HoldAction):

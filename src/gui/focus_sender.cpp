@@ -103,6 +103,16 @@ bool FocusSender::send(unsigned event) {
     return queued;
 }
 
+bool FocusSender::queued(unsigned event) {
+    pthread_mutex_lock(&lock_);
+    bool found = false;
+    for (unsigned i = 0; i < count_; ++i) {
+        found = found || queue_[(head_ + i) % kFocusQueue] == event;
+    }
+    pthread_mutex_unlock(&lock_);
+    return found;
+}
+
 bool FocusSender::stuck() {
     pthread_mutex_lock(&lock_);
     const bool result = started_ && stuckLocked(clock_());

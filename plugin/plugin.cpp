@@ -246,6 +246,7 @@ bool onInit(bmw::PluginApp *app) {
     pollRunnable.vptr = pollVtable + 2;
     hold = new (holdStorage) nbt::gui::HmiHold();
     appHold = new (appHoldStorage) nbt::gui::AppHold();
+    nbt::plugin::startAppHoldPoll();
     app->addHandler(kOpenAction, action);
     nbt::plugin::addHandler(app, kBlankState, kFocusHandler, &onBlankFocus);
     nbt::plugin::addHandler(app, kParentState, kFocusHandler, &onParentFocus);

@@ -41,6 +41,7 @@ bool onPopupFocus(void *object, const bmw::Parcel &parcel) {
 } // namespace
 
 void addPopupHandler(bmw::PluginApp *app) {
+    popup = gui::OwnPopup(); // onInit may come again, after an end that saw no last focus
     addHandler(app, kPopupState, kFocusHandler, &onPopupFocus);
 }
 
@@ -58,7 +59,7 @@ void pollPopup(bmw::PluginApp *app, uint64_t now, gui::HmiHold &hold, const gui:
                                      : seeking && screen.safe ? gui::OwnPopup::Seeking
                                                               : gui::OwnPopup::Unwanted;
     const bool shown = popup.focused;
-    step(app, popup.poll(now, need),
+    step(app, popup.poll(now, need, focusQueued(kPopupEvent)),
          need == gui::OwnPopup::Unwanted ? "not wanted any more"
          : shown                         ? "iDrive opened nothing from it"
                                          : "iDrive did not show it");

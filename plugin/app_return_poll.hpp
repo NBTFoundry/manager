@@ -17,6 +17,8 @@ namespace plugin {
  * any, within the next polls. */
 void appReturnAside(uint64_t nowMs);
 void appReturnLeft(const char *app, gui::ReturnKind kind, gui::ReturnCause cause, uint64_t nowMs);
+/* An application comes back once what took the screen has passed. */
+bool appReturnPending();
 /* The driver opened the manager or an application took iDrive: none returns. */
 void appReturnCancel();
 /* One poll. `busy`: the car needs the screen. `manager`: the GUI is running

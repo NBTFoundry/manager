@@ -162,6 +162,25 @@ static bool panelAvailable(const Table &table) {
     return table.find(app::kd::wal_id(kPanelPicture)) != NULL;
 }
 
+bool makeWay(int surface) {
+    if (surface != shownSurface || hidden) {
+        return false;
+    }
+    const unsigned id = app::kd::wal_id(surface);
+    const int event = eventsChanged(surface == kPanelPicture ? id : 0);
+    if (!event) {
+        return false;
+    }
+    refreshMs = 0; // holds() reads the table: this notice is gone from the log
+    if (event < 2) {
+        return false;
+    }
+    char window[16];
+    text(id, window, sizeof(window));
+    hidden = control(window, "visible", "0") == 0;
+    return true;
+}
+
 int holds(int surface) {
     const uint64_t at = now();
     const unsigned id = app::kd::wal_id(surface);

@@ -895,6 +895,15 @@ static void test_own_popup(void) {
     CHECK(p.focus(true, 1100) == P::Open);
     CHECK(p.poll(1200, P::Reached) == P::Nothing);
     CHECK(p.focus(false, 1210) == P::Nothing && p.poll(4000, P::Reached) == P::Nothing);
+    /* There before the popup is even told: the same (0.60.2 closed it, and the hold with it). */
+    p.raised(1000);
+    CHECK(p.poll(1250, P::Reached) == P::Nothing && p.focus(true, 1280) == P::Nothing);
+    CHECK(p.focus(false, 1300) == P::Nothing && p.poll(4000, P::Reached) == P::Nothing);
+    /* Not given to iDrive yet: its time has not started. */
+    p.raised(1000);
+    CHECK(p.poll(5000, P::Seeking, true) == P::Nothing);
+    CHECK(p.poll(5000 + nbt::gui::kPopupWaitMs - 1, P::Seeking) == P::Nothing);
+    CHECK(p.poll(5000 + nbt::gui::kPopupWaitMs, P::Seeking) == P::Close);
     /* Kept waiting under a screen of iDrive's: closed before the next try; one that
      * comes up all the same is closed at once. */
     p.raised(1000);

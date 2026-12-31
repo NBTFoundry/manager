@@ -42,15 +42,13 @@ void Placement::place(int surface, uint64_t nowMs) {
 }
 
 Placement::State Placement::service(uint64_t nowMs) {
-    bool off = false;
 #if NBT_WAL_DISPLAY
     if (state_ == Covered && nowMs >= nextMs_) {
         state_ = OnPanel; // retry the placement check below, without another show()
     } else if (state_ == OnPanel && walScreen() && nowMs < nextMs_ && nowMs >= noticeMs_) {
         noticeMs_ = nowMs + kNoticeMs;
-        if (holds(surface_) == 0) { // reads the notices alone unless one matters
-            off = true;             // hidden or lost: told apart below, at once
-            nextMs_ = nowMs;
+        if (wal::makeWay(surface_)) {
+            nextMs_ = nowMs; // the check below, at once
         }
     }
 #endif
@@ -68,7 +66,7 @@ Placement::State Placement::service(uint64_t nowMs) {
         nextMs_ = nowMs + kCheckMs;
         const int window = surfaceWindow(surface_);
         unbound_ = window > 0 ? 0 : (window < 0 ? unbound_ : unbound_ + 1);
-        if (off || holds(surface_) == 0 || unbound_ >= 2) {
+        if (holds(surface_) == 0 || unbound_ >= 2) {
 #if NBT_WAL_DISPLAY
             if (walScreen() && wal::covered() && unbound_ < 2) {
                 state_ = Covered;
