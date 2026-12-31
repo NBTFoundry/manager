@@ -87,6 +87,9 @@ int nbt_process_healthy(const nbt_process *child, uint64_t now_ms);
 /* A manager update's check, ten seconds before 0.59.2: a release that cannot
  * start or freezes shows it in the first seconds, a silent GUI after three. */
 #define NBT_MANAGER_CHECK_MS 5000u
+/* The byte of gui.lock the manager GUI holds while its worker is overdue with an
+ * answer: the launcher does not confirm the update meanwhile. */
+#define NBT_GUI_LOCK_OVERDUE 2
 int nbt_process_healthy_for(const nbt_process *child, uint64_t now_ms, uint64_t for_ms);
 /* Sends `signal_number` to the child's process group when it leads one, else
  * to the child (as stop does); 0 or -1 with errno. */

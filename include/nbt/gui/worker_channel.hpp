@@ -59,6 +59,8 @@ public:
      * answered within the last 3 s or has a request in flight within its
      * deadline: the GUI's heartbeat may go on. */
     bool alive(uint64_t nowMs) const;
+    /* It has answered before, and nothing for 1.5 s now (asked each second). */
+    bool overdue(uint64_t nowMs) const;
     /* Readable when a reply is ready; drained by take(). */
     int wakeFd() const {
         return toUi_[0];

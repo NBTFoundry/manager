@@ -111,7 +111,9 @@ core::Status watchGui(process::ChildProcess &gui, ManagerWorker &worker, SlotSto
                 "GUI ready after %llu ms",
                 static_cast<unsigned long long>(gui.legacy().ready_ms - gui.legacy().started_ms));
         }
-        if (trial && gui.healthy(now, NBT_MANAGER_CHECK_MS)) {
+        // A worker that hangs lets the GUI beat until it gives up on it, after the check: an
+        // update confirmed by then had no release left to go back to.
+        if (trial && gui.healthy(now, NBT_MANAGER_CHECK_MS) && !handover.workerOverdue()) {
             core::Status status = store.confirm(gui.legacy(), now);
             if (!status.ok()) {
                 return status;

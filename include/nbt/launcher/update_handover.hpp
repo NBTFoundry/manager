@@ -37,6 +37,8 @@ public:
         return armed_;
     }
     void release();
+    /* The GUI holds NBT_GUI_LOCK_OVERDUE: its worker does not answer. */
+    bool workerOverdue();
     /* The GUI that has just ended left the line to this process, iDrive still held. */
     bool handed() const;
     /* The liveness line with the launcher's pid, now and every 250 ms. */
@@ -56,6 +58,7 @@ private:
     UpdateHandover &operator=(const UpdateHandover &);
     static void *beatMain(void *self);
     bool beat();
+    bool open();
 
     const storage::ManagedRoot &root_;
     const char *livenessPath_;

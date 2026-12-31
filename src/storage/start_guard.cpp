@@ -167,6 +167,8 @@ bool guardBegin(const char *folder, pid_t idrive, StartRecord &record) {
         writeText(folder, Path(folder, kRecordNext).text, Path(folder, kRecord).text, text, size);
     if (written) { // until then the note belongs to the record there
         guardTakeBack(folder);
+    } else if (record.stage == GuardPassive) {
+        guardClear(folder); // a full disk: this start alone goes without, not every one after it
     }
     return guardAllows(record);
 }

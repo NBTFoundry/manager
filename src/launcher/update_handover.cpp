@@ -3,6 +3,7 @@
 
 #include "nbt/gui/hmi_hold.hpp"
 #include "nbt/log.h"
+#include "nbt/process.h"
 #include "nbt/util.h"
 
 #include <errno.h>
@@ -71,11 +72,7 @@ UpdateHandover::~UpdateHandover() {
     pthread_mutex_destroy(&mutex_);
 }
 
-bool UpdateHandover::arm() {
-    if (armed_ || tried_) {
-        return armed_;
-    }
-    tried_ = true;
+bool UpdateHandover::open() {
     if (fd_ < 0) {
         core::Result<core::UniqueFd> opened =
             root_.open(NBT_FS_MANAGER_LOCK, "manager", NULL, NBT_FS_OPEN_LOCK);
@@ -84,6 +81,29 @@ bool UpdateHandover::arm() {
             return false;
         }
         fd_ = opened.value().release();
+    }
+    return true;
+}
+
+bool UpdateHandover::workerOverdue() {
+    struct flock lock;
+    memset(&lock, 0, sizeof(lock));
+    lock.l_type = F_WRLCK;
+    lock.l_whence = SEEK_SET;
+    lock.l_start = NBT_GUI_LOCK_OVERDUE;
+    lock.l_len = 1;
+    // That byte alone: a GUI before 0.5.2 holds the whole file and says nothing with it.
+    return open() && !fcntl(fd_, F_GETLK, &lock) && lock.l_type != F_UNLCK &&
+           lock.l_start == NBT_GUI_LOCK_OVERDUE;
+}
+
+bool UpdateHandover::arm() {
+    if (armed_ || tried_) {
+        return armed_;
+    }
+    tried_ = true;
+    if (!open()) {
+        return false;
     }
     armed_ = lockByte1(fd_, F_WRLCK) == 0;
     if (!armed_) { // a GUI holding all of gui.lock: one from before 0.5.2

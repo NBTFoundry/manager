@@ -6,8 +6,11 @@
 #include "nbt/display/layer_manager.hpp"
 #include "nbt/gui/gui_stage.hpp"
 #include "nbt/log.h"
+#include "nbt/process.h"
+#include "nbt/storage/byte_lock.hpp"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <sys/select.h>
 #include <unistd.h>
@@ -19,6 +22,11 @@ namespace gui {
  * thread knows; a request in flight within its deadline counts). A silent
  * worker stops the beat, and the launcher restarts both. */
 int GuiSession::sendReadyHeartbeat() {
+    const bool overdue = channel_.overdue(nowMs_);
+    if (config_.readyFd >= 0 && overdue != overdue_ &&
+        storage::ByteLock::set(lockFd_, overdue ? F_WRLCK : F_UNLCK, NBT_GUI_LOCK_OVERDUE)) {
+        overdue_ = overdue;
+    }
     const bool canBeat = closing_ ? readySent_ : channel_.alive(nowMs_);
     if (config_.readyFd < 0 || nowMs_ < heartbeatMs_ || !canBeat) {
         return 0;

@@ -26,8 +26,9 @@ public:
     core::Result<core::UniqueFd> start(const storage::ManagedRoot &root, unsigned slot);
     /* True while the worker runs; false once it has exited (and been reaped). */
     bool running();
-    /* Waits for the worker to exit after the GUI's end closed, then kills it. */
-    void stop();
+    /* Waits for the worker to exit after the GUI's end closed, then kills it. `silent`: the
+     * GUI ended because it did not answer, so it gets a moment only (iDrive is held). */
+    void stop(bool silent = false);
     pid_t pid() const {
         return pid_;
     }

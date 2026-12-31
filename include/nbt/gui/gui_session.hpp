@@ -59,7 +59,7 @@ public:
         ui_.setNotice(notice);
     }
     /* 0 when started; 1 when LayerManager gave no panel (end, no restart); -1 on failure. */
-    int start(bool &workerStarted);
+    int start(bool &workerStarted, int lockFd); // gui.lock, held (NBT_GUI_LOCK_OVERDUE)
     int run(int inputFd, const volatile sig_atomic_t &stopping);
     void closeSession();
     const char *exitReason() const {
@@ -167,6 +167,7 @@ private:
     uint64_t backHoldMs_;
     FramePacer pacer_; // 30 fps
     int inputFd_;
+    int lockFd_;
     bool hidden_; // the manager's own screen is not wanted on the panel
 #if NBT_WAL_DISPLAY
     bool shownBare_ = false; // asked to show with no window to show (showManager())
@@ -176,6 +177,7 @@ private:
     bool updating_;
     bool heldForNext_; // shown, and its worker lost
     bool readySent_;
+    bool overdue_; // the worker is, and the launcher can see it
     bool closing_;
     bool closed_;
     const char *exitReason_;

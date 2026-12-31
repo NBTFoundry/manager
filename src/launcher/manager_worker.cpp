@@ -22,7 +22,7 @@ namespace nbt {
 namespace launcher {
 namespace {
 
-const unsigned kStopWaitMs = 6000;
+const unsigned kStopWaitMs = 6000, kSilentStopWaitMs = 500;
 
 core::Status failed(const char *message) {
     return core::Status::error(errno ? errno : EIO, message);
@@ -113,18 +113,19 @@ bool ManagerWorker::running() {
     return true;
 }
 
-void ManagerWorker::stop() {
+void ManagerWorker::stop(bool silent) {
     if (pid_ <= 0) {
         return;
     }
     const struct timespec pause = {0, 100000000};
-    for (unsigned waited = 0; waited < kStopWaitMs; waited += 100) {
+    const unsigned limit = silent ? kSilentStopWaitMs : kStopWaitMs;
+    for (unsigned waited = 0; waited < limit; waited += 100) {
         if (!running()) {
             return;
         }
         nanosleep(&pause, NULL);
     }
-    nbt_logf("worker still running %u ms after the GUI; killing it", kStopWaitMs);
+    nbt_logf("worker still running %u ms after the GUI; killing it", limit);
     if (kill(pid_, SIGKILL) && errno != ESRCH) {
         nbt_logf("worker kill failed (errno %d)", errno);
         pid_ = 0;

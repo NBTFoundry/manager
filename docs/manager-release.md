@@ -242,7 +242,7 @@ stateDiagram-v2
   Stable --> Pending: release staged in the inactive slot
   Pending --> Pending: a newer release replaces an unconfirmed candidate
   Pending --> Trial: next launch records a trial
-  Trial --> Confirmed: 5 s of healthy GUI and worker
+  Trial --> Confirmed: 5 s of healthy GUI, its worker answering
   Trial --> Stable: failure or interrupted trial, rolled back
   Confirmed --> Stable: candidate becomes the stable slot
 ```

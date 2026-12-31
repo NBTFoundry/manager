@@ -6,10 +6,12 @@
 #include "nbt/storage/start_guard.hpp"
 
 #include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <string>
+#include <sys/resource.h>
 #include <unistd.h>
 
 #define CHECK(condition)                                                                           \
@@ -36,6 +38,13 @@ bool there(const char *name) {
 void put(const char *name, const char *text) {
     FILE *f = fopen(at(name).c_str(), "w");
     CHECK(f && fputs(text, f) >= 0 && !fclose(f));
+}
+
+void fullDisk(bool full) {
+    struct rlimit limit;
+    CHECK(!getrlimit(RLIMIT_FSIZE, &limit));
+    limit.rlim_cur = full ? 0 : limit.rlim_max;
+    CHECK(signal(SIGXFSZ, SIG_IGN) != SIG_ERR && !setrlimit(RLIMIT_FSIZE, &limit));
 }
 
 enum How { Proven, Cut, Crash };
@@ -123,6 +132,20 @@ void testFiles() {
     CHECK(guardBegin(folder, 7, record) && record.start == 1);
     CHECK(!rename(at("crashed.kept").c_str(), at("idrive-crashed").c_str()));
     CHECK(guardBegin(folder, 7, record) && record.crashes == 0);
+    // A full disk as the plugin is left out: for that start alone, not for every one after it
+    // (0.58.0 to 0.60.5). A plugin found guilty twice stays out.
+    guardClear(folder);
+    CHECK(start(Crash) && start(Crash));
+    fullDisk(true);
+    CHECK(!guardBegin(folder, 42, record) && !there("idrive-start"));
+    CHECK(guardBegin(folder, 42, record) && guardBegin(folder, 42, record));
+    fullDisk(false);
+    guardClear(folder);
+    CHECK(start(Crash) && start(Crash) && !start(Cut) && start(Crash) && !start(Cut));
+    fullDisk(true);
+    CHECK(!guardBegin(folder, 42, record) && !guardBegin(folder, 42, record));
+    fullDisk(false);
+    guardClear(folder);
     // No folder: the plugin works.
     CHECK(guardBegin("/nonexistent", 7, record));
     // The capture shim's file goes only with a start without the plugin.

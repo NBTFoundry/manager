@@ -1257,6 +1257,37 @@ while True:
         worker.chmod(0o700)
         return worker
 
+    def worker_that_hangs(self, after, seconds=600, once=False):
+        """A worker that answers for `after` seconds from its first LIST, then says nothing for
+        `seconds`; `once`: the first one only."""
+        worker = Path(self.tmp.name) / "worker-hangs"
+        worker.write_text('''#!/usr/bin/python3
+import os, sys, time
+fd, root = int(sys.argv[2]), sys.argv[4]
+hangs = not (%r and os.path.exists(root + "/hung"))
+since = None
+while True:
+    data = b""
+    while not data.endswith(b"\\n"):
+        byte = os.read(fd, 1)
+        if not byte:
+            sys.exit(0)
+        data += byte
+    if data == b"LIST\\n" and since is None:
+        since = time.monotonic()
+    if hangs and since is not None and time.monotonic() - since >= %r:
+        hangs = False
+        open(root + "/hung", "w").close()
+        time.sleep(%r)
+    os.write(fd, b"HELLO\\t1\\n" if data == b"HELLO 1\\n" else
+             b"APPS\\t0\\n" if data == b"LIST\\n" else
+             b"SETUP\\tcurrent\\n" if data.startswith(b"SETUP") else
+             b"PHONE\\tnone\\n" if data.startswith(b"PHONE STATUS") else
+             b"STATUS\\t0\\t-\\t-\\t-\\t0\\t-\\tIdle\\n" if data.startswith(b"STATUS") else b"RUNNING\\t-\\n")
+''' % (once, after, seconds))
+        worker.chmod(0o700)
+        return worker
+
     def shown_menu(self, worker):
         """The real menu under the launcher, shown over an iDrive that holds the entry's state."""
         from fake_hold import FakeHold
@@ -1332,6 +1363,57 @@ while True:
         self.assertNotEqual(process.wait(timeout=12), 0)
         state = self.state()
         self.assertEqual((state["phase"], state["slot"], int(state["sequence"])), ("stable", "0", 1))
+
+    def test_candidate_whose_worker_hangs_is_not_confirmed(self):
+        # 0.59.2 to 0.60.5: confirmed after 5 s, before the menu gave its worker up (5 s for an
+        # answer), so the release before it was gone and the manager could not be opened again.
+        self.baseline()
+        self.upload(2)
+        self.assertEqual(self.stage("update").returncode, 0)
+        debug = self.root / "manager/debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        process = self.launch(self.worker_that_hangs(1.0))
+        try:
+            self.wait_for(lambda: "GUI ready" in debug.read_text())
+            self.wait_for(lambda: "restart in" in debug.read_text(), timeout=20)
+            self.assertEqual(self.state()["phase"], "trial")
+        finally:
+            process.kill()
+            process.wait(timeout=10)
+        # The next opening goes back to the release before.
+        (self.root / "worker-started").unlink(missing_ok=True)
+        after = self.launch(self.worker(True))
+        try:
+            self.wait_for(lambda: (self.root / "worker-started").exists())
+            state = self.state()
+            self.assertEqual((state["phase"], state["slot"], int(state["sequence"])), ("stable", "0", 1))
+        finally:
+            after.send_signal(signal.SIGTERM)
+            after.wait(timeout=15)
+
+    def test_candidate_whose_worker_is_slow_once_is_confirmed(self):
+        self.baseline()
+        self.upload(2)
+        self.assertEqual(self.stage("update").returncode, 0)
+        process = self.launch(self.worker_that_hangs(3.0, 3.5))
+        try:
+            self.wait_for(lambda: self.state()["phase"] == "stable", timeout=20)
+            state = self.state()
+            self.assertEqual((state["slot"], int(state["sequence"])), ("1", 2))
+        finally:
+            process.send_signal(signal.SIGTERM)
+            process.wait(timeout=15)
+
+    def test_a_menu_whose_worker_hangs_is_back_soon_after_giving_it_up(self):
+        # 0.60.4 and 0.60.5: iDrive held for 6 s without a menu, the hung worker waited for.
+        process, debug, state, hold = self.shown_menu(self.worker_that_hangs(2.0, once=True))
+        self.wait_for(lambda: "worker channel lost" in debug.read_text(), timeout=20)
+        lost = time.monotonic()
+        self.wait_for(lambda: "started after a lost worker; shown at once" in debug.read_text())
+        self.assertLess(time.monotonic() - lost, 4)
+        self.assertNotIn("iDrive released", debug.read_text())
+        self.assertIsNone(process.poll())
 
     def test_restart_limit_and_reset_survive_launcher_restarts(self):
         self.baseline()

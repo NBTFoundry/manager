@@ -31,9 +31,9 @@ GuiSession::GuiSession()
       panel_(), plugin_(), capture_(), gamepad_(), language_(), theme_(), touchSocket_(),
       touchApp_(), touchTarget_(), touchConnectMs_(0), touchSinceMs_(0), touchSequence_(0),
       touchResetPending_(false), touchFrames_(), touchTracker_(60, 24, 320), nowMs_(0),
-      deadlineMs_(0), heartbeatMs_(0), backHoldMs_(0), pacer_(), inputFd_(-1), hidden_(true),
-      updating_(false), heldForNext_(false), readySent_(false), closing_(false), closed_(false),
-      exitReason_("error"), failedAt_(NULL) {
+      deadlineMs_(0), heartbeatMs_(0), backHoldMs_(0), pacer_(), inputFd_(-1), lockFd_(-1),
+      hidden_(true), updating_(false), heldForNext_(false), readySent_(false), overdue_(false),
+      closing_(false), closed_(false), exitReason_("error"), failedAt_(NULL) {
 }
 
 GuiSession::~GuiSession() {
@@ -107,7 +107,8 @@ core::Status GuiSession::startWorker() {
     return channel_.start();
 }
 
-int GuiSession::start(bool &workerStarted) {
+int GuiSession::start(bool &workerStarted, int lockFd) {
+    lockFd_ = lockFd;
     setStage("start.init");
 #if !NBT_EVO_ONLY // NBT EVO's car build stays as it was
     // A unit with no capture shim (the NBT, docs/original-nbt.md): no ring to watch, so

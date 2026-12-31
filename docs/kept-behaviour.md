@@ -11,6 +11,9 @@ gone; the last release's own tests run against every change (docs/manager-releas
 | --- | --- | --- |
 | Opens App Manager on an NBT whose WalControl prints its window table | 0.50.2 to 0.60.3 | `tests/test_car_screen.py: test_the_log_is_not_needed` |
 | Uses the menu while the unit is busy: a worker 4 s late does not close it | up to 0.60.3 | `tests/test_manager_gui.py: test_a_worker_held_up_for_four_seconds_keeps_the_menu` |
+| Updates to a release whose worker hangs: it is not kept, the one before comes back | 0.59.2 to 0.60.5 | `tests/test_manager_stage.py: test_candidate_whose_worker_hangs_is_not_confirmed` |
+| Gets the menu back within seconds of a worker that hangs, not after six more | 0.60.4, 0.60.5 | `tests/test_manager_stage.py: test_a_menu_whose_worker_hangs_is_back_soon_after_giving_it_up` |
+| Has the plugin back after one start without it, on a full disk too (NBT EVO) | 0.58.0 to 0.60.5 | `tests/test_start_guard.cpp: testFiles` |
 | Gets the menu back by itself after it lost its worker | up to 0.60.3 | `tests/test_manager_stage.py: test_a_menu_that_lost_its_worker_comes_back_by_itself` |
 | Changes the volume of a guidance prompt over an application's sound | 0.31.3 to 0.55.1 | `tests/test_capture.cpp: test_table_told_guidance` |
 | Installs an older version of an application | 0.20.2 to 0.54.3 | `tests/test_transaction.py: test_an_older_version_from_the_phone_is_reviewed_and_installed` |

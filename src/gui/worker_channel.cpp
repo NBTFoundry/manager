@@ -20,6 +20,7 @@ const uint64_t kPingIdleMs = 1000;
 // unit or its disk closed the menu (simulator, 30 Dec 2026: LIST.timeout).
 const unsigned kPingTimeoutMs = 5000;
 const uint64_t kAliveMs = 3000;
+const uint64_t kOverdueMs = 1500;
 
 uint64_t nowOr(uint64_t fallback) {
     const core::Result<uint64_t> now = core::monotonicMs();
@@ -164,6 +165,11 @@ bool WorkerChannel::alive(uint64_t nowMs) const {
     }
     return ((phase_ == Pending || phase_ == Running) && nowMs < deadlineMs_) ||
            nowMs < pingDeadlineMs_;
+}
+
+bool WorkerChannel::overdue(uint64_t nowMs) const {
+    core::LockGuard guard(mutex_);
+    return answered_ && nowMs >= lastOkMs_ && nowMs - lastOkMs_ >= kOverdueMs;
 }
 
 void *WorkerChannel::run(void *self) {

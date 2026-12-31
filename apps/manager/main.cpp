@@ -214,11 +214,10 @@ int main(int argc, char **argv) {
 
     nbt_fs fs;
     char error[160];
-    int lockfd = -1, result = 1;
+    int lockfd = -1, inputFd = -1, result = 1;
     const char *overrideReason = NULL;
     struct flock lock;
     bool workerStarted = false, workerTaken = false;
-    int inputFd = -1;
     nbt_ccs_config controller;
     int configStatus = 0;
 
@@ -258,7 +257,7 @@ int main(int argc, char **argv) {
         goto done;
     }
     workerTaken = true;
-    configStatus = session.start(workerStarted);
+    configStatus = session.start(workerStarted, lockfd);
     if (configStatus) {
         result = configStatus > 0 ? 0 : 1; // 0: ended without a restart
         goto done;

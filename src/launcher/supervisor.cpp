@@ -176,7 +176,7 @@ core::Status Supervisor::run(storage::ManagedRoot &root) {
                 }
             }
         }
-        worker.stop(); // the GUI is gone: the worker sees its channel close
+        worker.stop(ended == Ended::Held); // the GUI is gone: the worker sees its channel close
         if (ended == Ended::Update) {
             // The approved release now, as the next opening would; iDrive stays
             // held meanwhile, and the new GUI shows itself at once.
