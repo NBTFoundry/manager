@@ -13,6 +13,7 @@
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace nbt {
@@ -91,15 +92,33 @@ int SlotVerifier::preflightInitialSlot(nbt_fs *fs, const char *slot, const nbt_r
     return 0;
 }
 
+// What a slot holds. The programs first; an initial setup keeps them (preflightInitialSlot
+// checked them) and removes only the partial copies.
+namespace {
+const nbt_fs_path_kind kinds[] = {
+    NBT_FS_MANAGER_SLOT_RELEASE,     NBT_FS_MANAGER_SLOT_GUI,          NBT_FS_MANAGER_SLOT_WORKER,
+    NBT_FS_MANAGER_SLOT_RUNNER,      NBT_FS_MANAGER_SLOT_RELEASE_NEXT, NBT_FS_MANAGER_SLOT_GUI_NEXT,
+    NBT_FS_MANAGER_SLOT_WORKER_NEXT, NBT_FS_MANAGER_SLOT_RUNNER_NEXT};
+const int kPrograms = 4, kKinds = 8;
+} // namespace
+
+/* Room for `need` bytes once clearSlot() gave back what the slot's older release takes, and 1 MiB
+ * for the trial's records and logs. */
+int SlotVerifier::requireRoom(nbt_fs *fs, const char *slot, int initial, uint64_t need) {
+    uint64_t freed = 0;
+    for (int i = initial ? kPrograms : 0; i < kKinds; ++i) {
+        char path[NBT_PATH_MAX];
+        struct stat info;
+        if (!nbt_fs_path(fs, kinds[i], "manager", slot, path, sizeof(path)) &&
+            !lstat(path, &info) && S_ISREG(info.st_mode) && info.st_nlink == 1) {
+            freed += static_cast<uint64_t>(info.st_size);
+        }
+    }
+    need += 1024 * 1024;
+    return SlotFs::requireSpace(fs->root, need > freed ? need - freed : 0, 4);
+}
+
 int SlotVerifier::clearSlot(nbt_fs *fs, const char *slot, int initial) {
-    // The programs first; an initial setup keeps them (preflightInitialSlot
-    // checked them) and removes only the partial copies.
-    const nbt_fs_path_kind kinds[] = {
-        NBT_FS_MANAGER_SLOT_RELEASE,      NBT_FS_MANAGER_SLOT_GUI,
-        NBT_FS_MANAGER_SLOT_WORKER,       NBT_FS_MANAGER_SLOT_RUNNER,
-        NBT_FS_MANAGER_SLOT_RELEASE_NEXT, NBT_FS_MANAGER_SLOT_GUI_NEXT,
-        NBT_FS_MANAGER_SLOT_WORKER_NEXT,  NBT_FS_MANAGER_SLOT_RUNNER_NEXT};
-    const int kPrograms = 4, kKinds = 8;
     int exists[kKinds];
     int changed = 0;
     for (int i = 0; i < kKinds; ++i) {

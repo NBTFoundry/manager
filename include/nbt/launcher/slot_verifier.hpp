@@ -15,6 +15,7 @@ public:
                                  const char *compat);
     static int preflightInitialSlot(nbt_fs *fs, const char *slot, const nbt_release *release,
                                     uint64_t size);
+    static int requireRoom(nbt_fs *fs, const char *slot, int initial, uint64_t need);
     static int clearSlot(nbt_fs *fs, const char *slot, int initial);
     static int checkBridgeDependencies(nbt_fs *fs, const nbt_bridge_provider *provider,
                                        int recovery, int locks[NBT_APP_LIST_MAX], char *warning,

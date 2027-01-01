@@ -185,6 +185,18 @@ class HeldUpTests(unittest.TestCase):
         result = run(*probe, env=dict(os.environ, LD_PRELOAD=library, FAKE_FREE=str(2500 * 1024)))
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_an_update_counts_the_room_of_the_release_it_replaces(self):
+        # Refused on a nearly full disk, though the slot it goes to held an older release.
+        self.baseline()
+        self.upload(2)
+        older = self.root / "manager/slots/1/worker"
+        older.write_bytes(bytes(2 << 20))
+        older.chmod(0o700)
+        env = dict(os.environ, LD_PRELOAD=preload(self.tmp.name), FAKE_FREE=str(700 * 1024))
+        result = run(test_manager_stage.STAGE, self.root, "update", env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(older.read_bytes(), (self.path / "worker-2").read_bytes())
+
     def test_a_child_that_cannot_be_ended_is_left_behind(self):
         app = self.root / "apps/test/bin/app"
         for part in ("apps/test/bin", "state/test"):
