@@ -121,7 +121,7 @@ int stageSlotFiles(nbt_fs *fs, const char *slot, int initial, int recovery, bool
                           release.components[2].size +
                           nbt_release_named_size(&release, NBT_RELEASE_CAPTURE_NAME) +
                           nbt_release_named_size(&release, NBT_RELEASE_RUNNER_NAME);
-    if (SlotFs::requireSpace(fs->root, need, 4)) {
+    if (SlotFs::requireSpace(fs->root, need + 1024 * 1024, 4)) { // 1 MiB: its trial's records, logs
         return SlotFs::fail(error, errorSize, "insufficient staging space");
     }
     if (initial && SlotVerifier::preflightInitialSlot(fs, slot, &release, relSize)) {

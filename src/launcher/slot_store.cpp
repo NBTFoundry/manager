@@ -225,8 +225,16 @@ core::Status call(int res, const char *message) {
 } // namespace
 
 core::Status SlotStore::load(nbt_manager_state &state) const {
-    return call(nbt_manager_store_load(const_cast<nbt_fs *>(root_.legacy()), &state),
-                "manager state load failed");
+    // Another process may hold the record for a moment: no reason for the manager not to open.
+    int result = -1;
+    for (unsigned i = 0; i < 50; ++i) {
+        result = nbt_manager_store_load(const_cast<nbt_fs *>(root_.legacy()), &state);
+        if (!result || errno != EAGAIN) {
+            break;
+        }
+        usleep(20000);
+    }
+    return call(result, "manager state load failed");
 }
 
 core::Status SlotStore::initial(const nbt_release &release) const {

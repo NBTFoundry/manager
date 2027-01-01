@@ -31,7 +31,8 @@ class ShortcutTests(unittest.TestCase):
     def answer(self):
         """The record's word and application, without its time."""
         path = self.record_path()
-        return path.read_text().split(" ", 1)[1].strip() if path.exists() else None
+        words = path.read_text().split(" ", 1) if path.exists() else []
+        return words[1].strip() if len(words) > 1 else None  # empty: being written
 
     def flags(self, command):
         return [f for f in command("SETTINGS test live").split("\t")[2].split("+")

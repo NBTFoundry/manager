@@ -17,6 +17,16 @@ bool sameSlot(const nbt_manager_slot &a, const nbt_manager_slot *b) {
            !memcmp(a.release_hash, b->release_hash, sizeof(a.release_hash));
 }
 
+/* The record of an update could not be written (a full disk): the release before it, just verified,
+ * runs as it is. The record stays, so the next opening tries again. Without this the manager did
+ * not open at all until something else made room. */
+void runPrevious(nbt_manager_state &state, const core::Status &why) {
+    nbt_logf("%s (errno %d); the release before it runs", why.message(), why.code());
+    state.active = state.previous;
+    state.pending = 0;
+    state.restarts = 0;
+}
+
 } // namespace
 
 core::Status selectSlot(storage::ManagedRoot &root, SlotStore &store, nbt_manager_state &state,
@@ -35,18 +45,19 @@ core::Status selectSlot(storage::ManagedRoot &root, SlotStore &store, nbt_manage
         if (state.pending == 2 || nbt_manager_verify_slot(root.legacy(), &state.active)) {
             status = store.rollback();
             if (!status.ok()) {
-                return status;
-            }
-            status = store.load(state);
-            if (!status.ok()) {
-                return status;
+                runPrevious(state, status);
+            } else {
+                status = store.load(state);
+                if (!status.ok()) {
+                    return status;
+                }
             }
         } else {
             status = store.trial();
-            if (!status.ok()) {
-                return status;
+            trial = status.ok();
+            if (!trial) {
+                runPrevious(state, status);
             }
-            trial = true;
         }
     }
     if (!trial && nbt_manager_verify_slot(root.legacy(), &state.active)) {

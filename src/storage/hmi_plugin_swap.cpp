@@ -76,7 +76,10 @@ int nbt_hmi_replace(nbt_hmi_fs *h) {
         return -1;
     }
     NBT_FAULT_POINT("NBT_HMI_FS_FAULT", "replace-old");
-    if (rename(p.temp, p.live)) {
+    if (rename(p.temp, p.live)) { // never without a plugin: the old one is back in its place
+        const int error = errno;
+        (void)rename(p.old, p.live);
+        errno = error ? error : EIO;
         return -1;
     }
     NBT_FAULT_POINT("NBT_HMI_FS_FAULT", "replace-live");

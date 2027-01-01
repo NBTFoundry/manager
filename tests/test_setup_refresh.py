@@ -9,6 +9,8 @@ import tempfile
 import time
 import unittest
 
+from trouble import preload
+
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = Path(os.environ.get("NBT_BUILD_DIR", ROOT / "build"))
 REFRESH = BUILD / "manager-refresh-probe"
@@ -329,6 +331,17 @@ class SetupRefreshTests(unittest.TestCase):
         self.assertEqual(result.stdout, b"remount rw\nremount ro\nchanged=2\n")
         self.assertEqual(self.plugin(), self.expected_plugin(4))
         self.assertEqual(sorted(p.name for p in plugins.iterdir()), ["NbtManager"])
+
+    def test_a_swap_whose_second_rename_fails_keeps_the_old_plugin(self):
+        # Without it iDrive starts with no manager at all, and nothing left in the car to put it back.
+        self.install(4, plugin_from=1)
+        result = self.refresh(env={"LD_PRELOAD": preload(self.tmp.name), "FAKE_STUCK_PLUGIN": "1"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.plugin(), self.expected_plugin(1))
+        result = self.refresh()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.plugin(), self.expected_plugin(4))
+        self.assertEqual(sorted(p.name for p in (self.hmi / "Plugins").iterdir()), ["NbtManager"])
 
     def test_swap_interrupted_after_renames_cleans_up(self):
         self.install(4, plugin_from=1)

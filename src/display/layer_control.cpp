@@ -6,7 +6,6 @@
 #include "nbt/core/unique_fd.hpp"
 #include "nbt/log.h"
 #include "nbt/platform/unit.hpp"
-#include "nbt/process/child_spawn.hpp"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -155,9 +154,9 @@ int layer_tool::runTool(const char *path, const char *const args[], char *output
         return -1;
     }
     at[0] = asked.value();
-    callWaitHook(); // the start below cannot be interrupted: it begins on a fresh beat
-    if (!awaitRoom(at[0], at[0] + kControlMs)) {
-        errno = EAGAIN; // as many tools as are kept have not ended: no answer
+    callWaitHook();
+    if (layer_tool::startsLate() || !awaitRoom(at[0], at[0] + kControlMs)) {
+        errno = EAGAIN; // as many tools as are kept have not started or ended: no answer
         return -1;
     }
     at[1] = nowOr(at[0]);
@@ -170,33 +169,27 @@ int layer_tool::runTool(const char *path, const char *const args[], char *output
     if (!null.valid() || fcntl(reader.get(), F_SETFD, FD_CLOEXEC) || reader.get() >= FD_SETSIZE) {
         return -1;
     }
-    // LayerManagerControl does not use EGL/GLESv2/KD; omit LD_PRELOAD so it
-    // does not initialize the HMI graphics stack on every poll.
-    char *const *childEnv = environ;
-    std::unique_ptr<char *[]> filteredEnv;
-    if (getenv("LD_PRELOAD") && environ) {
-        size_t envCount = 0;
-        while (environ[envCount]) {
-            ++envCount;
-        }
-        filteredEnv.reset(new (std::nothrow) char *[envCount + 1]);
-        if (!filteredEnv) {
-            errno = ENOMEM;
-            return -1;
-        }
-        size_t out = 0;
-        for (size_t i = 0; i < envCount; ++i) {
-            if (strncmp(environ[i], "LD_PRELOAD=", 11)) {
-                filteredEnv[out++] = environ[i];
-            }
-        }
-        filteredEnv[out] = NULL;
-        childEnv = filteredEnv.get();
+    // Never on this thread: with a busy disk the start alone takes seconds (crash-intake #61).
+    std::shared_ptr<layer_tool::ToolStart> start(new (std::nothrow) layer_tool::ToolStart());
+    if (!start || !start->take(argv, environ, null, writer)) {
+        errno = ENOMEM;
+        return -1;
     }
-    const int fds[3] = {null.get(), writer.get(), writer.get()};
+    layer_tool::ToolStart::begin(start);
+    Kept kept = {output, size, 0};
+    const bool answered = readTool(reader.get(), at[1] + kControlMs, keep, &kept);
     pid_t pid = 0;
-    const int error = process::spawnChild(argv[0], argv, childEnv, fds, 3, &pid);
-    writer.reset();
+    int error = 0;
+    uint64_t startedMs = 0;
+    const bool started = start->result(&pid, &error, &startedMs);
+    at[3] = nowOr(at[1]);
+    at[2] = started && startedMs >= at[1] && startedMs <= at[3] ? startedMs : at[3];
+    if (!started) {
+        at[4] = at[3];
+        logSlow(argv, at, false, false);
+        errno = ETIMEDOUT;
+        return -1;
+    }
     if (error) {
         errno = error;
         return -1;
@@ -204,13 +197,9 @@ int layer_tool::runTool(const char *path, const char *const args[], char *output
     if (spawned) {
         *spawned = pid;
     }
-    at[2] = nowOr(at[1]);
-    Kept kept = {output, size, 0};
-    const bool answered = readTool(reader.get(), at[1] + kControlMs, keep, &kept);
     if (!answered) {
         (void)kill(pid, SIGKILL);
     }
-    at[3] = nowOr(at[2]);
     // Never waitpid() without WNOHANG here (cars, 0.53.0 to 0.57.1; crash-intake #46): a tool
     // that had answered and took seconds to end held the GUI, with no beat, past the
     // launcher's 3 s.

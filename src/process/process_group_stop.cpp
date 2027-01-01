@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // ProcessGroup's stops: at once (stop), or asked (terminate) and then reaped.
+#include "nbt/log.h"
 #include "nbt/process/process_group.hpp"
 
 #include <errno.h>
@@ -9,8 +10,11 @@
 namespace nbt {
 namespace process {
 
+namespace {
+const unsigned kKilledTries = 150; // of 20 ms: 3 s
+}
+
 int ProcessGroup::stop(nbt_process *child) {
-    int status = 0;
     if (!child || child->pid <= 0) {
         return 0;
     }
@@ -28,15 +32,21 @@ int ProcessGroup::stop(nbt_process *child) {
     if (signal(child, SIGKILL) && errno != ESRCH) {
         return -1;
     }
-    while (waitpid(child->pid, &status, 0) < 0) {
-        if (errno != EINTR) {
-            if (errno != ECHILD) {
-                return -1;
-            }
-            break;
-        }
+    // Inside a driver that does not answer a process does not end, not even killed: left behind, as
+    // waiting for it held the caller for ever.
+    const int left = ended(child, kKilledTries);
+    if (left < 0 && errno != ECHILD) {
+        return -1;
+    }
+    if (left > 0) {
+        nbt_logf("process %d not ended 3 s after SIGKILL; left behind",
+                 static_cast<int>(child->pid));
     }
     closeHandles(child);
+    if (left > 0) {
+        errno = ETIMEDOUT;
+        return -1;
+    }
     return 0;
 }
 

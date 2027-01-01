@@ -131,14 +131,15 @@ void ManagerWorker::stop(bool silent) {
         pid_ = 0;
         return;
     }
-    int status = 0;
-    while (waitpid(pid_, &status, 0) < 0) {
-        if (errno != EINTR) {
-            pid_ = 0;
+    // Not without a limit: inside a disk that does not answer, it does not end either.
+    for (unsigned waited = 0; waited < 3000; waited += 100) {
+        if (!running()) {
             return;
         }
+        nanosleep(&pause, NULL);
     }
-    reaped(status);
+    nbt_logf("worker not ended 3 s after SIGKILL; left behind");
+    pid_ = 0;
 }
 
 } // namespace launcher

@@ -20,7 +20,8 @@ namespace launcher {
 namespace {
 
 const unsigned kBeatMs = 250;
-// The plugin polls every 250 ms and takes a line older than 1500 ms as gone.
+// The plugin polls every 250 ms and takes a line older than 3500 ms, or of a process that is gone,
+// as gone.
 const uint64_t kGapMs = 1000;
 
 const char *livenessPath() {
@@ -93,8 +94,10 @@ bool UpdateHandover::workerOverdue() {
     lock.l_start = NBT_GUI_LOCK_OVERDUE;
     lock.l_len = 1;
     // That byte alone: a GUI before 0.5.2 holds the whole file and says nothing with it.
-    return open() && !fcntl(fd_, F_GETLK, &lock) && lock.l_type != F_UNLCK &&
-           lock.l_start == NBT_GUI_LOCK_OVERDUE;
+    const bool overdue = open() && !fcntl(fd_, F_GETLK, &lock) && lock.l_type != F_UNLCK &&
+                         lock.l_start == NBT_GUI_LOCK_OVERDUE;
+    overdue_ = overdue_ || overdue;
+    return overdue;
 }
 
 bool UpdateHandover::arm() {

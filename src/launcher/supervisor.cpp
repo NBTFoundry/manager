@@ -27,6 +27,7 @@ namespace launcher {
 namespace {
 
 const unsigned kOpenLockMs = 5000; // for the manager operation lock
+const unsigned kSilentTrials = 2;
 
 core::Result<core::UniqueFd> waitGuiLock(const storage::ManagedRoot &root) {
     core::Result<core::UniqueFd> opened =
@@ -53,12 +54,15 @@ core::Result<core::UniqueFd> waitGuiLock(const storage::ManagedRoot &root) {
         core::Status::fromErrno("manager GUI lock failed"));
 }
 
-core::Status restart(SlotStore &store, bool trial, const char *reason) {
+/* `enough`: no further start of this trial. */
+core::Status restart(SlotStore &store, bool trial, const char *reason, bool enough) {
     const time_t now = time(NULL);
     if (now == static_cast<time_t>(-1)) {
         return core::Status::fromErrno("restart clock failed");
     }
-    core::Result<unsigned> delay = store.recordRestart(static_cast<uint64_t>(now));
+    core::Result<unsigned> delay = enough ? core::Result<unsigned>::failure(core::Status::error(
+                                                ELOOP, "manager restart limit reached"))
+                                          : store.recordRestart(static_cast<uint64_t>(now));
     if (!delay.ok()) {
         // The failure is logged even when no restart follows (dev26 showed only the limit).
         nbt_logf("%s; no restart: %s", reason, delay.status().message());
@@ -128,6 +132,7 @@ core::Status Supervisor::run(storage::ManagedRoot &root) {
     UpdateHandover handover(root);
     // The next GUI follows one that left iDrive held: "1" an update, "2" a lost worker.
     const char *handoverStart = NULL;
+    unsigned silent = 0;
     for (;;) {
         uint64_t now;
         if (nbt_monotonic_ms(&now)) {
@@ -200,6 +205,8 @@ core::Status Supervisor::run(storage::ManagedRoot &root) {
             continue;
         }
         const bool held = ended == Ended::Held;
+        const bool overdue = handover.takeOverdue();
+        const bool silentWorker = held || overdue || guiFault == NBT_PROCESS_FAULT_HEARTBEAT;
         if (!held) {
             handover.release();
         }
@@ -208,9 +215,13 @@ core::Status Supervisor::run(storage::ManagedRoot &root) {
             return state.restarts ? store.clearRestarts() : core::Status();
         }
         reportManagerCrash(root, state, reason, guiPid, guiFault);
-        status = restart(store, trial, reason);
+        // An update whose worker stops answering costs 20 s and more each time: twice is enough.
+        status = restart(store, trial, reason, trial && silentWorker && ++silent >= kSilentTrials);
         if (status.ok() && !store.load(state).ok()) {
             status = failure("manager state reload failed");
+        }
+        if (status.ok() && !trial && state.pending) { // the release before it ran (a full disk)
+            status = selectSlot(root, store, state, trial);
         }
         if (held) {
             (void)handover.rearm();

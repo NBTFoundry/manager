@@ -39,6 +39,12 @@ public:
     void release();
     /* The GUI holds NBT_GUI_LOCK_OVERDUE: its worker does not answer. */
     bool workerOverdue();
+    /* workerOverdue() was true since the last call of this. */
+    bool takeOverdue() {
+        const bool was = overdue_;
+        overdue_ = false;
+        return was;
+    }
     /* The GUI that has just ended left the line to this process, iDrive still held. */
     bool handed() const;
     /* The liveness line with the launcher's pid, now and every 250 ms. */
@@ -66,6 +72,7 @@ private:
     bool armed_;
     bool tried_;
     bool brokenLock_;
+    bool overdue_ = false;
     pthread_t thread_;
     pthread_mutex_t mutex_;
     bool running_;

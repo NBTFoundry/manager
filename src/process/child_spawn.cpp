@@ -181,9 +181,17 @@ int spawnChild(const char *path, char *const argv[], char *const env[], const in
             error = posix_spawn_file_actions_addclose(&actions, fds[i]);
         }
     }
-    if (!error) {
-        error = posix_spawn(pid, path, &actions, NULL, argv, env);
+    posix_spawnattr_t attributes;
+    const int made = error ? error : posix_spawnattr_init(&attributes);
+    if (!made) {
+        sigset_t none; // as on QNX, whatever the calling thread blocks
+        sigemptyset(&none);
+        error = posix_spawnattr_setsigmask(&attributes, &none);
+        error = error ? error : posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGMASK);
+        error = error ? error : posix_spawn(pid, path, &actions, &attributes, argv, env);
+        posix_spawnattr_destroy(&attributes);
     }
+    error = error ? error : made;
     posix_spawn_file_actions_destroy(&actions);
     return error;
 }
