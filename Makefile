@@ -676,7 +676,9 @@ selftest-vm-test: | $(BUILD_DIR)
 	+$(MAKE) -f apps/selftest/selftest.mk BUILD_DIR=$(BUILD_DIR) NBT_SDK_DIR=$(NBT_SDK_DIR) \
 		QNX_ENV="$(QNX_ENV)" QNX_SCREEN_LIBDIR="$(QNX_SCREEN_LIBDIR)" vm-test
 
-qnx-runner: | $(BUILD_DIR)
+# After the SDK's libraries: on the NBT both have the display's objects, and two builds of them at
+# once left half an object in the library.
+qnx-runner: | $(BUILD_DIR) $(filter $(SDK_LIB)/%,$(QNX_LIBS))
 	test -n "$(QNX_ENV)" -a -n "$(QNX_SCREEN_LIBDIR)"
 	$(MAKE) -C "$(NBT_SDK_DIR)" BUILD_DIR=$(BUILD_DIR)/sdk QNX_ENV="$(QNX_ENV)" QNX_CPU=$(QNX_CPU) \
 		QNX_SCREEN_LIBDIR="$(QNX_SCREEN_LIBDIR)" nbt-runner runner-check
