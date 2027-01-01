@@ -31,6 +31,15 @@ core::Status failure(const char *message) {
     return core::Status::error(errno ? errno : EIO, message);
 }
 
+/* A GUI that ended, or was ended, with the liveness line handed to the launcher: iDrive stays
+ * held and the next GUI shows itself. */
+void keepHeld(bool trial, UpdateHandover &handover, Ended &ended) {
+    if (!trial && handover.handed()) {
+        handover.startBeats();
+        ended = Ended::Held;
+    }
+}
+
 } // namespace
 
 core::Status watchGui(process::ChildProcess &gui, ManagerWorker &worker, SlotStore &store,
@@ -66,7 +75,12 @@ core::Status watchGui(process::ChildProcess &gui, ManagerWorker &worker, SlotSto
                                      : "manager GUI not ready within " NBT_PROCESS_READY_TEXT);
             }
             hideWindow();
-            return gui.stop();
+            // A display call that hangs ends the GUI after 2 s, as its silence does here after
+            // 3 s: whichever comes first, before this stop or during it, the menu comes back.
+            keepHeld(trial, handover, ended);
+            const core::Status stopped = gui.stop();
+            keepHeld(trial, handover, ended);
+            return stopped;
         }
         if (!running.value()) {
             // Status 0 is the GUI's own clean end, never restarted: closed by
@@ -84,9 +98,8 @@ core::Status watchGui(process::ChildProcess &gui, ManagerWorker &worker, SlotSto
                 ended = Ended::Update;
                 return core::Status();
             }
-            if (!trial && !gui.exitSignal() && handover.handed()) {
-                handover.startBeats();
-                ended = Ended::Held;
+            if (!gui.exitSignal()) {
+                keepHeld(trial, handover, ended);
             }
             if (gui.exitSignal()) {
                 snprintf(reason, size, "manager GUI terminated by signal %d", gui.exitSignal());

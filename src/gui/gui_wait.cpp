@@ -23,6 +23,10 @@ namespace nbt {
 namespace gui {
 namespace {
 
+// A display call may hang for 2 s before the GUI ends by itself (ScreenWindow's deadline), and the
+// launcher ends a GUI silent for 3 s: a beat each second left the two to chance.
+const unsigned kHeartbeatMs = 500;
+
 // gui.lock is on the disk: with a slow one this held the menu up, just when the worker was late
 // for the same reason (simulator, 1 Jan 2027).
 struct OverdueJob : FileJob {
@@ -68,7 +72,7 @@ void GuiSession::tellOverdue() {
     }
 }
 
-/* 'R' each second while this loop runs and the worker answers (the channel's
+/* 'R' twice a second while this loop runs and the worker answers (the channel's
  * thread knows; a request in flight within its deadline counts). A silent
  * worker stops the beat, and the launcher restarts both. */
 int GuiSession::sendReadyHeartbeat() {
@@ -82,7 +86,7 @@ int GuiSession::sendReadyHeartbeat() {
         return -1;
     }
     readySent_ = true;
-    heartbeatMs_ = nowMs_ + 1000u;
+    heartbeatMs_ = nowMs_ + kHeartbeatMs;
     return 0;
 }
 
@@ -105,7 +109,7 @@ void GuiSession::refreshShutdownHeartbeat() {
         }
     }
     (void)!write(config_.readyFd, "R", 1);
-    heartbeatMs_ = nowMs_ + 1000u;
+    heartbeatMs_ = nowMs_ + kHeartbeatMs;
 }
 
 void GuiSession::noteFailure(const char *step) {

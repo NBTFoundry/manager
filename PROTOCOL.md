@@ -1134,7 +1134,7 @@ crashes of the same application, a clear from the phone, or an uninstall
 What counts as a crash, by who sees it:
 
 - An application's host: an end by a signal, a broken contract (no ready byte
-  within 15 s (5 s before 0.60.9), no heartbeat for 3 s, anything but `R` on fd 3, fd 3 or the lease
+  within 15 s (5 s before 0.60.10), no heartbeat for 3 s, anything but `R` on fd 3, fd 3 or the lease
   given up), or exit status 124 or more (nbt-runner: 124 a hung guest, 125 a
   payload that did not load, 126 one that cannot run, 128 + the signal that
   ended a guest). An exit with another status is the application's own doing

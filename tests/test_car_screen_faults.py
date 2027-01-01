@@ -201,7 +201,20 @@ class CarScreenLauncherTests(unittest.TestCase):
         if self.process:
             self.process.terminate()
             self.process.wait(20)
+            # The GUI sees at its next beat that its launcher is gone, then closes.
+            self.wait_for(lambda: not self.writers(), 20)
         self.tmp.cleanup()
+
+    def writers(self):
+        """Processes started with this test's folder."""
+        folder, found = self.tmp.name.encode(), []
+        for process in Path("/proc").glob("[0-9]*"):
+            try:
+                if int(process.name) != os.getpid() and folder in (process / "cmdline").read_bytes():
+                    found.append(int(process.name))
+            except OSError:  # ended meanwhile
+                continue
+        return found
 
     process = None
 

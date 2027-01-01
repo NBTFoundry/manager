@@ -459,9 +459,15 @@ open(root + "/stopped", "w").close()
             self.processes.append(process)
             os.close(writer)
             writer = -1
-            for _ in range(2):
+            beats = []
+            for _ in range(8):
                 self.assertTrue(select.select([reader], [], [], 8)[0])
                 self.assertEqual(os.read(reader, 1), b"R")
+                beats.append(time.monotonic())
+            # A display call may hang for 2 s before the GUI ends by itself, and the launcher ends a
+            # GUI silent for 3 s: the last beat before such a call is never a whole second old.
+            gaps = sorted(b - a for a, b in zip(beats, beats[1:]))
+            self.assertLess(gaps[len(gaps) // 2], 0.9)
             with self.assertRaises(BlockingIOError):
                 fcntl.lockf(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
             os.close(reader)

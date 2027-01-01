@@ -69,7 +69,7 @@ sequenceDiagram
   GUI->>W: START app
   W->>H: start the host (detached, its own session)
   H->>A: run: --ready-fd 3 --lease-fd 4, NBT_LAUNCH=user,<br/>NBT_BRIDGE, NBT_BRIDGE_CAPS, granted channels
-  A->>H: "R" on fd 3 (within 15 s; 5 s before 0.60.9)
+  A->>H: "R" on fd 3 (within 15 s; 5 s before 0.60.10)
   Note over GUI,A: the GUI puts NBT_SURFACE on the panel, the plugin keeps iDrive held
   loop while it runs
     A->>H: "R" heartbeats (at most 3 s apart)

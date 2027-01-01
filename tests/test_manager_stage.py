@@ -1734,6 +1734,31 @@ while True:
             process.send_signal(signal.SIGTERM)
             process.wait(timeout=10)
 
+    def test_a_gui_silent_as_it_hands_idrive_over_comes_back_shown(self):
+        # A display call that hangs: the GUI hands iDrive's hold over and ends 2 s later, the
+        # launcher ends it after 3 s without a heartbeat. The launcher being first, it let iDrive
+        # go and the new menu stayed hidden (CI, 1 Jan 2027).
+        self.baseline()
+        debug = self.root / "manager/debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        gui = self.updating_gui()
+        text = gui.read_text()
+        ending = "    beat(os.getppid())\n    sys.exit(3)\n"
+        self.assertIn(ending, text)
+        gui.write_text(text.replace(ending, "    time.sleep(2)\n    beat(os.getppid())\n    time.sleep(60)\n"))
+        (self.root / "gui-go").write_text("")
+        process = self.launch(self.worker(True), gui)
+        try:
+            self.wait_for(lambda: len(self.gui_runs()) == 2, timeout=20)
+            self.assertEqual(self.gui_runs()[1], "slot=0 handover=2 byte1=held")
+            log = debug.read_text()
+            self.assertIn("manager GUI heartbeat or lease lost; restart in", log)
+            self.assertNotIn("iDrive released", log)
+        finally:
+            process.send_signal(signal.SIGTERM)
+            process.wait(timeout=10)
+
     def receive(self, data, size=None, digest=None, error=None):
         env = dict(os.environ, NBT_TEST_MANAGER_ROOT=str(self.root))
         if error:
