@@ -27,8 +27,9 @@ Only when the user asks.
      Never write `simulator-check.txt` by hand. `python3
      tools/simulator_check.py verify --simulator ../simulator` before the
      tag; the simulator's commit must be pushed.
-   - **Fixes go out at once** (user, 28 Dec 2026): as soon as these gates
-     pass, whenever the last release was.
+   - **Fixes are batched** (user, 1 Jan 2027): never one release per fix. Collect what is
+     ready and what waits for a decision, propose one release with its list; a single
+     urgent fix goes alone only with the user's word.
    - **Every commit on `main`** that changes `src/` or `plugin/` brings its
      test, or ends with `No-test: <reason>` (`tools/check_fix_tests.py`); that test fails on
      the code before it, or `No-proof: <reason>` (`tools/fix_proof.py origin/main HEAD`).
