@@ -18,7 +18,7 @@ release/allowed-skips.txt names it with the reason. Any other run lists both at 
 
 Against the last release's tests (NBT_PREVIOUS_TESTS=<tag>, the SDK's tools/previous_tests.py) a
 test that release/changed-tests.txt names for that tag (tests/<file>.py::<Class>.<test>) is left
-out: that one test was meant to change, the rest of its file still has to pass.
+out, in the classes that inherit it too: that one test was meant to change, the rest of its file still has to pass.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -69,6 +69,15 @@ def meant(folder):
             in listed(folder.parent / "release" / "changed-tests.txt", CHANGED) if at == tag}
 
 
+def written(case):
+    """The id under the class the test is written in: a class that inherits it runs the same test."""
+    name = case.id().rsplit(".", 1)[1]
+    for base in type(case).__mro__:
+        if name in vars(base):
+            return f"{base.__module__}.{base.__qualname__}.{name}"
+    return case.id()
+
+
 def groups(folder, left_out=()):
     """The test ids, by class in groups of GROUP; a lane's together: [[ids, ...one after the other]], and
     the quiet ones."""
@@ -77,7 +86,7 @@ def groups(folder, left_out=()):
     for case in cases(unittest.defaultTestLoader.discover(str(folder))):
         if type(case).__name__ == "_FailedTest":
             sys.exit(f"run_tests: {case.id()} cannot be loaded:\n{getattr(case, '_exception', '')}")
-        if case.id() in left_out:
+        if case.id() in left_out or written(case) in left_out:
             continue
         if QUIET.search(case.id()):
             quiet.append([[case.id()]])

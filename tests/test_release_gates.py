@@ -339,6 +339,15 @@ class TestRunner(unittest.TestCase):
         self.assertIn("Ran 1 tests", output)  # the rest of its file still runs
         self.assertIn("MEANT TO CHANGE: test_sample.Sample.test_one of v1.2.3 was not run: it rings twice now\n", output)
 
+    def test_a_test_meant_to_change_is_left_out_of_the_classes_that_inherit_it(self):
+        # 0.60.9: a class that runs another's tests with a real window ran the changed one still.
+        more = {"tests/test_more.py": "import test_sample\n\n\nclass More(test_sample.Sample):\n"
+                "    def test_three(self):\n        pass\n"}
+        line = {"release/changed-tests.txt": "v1.2.3 tests/test_sample.py::Sample.test_one: it rings twice now\n"}
+        self.assertEqual(self.run_tests("False", files={**more, **line})[0], 1)
+        status, output = self.run_tests("False", files={**more, **line}, NBT_PREVIOUS_TESTS="v1.2.3")
+        self.assertEqual(status, 0, output)
+        self.assertIn("Ran 3 tests", output)  # test_two in each class, and test_three
 
     def test_the_previous_release_s_tests_are_the_ones_beside_the_linked_tools(self):
         """previous_tests.py links tools/ into its mirror; until 0.57.1 the runner followed the link and ran
