@@ -112,6 +112,7 @@ public:
 
 private:
     explicit FileWork(bool apart) : apart_(apart) {
+        (void)apart_; // read by test builds only
         pthread_mutex_init(&mutex_, NULL);
         pthread_cond_init(&posted_, NULL);
     }

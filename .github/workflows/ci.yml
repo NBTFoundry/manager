@@ -5,12 +5,13 @@
 #             tools/previous_tests.py): what it did must still work. A change that is meant is
 #             named in release/changed-tests.txt.
 #   asan      the tests again under ASan and UBSan
+#   entrynav2 that unit's programs: its compiler refuses more than the host's
 #   fix-tests on main: each pushed commit that changes src/ or plugin/ changes tests/ too, or
 #             says why not (tools/check_fix_tests.py)
 #   fix-proof on main: that test fails on the code before the fix (tools/fix_proof.py)
 # Called by release.yml (release: true), an unstable or a skipped test fails the run
 # (tools/run_tests.py, release/allowed-skips.txt).
-# The head unit's programs are built by release.yml (private QNX image); the units themselves
+# The QNX units' programs are built by release.yml (private QNX image); the units themselves
 # by the simulator (docs/manager-release.md, "Gates").
 name: ci
 
@@ -48,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [tests, previous, asan]
+        kind: [tests, previous, asan, entrynav2]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -92,6 +93,11 @@ jobs:
           path: manager
       - if: matrix.kind == 'asan'
         run: make -C manager -j"$(nproc)" test-asan
+      - if: matrix.kind == 'entrynav2'
+        run: |
+          make -C sdk toolchain
+          make -C manager -j"$(nproc)" linux NBT_TOOLCHAIN="$(echo "$PWD"/sdk/toolchain/nbt-toolchain-*)" \
+            NBT_SDK_DIR="$PWD/sdk" APPS_PUBLIC_KEY=release/apps-public.pem
 
   fix-tests:
     name: a test with every fix
