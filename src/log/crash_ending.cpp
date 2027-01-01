@@ -18,7 +18,9 @@ void sequenceVersion(uint64_t sequence, char *out, size_t size) {
 bool describeEnding(const CrashEnding &ending, char *text, size_t size) {
     switch (ending.fault) {
     case NBT_PROCESS_FAULT_NOT_READY:
-        snprintf(text, size, "stopped: it did not signal ready (write 'R' to fd 3) within 5 s");
+        snprintf(
+            text, size,
+            "stopped: it did not signal ready (write 'R' to fd 3) within " NBT_PROCESS_READY_TEXT);
         return true;
     case NBT_PROCESS_FAULT_HEARTBEAT:
         snprintf(text, size, "stopped: no heartbeat ('R' on fd 3) for 3 s");

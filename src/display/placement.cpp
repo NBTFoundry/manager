@@ -11,7 +11,7 @@ namespace nbt {
 namespace display {
 namespace {
 
-const uint64_t kBindMs = 10000u, kRetryMs = 250u, kCheckMs = 1000u;
+const uint64_t kBindMs = 20000u, kRetryMs = 250u, kCheckMs = 1000u;
 #if NBT_WAL_DISPLAY
 // A camera's window may lie behind ours: its notice is looked for more often than the rest.
 const uint64_t kNoticeMs = 200u;
@@ -84,7 +84,7 @@ Placement::State Placement::service(uint64_t nowMs) {
         nextMs_ = nowMs + kRetryMs;
         if (nowMs >= giveUpMs_) {
             state_ = Failed;
-            nbt_logf("surface %d: LayerManager made none within 10 s (errno %d)", surface_, errno);
+            nbt_logf("surface %d: LayerManager made none within 20 s (errno %d)", surface_, errno);
         }
         return state_;
     }

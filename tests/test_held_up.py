@@ -93,6 +93,19 @@ class HeldUpTests(unittest.TestCase):
         self.assertFalse((self.root / "state/manager/crash.0").exists())
         self.assertEqual(self.order(), [1290])
 
+    def test_a_menu_that_starts_slowly_opens(self):
+        # Its worker read from a disk that stood still: the menu had 5 s, and was started again.
+        self.baseline()
+        worker = self.worker(True)
+        text = worker.read_text()
+        self.assertIn('os.write(fd, b"HELLO', text)
+        worker.write_text(text.replace('os.write(fd, b"HELLO',
+                                       'import time; time.sleep(7)\nos.write(fd, b"HELLO', 1))
+        process = self.launch(worker)
+        self.wait_for(lambda: "GUI ready" in self.log(), 15)
+        self.assertEqual(self.log().count("GUI started, pid"), 1)
+        self.assertIsNone(process.poll())
+
     def test_an_update_whose_worker_hangs_is_not_confirmed_behind_a_slow_disk(self):
         # The menu's word to the launcher waited behind the slow files, and the update was kept.
         self.on_trial()

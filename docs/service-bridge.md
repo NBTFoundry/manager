@@ -45,7 +45,7 @@ the application runs as before.
   holds `lease`. Its output goes to `state/<app>/service.log`.
 - The readiness and heartbeat contract is the application's (descriptor 3),
   and so is its priority: its host's, as iDrive's own programs (two below,
-  a service did not get the CPU to signal ready within 5 s). Keep it light:
+  a service did not get the CPU to signal ready within the 5 s it had then). Keep it light:
   it runs beside iDrive while iDrive is on the screen.
 
 ## Talking to its application

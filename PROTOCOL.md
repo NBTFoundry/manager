@@ -1081,7 +1081,7 @@ slow disk never holds up its watch of the heartbeats. The host adds its own line
 ```
 
 Other endings are `exited with status <n>`, `stopped by the manager`,
-`stopped: it did not signal ready (write 'R' to fd 3) within 5 s`,
+`stopped: it did not signal ready (write 'R' to fd 3) within 15 s`,
 `stopped: no heartbeat ('R' on fd 3) for 3 s`, `stopped: it wrote something
 other than 'R' to fd 3`, `stopped: it closed fd 3 or released its lease on
 fd 4 but kept running`, and a start the host refused (`cannot start: bridge
@@ -1134,7 +1134,7 @@ crashes of the same application, a clear from the phone, or an uninstall
 What counts as a crash, by who sees it:
 
 - An application's host: an end by a signal, a broken contract (no ready byte
-  within 5 s, no heartbeat for 3 s, anything but `R` on fd 3, fd 3 or the lease
+  within 15 s (5 s before 0.60.9), no heartbeat for 3 s, anything but `R` on fd 3, fd 3 or the lease
   given up), or exit status 124 or more (nbt-runner: 124 a hung guest, 125 a
   payload that did not load, 126 one that cannot run, 128 + the signal that
   ended a guest). An exit with another status is the application's own doing

@@ -4153,7 +4153,7 @@ event("exit")
 
     def test_the_time_to_signal_ready_counts_from_the_spawn(self):
         # Car, 0.40.4: services restarted after a slow prepare were stopped as
-        # not ready 0.2 s after they started; the 5 s now count from the spawn.
+        # not ready 0.2 s after they started; the time now counts from the spawn.
         previous = os.environ.get("NBT_TEST_HOST_PREPARE_MS")
         os.environ["NBT_TEST_HOST_PREPARE_MS"] = "3000"
         self.addCleanup(lambda: os.environ.__setitem__("NBT_TEST_HOST_PREPARE_MS", previous)
@@ -4173,13 +4173,29 @@ event("exit")
         self.wait_for(lambda: command("RUNNING") == "RUNNING\t0")
         self.assertEqual(command("QUIT"), "OK")
 
+    def test_an_application_that_starts_slowly_runs_and_counts_no_fault(self):
+        # Its files read from a disk that stood still: ended after 5 s, and blocked at the third
+        # time (crash-intake #17, #26, #29, #34, #35).
+        self.script_app("time.sleep(7.0)\n"
+                        "print('ready after 7 s', flush=True)\n"
+                        "while True:\n    os.write(3, b'R')\n    time.sleep(0.5)\n")
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        self.wait_for(lambda: "ready after 7 s" in self.app_log(), seconds=12)
+        time.sleep(1.0)
+        self.assertNotIn("stopped:", self.app_log())
+        self.assertTrue(app_holder(self.lease))
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: command("RUNNING") == "RUNNING\t0")
+        self.assertEqual(command("QUIT"), "OK")
+
     def test_a_broken_contract_and_a_stop_are_explained(self):
         self.script_app("print('starting, but never ready', flush=True)\ntime.sleep(30)\n")
         _, command = self.worker()
         self.assertEqual(command("START test"), "OK")
-        self.wait_for(lambda: "stopped:" in self.app_log(), seconds=12)
+        self.wait_for(lambda: "stopped:" in self.app_log(), seconds=25)
         self.assertIn("starting, but never ready", self.app_log())
-        self.assertIn("it did not signal ready (write 'R' to fd 3) within 5 s", self.app_log())
+        self.assertIn("it did not signal ready (write 'R' to fd 3) within 15 s", self.app_log())
         self.wait_for(lambda: command("RUNNING") == "RUNNING\t0")
         # A healthy application the manager stops, then one that exits.
         self.script_app("while True:\n    os.write(3, b'R')\n    time.sleep(0.5)\n")

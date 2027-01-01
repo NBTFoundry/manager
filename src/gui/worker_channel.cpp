@@ -16,7 +16,7 @@ namespace gui {
 namespace {
 
 const uint64_t kPingIdleMs = 1000;
-const unsigned kFirstAnswerMs = 5000; // the launcher gives the GUI no longer to be ready
+const unsigned kFirstAnswerMs = 10000; // within the launcher's time for the GUI to be ready
 const uint64_t kAliveMs = 3000;
 const uint64_t kOverdueMs = 1500;
 

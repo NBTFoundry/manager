@@ -112,7 +112,7 @@ core::Status WorkerClient::spawnWorker(const char *path, const char *testRoot) {
 
 core::Status WorkerClient::handshake() {
     char reply[32];
-    const core::Status status = request("HELLO 1", core::Span<char>(reply, sizeof(reply)), 5000);
+    const core::Status status = request("HELLO 1", core::Span<char>(reply, sizeof(reply)), 10000);
     if (status.ok() && !strcmp(reply, "HELLO\t1")) {
         return core::Status();
     }

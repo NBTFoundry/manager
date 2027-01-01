@@ -102,10 +102,11 @@ int main(int argc, char **argv) {
         return 1;
     }
     if (!strcmp(mode, "away-start")) {
-        /* Never ready: of its 5 s it had used 2 when nobody looked for 20. */
-        const bool right = nbt_process_poll(&child, 1000) == 1 &&
-                           nbt_process_poll(&child, 2000) == 1 && excused(&child, 2000) &&
-                           lostAfter(&child, 22000, 3000, NBT_PROCESS_FAULT_NOT_READY);
+        /* Never ready: of its 15 s it had used 2 when nobody looked for 20. */
+        const bool right =
+            nbt_process_poll(&child, 1000) == 1 && nbt_process_poll(&child, 2000) == 1 &&
+            excused(&child, 2000) &&
+            lostAfter(&child, 22000, NBT_PROCESS_READY_MS - 2000, NBT_PROCESS_FAULT_NOT_READY);
         return nbt_process_stop(&child) || !right;
     }
     for (i = 0; i < 40; ++i) {

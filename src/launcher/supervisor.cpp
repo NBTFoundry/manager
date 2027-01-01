@@ -206,7 +206,8 @@ core::Status Supervisor::run(storage::ManagedRoot &root) {
         }
         const bool held = ended == Ended::Held;
         const bool overdue = handover.takeOverdue();
-        const bool silentWorker = held || overdue || guiFault == NBT_PROCESS_FAULT_HEARTBEAT;
+        const bool silentWorker = held || overdue || guiFault == NBT_PROCESS_FAULT_HEARTBEAT ||
+                                  guiFault == NBT_PROCESS_FAULT_NOT_READY;
         if (!held) {
             handover.release();
         }

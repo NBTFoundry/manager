@@ -63,7 +63,7 @@ core::Status watchGui(process::ChildProcess &gui, ManagerWorker &worker, SlotSto
             } else {
                 snprintf(reason, size, "%s",
                          gui.ready() ? "manager GUI heartbeat or lease lost"
-                                     : "manager GUI not ready within 5 s");
+                                     : "manager GUI not ready within " NBT_PROCESS_READY_TEXT);
             }
             hideWindow();
             return gui.stop();

@@ -709,7 +709,7 @@ time.sleep(30)
             self.processes.append(process)
             os.close(writer)
             writer = -1
-            self.assertTrue(select.select([reader], [], [], 8)[0])
+            self.assertTrue(select.select([reader], [], [], 13)[0])
             self.assertEqual(os.read(reader, 1), b"")
             self.assertNotEqual(process.wait(timeout=10), 0)
         finally:

@@ -238,7 +238,7 @@ void ProcessGroup::look(nbt_process *child, uint64_t nowMs) {
     } else if (child->ready) {
         child->last_heartbeat_ms = nowMs;
     } else {
-        child->started_ms += child->away_ms; // what it had used of its 5 s stays used
+        child->started_ms += child->away_ms; // what it had used of its time stays used
     }
 }
 
@@ -285,7 +285,7 @@ int ProcessGroup::poll(nbt_process *child, uint64_t nowMs) {
     if (child->ready && !hasLease(child)) {
         return closing(child, nowMs);
     }
-    if (!child->ready && nowMs - child->started_ms > 5000) {
+    if (!child->ready && nowMs - child->started_ms > NBT_PROCESS_READY_MS) {
         child->fault = NBT_PROCESS_FAULT_NOT_READY;
         return -1;
     }

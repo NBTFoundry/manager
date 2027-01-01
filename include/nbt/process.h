@@ -31,7 +31,11 @@ typedef struct {
     uint64_t away_ms;
 } nbt_process;
 
-#define NBT_PROCESS_FAULT_NOT_READY 1 /* no ready byte within 5 s */
+#define NBT_PROCESS_FAULT_NOT_READY 1 /* no ready byte within NBT_PROCESS_READY_MS */
+/* A start reads its program, settings and files first: on a disk that stands still for some
+ * seconds 5 s ended healthy ones, and three of them blocked the application. */
+#define NBT_PROCESS_READY_MS 15000u
+#define NBT_PROCESS_READY_TEXT "15 s"
 #define NBT_PROCESS_FAULT_HEARTBEAT 2 /* no heartbeat for 3 s */
 #define NBT_PROCESS_FAULT_PROTOCOL 3  /* a byte other than 'R' on the ready pipe */
 #define NBT_PROCESS_FAULT_RELEASED 4  /* ready pipe closed or lease dropped, still running */

@@ -112,6 +112,12 @@ jobs:
       - env:
           BEFORE: ${{ github.event.before }}
         run: python3 tools/check_fix_tests.py "$BEFORE" "$GITHUB_SHA"
+      # A crash report whose ending the phone app's rules do not know is never sent.
+      - if: always()
+        run: |
+          curl -fsS --retry 3 -o "$RUNNER_TEMP/rules.json" \
+            https://raw.githubusercontent.com/NBTFoundry/mobile-app/main/src/crash/rules.json
+          python3 tools/check_crash_rules.py "$RUNNER_TEMP/rules.json"
 
   # Each fix's tests on the code before it: one at least must fail there (tools/fix_proof.py).
   fix-proof:
