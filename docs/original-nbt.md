@@ -239,8 +239,10 @@ On by default; not yet run on a unit. No QNX Screen there (its
     table that is not whole is refused. Refused too while EARLYVIDEO
     0x400, VIDEO 0x41c or 0x41d is visible, or when no z lies between them
     and iDrive's 0x100 (lower is in front): z = iDrive's - 1, which must be
-    above every video window's. A hidden EARLYVIDEO behind iDrive does
-    not count (NBT_M15392A: 300, iDrive at 256); the cameras' windows always do. Then `zorder <id> <z>`, `<id> visible 1`.
+    above every video window's. A hidden video window behind iDrive does
+    not count (iDrive at 256; NBT_M15392A: 0x400 at 300, NBT_L15184A after a
+    USB video: 0x41c at 1052); the cameras' windows always do. Then
+    `zorder <id> <z>`, `<id> visible 1`.
     The table is logged (`WAL windows:`).
   - While shown, the GUI checks WalServer notices in `/dev/slog` every 200 ms.
     A camera or video window shown, WalServer woken or a record not read
@@ -270,11 +272,13 @@ On by default; not yet run on a unit. No QNX Screen there (its
   `show` decides (the 20 s wait).
 - Safety, automatic: every KD/EGL call under a deadline (open 4 s, each frame
   and close 2 s). A failure leaves this start headless; a call that never
-  returns ends the GUI (status 1), which the launcher restarts headless.
+  returns ends the GUI (status 1), which the launcher restarts; headless once
+  it failed twice in a row.
 - `manager/display`, one line: none (used), `off`, `trying <version>`,
-  `failed <version> <reason>`. `failed` holds for that version only; a
-  `trying` left behind is tried once more (`opening again`), and becomes
-  `failed` at the start after that one.
+  `failed <version> <reason>`. A first failure leaves `trying <version>
+  failed once: <reason>`, and the next start tries again; a second in a row is
+  `failed`, which holds for that version only. A `trying` left behind is tried
+  once more too (`opening again`). A frame shown clears it.
 - Launcher verbs for the installer, one line each (`DISPLAY on`, `DISPLAY
   off`, `DISPLAY trying <v>`, `DISPLAY failed <v>: <reason>`; exit 1 and `DISPLAY
   error <errno>` when the folder cannot be written):

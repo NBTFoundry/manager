@@ -19,8 +19,9 @@ namespace {
 
 const char *gateRoot = NULL;
 const char *gateVersion = NULL;
-// The start before ended while opening its window: this one is the second.
-const char kOpening[] = "opening", kAgain[] = "opening again";
+// The start before ended while opening its window, or failed there (kOnce, and why): this one is
+// the second.
+const char kOpening[] = "opening", kAgain[] = "opening again", kOnce[] = "failed once: ";
 bool second = false;
 
 /* The word at `text` up to a space or the end, into `out`; what follows it. */
@@ -152,7 +153,12 @@ void gateShown() {
 
 void gateFailed(const char *reason) {
     nbt_fs fs;
-    if (openFs(fs) && writeGate(&fs, kGateFailed, gateVersion, reason) != 0) {
+    char once[160];
+    snprintf(once, sizeof(once), "%s%s", kOnce, reason);
+    // A driver that refused or hung once may work at the next start (a slow disk, a video just
+    // ended); twice in a row, this version leaves the display alone.
+    if (openFs(fs) && writeGate(&fs, second ? kGateFailed : kGateTrying, gateVersion,
+                                second ? reason : once) != 0) {
         nbt_logf("display: the failure not recorded (errno %d)", errno);
     }
 }

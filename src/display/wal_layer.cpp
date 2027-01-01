@@ -107,10 +107,10 @@ core::Status position(const Table &table, long &z, long &behind) {
         if (video && video->visible) {
             return core::Status::error(EBUSY, "the camera or a video is on the screen");
         }
-        // The early video's, hidden and kept behind iDrive (NBT_M15392A: 300, iDrive at 256), is
-        // covered by iDrive as well: no place depends on it. Shown or moved, it is a notice
-        // (wal_events). The cameras' own windows always count.
-        if (video && videos[i] == kEarlyVideo && hmi && video->z > hmi->z) {
+        // Hidden and kept behind iDrive (NBT_M15392A: 0x400 at 300, NBT_L15184A after a USB video:
+        // 0x41c at 1052; iDrive at 256), it is covered by iDrive as well: no place depends on it.
+        // Shown or moved, it is a notice (wal_events), and ours is hidden first.
+        if (video && hmi && video->z > hmi->z) {
             continue;
         }
         behind = video && video->z > behind ? video->z : behind;

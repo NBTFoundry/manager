@@ -78,6 +78,20 @@ if sys.argv[1:] == ["info"] and not os.path.exists("{once}"):
         self.assertTrue(once.exists())
         self.assertIsNone(process.poll())
 
+    def test_a_hidden_video_behind_idrive_leaves_the_menu_its_place(self):
+        """NBT_L15184A after a USB video, by its own table: App Manager closed at once, and after
+        reverse the menu did not come back."""
+        video = L15184A + [(1052, 1052, False)]
+        self.table.write_text(self.text(video))
+        self.shown()
+        self.assertIn("zorder 4752 255", self.lines(self.wal))
+        self.table.write_text(self.text(L15184A + [(1052, 2, True)]))
+        notice(self.slog, "visibility changed 1052=VIDEO: 0 => 1")
+        self.wait_for(lambda: HIDDEN in self.lines(self.wal))
+        self.table.write_text(self.text(video))
+        notice(self.slog, "visibility changed 1052=VIDEO: 1 => 0")
+        self.wait_for(lambda: self.lines(self.wal).count(SHOWN) == 2)
+
     def test_the_parking_view_hides_the_menu(self):
         self.table.write_text(self.text(L15184A))
         self.shown()
