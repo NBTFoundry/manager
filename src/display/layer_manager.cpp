@@ -81,11 +81,26 @@ int layerOrder(const char *dump, long *ids, int max) {
     }
 }
 
-// The render order of layer 0x80000000, or -1 when LayerManager gave none.
+// The render order of layer 0x80000000, or -1 when LayerManager gave none (errno: unanswered()).
 int hmiLayer(long *ids, int max) {
     char output[1024];
     const char *const args[] = {"get", "layer", kLayer, NULL};
-    return control(args, output, sizeof(output)) < 0 ? -1 : layerOrder(output, ids, max);
+    if (control(args, output, sizeof(output)) < 0) {
+        return -1;
+    }
+    const int count = layerOrder(output, ids, max);
+    errno = count < 0 ? EIO : errno;
+    return count;
+}
+
+// After a query that failed: the tool gave no answer in time, or could not be started yet (a
+// busy unit). It says nothing about the panel: the same question again, never a refusal.
+bool unanswered() {
+    return errno == ETIMEDOUT || errno == EAGAIN;
+}
+
+core::Status askAgain() {
+    return core::Status::error(EAGAIN, "LayerManager did not answer");
 }
 
 bool panelAcceptsSwap(const long *ids, int count) {
@@ -158,7 +173,11 @@ bool panelSize(int &width, int &height) {
     const char *y = line ? strstr(line, "y=") : NULL;
     width = x ? atoi(x + 2) : 0;
     height = y ? atoi(y + 2) : 0;
-    return width > 0 && width <= 4096 && height > 0 && height <= 4096;
+    if (width > 0 && width <= 4096 && height > 0 && height <= 4096) {
+        return true;
+    }
+    errno = EIO;
+    return false;
 }
 
 int holds(int surface) {
@@ -182,13 +201,17 @@ core::Status show(int surface, int *replaced, int overlay) {
     // (or anything else) on the layer, its owner has the panel.
     long ids[8];
     const int count = hmiLayer(ids, 8);
+    if (count < 0 && unanswered()) {
+        return askAgain();
+    }
     if (count < 0 || count > 8 || !panelAcceptsSwap(ids, count)) {
         return core::Status::error(EBUSY, count < 0 ? "LayerManager gave no HMI layer order"
                                                     : "another surface has the HMI layer");
     }
     int panelWidth = 0, panelHeight = 0;
     if (!panelSize(panelWidth, panelHeight)) {
-        return core::Status::error(ENODEV, "LayerManager screen 0 size unknown");
+        return unanswered() ? askAgain()
+                            : core::Status::error(ENODEV, "LayerManager screen 0 size unknown");
     }
     char id[16], order[32];
     snprintf(id, sizeof(id), "%d", surface);
@@ -217,8 +240,11 @@ core::Status show(int surface, int *replaced, int overlay) {
             run("set", "layer", kLayer, "render", "order", order);
         }
     }
-    if (holds(surface) != 1) {
-        return core::Status::error(EIO, "LayerManager did not take the render order");
+    const int placed = holds(surface);
+    if (placed != 1) {
+        return placed < 0 && unanswered()
+                   ? askAgain()
+                   : core::Status::error(EIO, "LayerManager did not take the render order");
     }
     if (replaced) {
         long prev = ids[0];
@@ -256,7 +282,11 @@ bool attachOverlay(int overlay, int mainSurface) {
 bool restore() {
     NBT_ON_WAL(restore())
     long ids[8];
-    const int count = hmiLayer(ids, 8);
+    int count = hmiLayer(ids, 8);
+    // Left without an answer, iDrive would stay out of the order: a black screen.
+    for (int again = 0; again < 2 && count < 0 && unanswered(); ++again) {
+        count = hmiLayer(ids, 8);
+    }
     if (count < 0 || count > 8) {
         return false;
     }

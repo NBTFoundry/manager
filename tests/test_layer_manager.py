@@ -262,6 +262,48 @@ class LayerManagerTests(unittest.TestCase):
         self.assertGreaterEqual(self.calls_made().count("get surface 1290"), 3)
         self.assertLess(oldest, 1200)
 
+    def opens_although_unanswered(self, query, after):
+        # One query without an answer in the 3 s it has, while the menu takes the panel: taken as
+        # a refusal, the menu closed, over a unit that was only slow (CI of 0.60.9; crash-intake #61).
+        state = self.state()
+        state.update(bound_after=1, hang_s=4, hang_on=query, hang_after=after)
+        self.put_state(state)
+        self.hold.start()
+        self.start()
+        self.wait_for(Path(f"{self.state_path}.hung").exists)
+        self.wait_for(lambda: "surface 1290: on the panel" in self.debug.read_text(), timeout=10)
+        time.sleep(1.5)  # watched once more
+        self.assertIsNone(self.process.poll(), self.debug.read_text()[-1500:])
+        self.assertEqual(self.state()["order"], [1290])
+        self.assertEqual(self.state()["visible"], {"256": 0, "1290": 1})
+
+    def test_gui_opens_although_the_layer_query_has_no_answer(self):
+        self.opens_although_unanswered("get layer", "get surface 1290")
+
+    def test_gui_opens_although_the_size_query_has_no_answer(self):
+        self.opens_although_unanswered("get screen", "get layer")
+
+    def test_gui_opens_although_the_last_query_has_no_answer(self):
+        self.opens_although_unanswered("get layer", "set surface 1290 visibility 1")
+
+    def test_idrive_comes_back_although_the_query_has_no_answer(self):
+        # The menu left with its own surface still in the order and no window in it: a black screen.
+        self.hold.start()
+        self.start()
+        self.wait_for(self.shown)
+        self.wait_for(lambda: "surface 1290: on the panel" in self.debug.read_text())
+        state = self.state()
+        state.update(hang_s=4, hang_on="get layer")
+        self.put_state(state)
+        asked = self.calls_made().count("get layer 0x80000000")
+        self.process.send_signal(signal.SIGTERM)
+        self.wait_for(lambda: self.calls_made().count("get layer 0x80000000") > asked)
+        state.update(hang_s=0)
+        self.put_state(state)
+        self.assertEqual(self.process.wait(timeout=12), 0)
+        self.assertEqual(self.state()["order"], [256])
+        self.assertEqual(self.state()["visible"], {"256": 1, "1290": 0})
+
     def app_env(self, script_ms, extra_lines=()):
         script = push_script(Path(self.tmp.name) / "controller", script_ms, extra_lines)
         worker = Path(self.tmp.name) / "app-worker"

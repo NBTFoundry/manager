@@ -9,7 +9,8 @@ they exist. Each call is logged to NBT_FAKE_LM_LOG as "<ppid> <args>".
 NBT_FAKE_LM_HANG_S makes calls wait that long first (only those whose
 arguments start with NBT_FAKE_LM_HANG_ON, if set), as LayerManager answered
 nothing for 28 s after a boot on the car (dev79); `hang_s` and `hang_on` in the
-state do the same from when a test writes them. In the state, `layer_hang_s`
+state do the same from when a test writes them, and with `hang_after` only once, for the call right
+after one whose arguments start with that. In the state, `layer_hang_s`
 delays each `get layer`, `layer_fails` makes it answer nothing (status 1) and
 `unplaceable` lists surfaces a render order leaves out and `native` gives a
 surface's native surface (default 4242). `dump surface 256 to <file>` writes a
@@ -30,12 +31,31 @@ state_path = os.environ["NBT_FAKE_LM_STATE"]
 with open(state_path) as handle:
     state = json.load(handle)
 args = sys.argv[1:]
+
+
+def hangs():
+    if not " ".join(args).startswith(state.get("hang_on", os.environ.get("NBT_FAKE_LM_HANG_ON", ""))):
+        return False
+    if "hang_after" not in state:
+        return True
+    try:
+        with open(os.environ["NBT_FAKE_LM_LOG"]) as log:
+            before = log.read().splitlines()[-1].split(" ", 1)[1]
+    except (OSError, IndexError):
+        return False
+    if not before.startswith(state["hang_after"]) or os.path.exists(state_path + ".hung"):
+        return False
+    open(state_path + ".hung", "w").close()
+    return True
+
+
+hang = hangs()
 with open(os.environ["NBT_FAKE_LM_LOG"], "a") as log:
     log.write("%d %s\n" % (os.getppid(), " ".join(args)))
 if os.environ.get("NBT_FAKE_LM_ENV_LOG"):
     with open(os.environ["NBT_FAKE_LM_ENV_LOG"], "a") as env_log:
         env_log.write("LD_PRELOAD=%s\n" % ("present" if "LD_PRELOAD" in os.environ else "absent"))
-if " ".join(args).startswith(state.get("hang_on", os.environ.get("NBT_FAKE_LM_HANG_ON", ""))):
+if hang:
     time.sleep(float(state.get("hang_s", os.environ.get("NBT_FAKE_LM_HANG_S", "0"))))
 print("unknown symbol: kdMain referenced from libKD.so.1", file=sys.stderr)
 if args[:2] == ["get", "layer"]:
