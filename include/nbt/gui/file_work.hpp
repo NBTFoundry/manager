@@ -24,13 +24,17 @@ public:
 
 private:
     friend class FileWork;
+    friend void filePostApart(const std::shared_ptr<FileJob> &job);
     bool done_ = false; // the UI thread's
+    bool apart_ = false;
 };
 
 typedef std::shared_ptr<FileJob> FileJobRef;
 
 /* In the queue; without a thread or memory for it, done here at once. */
 void filePost(const FileJobRef &job);
+/* On a second thread, for what others act on meanwhile: never behind a slow icon or setting. */
+void filePostApart(const FileJobRef &job);
 /* Done: the job's members are the UI thread's. False for none. Never waits. */
 bool fileDone(const FileJobRef &job);
 /* As fileDone(), after waiting for it. All waits together take at most 200 ms of each

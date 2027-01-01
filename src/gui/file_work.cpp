@@ -46,10 +46,14 @@ uint64_t nowOr(uint64_t fallback) {
 /* Made once and never freed: its thread may be inside a read when the process ends. */
 class FileWork {
 public:
-    static FileWork &get() {
-        static std::aligned_storage<sizeof(FileWork), alignof(FileWork)>::type storage;
-        static FileWork *const work = new (&storage) FileWork();
-        return *work;
+    static FileWork &get(bool apart = false) {
+        static std::aligned_storage<sizeof(FileWork), alignof(FileWork)>::type storage[2];
+        static FileWork *const work = new (&storage[0]) FileWork(false);
+        static FileWork *const other = new (&storage[1]) FileWork(true);
+        return apart ? *other : *work;
+    }
+    static FileWork &of(const FileJobRef &job) {
+        return get(job && job->apart_);
     }
 
     void post(const FileJobRef &job) {
@@ -107,7 +111,7 @@ public:
     }
 
 private:
-    FileWork() {
+    explicit FileWork(bool apart) : apart_(apart) {
         pthread_mutex_init(&mutex_, NULL);
         pthread_cond_init(&posted_, NULL);
     }
@@ -155,7 +159,7 @@ private:
             pthread_mutex_unlock(&mutex_);
 #ifdef NBT_TESTING
             const char *slow = getenv("NBT_TEST_SLOW_FILES_MS");
-            if (slow) {
+            if (slow && !apart_) {
                 usleep(static_cast<useconds_t>(atoi(slow)) * 1000u);
             }
 #endif
@@ -190,6 +194,7 @@ private:
         (void)poll(&ready, 1, static_cast<int>(ms ? ms : 1));
     }
 
+    const bool apart_;
     pthread_mutex_t mutex_;
     pthread_cond_t posted_;
     std::vector<FileJobRef> queue_, finished_; // under mutex_
@@ -204,16 +209,24 @@ void filePost(const FileJobRef &job) {
     FileWork::get().post(job);
 }
 
+void filePostApart(const FileJobRef &job) {
+    if (job) {
+        job->apart_ = true;
+        FileWork::get(true).post(job);
+    }
+}
+
 bool fileDone(const FileJobRef &job) {
-    return FileWork::get().done(job);
+    return FileWork::of(job).done(job);
 }
 
 bool fileWait(const FileJobRef &job) {
-    return FileWork::get().wait(job);
+    return FileWork::of(job).wait(job);
 }
 
 bool fileFinish(unsigned ms) {
-    return FileWork::get().finish(ms);
+    const bool first = FileWork::get(true).finish(ms / 4);
+    return FileWork::get().finish(ms) && first;
 }
 
 #ifdef NBT_TESTING

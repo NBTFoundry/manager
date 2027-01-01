@@ -46,6 +46,10 @@ void ScreenWindow::failedKd(const char *why) const {
     // Manager #21, 0.60.6: one call that hung as an application had ended, with the menu shown
     // until then, and the unit had no menu any more until the next version.
     const unsigned now = nowS(), shown = kdShownAt_;
+    if (shown && kdClosing_) { // it drew: a close that hangs says nothing of the next opening
+        nbt_logf("car screen: the next start opens it again");
+        return;
+    }
     if (shown && now >= shown && now - shown >= kProvenS) {
         nbt_logf("car screen: it worked for %u s before; the next start opens it again",
                  now - shown);
@@ -62,8 +66,41 @@ void ScreenWindow::overdueKd(void *self, const char *call, unsigned ms) {
     const char *step = window->gles_ ? window->gles_->step() : "";
     snprintf(reason, sizeof(reason), "%s%s%s%s did not return within %u ms", call,
              *step ? " (" : "", step, *step ? ")" : "", ms);
+    // First what the launcher looks for, in memory: the record and the log are on the disk.
+    if (window->hung_) {
+        window->hung_(window->hungContext_, *step ? step : call);
+    }
     nbt_logf("car screen: %s; the GUI ends", reason);
     window->failedKd(reason);
+}
+
+app::KdWindowConfig kdConfig(int surface, app::KdDeadline *deadline) {
+    const app::KdWindowConfig config = {app::kd::wal_id(surface),
+                                        testPath("NBT_TEST_DISPLAY_LIBS"),
+                                        testPath("NBT_TEST_WAL_DEVICE"),
+                                        deadline,
+                                        0,
+                                        0,
+                                        0};
+    return config;
+}
+
+// The same window drawn by GLES 2, for a unit that refuses a locked surface.
+bool ScreenWindow::openGles(char *why, size_t size) {
+    gles_.reset(new (std::nothrow) GlesMenu());
+    if (!gles_) {
+        snprintf(why, size, "no memory for the GLES menu renderer");
+        return false;
+    }
+    if (!kd_->open(kdConfig(surface_, deadline_.get()), why, size, app::KdWindow::kGles2)) {
+        return false;
+    }
+    char unread[200]; // said by open(), which then misses them
+    (void)gles_->readShaders(unread, sizeof(unread));
+    deadline_->arm("loading the GLES menu shaders", 2000);
+    const bool opened = gles_->open(kd_->api(), why, size);
+    deadline_->disarm();
+    return opened;
 }
 
 core::Status ScreenWindow::openKd(int width, int height, int surface, int density) {
@@ -79,25 +116,10 @@ core::Status ScreenWindow::openKd(int width, int height, int surface, int densit
         return core::Status::error(ENOMEM, "no memory or thread for the car screen");
     }
     display::gateTrying();
-    const app::KdWindowConfig config = {app::kd::wal_id(surface),
-                                        testPath("NBT_TEST_DISPLAY_LIBS"),
-                                        testPath("NBT_TEST_WAL_DEVICE"),
-                                        deadline_.get(),
-                                        0,
-                                        0,
-                                        0};
-    bool opened = kd_->open(config, why, sizeof(why));
+    surface_ = surface;
+    bool opened = kd_->open(kdConfig(surface, deadline_.get()), why, sizeof(why));
     if (!opened && kd_->lock_unavailable()) {
-        gles_.reset(new (std::nothrow) GlesMenu());
-        if (!gles_) {
-            snprintf(why, sizeof(why), "no memory for the GLES menu renderer");
-        } else if (kd_->open(config, why, sizeof(why), app::KdWindow::kGles2)) {
-            char unread[200]; // said by open(), which then misses them
-            (void)gles_->readShaders(unread, sizeof(unread));
-            deadline_->arm("loading the GLES menu shaders", 2000);
-            opened = gles_->open(kd_->api(), why, sizeof(why));
-            deadline_->disarm();
-        }
+        opened = openGles(why, sizeof(why));
     }
     if (!opened) {
         nbt_logf("car screen: no window: %s", why);
@@ -132,7 +154,6 @@ core::Status ScreenWindow::openKd(int width, int height, int surface, int densit
     frame_.pixels = canvas_.get();
     target_.width = static_cast<size_t>(windowWidth);
     target_.height = static_cast<size_t>(windowHeight);
-    surface_ = surface;
     kdShown_ = false;
     display::walOpened(surface);
     char what[64];
@@ -176,6 +197,21 @@ void ScreenWindow::overlayRows(bool save) {
     }
 }
 
+bool ScreenWindow::presentKd(char *why, size_t size) {
+    if (!gles_) {
+        return kd_->present(frame_.pixels, app::kd::kXrgb8888, static_cast<int>(frame_.width),
+                            static_cast<int>(frame_.height), frame_.stride, why, size);
+    }
+    const unsigned after = afterApp_;
+    afterApp_ = after ? after - 1 : 0;
+    deadline_->arm(after ? "drawing the GLES menu frame after an application"
+                         : "drawing the GLES menu frame",
+                   after ? 1000 : 2000);
+    const bool drawn = gles_->draw(frame_, kd_->width(), kd_->height(), why, size, after == 2);
+    deadline_->disarm();
+    return drawn && kd_->swap_gles(why, size);
+}
+
 core::Status ScreenWindow::postKd(const Area *changed) {
     if (changed && changed->empty()) {
         return core::Status();
@@ -188,15 +224,14 @@ core::Status ScreenWindow::postKd(const Area *changed) {
     }
     // A locked surface's pixels are undefined: the whole frame each time.
     char why[160] = "";
-    bool presented;
-    if (gles_) {
-        deadline_->arm("drawing the GLES menu frame", 2000);
-        const bool drawn = gles_->draw(frame_, kd_->width(), kd_->height(), why, sizeof(why));
-        deadline_->disarm();
-        presented = drawn && kd_->swap_gles(why, sizeof(why));
-    } else {
-        presented = kd_->present(frame_.pixels, app::kd::kXrgb8888, static_cast<int>(frame_.width),
-                                 static_cast<int>(frame_.height), frame_.stride, why, sizeof(why));
+    bool presented = presentKd(why, sizeof(why));
+    if (!presented && !gles_ && !kdShown_) {
+        // Its first locked frame refused (0x300D on NBT_L15184A): GLES before giving up.
+        nbt_logf("car screen: the first frame refused (%s); drawn by GLES instead", why);
+        const int w = kd_->width(), h = kd_->height();
+        kd_->close();
+        presented = openGles(why, sizeof(why)) && kd_->width() == w && kd_->height() == h &&
+                    presentKd(why, sizeof(why));
     }
     if (over) {
         overlayRows(false);
@@ -215,6 +250,7 @@ core::Status ScreenWindow::postKd(const Area *changed) {
 }
 
 void ScreenWindow::closeKd() {
+    kdClosing_ = true;
     overlay_ = NULL;
     overlayContext_ = NULL;
     if (kd_) {
@@ -229,6 +265,7 @@ void ScreenWindow::closeKd() {
     gles_.reset(); // the EGL context owned its GL objects; after the deadline, which names its step
     kdShown_ = false;
     kdShownAt_ = 0;
+    kdClosing_ = false;
 }
 
 } // namespace gui

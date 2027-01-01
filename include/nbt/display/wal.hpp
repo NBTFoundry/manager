@@ -16,6 +16,7 @@
 #include "nbt/fs.h"
 
 #include <stddef.h>
+#include <stdint.h>
 
 namespace nbt {
 namespace display {
@@ -32,7 +33,8 @@ void walClosed(int surface);
  *   (none)                     used
  *   off                        never (launcher --display-disable; --display-enable removes it)
  *   trying <version>           the GUI is opening its window; left behind, that start ended
- *                              in the display's libraries: failed at the next start
+ *                              in the display's libraries or was ended from outside: the next one
+ *                              tries once more, the one after it stays headless
  *   failed <version> <reason>  that version stays headless; another version tries again
  *                              (launcher --display-retry removes it, off stays). */
 enum GateState { kGateOn = 0, kGateOff, kGateTrying, kGateFailed };
@@ -50,13 +52,20 @@ int clearGate(nbt_fs *fs);
  * with no record (tests of ScreenWindow alone). */
 void gateStart(const char *root, const char *version);
 /* Whether this start may open the car screen; false, with the reason, when it may not. A
- * leftover `trying` of this version becomes `failed` here. */
+ * second leftover `trying` of this version in a row becomes `failed` here. */
 bool gateAllows(char *why, size_t size);
 /* Around the first window's opening: `trying`, then the file removed once a frame was shown, or
  * `failed` with the reason (also from the display deadline's thread, before the process ends). */
 void gateTrying();
 void gateShown();
 void gateFailed(const char *reason);
+
+/* The launcher's, each 100 ms or so: the GUI alone makes way for a camera, and one that is silent
+ * (no heartbeat for `silentMs`) does not. A video shown since its last beat: our windows are hidden
+ * here (true). The GUI, if it comes back, reads the same notice and shows itself again. */
+bool guardCamera(uint64_t silentMs);
+/* Before a GUI is ended for its silence: its window must not outlive it on the screen. */
+void hideWindows();
 
 } // namespace display
 } // namespace nbt

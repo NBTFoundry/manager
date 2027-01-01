@@ -17,7 +17,10 @@ static const char kHoldLivenessPath[] = "/dev/shmem/nbt-manager-gui-live";
 static const unsigned kHoldPollMs = 250;
 static const unsigned kHoldStartMs = 10000;
 static const unsigned kHoldTries = 4;
-static const unsigned kHoldLivenessMs = 1500;
+// Longer than the launcher lets a silent GUI live (3 s), which then puts iDrive back: with 1.5 s, a
+// menu that stood still for 2 s lost the hold, stayed on the panel, and was told nothing any more
+// of a camera or a call (1 Jan 2027). A process that is gone counts at once.
+static const unsigned kHoldLivenessMs = 3500;
 
 enum HoldPhase { HoldIdle, HoldStarting, HoldOpen, HoldSteppedAside };
 
@@ -224,6 +227,7 @@ struct HeldBack {
 
 /* The relay's request, when its line parses and is at most NBT_HOLD_FRESH_MS
  * old by nowMs (the hosts and the plugin share the monotonic clock). */
+const char *appHoldRelayPath(); // kAppHoldRelayPath, or a test's
 bool appHoldRelayRead(const char *path, uint64_t nowMs, AppRequest &out);
 int appHoldRelayWrite(const char *path, uint64_t nowMs, uint64_t sequence, const char *app,
                       nbt_hold_word word);

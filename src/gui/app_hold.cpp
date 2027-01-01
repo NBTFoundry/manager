@@ -3,6 +3,7 @@
 #include "nbt/gui/hmi_hold.hpp"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 namespace nbt {
@@ -140,6 +141,15 @@ HeldBack::Step HeldBack::poll(uint64_t now, bool released, int back, uint64_t up
     }
     leaveMs = 0;
     return Open;
+}
+
+const char *appHoldRelayPath() {
+#ifdef NBT_TESTING
+    if (getenv("NBT_TEST_HOLD_RELAY")) {
+        return getenv("NBT_TEST_HOLD_RELAY");
+    }
+#endif
+    return kAppHoldRelayPath;
 }
 
 bool appHoldRelayRead(const char *path, uint64_t now, AppRequest &out) {

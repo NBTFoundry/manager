@@ -19,6 +19,9 @@ namespace wal {
 /* The firmware's windows that matter: iDrive's, and the early camera's and the videos'
  * (the reverse and other cameras, TV, DVD), which nothing of ours may ever cover. */
 const unsigned kHmi = 0x100, kEarlyVideo = 0x400, kVideo = 0x41c, kVideoRear = 0x41d;
+/* libwal's ASSIST (on L15184A and M15392A, hidden at z 0 in every table seen): over iDrive when
+ * shown, and no place depends on it while hidden. */
+const unsigned kAssist = 0x200;
 
 struct Window {
     unsigned id;
@@ -56,7 +59,8 @@ bool readTable(Table &table, char *why, size_t size);
 void logTable(const Table &table);
 
 /* Where a window of ours may go: z just in front of iDrive's, behind every video window
- * (`behind`: their largest z); EBUSY while one is visible or no such z is free. */
+ * (`behind`: their largest z); EBUSY while one is visible or no such z is free. EAGAIN from
+ * show(): the table was not read or changed meanwhile, which says nothing; ask again. */
 core::Status position(const Table &table, long &z, long &behind);
 
 /* `WalControl` with up to three arguments; its exit status, or -1. */

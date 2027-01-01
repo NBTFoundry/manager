@@ -35,12 +35,12 @@ struct OverdueJob : FileJob {
 
 } // namespace
 
-/* The two records this loop looks for three times a second are there from the start. QNX asks the
- * disk's driver too for a /dev/shmem file that is missing, and with a slow disk that held the menu
- * up (NBT EVO in the simulator, 1 Jan 2027). Empty: nothing asked for. */
+/* The records this loop looks for three times a second and more are there from the start. QNX asks
+ * the disk's driver too for a /dev/shmem file that is missing, and with a slow disk that held the
+ * menu up (NBT EVO in the simulator, 1 Jan 2027). Empty: nothing asked for. */
 void GuiSession::makeRecords() {
-    const char *const paths[] = {shortcutRecordPath(), selfTestStartPath()};
-    for (size_t i = 0; i < 2; ++i) {
+    const char *const paths[] = {shortcutRecordPath(), selfTestStartPath(), appHoldRelayPath()};
+    for (size_t i = 0; i < 3; ++i) {
         const int fd = privateRecordOpen(paths[i], true);
         if (fd >= 0) {
             close(fd);
@@ -58,7 +58,7 @@ void GuiSession::tellOverdue() {
         overdueJob_.reset(job);
         job->fd = lockFd_;
         job->overdue = overdue;
-        filePost(overdueJob_);
+        filePostApart(overdueJob_);
         (void)fileWait(overdueJob_);
     }
     if (fileDone(overdueJob_)) {
@@ -74,6 +74,7 @@ void GuiSession::tellOverdue() {
 int GuiSession::sendReadyHeartbeat() {
     tellOverdue();
     const bool canBeat = closing_ ? readySent_ : channel_.alive(nowMs_);
+    workerSilent_ = !canBeat && readySent_;
     if (config_.readyFd < 0 || nowMs_ < heartbeatMs_ || !canBeat) {
         return 0;
     }
@@ -167,6 +168,8 @@ void GuiSession::closeSession() {
     const char *step = stopped ? stopped : failedAt_;
     if (stopped) {
         nbt_logf("told to stop in %s", stopped);
+        // No beat any more by design: the worker's silence, whatever this loop did then.
+        step = workerSilent_ ? "worker.silent" : stopped;
     }
     char done[40];
     if (step && snprintf(done, sizeof(done), "closing.done (%s)", step) > 0) {

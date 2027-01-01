@@ -30,12 +30,8 @@ void GuiSession::serviceHeldApp(bool &shouldExit) {
         !panel_.onPanel(display::kManagerSurface)) {
         return;
     }
-    const char *relay = kAppHoldRelayPath;
-#ifdef NBT_TESTING
-    relay = getenv("NBT_TEST_HOLD_RELAY") ? getenv("NBT_TEST_HOLD_RELAY") : relay;
-#endif
     AppRequest request;
-    if (!appHoldRelayRead(relay, nowMs_, request) || request.word != NBT_HOLD_HOLD ||
+    if (!appHoldRelayRead(appHoldRelayPath(), nowMs_, request) || request.word != NBT_HOLD_HOLD ||
         strcmp(request.app, ui_.holdTarget)) {
         return;
     }

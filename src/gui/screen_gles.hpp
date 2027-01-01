@@ -26,7 +26,9 @@ public:
     const char *step() const {
         return step_;
     }
-    bool draw(const Frame &frame, int width, int height, char *why, size_t size);
+    /* `finish`: waits until the graphics chip has done it, as after the first frame. */
+    bool draw(const Frame &frame, int width, int height, char *why, size_t size,
+              bool finish = false);
 
 private:
     struct Gl {

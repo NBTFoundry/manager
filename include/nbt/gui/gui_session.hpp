@@ -82,6 +82,7 @@ public:
     /* Gives the liveness line to the launcher, which keeps iDrive held until
      * the new release's GUI runs (src/launcher/update_handover.cpp). */
     void handLivenessToLauncher();
+    static void displayHung(void *session, const char *call);
 
 private:
     GuiSession(const GuiSession &);
@@ -178,8 +179,9 @@ private:
     bool updating_;
     bool heldForNext_; // shown, and its worker lost
     bool readySent_;
-    bool overdue_;          // the worker is, and the launcher can see it
-    FileJobRef overdueJob_; // telling it
+    bool workerSilent_ = false; // the beats stopped for it
+    bool overdue_;              // the worker is, and the launcher can see it
+    FileJobRef overdueJob_;     // telling it
     void tellOverdue();
     static void makeRecords();
     bool closing_;

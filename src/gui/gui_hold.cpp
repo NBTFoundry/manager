@@ -5,6 +5,7 @@
 #include "nbt/core/system.hpp"
 #include "nbt/display/layer_manager.hpp"
 #include "nbt/gui/gui_session.hpp"
+#include "nbt/gui/gui_stage.hpp"
 #include "nbt/gui/phone_wake.hpp"
 #include "nbt/gui/restart_ui.hpp"
 #include "nbt/gui/ui_renderer.hpp"
@@ -184,6 +185,11 @@ int GuiSession::showManager() {
         UiRenderer::prepare(view_, nowMs_);
         shown_ = view_;
     }
+#if NBT_WAL_DISPLAY
+    if (panel_.surface() == display::kAppSurface) {
+        screen_.afterApp();
+    }
+#endif
     if (drawUi(shown_) || !screen_.setVisible(true).ok()) {
         return -1;
     }
@@ -237,6 +243,23 @@ void GuiSession::handLivenessToLauncher() {
     if (!now.get() || !plugin_.handTo(getppid(), now.value())) {
         nbt_logf("liveness not handed to the launcher (errno %d)", errno);
     }
+}
+
+/* On the display deadline's thread, the loop's being stuck in `call`. With the menu on the screen
+ * iDrive stays held and the next GUI shows itself, as after a lost worker: the driver of manager
+ * #21 was left in iDrive, with a new menu nobody saw. */
+void GuiSession::displayHung(void *session, const char *call) {
+    GuiSession &self = *static_cast<GuiSession *>(session);
+    if (self.config_.readyFd >= 0 && !self.hidden_ && !self.closing_ &&
+        self.panel_.active(display::kManagerSurface)) {
+        self.handLivenessToLauncher();
+    }
+    char stage[33]; // as guiStageWrite() takes them: no spaces
+    snprintf(stage, sizeof(stage), "display.%s", call);
+    for (char *c = stage; *c; ++c) {
+        *c = *c == ' ' ? '-' : *c;
+    }
+    guiStageWrite(self.config_.root, getpid(), stage);
 }
 
 } // namespace gui

@@ -97,6 +97,10 @@ bool surfaceBound(int surface) {
 core::Status position(const Table &table, long &z, long &behind) {
     const unsigned videos[] = {kEarlyVideo, kVideo, kVideoRear};
     const Window *hmi = table.find(kHmi);
+    const Window *assist = table.find(kAssist);
+    if (assist && assist->visible) {
+        return core::Status::error(EBUSY, "the parking view is on the screen");
+    }
     behind = -1; // the largest z of a video window: ours must be larger (further back)
     for (unsigned i = 0; i < 3; ++i) {
         const Window *video = table.find(videos[i]);
@@ -239,7 +243,7 @@ core::Status show(int surface, int *replaced, int overlay) {
     char why[160] = "";
     if (!id || !readTable(table, why, sizeof(why))) {
         nbt_logf("WAL: not shown: %s", id ? why : "no WAL id");
-        return core::Status::error(EBUSY, "the screen's windows could not be read");
+        return core::Status::error(id ? EAGAIN : EBUSY, "the screen's windows could not be read");
     }
     if (surface == kPanelPicture && !panelAvailable(table)) {
         return core::Status::error(EBUSY, "the panel is unavailable");
@@ -249,7 +253,7 @@ core::Status show(int surface, int *replaced, int overlay) {
     const core::Status place = position(table, z, behind);
     const int during = eventsChanged(0);
     if (during > 1) {
-        return core::Status::error(EBUSY, "the display changed during the window check");
+        return core::Status::error(EAGAIN, "the display changed during the window check");
     }
     if (!place.ok()) {
         return place;
@@ -312,6 +316,7 @@ bool restore() {
 }
 
 } // namespace wal
+
 } // namespace display
 } // namespace nbt
 

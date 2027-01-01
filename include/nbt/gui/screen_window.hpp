@@ -85,6 +85,19 @@ public:
      * area is not in the frame or finds no memory. */
     typedef bool (*Overlay)(void *context, Frame &frame);
     bool setOverlay(Overlay draw, void *context, const Area &area);
+    /* A call of the display's that never returned, by its name: on the deadline's thread, this one
+     * being stuck in it, as the last thing before the process ends. */
+    typedef void (*Hung)(void *context, const char *call);
+    void onHang(Hung hung, void *context) {
+        hung_ = hung;
+        hungContext_ = context;
+    }
+    /* The next frames follow an application that drew on the screen itself: on NBT_L15184A the
+     * second of them never returned (manager #21). The first is waited for and both get a
+     * second, not two: a new GUI takes over sooner. */
+    void afterApp() {
+        afterApp_ = 2;
+    }
 #endif
 
 private:
@@ -97,6 +110,8 @@ private:
      * again when this one has shown the menu for a while. On either thread. */
     void failedKd(const char *why) const;
     static void overdueKd(void *self, const char *call, unsigned ms);
+    bool openGles(char *why, size_t size);
+    bool presentKd(char *why, size_t size);
 #endif
     core::Status openBuffers(int count);
     void copy(const Area &area, unsigned char *pixels);
@@ -120,6 +135,10 @@ private:
     std::unique_ptr<GlesMenu> gles_;
     bool kdShown_;                    // a frame shown: manager/display's `trying` removed
     volatile unsigned kdShownAt_ = 0; // when first, in s; 0: not yet
+    volatile bool kdClosing_ = false;
+    unsigned afterApp_ = 0;
+    Hung hung_ = NULL;
+    void *hungContext_ = NULL;
     Overlay overlay_ = NULL;
     void *overlayContext_ = NULL;
     Area overlayArea_ = Area();

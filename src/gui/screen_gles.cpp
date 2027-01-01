@@ -8,6 +8,7 @@
 #include <dlfcn.h>
 #include <new>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 namespace nbt {
@@ -105,6 +106,13 @@ bool GlesMenu::readShader(const char *path, Binary &out, char *why, size_t size)
         snprintf(why, size, "no memory for a GLES shader");
         return false;
     }
+#ifdef NBT_TESTING
+    char test[256]; // the firmware's two files, in a folder of the test's
+    if (getenv("NBT_TEST_SHADERS")) {
+        snprintf(test, sizeof(test), "%s/%s", getenv("NBT_TEST_SHADERS"), strrchr(path, '/') + 1);
+        path = test;
+    }
+#endif
     FILE *file = fopen(path, "rb");
     if (!file) {
         snprintf(why, size, "GLES shader unavailable: %s", path);
@@ -249,7 +257,8 @@ bool GlesMenu::open(const app::kd::Api &api, char *why, size_t size) {
     return configure(program, why, size);
 }
 
-bool GlesMenu::draw(const Frame &frame, int width, int height, char *why, size_t size) {
+bool GlesMenu::draw(const Frame &frame, int width, int height, char *why, size_t size,
+                    bool finish) {
     if (!frame.pixels || frame.width == 0 || frame.height == 0 ||
         frame.width > static_cast<size_t>(width) || frame.height > static_cast<size_t>(height) ||
         frame.stride < frame.width * 4) {
@@ -296,7 +305,7 @@ bool GlesMenu::draw(const Frame &frame, int width, int height, char *why, size_t
     gl_.VertexAttribPointer(texcoord_, 2, kFloat, 0, 0, kTexcoord);
     step_ = "glDrawArrays";
     gl_.DrawArrays(kTriangleStrip, 0, 4);
-    if (!drawn_) {
+    if (!drawn_ || finish) {
         step_ = "glFinish";
         api_->glFinish(); // finish the first frame before the hidden window can be shown
     }

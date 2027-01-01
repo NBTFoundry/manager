@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/launcher/gui_watch.hpp"
 
+#include "nbt/display/wal.hpp"
 #include "nbt/log.h"
 #include "nbt/manager_supervisor.h"
 #include "nbt/process.h"
@@ -17,6 +18,14 @@ namespace {
 // What a GUI that lost its worker needs to see it (a ping each second) and close; the time
 // a closing GUI gets to end (NBT_PROCESS_EXIT_GRACE_MS).
 const uint64_t kWorkerGoneMs = 3000;
+const uint64_t kConfirmAgainMs = 15000;
+
+// A GUI stuck in the display's driver may not end at once, nor its window with it.
+void hideWindow() {
+#if NBT_WAL_DISPLAY
+    display::hideWindows();
+#endif
+}
 
 core::Status failure(const char *message) {
     return core::Status::error(errno ? errno : EIO, message);
@@ -28,7 +37,7 @@ core::Status watchGui(process::ChildProcess &gui, ManagerWorker &worker, SlotSto
                       nbt_manager_state &state, bool &trial, UpdateHandover &handover, Ended &ended,
                       char *reason, size_t size, int &fault) {
     bool readyLogged = false, workerGone = false;
-    uint64_t workerGoneMs = 0;
+    uint64_t workerGoneMs = 0, confirmMs = 0;
     ended = Ended::Failed;
     fault = 0;
     const struct timespec pauseTime = {0, 100000000};
@@ -56,6 +65,7 @@ core::Status watchGui(process::ChildProcess &gui, ManagerWorker &worker, SlotSto
                          gui.ready() ? "manager GUI heartbeat or lease lost"
                                      : "manager GUI not ready within 5 s");
             }
+            hideWindow();
             return gui.stop();
         }
         if (!running.value()) {
@@ -96,8 +106,14 @@ core::Status watchGui(process::ChildProcess &gui, ManagerWorker &worker, SlotSto
         if (workerGone && !gui.legacy().closed &&
             (now < workerGoneMs || now - workerGoneMs >= kWorkerGoneMs)) {
             snprintf(reason, size, "manager worker %s", worker.exitReason());
+            hideWindow();
             return gui.stop();
         }
+#if NBT_WAL_DISPLAY
+        if (gui.ready() && !gui.legacy().closed && now >= gui.legacy().last_heartbeat_ms) {
+            (void)display::guardCamera(now - gui.legacy().last_heartbeat_ms);
+        }
+#endif
         if (!readyLogged && gui.ready()) {
             readyLogged = true;
             // The GUI holds byte 0 of gui.lock by now; byte 1 lets the launcher
@@ -113,16 +129,21 @@ core::Status watchGui(process::ChildProcess &gui, ManagerWorker &worker, SlotSto
         }
         // A worker that hangs lets the GUI beat until it gives up on it, after the check: an
         // update confirmed by then had no release left to go back to.
-        if (trial && gui.healthy(now, NBT_MANAGER_CHECK_MS) && !handover.workerOverdue()) {
+        if (trial && now >= confirmMs && gui.healthy(now, NBT_MANAGER_CHECK_MS) &&
+            !handover.workerOverdue()) {
             core::Status status = store.confirm(gui.legacy(), now);
             if (!status.ok()) {
-                return status;
+                // A full disk, most likely: the menu runs, so it stays, on trial.
+                nbt_logf("%s (errno %d); tried again in %u s", status.message(), status.code(),
+                         static_cast<unsigned>(kConfirmAgainMs / 1000));
+                confirmMs = now + kConfirmAgainMs;
+            } else {
+                trial = false;
+                if (!store.load(state).ok()) {
+                    return failure("manager state reload failed");
+                }
+                (void)handover.arm(); // confirmed: as a GUI started off trial
             }
-            trial = false;
-            if (!store.load(state).ok()) {
-                return failure("manager state reload failed");
-            }
-            (void)handover.arm(); // confirmed: as a GUI started off trial
         }
         if (!trial && state.restarts && gui.ready() && now >= gui.legacy().ready_ms &&
             now - gui.legacy().ready_ms >= 60000) {

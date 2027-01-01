@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/launcher/slot_select.hpp"
 #include "nbt/manager_stage.h"
+#include "nbt/platform/unit.hpp"
 #include <openssl/sha.h>
 #include <stdio.h>
 #include <string.h>
@@ -13,7 +14,8 @@ int main(int argc, char **argv) {
     unsigned char digest[32], bytes[8192];
     SHA256_CTX sha;
     ssize_t count;
-    if (argc != 3 || nbt_fs_init(&fs, argv[1], error, sizeof(error))) {
+    if (!nbt::platform::selectUnitFromEnvironment() || argc != 3 ||
+        nbt_fs_init(&fs, argv[1], error, sizeof(error))) {
         return 2;
     }
     if (!strcmp(argv[2], "requested")) { /* the launcher's step at an opening */

@@ -438,6 +438,9 @@ static void test_liveness(void) {
     CHECK(nbt::gui::holdLivenessRead(path, now));
     CHECK(nbt::gui::holdLivenessRead(path, now + nbt::gui::kHoldLivenessMs));
     CHECK(!nbt::gui::holdLivenessRead(path, now + nbt::gui::kHoldLivenessMs + 1));
+    /* A menu that stands still for as long as the launcher lets it (3 s, looked at each 100 ms)
+     * keeps the hold: let go before, it stayed on the panel and heard of no camera or call. */
+    CHECK(nbt::gui::holdLivenessRead(path, now + 3200));
     CHECK(!nbt::gui::holdLivenessRead(path, now - 1));
     CHECK(nbt::gui::holdLivenessWrite(path, getpid(), now + 5000) == 0);
     CHECK(!nbt::gui::holdLivenessRead(path, now));

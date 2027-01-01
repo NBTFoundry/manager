@@ -25,7 +25,7 @@ struct Notices {
 };
 
 bool video(unsigned long id) {
-    return id == kEarlyVideo || id == kVideo || id == kVideoRear;
+    return id == kEarlyVideo || id == kVideo || id == kVideoRear || id == kAssist;
 }
 
 // The level of one notice: a video window being shown may put it behind ours; any other

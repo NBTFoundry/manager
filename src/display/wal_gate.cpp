@@ -19,6 +19,9 @@ namespace {
 
 const char *gateRoot = NULL;
 const char *gateVersion = NULL;
+// The start before ended while opening its window: this one is the second.
+const char kOpening[] = "opening", kAgain[] = "opening again";
+bool second = false;
 
 /* The word at `text` up to a space or the end, into `out`; what follows it. */
 const char *word(const char *text, char *out, size_t size) {
@@ -114,7 +117,10 @@ bool gateAllows(char *why, size_t size) {
     }
     Gate gate = readGate(&fs);
     const bool mine = gateVersion && !strcmp(gate.version, gateVersion);
-    if (gate.state == kGateTrying && mine) {
+    // Ended from outside once says little: a slow start (installer #4, "not ready within 5 s"), the
+    // power gone. Twice in a row, it is the display's libraries.
+    second = gate.state == kGateTrying && mine;
+    if (second && !strcmp(gate.reason, kAgain)) {
         snprintf(gate.reason, sizeof(gate.reason), "the last start ended while opening it");
         (void)writeGate(&fs, kGateFailed, gateVersion, gate.reason);
         gate.state = kGateFailed;
@@ -132,7 +138,7 @@ bool gateAllows(char *why, size_t size) {
 
 void gateTrying() {
     nbt_fs fs;
-    if (openFs(fs) && writeGate(&fs, kGateTrying, gateVersion, "opening") != 0) {
+    if (openFs(fs) && writeGate(&fs, kGateTrying, gateVersion, second ? kAgain : kOpening) != 0) {
         nbt_logf("display: manager/display not written (errno %d)", errno);
     }
 }

@@ -139,6 +139,9 @@ int GuiSession::start(bool &workerStarted, int lockFd) {
 #if NBT_WAL_DISPLAY
     display::gateStart(config_.root, config_.version); // the original NBT's car screen
 #endif
+#if NBT_WAL_DISPLAY
+    screen_.onHang(displayHung, this);
+#endif
     core::Status status = screen_.open(640, 240, display::kManagerSurface, false, 0, 0, 2, 2);
     if (!status.ok()) {
         nbt_logf("screen window: %s (errno %d)", status.message(), status.code());

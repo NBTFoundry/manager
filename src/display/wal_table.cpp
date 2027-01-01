@@ -54,7 +54,7 @@ bool number(const char *value, long &out) {
     char *end = NULL;
     errno = 0;
     out = strtol(value, &end, 0);
-    return end != value && !errno && out >= 0 && out <= 0x7fffffffL &&
+    return end != value && !errno && out >= -0x7fffffffL && out <= 0x7fffffffL &&
            end[strspn(end, " \t\r")] == 0;
 }
 
@@ -90,7 +90,7 @@ void parseLine(Reader &r) {
     if ((value = after(r.line, "[wal] Window id:")) != NULL) {
         long id;
         if (t.count >= static_cast<int>(sizeof(t.windows) / sizeof(t.windows[0])) ||
-            !number(value, id)) {
+            !number(value, id) || id < 0) {
             r.invalid = true;
             return;
         }

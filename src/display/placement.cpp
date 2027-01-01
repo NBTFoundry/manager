@@ -90,6 +90,10 @@ Placement::State Placement::service(uint64_t nowMs) {
     }
     int replaced = 0;
     const core::Status status = show(surface_, &replaced, overlay_);
+    if (status.code() == EAGAIN && nowMs < giveUpMs_) {
+        nextMs_ = nowMs + kRetryMs; // it says nothing either way: asked again
+        return state_;
+    }
     if (!status.ok()) {
         state_ = Failed;
         nbt_logf("surface %d: %s", surface_, status.message());
