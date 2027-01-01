@@ -173,7 +173,7 @@ jobs:
     container:
       # ci/qnx/README.md; the same image as release.yml. No image (qnx: false):
       # the job runs on the runner itself.
-      image: ${{ inputs.qnx && 'ghcr.io/nbtfoundry/qnx65-build@sha256:36f6707c54e63b1a6c32dc46a07bf03335059c4d694aa7dcd727723dd9bda499' || '' }}
+      image: ${{ inputs.qnx && 'ghcr.io/nbtfoundry/qnx65-build@sha256:d1a8a6df09fc90d4ab06ef717d64e77201392044a80a012cd88a3a18a055b251' || '' }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}

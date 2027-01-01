@@ -51,12 +51,17 @@ sdk/host/linux/x86/usr/lib/gcc/i486-pc-nto-qnx6.5.0/4.8.3/cc1plus
 sdk/host/linux/x86/usr/lib/gcc/i486-pc-nto-qnx6.5.0/4.8.3/crtbegin.o
 sdk/host/linux/x86/usr/lib/gcc/i486-pc-nto-qnx6.5.0/4.8.3/crtend.o
 sdk/host/linux/x86/usr/lib/gcc/i486-pc-nto-qnx6.5.0/4.8.3/include/adxintrin.h
+sdk/host/linux/x86/usr/lib/gcc/i486-pc-nto-qnx6.5.0/4.8.3/include/cpuid.h
+sdk/host/linux/x86/usr/lib/gcc/i486-pc-nto-qnx6.5.0/4.8.3/include/emmintrin.h
 sdk/host/linux/x86/usr/lib/gcc/i486-pc-nto-qnx6.5.0/4.8.3/include/ia32intrin.h
 sdk/host/linux/x86/usr/lib/gcc/i486-pc-nto-qnx6.5.0/4.8.3/include/immintrin.h
+sdk/host/linux/x86/usr/lib/gcc/i486-pc-nto-qnx6.5.0/4.8.3/include/mm_malloc.h
+sdk/host/linux/x86/usr/lib/gcc/i486-pc-nto-qnx6.5.0/4.8.3/include/mmintrin.h
 sdk/host/linux/x86/usr/lib/gcc/i486-pc-nto-qnx6.5.0/4.8.3/include/stdarg.h
 sdk/host/linux/x86/usr/lib/gcc/i486-pc-nto-qnx6.5.0/4.8.3/include/stdbool.h
 sdk/host/linux/x86/usr/lib/gcc/i486-pc-nto-qnx6.5.0/4.8.3/include/stddef.h
 sdk/host/linux/x86/usr/lib/gcc/i486-pc-nto-qnx6.5.0/4.8.3/include/x86intrin.h
+sdk/host/linux/x86/usr/lib/gcc/i486-pc-nto-qnx6.5.0/4.8.3/include/xmmintrin.h
 sdk/host/linux/x86/usr/lib/gcc/i486-pc-nto-qnx6.5.0/4.8.3/libgcc.a
 sdk/host/linux/x86/usr/lib/gcc/i486-pc-nto-qnx6.5.0/4.8.3/pic/crtbegin.o
 sdk/host/linux/x86/usr/lib/gcc/i486-pc-nto-qnx6.5.0/4.8.3/pic/crtend.o

@@ -153,6 +153,11 @@ own test in `tests/test_release_gates.py`:
    `release/simulator-retries.txt` names it for these sources with the reason the failure is
    not the manager's.
 
+Before the tag, a dry run of the whole release on `main`
+(`gh workflow run release.yml --ref main -f version=X.Y.Z`): only it builds the QNX units in the
+private image, and a toolchain file the image lacks (`ci/qnx/README.md`) costs a version once
+the tag is pushed (v0.60.10).
+
 Not a release gate, on every push to `main` (`tools/check_fix_tests.py`): a commit that changes
 `src/` or `plugin/` changes `tests/` too, or ends its message with `No-test: <reason>`. Before
 pushing: `python3 tools/check_fix_tests.py origin/main HEAD`. The commit's new and changed tests also
