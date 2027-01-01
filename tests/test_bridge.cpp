@@ -29,6 +29,7 @@
 #include "nbt/spp_wire.h"
 #include "nbt/tap_policy.h"
 #include "nbt/tap_wire.h"
+#include "nbt/util.h"
 #include "nbt/wifi_wire.h"
 #include "nbt/worker/access_point.hpp"
 #include "nbt/worker/wifi_direct.hpp"
@@ -1979,8 +1980,110 @@ static void wireless_log_helpers(void) {
     assert(nbt_firewall_app_find("", "uap0", 5277, &index, &count, &running) == -1);
 }
 
+// Android Auto's guidance on each kind of cluster: what begins a picture, what ends it.
+static void cluster_writes() {
+    using namespace nbt::process;
+    const uint8_t on[] = {0, 1, 1}, off[] = {0, 1, 0}, strip[] = {0, 21, 1}, wide[] = {0, 0x26, 0};
+    const uint8_t text[] = {0, 2, 0, 0, 'A'}, none[] = {0, 2, 0, 0, 0};
+    assert(clusterMostWrite(0x82, 0, 0x204, on, 3) == ClusterDraws);
+    assert(clusterMostWrite(0x82, 0, 0x204, off, 3) == ClusterEnds);
+    assert(clusterMostWrite(0x82, 2, 0x204, wide, 3) == ClusterEnds);
+    // iDrive's own strips, given back after a guidance, begin no new one.
+    assert(clusterMostWrite(0x82, 0, 0x204, strip, 3) == ClusterOther);
+    assert(clusterMostWrite(0x82, 0, 0x210, text, 5) == ClusterDraws);
+    assert(clusterMostWrite(0x82, 0, 0x210, none, 5) == ClusterOther);
+    assert(clusterMostWrite(0x82, 0, 0x220, on, 2) == ClusterOther);
+    assert(clusterMostWrite(0x82, 0, 0xc04, on, 2) == ClusterOther); // asks the size
+    assert(clusterMostWrite(0x82, 2, 0xc05, on, 3) == ClusterDraws);
+    assert(clusterMostWrite(0x82, 1, 0xc05, on, 3) == ClusterOther);
+    assert(clusterMostWrite(0x05, 0, 0x204, on, 3) == ClusterOther);
+    assert(clusterMostWrite(0x82, 0, 0x204, on, 1) == ClusterOther);
+    uint8_t state[59] = {0, 0, 0, 200, 33};
+    const struct {
+        uint8_t state;
+        ClusterWrite write;
+    } states[] = {{1, ClusterDraws},
+                  {2, ClusterDraws},
+                  {7, ClusterOther},
+                  {5, ClusterOther},
+                  {0, ClusterEnds}};
+    for (unsigned i = 0; i < 5; i++) {
+        state[30] = states[i].state;
+        assert(clusterIpWrite(0xb006, 9, state, sizeof(state)) == states[i].write);
+    }
+    state[4] = 17; // the destination, before and after a guidance
+    assert(clusterIpWrite(0xb006, 9, state, sizeof(state)) == ClusterOther);
+    assert(clusterIpWrite(0xb006, 9, state, 30) == ClusterOther);
+    assert(clusterIpWrite(0xb006, 3, state, 4) == ClusterDraws);
+    assert(clusterIpWrite(0xb006, 12, state, 4) == ClusterOther);
+    assert(clusterIpWrite(0xb00e, 3, state, 4) == ClusterOther);
+}
+
+// RPM and gear against an application that draws on the cluster itself.
+static void cluster_turn(const char *dir) {
+    using namespace nbt::process;
+    ClusterTurn turn;
+    char drawing[256], ask[256], hold[256];
+    uint64_t now = 0;
+    assert(!nbt_monotonic_ms(&now));
+    assert(ClusterTurn::drawingPath(dir, drawing, sizeof(drawing)));
+    snprintf(ask, sizeof(ask), "%s/nbt-bridge1-aa.hudask", dir);
+    snprintf(hold, sizeof(hold), "%s/nbt-bridge1-aa.hud", dir);
+    nbt_hud_packet best = nbt_hud_packet();
+    Hud::Queue queue = {};
+    const auto pick = [&](uint64_t at) {
+        Hud::selectFrame(dir, at, best, 31, queue);
+        return best.frame.kind;
+    };
+    assert(turn.open(dir, "aa", "hud"));
+    // The output's own messages and their echoes are no navigation of iDrive's; iDrive's are.
+    assert(turn.shows(0x82, 0x2060, 0x0101));
+    assert(ClusterTurn::writeDrawing(drawing, now, 0x2060));
+    assert(!turn.shows(0x82, 0x2060, 0x0101) && !turn.shows(0x82, 0x0101, 0x2060));
+    assert(!turn.shows(0x82, 0x0101, 0x2021) && turn.shows(0x82, 0x2021, 0x0101));
+    assert(turn.shows(0x52, 0x0101, 0x2060));
+    // Its first drawing waits for ours to go; what is no drawing does not.
+    assert(turn.take(ClusterOther, now) && access(ask, F_OK));
+    assert(!turn.take(ClusterDraws, now) && !access(ask, F_OK) && access(hold, F_OK));
+    assert(pick(now) == NBT_HUD_CLEAR);
+    assert(!turn.take(ClusterDraws, now + 100));
+    unlink(drawing);
+    assert(turn.take(ClusterDraws, now + 120) && access(ask, F_OK));
+    assert(pick(now + 120) == NBT_HUD_YIELD);
+    // A picture that stands, and what goes on after one begins again, keep it.
+    turn.poll(now + 100000);
+    assert(pick(now + 100000) == NBT_HUD_YIELD);
+    assert(turn.take(ClusterEnds, now + 100000) && turn.take(ClusterDraws, now + 100500));
+    turn.poll(now + 102000);
+    assert(!access(hold, F_OK));
+    // Its end, and the rest of the clearing.
+    assert(turn.take(ClusterEnds, now + 103000) && turn.take(ClusterOther, now + 103100));
+    turn.poll(now + 103900);
+    assert(!access(hold, F_OK));
+    turn.poll(now + 104000);
+    assert(access(hold, F_OK));
+    // An output that does not answer holds nobody up for more than a second.
+    assert(ClusterTurn::writeDrawing(drawing, now + 200000, 0));
+    assert(!turn.take(ClusterDraws, now + 200000));
+    assert(ClusterTurn::writeDrawing(drawing, now + 201000, 0));
+    assert(turn.take(ClusterDraws, now + 201000));
+    // Left without an end: not for good.
+    turn.poll(now + 501000);
+    assert(!access(hold, F_OK));
+    turn.poll(now + 501001);
+    assert(access(hold, F_OK));
+    unlink(drawing);
+    // Stopped while it waits: nothing stays behind.
+    assert(ClusterTurn::writeDrawing(drawing, now, 0));
+    assert(!turn.take(ClusterDraws, now));
+    turn.stop();
+    assert(access(ask, F_OK) && access(hold, F_OK));
+    assert(turn.take(ClusterDraws, now));
+    unlink(drawing);
+}
+
 static void hud_channel() {
-    using nbt::process::Hud;
+    using namespace nbt::process;
     char dir[] = "/tmp/hud-test-XXXXXX";
     assert(mkdtemp(dir));
     nbt_bridge_requirement need;
@@ -2049,9 +2152,16 @@ static void hud_channel() {
     nav.poll(1200, true);
     assert(pick(1200) == NBT_HUD_TURN);
     legacy.prepare(dir, "legacy", need, "someip", &env);
+    ClusterTurn &writer = *legacy.turn();
     legacy.poll(1400, true);
+    assert(pick(1400) == NBT_HUD_TURN); // it has not drawn: the others stay
+    assert(writer.take(ClusterOther, 1400) && writer.take(ClusterEnds, 1400));
+    assert(pick(1400) == NBT_HUD_TURN);
+    assert(writer.take(ClusterDraws, 1400)); // nothing of ours is on the car: at once
     assert(pick(1400) == NBT_HUD_YIELD);
     legacy.stop();
+    assert(pick(1400) == NBT_HUD_TURN);
+    cluster_turn(dir);
     nav.poll(1600, false);
     assert(pick(1600) == NBT_HUD_DRIVE);
     put(gauges, nbt_hud_make(NBT_HUD_CLEAR, 1800));
@@ -2091,6 +2201,7 @@ static void hud_channel() {
 }
 
 int main(void) {
+    cluster_writes();
     hud_channel();
     status_lines();
     companion_declarations_and_files();

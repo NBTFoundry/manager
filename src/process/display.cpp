@@ -5,6 +5,7 @@
 #include "nbt/log.h"
 #include "nbt/manager_settings.h"
 #include "nbt/process/child_spawn.hpp"
+#include "nbt/process/cluster_turn.hpp"
 #include "nbt/process/hud.hpp"
 #include "nbt/process/sandbox_limits.hpp"
 #include "nbt/util.h"
@@ -172,10 +173,11 @@ void Hud::supervise(uint64_t now) {
 }
 int Hud::run(const char *dir) {
     const pid_t parent = getppid();
-    char profile[24], features[256], want[256];
+    char profile[24], features[256], want[256], drawing[256];
     if (parent <= 1 || !setting(dir, profile) ||
         gui::appRecordPath(dir, "display", "features", features, sizeof(features)) ||
-        gui::carDataWantPath(dir, "display", want, sizeof(want))) {
+        gui::carDataWantPath(dir, "display", want, sizeof(want)) ||
+        !ClusterTurn::drawingPath(dir, drawing, sizeof(drawing))) {
         return 2;
     }
     signal(SIGTERM, finish);
@@ -198,6 +200,7 @@ int Hud::run(const char *dir) {
     packet.frame = nbt_hud_make(NBT_HUD_YIELD, start);
     Queue queue = Queue();
     int status = 0;
+    bool said = false;
     Trace trace;
     for (;;) {
         uint64_t now = 0;
@@ -219,6 +222,7 @@ int Hud::run(const char *dir) {
             const unsigned mask = driver->capabilities();
             selectFrame(dir, now, packet, mask, queue);
             const bool idle = guidanceIdle(dir);
+            driver->applicationDraws(idle && packet.frame.kind == NBT_HUD_YIELD);
             if (now - start >= 2000) {
                 trace.state(idle, mask, packet.frame.kind);
             }
@@ -234,11 +238,20 @@ int Hud::run(const char *dir) {
             if (gui::shmemWriteLine(features, reinterpret_cast<const char *>(&f), sizeof(f))) {
                 break;
             }
+            // Said before the first command: an application's own writes wait for its end.
+            if (driver->drawn() || (!yield && packet.frame.kind != NBT_HUD_CLEAR)) {
+                said = ClusterTurn::writeDrawing(drawing, now, driver->address()) || said;
+            }
             next = now + 100;
         }
         if (!driver->tick(packet, now)) {
             status = 1;
             break;
+        }
+        if (said && !driver->drawn() &&
+            (packet.frame.kind == NBT_HUD_YIELD || packet.frame.kind == NBT_HUD_CLEAR)) {
+            (void)unlink(drawing);
+            said = false;
         }
         if (!exiting) {
             leave = now + 800;
@@ -248,6 +261,7 @@ int Hud::run(const char *dir) {
         usleep(12000);
     }
     unlink(features);
+    unlink(drawing);
     unlink(want);
     return status;
 }

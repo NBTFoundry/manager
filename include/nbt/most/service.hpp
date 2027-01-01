@@ -5,6 +5,7 @@
 #include "nbt/most/codec.hpp"
 #include "nbt/most/controller_feed.hpp"
 #include "nbt/most/most_session.hpp"
+#include "nbt/most/send_gate.hpp"
 #include "nbt/most/tunnel.hpp"
 
 #include <pthread.h>
@@ -30,6 +31,8 @@ public:
     }
 
     static MostService *shared();
+    /* Before the application starts; kept, as `gate` must be, until stop(). */
+    void setGate(SendGate *gate);
     void setPaused(bool paused) {
         session_.setPaused(paused);
         controller_.pause(paused);
@@ -65,6 +68,8 @@ private:
     Joiner joiner_;
     uint8_t record_[NBT_MOST_WIRE_RECORD_MAX];
     uint8_t requestRecord_[NBT_MOST_WIRE_RECORD_MAX + 1];
+    size_t waiting_; // the size of the request in there that waits for the gate
+    SendGate *volatile gate_;
 
     // The diagnosis tunnel: requests one at a time, answered on the DSI thread.
     struct TunnelWait {

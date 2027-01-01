@@ -84,6 +84,7 @@ bool HostBridge::prepare(nbt_fs *fs, const char *app, const char *grantCaps,
     if (carData_) {
         memcpy(cds_, need.cds, sizeof(cds_));
     }
+    hud_.prepare(dir_, app_, need, grantCaps, environment); // before what it holds back
     prepareDiag(need, grantCaps, environment);
     prepareSomeip(need, grantCaps, environment);
     prepareDsi(need, grantCaps, environment);
@@ -91,7 +92,6 @@ bool HostBridge::prepare(nbt_fs *fs, const char *app, const char *grantCaps,
         return false;
     }
     prepareCarLinks(need, grantCaps, environment);
-    hud_.prepare(dir_, app_, need, grantCaps, environment);
     nbt_net_policy policy;
     if (need.net[0] && nbt_bridge_cap_has(grantCaps, "net") &&
         !nbt_net_policy_parse(need.net, &policy)) {

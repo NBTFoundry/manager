@@ -5,19 +5,24 @@
 #include "nbt/bridge.h"
 #include "nbt/core/unique_fd.hpp"
 #include "nbt/hud_wire.h"
+#include "nbt/process/cluster_turn.hpp"
 namespace nbt {
 namespace process {
 class Hud {
 public:
     Hud()
         : path_(), features_(), dir_(NULL), claim_(NULL), last_(0), raw_(false), pid_(-1),
-          retry_(0), written_(false) {
+          retry_(0), written_(false), turn_() {
     }
     ~Hud() {
         stop();
     }
     void prepare(const char *dir, const char *app, const nbt_bridge_requirement &need,
                  const char *caps, nbt_app_environment *env);
+    /* For the application's own writes to the cluster; NULL without any. */
+    ClusterTurn *turn() {
+        return raw_ ? &turn_ : NULL;
+    }
     int child() const {
         return child_.get();
     }
@@ -45,6 +50,7 @@ private:
     pid_t pid_;
     uint64_t retry_;
     bool written_;
+    ClusterTurn turn_;
     void supervise(uint64_t now);
     void shutdown();
 };

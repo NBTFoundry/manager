@@ -55,14 +55,18 @@ namespace most {
 
 MostService::MostService()
     : session_(), controller_(), started_(false), hostFd_(-1), joiner_(), record_(),
-      requestRecord_(), tunnel_(false), tunnelLock_(), waitLock_(), waitCond_(), wait_(),
-      tunnelPayload_() {
+      requestRecord_(), waiting_(0), gate_(NULL), tunnel_(false), tunnelLock_(), waitLock_(),
+      waitCond_(), wait_(), tunnelPayload_() {
     NBT_CHECK(pthread_mutex_init(&waitLock_, NULL) == 0);
     NBT_CHECK(pthread_cond_init(&waitCond_, NULL) == 0);
 }
 
 MostService *MostService::shared() {
     return serviceInstance;
+}
+
+void MostService::setGate(SendGate *gate) {
+    gate_ = gate;
 }
 
 void MostService::deliver(const uint8_t *bytes, size_t length) {
@@ -183,8 +187,12 @@ void MostService::onMessage(const unsigned char *bytes, uint32_t length) {
     }
     const bool tunnel = tunnel_ && message.fblock == kTunnelFblock &&
                         message.inst == kTunnelInstance && message.fkt == kTunnelFunction;
-    const bool app = hostFd_ >= 0 && nbt_most_policy_receives(&session_.policy(), message.fblock,
-                                                              message.inst, message.fkt);
+    SendGate *const gate = gate_;
+    const bool app =
+        hostFd_ >= 0 &&
+        nbt_most_policy_receives(&session_.policy(), message.fblock, message.inst, message.fkt) &&
+        (!gate || message.dst == session_.address() ||
+         gate->shows(message.fblock, message.src, message.dst));
     if (!tunnel && !app) {
         return;
     }
@@ -259,15 +267,27 @@ PollStatus MostService::poll(uint64_t now) {
     }
     for (unsigned i = 0; hostFd_ >= 0 && i < kPollBatch; ++i) {
         uint8_t out[12];
-        ssize_t n;
-        do {
+        ssize_t n = (ssize_t)waiting_;
+        while (!n) {
             n = recv(hostFd_, requestRecord_, sizeof(requestRecord_), 0);
-        } while (n < 0 && errno == EINTR);
+            if (n >= 0 || errno != EINTR) {
+                break;
+            }
+            n = 0;
+        }
+        waiting_ = 0;
         if (n < 0) {
             return (errno == EAGAIN || errno == EWOULDBLOCK) ? PollIdle : PollError;
         }
         if (n == 0) {
             return PollError;
+        }
+        nbt_most_wire_message message;
+        if (gate_ && nbt_most_wire_type(requestRecord_, (size_t)n) == NBT_MOST_WIRE_SEND &&
+            !nbt_most_wire_decode_message(requestRecord_, (size_t)n, &message) &&
+            !gate_->may(message, now)) {
+            waiting_ = (size_t)n;
+            return PollIdle;
         }
         const uint8_t code = (size_t)n > NBT_MOST_WIRE_RECORD_MAX
                                  ? NBT_MOST_BAD_REQUEST

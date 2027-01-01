@@ -11,6 +11,7 @@
  * (for at most a second), so a last message sent from a signal handler
  * reaches the unit. */
 
+#include "nbt/process/cluster_turn.hpp"
 #include "nbt/someip_policy.h"
 #include "nbt/someip_wire.h"
 
@@ -25,8 +26,9 @@ class SomeipService {
 public:
     SomeipService();
     ~SomeipService();
-    /* Takes `fd`, the host's end of the application's socket. */
-    bool start(const char *app, const nbt_someip_policy &policy, int fd);
+    /* Takes `fd`, the host's end of the application's socket. `turn`: what its
+     * writes to the cluster wait for, NULL for nothing. */
+    bool start(const char *app, const nbt_someip_policy &policy, int fd, ClusterTurn *turn = NULL);
     void stop();
 
 private:
@@ -35,6 +37,8 @@ private:
     struct Link;
     static void *main(void *self);
     void loop();
+    /* Whether the datagram may go on now. */
+    bool may(const uint8_t *data, size_t size, uint64_t now);
     /* One datagram from the application. */
     void handle(const uint8_t *data, size_t size, uint64_t now);
     void open(unsigned link, const uint8_t *name, size_t size, uint64_t now);
@@ -59,6 +63,7 @@ private:
     bool running_, appGone_;
     Link *links_;
     unsigned notes_;
+    ClusterTurn *turn_;
 };
 
 } // namespace process

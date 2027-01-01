@@ -3281,6 +3281,151 @@ event("exit")
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: not features.exists())
 
+    def second_app(self, name, body, record):
+        """Another application next to `test`, started by the same worker."""
+        app, state = self.root / f"apps/{name}/bin/app", self.root / f"state/{name}"
+        for folder in (app.parent, state, self.root / f"data/{name}"):
+            folder.mkdir(parents=True, mode=0o700)
+        app.parent.parent.chmod(0o700)
+        app.write_text("#!/usr/bin/python3\nimport fcntl, os, signal, socket, struct, sys, time\n"
+                       "fcntl.lockf(4, fcntl.LOCK_SH | fcntl.LOCK_NB)\n" + body)
+        app.chmod(0o700)
+        (state / "installed").write_text(
+            f"NBTSTATE{8 if 'someip' in record else 3}\nsequence=00000000000000000001\n"
+            "highwater=00000000000000000001\n"
+            f"version=v1\nsha256={hashlib.sha256(app.read_bytes()).hexdigest()}\n" + record)
+        (self.root / f"trust/apps/{name}.conf").write_text("NBTAPP1\ncompat=demo-1\n")
+        for path in (state / "installed", self.root / f"trust/apps/{name}.conf"):
+            path.chmod(0o600)
+
+        def gone():
+            pid = lock_holder(state / "host.lock")
+            if pid:
+                os.kill(pid, signal.SIGKILL)
+            self.wait_for(lambda: not lock_holder(state / "lease"), fail=False)
+        self.addCleanup(gone)
+
+    def rpm_record(self, rpm):
+        """Gauges' record, as its host refreshes it."""
+        slot = self.hud_record()
+        slot.with_suffix(".new").write_bytes(struct.pack(
+            "<BBBBQI97s", 1, 2, 6, 0, time.monotonic_ns() // 1000000, rpm, b""))
+        slot.with_suffix(".new").replace(slot)
+
+    def guiding_app(self, channel, draw, clear, before=""):
+        """What draws on the cluster itself, as Android Auto: nothing at first, `draw`
+        once the file `draw` is there, then `clear` once the file `clear` is."""
+        return ("os.write(3, b'R')\n"
+                f"link = socket.socket(fileno={channel})\n" + before +
+                f"steps = [({str(self.root / 'draw')!r}, {draw!r}), ({str(self.root / 'clear')!r}, {clear!r})]\n"
+                "while True:\n"
+                "    os.write(3, b'R')\n"
+                "    if steps and os.path.exists(steps[0][0]):\n"
+                "        for part in steps.pop(0)[1]:\n"
+                "            link.send(part)\n"
+                "    time.sleep(0.05)\n")
+
+    def takes_turns(self, command, rpm_shown, guidance_shown, cleared_before_guidance):
+        """RPM shows while the guiding application is silent, goes before its first
+        drawing, stays away while that stands, and comes back after its end."""
+        value = [3000]
+
+        def shows():
+            value[0] += 100 if value[0] < 6000 else -3000
+            self.rpm_record(value[0])
+            time.sleep(0.05)
+            return rpm_shown(value[0])
+        self.assertEqual(command("START guide"), "OK")
+        self.wait_for(lambda: lock_holder(self.root / "state/guide/host.lock"))
+        time.sleep(0.5)  # its host has polled
+        self.wait_for(shows)
+        (self.root / "draw").touch()
+
+        def guides():
+            self.rpm_record(3000)
+            return guidance_shown()
+        self.wait_for(guides)
+        self.assertTrue(cleared_before_guidance())
+        end = time.monotonic() + 1.5
+        while time.monotonic() < end:
+            self.assertFalse(shows())
+        self.assertTrue(guidance_shown())
+        (self.root / "clear").touch()
+        self.wait_for(shows)
+        self.assertEqual(command("STOP guide"), "OK")
+        self.wait_for(lambda: command("STOP test") == "OK")  # once the first stop is done
+
+    def test_rpm_shows_on_the_terminal_until_an_application_draws_there(self):
+        """Manager #32: Android Auto in the background, without a route, kept RPM and gear off the HUD."""
+        self.most_environment(["ID c0000001 " + struct.pack("<IHH", 1, 0x0101, 0x8200).hex()])
+
+        def send(fkt, data):
+            return self.most_send(1, 0x82, 0, fkt, 6, data, dst=0x0101)
+        text = bytes([0, 2, 0]) + "Oak Street".encode("utf-16-be")
+        self.second_app("guide", self.guiding_app(
+            6, [send(0x204, bytes([0, 21, 0])), send(0x210, text), send(0x204, bytes([0, 1, 1]))],
+            [send(0x204, bytes([0, 1, 0])), send(0x220, bytes([0, 6])), send(0x204, bytes([0, 21, 1]))],
+            "while link.recv(9000)[1] != 2:\n    pass\n"),  # until the bus's devices are known
+            "bridge=1.25\nbridge-uses=\nbridge-optional=most,hud\nbridge-most=rx:82.00.*,tx:82.00.*\n")
+        command, _, _ = self.display_host("6wa")
+        oak = "Oak Street".encode("utf-16-be").hex()
+
+        def requests():
+            return [bytes.fromhex(row.split()[2]) for row in self.dsi_log() if row.startswith("REQUEST 2 ")]
+
+        def calls():
+            """(function, data) of every command to 82/00 in order, from both."""
+            out = []
+            for raw in requests():
+                at = raw.find(b"\x82\0", 16, 36)
+                if at >= 0:
+                    out.append((struct.unpack_from("<H", raw, at + 2)[0], raw[36:]))
+            return out
+
+        def rpm_shown(value):
+            drawn = [d for f, d in calls() if f == 0x210]
+            return bool(drawn) and any(f"{value} RPM".encode("utf-16-be") in d for d in drawn[-3:])
+
+        def guidance_shown():
+            return any(oak in d.hex() for _, d in calls())
+
+        def cleared():
+            rows = calls()
+            first = next(i for i, (_, d) in enumerate(rows) if oak in d.hex())
+            frames = [d[2] for f, d in rows[:first] if f == 0x204 and d[:2] == b"\0\1"]
+            return frames[-1] == 0
+        self.takes_turns(command, rpm_shown, guidance_shown, cleared)
+
+    def test_rpm_shows_on_the_kombi_until_an_application_guides_there(self):
+        """The same over SOME/IP: the cluster shows a guidance only after the one before it ended whole."""
+        cluster = GuidanceKombi()
+        self.addCleanup(cluster.close)
+        self.enterContext(mock.patch.dict(os.environ, {"NBT_SOMEIP_KOMBI": f"127.0.0.1:{cluster.port}"}))
+
+        def put(kind, payload=b""):
+            return bytes([1, kind, 0, 0]) + payload
+
+        def request(method, body):
+            return put(2, struct.pack(">HHIHHBBBB", 0xb006, method, 8 + len(body), 0x77, 1, 1, 1, 0, 0) + body)
+
+        def state(value):
+            return request(9, bytes([0, 0, 0, 200, 33]) + bytes(25) + bytes([value]) + bytes(28))
+        road = request(3, bytes([0, 0, 0, 200, 3]) + bytes(23) + "Oak".encode("utf-16-be") + b"\0\0")
+        listed = lambda n: request(12, bytes([0, 0, 0, 200, 32]) + bytes(17) + struct.pack(">I", n) + bytes(16))
+        flush, destination = request(4, bytes(4)), request(9, bytes([0, 0, 0, 200, 17]) + bytes(70))
+        self.second_app("guide", self.guiding_app(
+            14, [destination, state(1), destination, request(2, bytes([3, 0, 0, 0, 3])), road, listed(1), flush, state(2)],
+            [state(7), state(5), state(0), listed(0), flush, destination], f"link.send({put(1, b'kombi')!r})\n"),
+            "bridge=1.25\nbridge-uses=\nbridge-optional=someip,hud\n"
+            "bridge-someip=kombi:b006:0002-0004+0009-000c+000e+0010\n")
+        command, _, _ = self.display_host("g30")
+
+        def cleared():
+            steps = cluster.steps()
+            return steps[:steps.index(("road", "Oak"))].count(("state", 0)) >= 1
+        self.takes_turns(command, lambda rpm: (cluster.panel() or "").startswith(f"{rpm} RPM"),
+                         lambda: cluster.panel() == "Oak", cleared)
+
     def test_hud_bridge_grants_only_the_channel_and_removes_the_last_frame(self):
         self.script_app(
             "import socket, struct\n"

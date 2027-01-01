@@ -50,7 +50,7 @@ void HostBridge::prepareSomeip(const nbt_bridge_requirement &need, const char *g
         return;
     }
     if (nbt_someip_policy_parse(need.someip, &policy) || !datagramPair(pair) ||
-        !someip_.start(app_, policy, pair[0])) {
+        !someip_.start(app_, policy, pair[0], hud_.turn())) {
         nbt_logf("host %s: no someip channel (errno %d); started without", app_, errno);
         closePair(pair);
         nbt_app_environment_remove(environment, "NBT_SOMEIP_FD=14");

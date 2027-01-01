@@ -50,6 +50,19 @@ bool parseAddress(const char *text, uint32_t *ip, uint16_t *port) {
 
 using namespace someip;
 
+bool SomeipService::may(const uint8_t *data, size_t size, uint64_t now) {
+    nbt_someip_datagram d;
+    nbt_someip_header h;
+    if (!turn_ || nbt_someip_wire_decode(data, size, &d) || d.kind != NBT_SOMEIP_SEND ||
+        links_[d.link].fd < 0 || links_[d.link].unit != NBT_SOMEIP_UNIT_KOMBI ||
+        nbt_someip_message_parse(d.payload, d.size, &h)) {
+        return true;
+    }
+    return turn_->take(clusterIpWrite(h.service, h.method, d.payload + NBT_SOMEIP_MESSAGE_HEADER,
+                                      d.size - NBT_SOMEIP_MESSAGE_HEADER),
+                       now);
+}
+
 void SomeipService::handle(const uint8_t *data, size_t size, uint64_t now) {
     nbt_someip_datagram d;
     if (nbt_someip_wire_decode(data, size, &d) || d.kind > NBT_SOMEIP_CLOSE) {

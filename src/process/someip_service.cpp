@@ -26,7 +26,7 @@ using namespace someip;
 
 SomeipService::SomeipService()
     : app_(), policy_(), fd_(-1), wake_(), thread_(), running_(false), appGone_(false),
-      links_(NULL), notes_(0) {
+      links_(NULL), notes_(0), turn_(NULL) {
     wake_[0] = wake_[1] = -1;
 }
 
@@ -34,7 +34,8 @@ SomeipService::~SomeipService() {
     stop();
 }
 
-bool SomeipService::start(const char *app, const nbt_someip_policy &policy, int fd) {
+bool SomeipService::start(const char *app, const nbt_someip_policy &policy, int fd,
+                          ClusterTurn *turn) {
     stop();
     if (!app || strlen(app) >= sizeof(app_) || fd < 0) {
         return false;
@@ -50,6 +51,7 @@ bool SomeipService::start(const char *app, const nbt_someip_policy &policy, int 
     }
     memcpy(app_, app, strlen(app) + 1);
     policy_ = policy;
+    turn_ = turn;
     fd_ = fd;
     appGone_ = false;
     notes_ = 0;
@@ -110,6 +112,7 @@ void SomeipService::loop() {
         nbt_logf("host %s: someip: no memory", app_);
         return;
     }
+    size_t held = 0; // a datagram in `data` that waits for the cluster; the next ones after it
     for (;;) {
         struct pollfd ready[2 + NBT_SOMEIP_LINKS];
         unsigned owner[2 + NBT_SOMEIP_LINKS];
@@ -122,8 +125,8 @@ void SomeipService::loop() {
         ready[count].fd = wake_[0];
         ready[count].events = POLLIN;
         ready[count++].revents = 0;
-        ready[count].fd = appGone_ ? -1 : fd_;
-        ready[count].events = static_cast<short>(POLLIN | (waiting ? POLLOUT : 0));
+        ready[count].fd = appGone_ || (held && !waiting) ? -1 : fd_;
+        ready[count].events = static_cast<short>((held ? 0 : POLLIN) | (waiting ? POLLOUT : 0));
         ready[count++].revents = 0;
         for (unsigned i = 0; i < NBT_SOMEIP_LINKS; ++i) {
             const Link &l = links_[i];
@@ -137,7 +140,7 @@ void SomeipService::loop() {
             ready[count].revents = 0;
             owner[count++] = i;
         }
-        const int n = poll(ready, count, 100);
+        const int n = poll(ready, count, held ? 20 : 100);
         const uint64_t now = nowMs();
         if (n < 0 && errno != EINTR) {
             break;
@@ -145,9 +148,17 @@ void SomeipService::loop() {
         if (ready[0].revents & POLLIN) {
             break; // stop(): the application has ended
         }
-        if (ready[1].revents & (POLLIN | POLLERR | POLLHUP)) {
+        if (held && may(data, held, now)) {
+            handle(data, held, now);
+            held = 0;
+        }
+        if (!held && (ready[1].revents & (POLLIN | POLLERR | POLLHUP))) {
             for (unsigned i = 0; i < 64; ++i) { // then the links get their turn
                 const ssize_t size = recv(fd_, data, NBT_SOMEIP_WIRE_MAX + 1, 0);
+                if (size > 0 && !may(data, static_cast<size_t>(size), now)) {
+                    held = static_cast<size_t>(size);
+                    break;
+                }
                 if (size > 0) {
                     handle(data, static_cast<size_t>(size), now);
                     continue;
@@ -187,6 +198,9 @@ void SomeipService::loop() {
                 break; // the application's queue is full
             }
         }
+    }
+    if (held) {
+        handle(data, held, nowMs()); // its last words come with the rest
     }
     finish();
     free(data);

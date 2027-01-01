@@ -70,11 +70,21 @@ expiry ends a slice early. An active higher priority can keep the panel
 for its full duration. An app cannot assign its own priority. The queue
 never replays superseded frames.
 
-Direct cluster writers (KOMBI B006 or MOST 82/00 or 82/02) reserve
-the surface for their entire session, including Android Auto. They
-receive no shared socket. A single host supervises the display process.
-It waits for explicit idle navigation status from iDrive. On takeover
-it forgets its drawing state without clearing another owner's route.
+Direct cluster writers (KOMBI B006 or MOST 82/00 or 82/02), such as
+Android Auto, receive no shared socket. They have the surface while they
+draw on it (`process/cluster_turn.hpp`):
+
+- **Begin:** their first drawing. If the display process has a picture on
+  the car, the command waits until that is off, one second at most.
+- **End:** one second after they take their panel off (MOST 204 on a panel,
+  B006 guidance state 0), five minutes after their last command otherwise,
+  or when they stop.
+- Until then the display process's bus messages are kept from them: they
+  would look like iDrive's own navigation.
+
+A single host supervises the display process. It waits for explicit idle
+navigation status from iDrive. When iDrive takes over, it forgets its
+drawing state without clearing iDrive's route.
 Clearing on normal expiry and exit is best effort after connection loss
 or a process crash. Verify takeover, cancellation, battery cycling and
 terminal placement on each vehicle before relying on output.

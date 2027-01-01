@@ -3,6 +3,7 @@
 #include "nbt/app_host.h"
 #include "nbt/gui/car_data_relay.hpp"
 #include "nbt/gui/hmi_hold.hpp"
+#include "nbt/most/service.hpp"
 #include "nbt/most_policy.h"
 #include "nbt/someip_policy.h"
 #include "nbt/storage/byte_lock.hpp"
@@ -47,9 +48,6 @@ bool readFrame(const char *path, uint64_t now, nbt_hud_frame &f) {
     memcpy(&f, buf, sizeof(f));
     return nbt_hud_valid(f, now);
 }
-bool writeFrame(const char *path, const nbt_hud_frame &f) {
-    return !gui::shmemWriteLine(path, reinterpret_cast<const char *>(&f), sizeof(f));
-}
 } // namespace
 bool Hud::claim() {
 #ifdef __QNX__
@@ -83,6 +81,10 @@ void Hud::prepare(const char *dir, const char *app, const nbt_bridge_requirement
         if (hud) {
             nbt_app_environment_remove(env, "NBT_HUD_FD=21");
         }
+        raw_ = turn_.open(dir, app, service ? "hudsvc" : "hud");
+        if (most::MostService *const bus = most::MostService::shared()) {
+            bus->setGate(turn());
+        }
         return;
     }
     int pair[2];
@@ -113,6 +115,7 @@ void Hud::selectFrame(const char *dir_, uint64_t now, nbt_hud_packet &best, unsi
     unsigned priority = 0;
     char winner[256] = {};
     unsigned preference = 0;
+    bool asked = false; // an application waits for the cluster: what is there goes first
     for (unsigned i = 0;; i++) {
         errno = 0;
         const dirent *e = readdir(d);
@@ -122,7 +125,9 @@ void Hud::selectFrame(const char *dir_, uint64_t now, nbt_hud_packet &best, unsi
             }
             break;
         }
-        if (!gui::appRecordEntry(e->d_name, "hud") && !gui::appRecordEntry(e->d_name, "hudsvc")) {
+        const bool ask = gui::appRecordEntry(e->d_name, "hudask");
+        if (!ask && !gui::appRecordEntry(e->d_name, "hud") &&
+            !gui::appRecordEntry(e->d_name, "hudsvc")) {
             continue;
         }
         char path[256];
@@ -138,6 +143,10 @@ void Hud::selectFrame(const char *dir_, uint64_t now, nbt_hud_packet &best, unsi
         nbt_hud_frame f;
         memcpy(&f, bytes, sizeof(f));
         if (!nbt_hud_valid(f, now) || nbt_hud_size(f) != static_cast<size_t>(size)) {
+            continue;
+        }
+        if (ask) {
+            asked = true;
             continue;
         }
         if (f.kind == NBT_HUD_YIELD) {
@@ -164,6 +173,10 @@ void Hud::selectFrame(const char *dir_, uint64_t now, nbt_hud_packet &best, unsi
         }
     }
     closedir(d);
+    if (asked && best.frame.kind != NBT_HUD_YIELD) {
+        best.frame = nbt_hud_make(NBT_HUD_CLEAR, now);
+        priority = 0;
+    }
     if (best.frame.kind == NBT_HUD_YIELD || !priority) {
         queue = Queue();
     } else if (now >= queue.until || priority != queue.priority || strcmp(winner, queue.current)) {
@@ -178,7 +191,7 @@ void Hud::poll(uint64_t now, bool active) {
     }
     last_ = now;
     if (raw_) {
-        written_ = writeFrame(path_, nbt_hud_make(NBT_HUD_YIELD, now)) || written_;
+        turn_.poll(now);
         return;
     }
     nbt_hud_packet packet;
@@ -228,6 +241,7 @@ void Hud::stop() {
         (void)unlink(path_);
     }
     written_ = false;
+    turn_.stop();
     shutdown();
     host_.reset();
     child_.reset();

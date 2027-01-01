@@ -239,6 +239,9 @@ public:
     unsigned capabilities() const override {
         return 7;
     }
+    bool drawn() const override {
+        return previous_.kind || owed_;
+    }
     bool settled() const override {
         return !owed_;
     }

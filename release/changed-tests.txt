@@ -52,3 +52,4 @@ v0.60.8 tests/test_app_host.py::AppHostTests.test_a_broken_contract_and_a_stop_a
 v0.60.8 tests/test_process.py::ManagedProcessTests.test_a_starting_process_keeps_what_was_left_of_its_time: the same: 15 s, of which 2 were used
 v0.60.8 tests/test_layer_manager.py::LayerManagerTests.test_gui_comes_back_when_the_application_never_appears: the same: the menu waits 20 s for an application's window, not 10
 v0.60.8 tests/test_manager_gui.py::ManagerGuiTests.test_supervised_gui_does_not_report_ready_when_worker_fails: the same: a worker that never answers is given up after 10 s, not 5; still never ready
+v0.60.9 tests/test_bridge.cpp::hud_channel: an application that writes to the cluster itself (Android Auto) has it from its first drawing to its end, no longer for its whole run (manager #32, user 1 Jan 2027); every other check in it is unchanged

@@ -53,6 +53,11 @@ public:
     /* While paused, messages for the application are discarded, not queued. */
     void setPaused(bool paused);
     bool paused();
+    /* This client's address on the bus. */
+    uint16_t address() {
+        core::LockGuard guard(lock_);
+        return device_;
+    }
 
 private:
     bool takeToken(uint64_t now);
