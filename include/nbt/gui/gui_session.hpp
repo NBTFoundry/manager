@@ -7,6 +7,7 @@
 #include "nbt/display/placement.hpp"
 #include "nbt/gui/capture_link.hpp"
 #include "nbt/gui/capture_watch.hpp"
+#include "nbt/gui/file_work.hpp"
 #include "nbt/gui/frame_pacer.hpp"
 #include "nbt/gui/gamepad_input.hpp"
 #include "nbt/gui/language_watch.hpp"
@@ -177,7 +178,10 @@ private:
     bool updating_;
     bool heldForNext_; // shown, and its worker lost
     bool readySent_;
-    bool overdue_; // the worker is, and the launcher can see it
+    bool overdue_;          // the worker is, and the launcher can see it
+    FileJobRef overdueJob_; // telling it
+    void tellOverdue();
+    static void makeRecords();
     bool closing_;
     bool closed_;
     const char *exitReason_;

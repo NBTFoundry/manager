@@ -22,7 +22,8 @@
  * debug.log switches logging off for writers that have it open. Processes check the size
  * independently, so a file can exceed the limit by one line per process writing at that moment.
  * Write errors (a full disk) drop the line and are otherwise ignored. All functions are
- * thread-safe; logging never blocks on anything but a local file write. */
+ * thread-safe; logging never blocks on anything but a local file write, and in the GUI not
+ * for long on that (nbt_log_background). */
 
 #include "nbt/fs.h"
 
@@ -51,6 +52,14 @@ __attribute__((format(printf, 1, 2)))
 #endif
 void nbt_logf(const char *format, ...);
 void nbt_log_close(void);
+/* From now on a thread writes this process's lines, and who logs waits for the disk only 200 ms
+ * of each second: for the GUI. Once, before its other threads start. Without a
+ * thread for it, as before. */
+void nbt_log_background(void);
+/* Waits for what was logged, at most `ms`. 0, or -1: some of it is not written yet. */
+int nbt_log_flush(unsigned ms);
+/* nbt_log_close(), unless the disk needs more than `ms` for what was logged. */
+void nbt_log_end(unsigned ms);
 
 #ifdef __cplusplus
 }

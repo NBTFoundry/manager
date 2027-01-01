@@ -116,8 +116,8 @@ bool UiView::operator==(const UiView &other) const {
            padButtons == other.padButtons && padFamily == other.padFamily &&
            !memcmp(statusOk, other.statusOk, sizeof(statusOk)) &&
            !strcmp(statusVersion, other.statusVersion) && waitIcon == other.waitIcon &&
-           appViewSelector == other.appViewSelector && appGrid == other.appGrid &&
-           appPicked == other.appPicked && appTiles == other.appTiles &&
+           iconsSerial == other.iconsSerial && appViewSelector == other.appViewSelector &&
+           appGrid == other.appGrid && appPicked == other.appPicked && appTiles == other.appTiles &&
            appNameTick == other.appNameTick && motion == other.motion &&
            !strcmp(appControls, other.appControls) &&
            !memcmp(appActive, other.appActive, sizeof(appActive)) &&

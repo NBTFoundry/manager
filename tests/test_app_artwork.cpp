@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/app_icons.hpp"
+#include "nbt/gui/file_work.hpp"
 #include "nbt/storage/presentation.hpp"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <string>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 #include <vector>
 using namespace nbt;
@@ -23,6 +25,47 @@ static bool writeFile(const std::string &path, const void *data, size_t count) {
     }
     const bool ok = fwrite(data, 1, count, f) == count;
     return !fclose(f) && !chmod(path.c_str(), 0600) && ok;
+}
+static long nowMs() {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+/* crash-intake #79: a disk that takes 0.7 s for each file. The menu's thread waits 0.2 s of
+ * each second at most; names and pictures come when they are read. */
+static int slowDisk(const char *root) {
+    gui::fileWaitBudget(200);
+    gui::appIconsStart(root);
+    setenv("NBT_TEST_SLOW_FILES_MS", "700", 1);
+    long from = nowMs();
+    const char *ids[] = {"app4", "app5", "app6"};
+    for (const char *id : ids) {
+        CHECK(!gui::appIcon(id) && !strcmp(gui::appDisplayName(id), id));
+    }
+    CHECK(nowMs() - from < 400 && gui::appIconsReading());
+    while (gui::appIconsReading() && nowMs() - from < 10000) {
+        for (const char *id : ids) {
+            (void)gui::appIcon(id);
+        }
+        usleep(10000);
+    }
+    const unsigned char index = gui::appIcon("app4");
+    CHECK(index && !strcmp(gui::appIconName(index), "Example"));
+    from = nowMs();
+    const unsigned serial = gui::appIconsSerial();
+    CHECK(!gui::appIconPreview(index) && nowMs() - from < 400);
+    CHECK(gui::appIconsSerial() == serial);
+    while (gui::appIconsSerial() == serial && nowMs() - from < 10000) {
+        CHECK(!gui::appIconPreview(index));
+        usleep(10000);
+    }
+    CHECK(gui::appIconPreview(index)); // the view differs now, and is drawn with it
+    // Read again after a refresh: the name and picture known stay meanwhile.
+    gui::appIconsRefresh();
+    CHECK(gui::appIcon("app4") == index && gui::appIconPreview(index));
+    unsetenv("NBT_TEST_SLOW_FILES_MS");
+    CHECK(gui::fileFinish(10000));
+    return 0;
 }
 int main() {
     char temp[] = "/tmp/nbt-artwork-XXXXXX";
@@ -88,6 +131,9 @@ int main() {
     CHECK(!unlink((root + "/state/app0/installed").c_str()));
     const unsigned char replacement = gui::appIcon("app16");
     CHECK(replacement && gui::appIconPreview(replacement));
+    CHECK(!slowDisk(temp));
+    gui::fileWaitBudget(20000);
+    gui::appIconsStart(root.c_str());
     nbt_fs fs;
     CHECK(!nbt_fs_init(&fs, temp, NULL, 0));
     std::vector<unsigned char> preview(105 + bytes.size(), 0);

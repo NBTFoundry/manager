@@ -1376,7 +1376,7 @@ while True:
         process = self.launch(self.worker_that_hangs(1.0))
         try:
             self.wait_for(lambda: "GUI ready" in debug.read_text())
-            self.wait_for(lambda: "restart in" in debug.read_text(), timeout=20)
+            self.wait_for(lambda: "restart in" in debug.read_text(), timeout=40)
             self.assertEqual(self.state()["phase"], "trial")
         finally:
             process.kill()

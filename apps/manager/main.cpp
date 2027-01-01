@@ -232,6 +232,7 @@ int main(int argc, char **argv) {
         goto done;
     }
     if (nbt_log_open(&fs, "gui") > 0) {
+        nbt_log_background();
         nbt_logf("start slot %d%s", slot, readyFd >= 0 ? " (health check)" : "");
         if (recovered) {
             nbt_logf("recovered from a fault");
@@ -297,7 +298,7 @@ done:
     session.closeSession(); // logs whether iDrive got the panel back
     nbt_logf("exit (%s), status %d", overrideReason ? overrideReason : session.exitReason(),
              result);
-    nbt_log_close();
+    nbt_log_end(500);
     if (session.keepsHold()) {
         session.handLivenessToLauncher(); // fresh again after the slow steps above
     } else {

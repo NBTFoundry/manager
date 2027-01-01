@@ -1,121 +1,152 @@
 // SPDX-License-Identifier: MPL-2.0
+#include "app_icon_picture.hpp"
+
 #include "nbt/gui/app_icons.hpp"
+#include "nbt/gui/file_work.hpp"
 #include "nbt/storage/presentation.hpp"
 #include "nbt/util.h"
-#define LODEPNG_NO_COMPILE_CPP
-#include "src/libs/lodepng/lodepng.h"
+#include <new>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <type_traits>
 namespace nbt {
 namespace gui {
 namespace {
 const unsigned kCount = NBT_APP_LIST_MAX + 1;
+typedef std::shared_ptr<nbt_fs> Root;
+// What the file thread reads (file_work.hpp): an application's record and name, its picture,
+// and the presentation of a package asked about.
+struct RecordJob : FileJob {
+    void run() {
+        ok = storage::presentationDigest(root.get(), id, hash);
+        if (ok && !(known && !memcmp(hash, knownHash, 32))) {
+            storage::installedName(root.get(), id, name);
+        }
+    }
+    Root root;
+    char id[49];
+    unsigned char hash[32], knownHash[32];
+    char name[65] = "";
+    bool known = false, ok = false;
+    unsigned turn = 0;
+};
+struct PictureJob : FileJob {
+    void run() {
+        storage::installedIcon(root.get(), id, png);
+    }
+    Root root;
+    char id[49];
+    std::vector<uint8_t> png;
+};
+struct ReviewJob : FileJob {
+    void run() {
+        ok = storage::loadPresentation(root.get(), hash, presentation);
+    }
+    Root root;
+    unsigned char hash[32];
+    package::Presentation presentation;
+    bool ok = false;
+};
+// Posted, and waited for a moment: false when the disk is slower than that.
+bool ask(const FileJobRef &job) {
+    filePost(job);
+    return fileWait(job);
+}
 struct Icon {
     char id[49], name[65];
     unsigned char hash[32];
     bool loaded, pending, decoded; // pending: its picture is decoded when first shown
+    bool late;                     // drawn without its picture, which is still being read
     unsigned checked;              // the `turn` its record was read in
     unsigned char *pixels;         // the three sizes, taken at the first icon decoded here and kept
     lv_image_dsc_t images[3];
+    FileJobRef record, picture; // under way
 };
-const unsigned kSides[3] = {48, 96, 128};
-const size_t kAlign = 16, kPixels = (48 * 48 + 96 * 96 + 128 * 128) * 4; // each a multiple of 16
-Icon icons[kCount];
-nbt_fs root;
+/* Made once and never freed: nothing to run before main() or at the end. */
+struct State {
+    Icon icons[kCount];
+    Root root;
+    FileJobRef review;
+};
+State &state() {
+    static std::aligned_storage<sizeof(State), alignof(State)>::type storage;
+    static State *const made = new (&storage) State();
+    return *made;
+}
 bool ready;
-unsigned used, turn;
-void descriptor(lv_image_dsc_t &image, unsigned char *pixels, unsigned side) {
-    memset(&image, 0, sizeof(image));
-    image.header.magic = LV_IMAGE_HEADER_MAGIC;
-    image.header.cf = LV_COLOR_FORMAT_ARGB8888;
-    image.header.w = image.header.h = static_cast<uint16_t>(side);
-    image.header.stride = static_cast<uint16_t>(side * 4);
-    image.data_size = side * side * 4;
-    image.data = pixels;
-}
-void resize(const unsigned char *rgba, unsigned char *bgra, unsigned side) {
-    // Area averaging in premultiplied space preserves transparent icon edges.
-    for (unsigned y = 0; y < side; ++y) {
-        for (unsigned x = 0; x < side; ++x) {
-            unsigned sum[4] = {}, count = 0;
-            const unsigned y0 = y * 256 / side, y1 = (y + 1) * 256 / side;
-            const unsigned x0 = x * 256 / side, x1 = (x + 1) * 256 / side;
-            for (unsigned sy = y0; sy < y1; ++sy) {
-                for (unsigned sx = x0; sx < x1; ++sx) {
-                    const unsigned char *p = rgba + (sy * 256 + sx) * 4;
-                    for (unsigned c = 0; c < 3; ++c) {
-                        sum[c] += p[c] * p[3];
-                    }
-                    sum[3] += p[3];
-                    ++count;
-                }
-            }
-            unsigned char *p = bgra + (y * side + x) * 4;
-            for (unsigned c = 0; c < 3; ++c) {
-                p[2 - c] = static_cast<unsigned char>(sum[3] ? sum[c] / sum[3] : 0u);
-            }
-            p[3] = static_cast<unsigned char>(sum[3] / count);
-        }
-    }
-}
+unsigned used, turn, serial;
 // Everything but its memory, which the next icon here uses.
 void clear(Icon &icon) {
     unsigned char *pixels = icon.pixels;
-    memset(&icon, 0, sizeof(icon));
+    icon = Icon();
     icon.pixels = pixels;
 }
-void decode(Icon &icon, const std::vector<uint8_t> &png) {
-    icon.decoded = icon.pending = false;
-    if (png.size() < 33 || png.size() > package::kIconMax) {
-        return;
-    }
-    const uint8_t header[] = {137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68,
-                              82,  0,  0,  1,  0,  0,  0,  1,  0, 8, 6, 0,  0,  0};
-    if (memcmp(png.data(), header, sizeof(header))) {
-        return;
-    }
-    LodePNGState state;
-    lodepng_state_init(&state);
-    state.decoder.zlibsettings.max_output_size = 256u * 1025u;
-    state.decoder.max_text_size = 4096;
-    state.decoder.max_icc_size = 4096;
-    state.decoder.read_text_chunks = 0;
-    state.decoder.remember_unknown_chunks = 0;
-    unsigned char *rgba = NULL;
-    unsigned w = 0, h = 0;
-    const unsigned error = lodepng_decode(&rgba, &w, &h, &state, png.data(), png.size());
-    lodepng_state_cleanup(&state);
-    // LVGL's LodePNG fork returns an owned draw buffer, not a raw pixel allocation.
-    lv_draw_buf_t *decoded = reinterpret_cast<lv_draw_buf_t *>(rgba);
-    if (!icon.pixels) { // never freed: a slot is used again
-        icon.pixels = static_cast<unsigned char *>(malloc(kPixels + kAlign));
-    }
-    if (!error && w == 256 && h == 256 && decoded && decoded->data && icon.pixels) {
-        unsigned char *at =
-            icon.pixels + (kAlign - reinterpret_cast<uintptr_t>(icon.pixels) % kAlign) % kAlign;
-        for (unsigned i = 0; i < 3; ++i) {
-            resize(decoded->data, at, kSides[i]);
-            descriptor(icon.images[i], at, kSides[i]);
-            at += kSides[i] * kSides[i] * 4;
-        }
-        icon.decoded = true;
-    }
-    if (decoded) {
-        lv_draw_buf_destroy(decoded);
-    }
+void decodeRead(Icon &icon) {
+    icon.pending = false;
+    icon.decoded =
+        iconPicture(static_cast<const PictureJob &>(*icon.picture).png, icon.pixels, icon.images);
+    icon.picture.reset();
+    icon.late = false;
 }
 const Icon *shown(unsigned char index) {
     if (!index || index > kCount) {
         return NULL;
     }
-    Icon &icon = icons[index - 1];
-    if (icon.pending) {
-        std::vector<uint8_t> png;
-        storage::installedIcon(&root, icon.id, png);
-        decode(icon, png);
+    Icon &icon = state().icons[index - 1];
+    if (icon.pending && !icon.picture) {
+        PictureJob *job = new (std::nothrow) PictureJob();
+        if (!job) {
+            return NULL;
+        }
+        icon.picture.reset(job);
+        job->root = state().root;
+        memcpy(job->id, icon.id, sizeof(job->id));
+        (void)ask(icon.picture);
     }
-    return icon.decoded ? &icon : NULL;
+    if (fileDone(icon.picture)) {
+        decodeRead(icon);
+    }
+    icon.late = icon.pending;
+    return icon.decoded ? &icon : NULL; // late: the one before it, if any
+}
+// The record read: the icon's name, and whether its picture is another one now.
+void takeRecord(Icon &icon) {
+    const RecordJob &job = static_cast<const RecordJob &>(*icon.record);
+    if (job.ok && (!icon.loaded || memcmp(icon.hash, job.hash, 32))) {
+        static_assert(sizeof(icon.name) == sizeof(job.name) && sizeof(icon.id) < 65, "names fit");
+        memcpy(icon.name, job.name, sizeof(icon.name));
+        if (!icon.name[0]) {
+            memcpy(icon.name, icon.id, sizeof(icon.id));
+        }
+        memcpy(icon.hash, job.hash, 32);
+        icon.pending = icon.loaded = true;
+        icon.picture.reset();
+    } else if (!job.ok) {
+        icon.loaded = false;
+    }
+    icon.checked = job.turn;
+    icon.record.reset();
+}
+unsigned slotFor(const char *id) {
+    unsigned slot = 0;
+    while (slot < used && strcmp(state().icons[slot].id, id)) {
+        ++slot;
+    }
+    if (slot < used) {
+        return slot;
+    }
+    if (used < kCount - 1) {
+        ++used;
+    } else { // the one not asked for the longest: not in the list any more
+        slot = 0;
+        for (unsigned i = 1; i < used; ++i) {
+            slot = state().icons[i].checked < state().icons[slot].checked ? i : slot;
+        }
+        clear(state().icons[slot]);
+    }
+    snprintf(state().icons[slot].id, sizeof(state().icons[slot].id), "%s", id);
+    return slot;
 }
 void initializeDecoder() {
     // app names are requested while building the first view, before the renderer binds a display.
@@ -126,9 +157,11 @@ void appIconsStart(const char *path) {
     used = 0;
     turn = 1;
     for (unsigned i = 0; i < kCount; ++i) {
-        clear(icons[i]);
+        clear(state().icons[i]);
     }
-    ready = path && !nbt_fs_init(&root, path, NULL, 0);
+    state().review.reset();
+    state().root.reset(new (std::nothrow) nbt_fs());
+    ready = state().root && path && !nbt_fs_init(state().root.get(), path, NULL, 0);
     initializeDecoder();
 }
 void appIconsRefresh() {
@@ -136,76 +169,92 @@ void appIconsRefresh() {
 }
 void appIconsPrepare() {
     for (unsigned i = 0; i < used; ++i) {
-        if (icons[i].pending) {
+        if (state().icons[i].pending) {
             (void)shown(static_cast<unsigned char>(i + 1));
             return;
         }
     }
 }
+unsigned appIconsSerial() {
+    for (unsigned i = 0; i < used; ++i) {
+        if (state().icons[i].late && fileDone(state().icons[i].picture)) {
+            state().icons[i].late = false;
+            ++serial;
+        }
+    }
+    return serial;
+}
+bool appIconsReading() {
+    for (unsigned i = 0; i < used; ++i) {
+        if (state().icons[i].record && !state().icons[i].loaded &&
+            !fileDone(state().icons[i].record)) {
+            return true;
+        }
+    }
+    return false;
+}
 unsigned char appIcon(const char *id) {
     if (!ready || !nbt_token_valid(id, 48, 0)) {
         return 0;
     }
-    unsigned slot = 0;
-    while (slot < used && strcmp(icons[slot].id, id)) {
-        ++slot;
-    }
-    if (slot == used) {
-        if (used == kCount - 1) {
-            unsigned char hash[32];
-            slot = 0;
-            while (slot < used && storage::presentationDigest(&root, icons[slot].id, hash)) {
-                ++slot;
-            }
-            if (slot == used) {
-                return 0;
-            }
-            clear(icons[slot]);
-        } else {
-            ++used;
+    const unsigned slot = slotFor(id);
+    Icon &icon = state().icons[slot];
+    if (!icon.record && icon.checked != turn) {
+        RecordJob *job = new (std::nothrow) RecordJob();
+        if (!job) {
+            return 0;
         }
-        snprintf(icons[slot].id, sizeof(icons[slot].id), "%s", id);
+        icon.record.reset(job);
+        job->root = state().root;
+        snprintf(job->id, sizeof(job->id), "%s", id);
+        memcpy(job->knownHash, icon.hash, 32);
+        job->known = icon.loaded;
+        job->turn = turn;
+        (void)ask(icon.record);
     }
-    Icon &icon = icons[slot];
-    if (icon.loaded && icon.checked == turn) {
-        return static_cast<unsigned char>(slot + 1);
+    if (fileDone(icon.record)) {
+        takeRecord(icon);
     }
-    unsigned char hash[32];
-    if (!storage::presentationDigest(&root, id, hash)) {
-        return 0;
-    }
-    if (!icon.loaded || memcmp(icon.hash, hash, 32)) {
-        storage::installedName(&root, id, icon.name);
-        if (!icon.name[0]) {
-            snprintf(icon.name, sizeof(icon.name), "%s", id);
-        }
-        memcpy(icon.hash, hash, 32);
-        icon.pending = icon.loaded = true;
-    }
-    icon.checked = turn;
-    return static_cast<unsigned char>(slot + 1);
+    return icon.loaded ? static_cast<unsigned char>(slot + 1) : 0;
 }
 unsigned char reviewIcon(const char *digest) {
     unsigned char hash[32];
     if (!ready || !digest || strlen(digest) != 64 || nbt_hex_decode(digest, hash, 32)) {
         return 0;
     }
-    Icon &icon = icons[kCount - 1];
-    if (!icon.loaded || memcmp(icon.hash, hash, 32)) {
-        package::Presentation presentation;
-        if (!storage::loadPresentation(&root, hash, presentation)) {
+    Icon &icon = state().icons[kCount - 1];
+    if (icon.loaded && !memcmp(icon.hash, hash, 32)) {
+        return static_cast<unsigned char>(kCount);
+    }
+    if (!state().review || memcmp(static_cast<const ReviewJob &>(*state().review).hash, hash, 32)) {
+        ReviewJob *job = new (std::nothrow) ReviewJob();
+        if (!job) {
             return 0;
         }
-        icon.id[0] = 0;
-        snprintf(icon.name, sizeof(icon.name), "%s", presentation.name);
-        decode(icon, presentation.icon);
-        memcpy(icon.hash, hash, 32);
-        icon.loaded = true;
+        state().review.reset(job);
+        job->root = state().root;
+        memcpy(job->hash, hash, 32);
+        (void)ask(state().review);
     }
+    if (!fileDone(state().review)) {
+        return 0;
+    }
+    const FileJobRef read = state().review;
+    state().review.reset(); // not there: read again at the next look
+    const ReviewJob &job = static_cast<const ReviewJob &>(*read);
+    if (!job.ok) {
+        return 0;
+    }
+    icon.id[0] = 0;
+    snprintf(icon.name, sizeof(icon.name), "%s", job.presentation.name);
+    icon.pending = false;
+    icon.decoded = iconPicture(job.presentation.icon, icon.pixels, icon.images);
+    memcpy(icon.hash, hash, 32);
+    icon.loaded = true;
     return static_cast<unsigned char>(kCount);
 }
 const char *appIconName(unsigned char index) {
-    return index && index <= kCount ? icons[index - 1].name : "";
+    return index && index <= kCount ? state().icons[index - 1].name : "";
 }
 const char *appDisplayName(const char *id) {
     if (!id || !id[0]) {

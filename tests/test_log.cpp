@@ -11,6 +11,7 @@
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #define CHECK(condition)                                                                           \
@@ -215,6 +216,49 @@ static void test_full_disk(nbt_fs *fs) {
     nbt_log_close();
 }
 
+/* The GUI's: with a disk that takes 300 ms a line, who logs goes on after 200 ms of each second,
+ * and every line comes in order; more than fit are counted, not waited for. The last test: the
+ * thread stays. */
+static void test_background(nbt_fs *fs) {
+    static char text[NBT_LOG_MAX + 4096];
+    struct timespec from, to;
+    const char *at;
+    char line[32];
+    int i;
+    CHECK(unlink(path) == 0);
+    create(path, 0600);
+    CHECK(nbt_log_open(fs, "gui") == 1 && nbt_log_flush(0) == 0);
+    nbt_log_background();
+    nbt_logf("fast"); /* written when the call is back */
+    slurp(path, text, sizeof(text));
+    CHECK(strstr(text, "fast\n"));
+    CHECK(setenv("NBT_TEST_SLOW_LOG_MS", "300", 1) == 0);
+    CHECK(clock_gettime(CLOCK_MONOTONIC, &from) == 0);
+    for (i = 0; i < 5; ++i) {
+        nbt_logf("slow %d", i);
+        CHECK(nbt_log_enabled());
+    }
+    CHECK(clock_gettime(CLOCK_MONOTONIC, &to) == 0);
+    CHECK((to.tv_sec - from.tv_sec) * 1000 + (to.tv_nsec - from.tv_nsec) / 1000000 < 900);
+    CHECK(nbt_log_flush(10) == -1);
+    for (i = 0; i < 100; ++i) {
+        nbt_logf("many %d", i);
+    }
+    CHECK(unsetenv("NBT_TEST_SLOW_LOG_MS") == 0);
+    CHECK(nbt_log_flush(8000) == 0);
+    check_lines(text, slurp(path, text, sizeof(text)), "gui");
+    at = text;
+    for (i = 0; i < 5; ++i) {
+        snprintf(line, sizeof(line), "slow %d\n", i);
+        at = strstr(at, line);
+        CHECK(at);
+    }
+    CHECK(strstr(at, "many 0\n") && !strstr(at, "many 99\n"));
+    CHECK(strstr(at, " line(s) not logged: slow disk\n"));
+    nbt_log_end(1000);
+    CHECK(!nbt_log_enabled());
+}
+
 int main(void) {
     nbt_fs fs;
     char error[128];
@@ -232,6 +276,7 @@ int main(void) {
     test_rotation(&fs);
     test_plain();
     test_full_disk(&fs);
+    test_background(&fs);
     unlink(path);
     unlink(old);
     rmdir(dir);

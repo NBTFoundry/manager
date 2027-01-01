@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/app_hint.hpp"
+#include "nbt/gui/app_icons.hpp"
+#include "nbt/gui/file_work.hpp"
 #include "nbt/gui/menu_keys.hpp"
 #include "nbt/gui/settings_sections.hpp"
 #include "nbt/gui/ui_controller.hpp"
@@ -42,7 +44,66 @@ static void hold(UiController &ui, Key key) {
     ui.release(key);
 }
 
+static void put(const std::string &path, const std::string &text) {
+    FILE *f = fopen(path.c_str(), "w");
+    CHECK(f && fwrite(text.data(), 1, text.size(), f) == text.size() && !fclose(f));
+    CHECK(!chmod(path.c_str(), 0600));
+}
+
+/* crash-intake #79: names read after the list was shown, from a slow disk. The applications
+ * are ordered by name all the same, the cursor stays on its application, and the driver's own
+ * order is not written with the ids' one. */
+static void lateNames() {
+    char tmp[] = "/tmp/nbt-app-menu-XXXXXX";
+    CHECK(mkdtemp(tmp));
+    const std::string root(tmp);
+    for (const char *dir : {"/manager", "/state", "/state/manager", "/apps"}) {
+        CHECK(!mkdir((root + dir).c_str(), 0700));
+    }
+    const char *named[][2] = {{"aaa", "Zulu"}, {"bbb", "Mike"}, {"ccc", "Alpha"}};
+    for (const auto &app : named) {
+        const std::string home = root + "/apps/" + app[0], state = root + "/state/" + app[0];
+        for (const std::string &dir : {home, home + "/assets", home + "/assets/nbt", state}) {
+            CHECK(!mkdir(dir.c_str(), 0700));
+        }
+        put(state + "/installed",
+            "NBTSTATE1\nsequence=00000000000000000001\nhighwater=00000000000000000001\n"
+            "version=v1\nsha256=" +
+                std::string(64, '0') + "\n");
+        put(home + "/assets/nbt/name.txt", std::string(app[1]) + "\n");
+    }
+    const std::string saved = "icons\nccc\n"; // the driver's order, of one application so far
+    put(root + "/manager/app-menu", saved);
+    UiController ui;
+    ui.appMenu.start(root.c_str());
+    fileWaitBudget(50);
+    setenv("NBT_TEST_SLOW_FILES_MS", "300", 1);
+    inventory(ui, "APPS\t3\taaa\tbbb\tccc");
+    order(ui, "ccc", "aaa", "bbb"); // by id, for now
+    ui.focus = 1;                   // on aaa
+    ui.appMenu.poll(ui);
+    order(ui, "ccc", "aaa", "bbb");
+    for (unsigned i = 0; i < 1000 && appIconsReading(); ++i) {
+        UiView view;
+        CHECK(ui.view(view).ok());
+        ui.appMenu.poll(ui);
+        usleep(10000);
+    }
+    ui.appMenu.poll(ui);
+    order(ui, "ccc", "bbb", "aaa");
+    CHECK(ui.focus == 2);
+    unsetenv("NBT_TEST_SLOW_FILES_MS");
+    fileWaitBudget(20000);
+    CHECK(fileFinish(20000));
+    FILE *f = fopen((root + "/manager/app-menu").c_str(), "r");
+    char text[64] = "";
+    CHECK(f && fread(text, 1, sizeof(text) - 1, f) && !fclose(f));
+    CHECK(!strcmp(text, "icons\nccc\nbbb\naaa\n"));
+    CHECK(!system(("rm -rf " + root).c_str()));
+}
+
 int main() {
+    lateNames();
     const unsigned columns[] = {1, 1, 2, 3, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5};
     for (size_t i = 0; i < sizeof(columns) / sizeof(columns[0]); ++i) {
         CHECK(appColumns(i) == columns[i]);

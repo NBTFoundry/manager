@@ -4,15 +4,17 @@
 
 #include "nbt/storage/managed_root.hpp"
 
+#include <memory>
+
 namespace nbt {
 namespace gui {
 
 /* The application list says what OPTION and holding do the first kHintOpens
  * times it opens, then no longer: counts this opening in manager/app-hints
  * and tells whether the hint still shows. It shows when the count cannot be
- * read or kept. */
+ * read. The count is written on the file thread (file_work.hpp). */
 const unsigned kHintOpens = 5;
-bool appHintDue(const storage::ManagedRoot &root);
+bool appHintDue(const std::shared_ptr<storage::ManagedRoot> &root);
 
 } // namespace gui
 } // namespace nbt

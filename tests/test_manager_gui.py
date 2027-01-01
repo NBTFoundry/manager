@@ -832,11 +832,82 @@ open(root + "/stopped", "w").close()
             self.assertTrue(select.select([reader], [], [], 8)[0])
             self.assertEqual(os.read(reader, 1), b"R")
         (self.root / "silent").touch()
-        self.assertEqual(process.wait(timeout=12), 1)
+        began = time.monotonic()
+        self.assertEqual(process.wait(timeout=22), 1)  # 15 s for an answer, and the beat before it
+        self.assertGreater(time.monotonic() - began, 13)
         self.assertIn("exit (worker channel lost), status 1", debug.read_text())
         # The crash report names the request that had no answer, whichever was next.
         self.assertRegex((self.root / "gui-stage").read_text(),
                          rf"^{process.pid} closing\.done \([A-Z]{{4,9}}\.timeout\)\n$")
+
+    def test_a_slow_disk_holds_up_neither_the_heartbeat_nor_the_knob(self):
+        """crash-intake #79: the menu read its files on its own thread, and a disk that did not
+        answer for 3 s cost it its heartbeat. Here each file takes 4 s: three applications and
+        the settings, read one after the other; the plugin and the launcher see it alive
+        throughout, a key is taken, and the names are there in the end."""
+        try:
+            left, right = socket.socketpair()
+        except PermissionError:
+            self.skipTest("sandbox blocks local socket traffic")
+        left.close()
+        right.close()
+        for app in ("one", "two", "three"):
+            assets = self.root / "apps" / app / "assets" / "nbt"
+            assets.mkdir(parents=True, mode=0o700)
+            (self.root / "state" / app).mkdir(parents=True, mode=0o700)
+            for folder in (self.root / "apps", self.root / "apps" / app, assets.parent, self.root / "state"):
+                folder.chmod(0o700)
+            record = self.root / "state" / app / "installed"
+            record.write_text("NBTSTATE1\nsequence=00000000000000000001\nhighwater=00000000000000000001\n"
+                              "version=v1\nsha256=" + "0" * 64 + "\n")
+            record.chmod(0o600)
+            (assets / "name.txt").write_text(f"Application {app}\n")
+            (assets / "name.txt").chmod(0o600)
+        debug = self.root / "manager" / "debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        self.env = dict(self.env, NBT_TEST_SLOW_FILES_MS="4000")
+        process, reader = self.supervised(self.scripted_worker(
+            b"LIST", b"APPS\t3\tone\ttwo\tthree"))
+        gaps, last, until = [], None, time.monotonic() + 12
+        while time.monotonic() < until:
+            self.assertTrue(select.select([reader], [], [], 6)[0], debug.read_text())
+            self.assertEqual(set(os.read(reader, 16)), {ord("R")}, debug.read_text())
+            now = time.monotonic()
+            gaps += [now - last] if last else []
+            last = now
+        self.assertLess(max(gaps), 2.0, debug.read_text())  # the launcher's limit: 3 s
+        self.assertGreaterEqual(len(gaps), 8)
+        self.assertIsNone(process.poll(), debug.read_text())
+        self.assertIn("screen loading -> apps", debug.read_text())
+        # Left at once, not after the files still being read.
+        began = time.monotonic()
+        process.terminate()
+        self.assertEqual(process.wait(timeout=10), 0)
+        self.assertLess(time.monotonic() - began, 2.5)
+
+    def test_a_slow_disk_under_the_debug_log_does_not_hold_up_the_menu(self):
+        """Simulator, 1 Jan 2027: with the log on, each of its lines was written by the thread
+        that had something to say: the menu's, or the controller's. Here a line takes 2.5 s."""
+        debug = self.root / "manager" / "debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        self.env = dict(self.env, NBT_TEST_SLOW_LOG_MS="2500")
+        process, reader = self.supervised(self.scripted_worker(b"none", b""))
+        gaps, last, until = [], None, time.monotonic() + 10
+        while time.monotonic() < until:
+            self.assertTrue(select.select([reader], [], [], 6)[0], debug.read_text())
+            self.assertEqual(set(os.read(reader, 16)), {ord("R")}, debug.read_text())
+            now = time.monotonic()
+            gaps += [now - last] if last else []
+            last = now
+        self.assertLess(max(gaps), 2.0, debug.read_text())  # the launcher's limit: 3 s
+        self.assertGreaterEqual(len(gaps), 7)
+        self.assertRegex(debug.read_text(), r"gui\[\d+\] start slot")
+        began = time.monotonic()
+        process.terminate()
+        self.assertEqual(process.wait(timeout=10), 0)
+        self.assertLess(time.monotonic() - began, 2.5)
 
     def slow_worker(self):
         """A worker that takes as long for its next LIST as the file "slow" says."""
@@ -866,6 +937,33 @@ while True:
 
     def test_a_worker_held_up_for_four_seconds_keeps_the_menu(self):
         # Simulator, 30 Dec 2026: 2 s without an answer to a LIST closed the menu.
+        self.worker_held_up(4)
+
+    def test_a_worker_held_up_by_its_disk_for_ten_seconds_keeps_the_menu(self):
+        # Simulator, 1 Jan 2027: 5 s without an answer closed it (crash-intake #79).
+        self.worker_held_up(10)
+
+    def test_the_records_the_menu_looks_for_are_there(self):
+        # Simulator, 1 Jan 2027: QNX asks the disk's driver for a /dev/shmem file that is missing,
+        # three times a second for these two, and a slow disk held the menu up with it.
+        records = [self.root / "shortcut", self.root / "selftest-start"]
+        self.env = dict(self.env, NBT_TEST_SHORTCUT_RECORD=str(records[0]),
+                        NBT_TEST_SELFTEST_START=str(records[1]))
+        _, reader = self.supervised(self.scripted_worker(b"none", b""))
+        for _ in range(3):  # empty records start nothing
+            self.assertTrue(select.select([reader], [], [], 8)[0])
+            self.assertEqual(os.read(reader, 1), b"R")
+        for record in records:
+            self.assertEqual((record.stat().st_size, record.stat().st_mode & 0o777), (0, 0o600))
+
+    def test_a_lock_that_waits_for_the_disk_does_not_hold_up_the_menu(self):
+        # Simulator, 1 Jan 2027: the disk that held up the worker held up the lock that says so
+        # (gui.lock, for the launcher), and with it the menu and its heartbeat.
+        # A slow disk is declared, for the short wait the car has.
+        self.env = dict(self.env, NBT_TEST_SLOW_LOCK_MS="4000", NBT_TEST_SLOW_FILES_MS="0")
+        self.worker_held_up(4)
+
+    def worker_held_up(self, seconds):
         debug = self.root / "manager" / "debug.log"
         debug.write_text("")
         debug.chmod(0o600)
@@ -874,9 +972,9 @@ while True:
             self.assertTrue(select.select([reader], [], [], 8)[0])
             self.assertEqual(os.read(reader, 1), b"R")
         slow = self.root / "slow.new"
-        slow.write_text("4")
+        slow.write_text(str(seconds))
         slow.rename(self.root / "slow")
-        until = time.monotonic() + 9
+        until = time.monotonic() + seconds + 5
         while time.monotonic() < until:  # never 3 s without a beat: the launcher's limit
             self.assertTrue(select.select([reader], [], [], 3)[0], debug.read_text())
             self.assertTrue(os.read(reader, 16), debug.read_text())

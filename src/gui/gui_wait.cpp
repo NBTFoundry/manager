@@ -4,29 +4,75 @@
 
 #include "nbt/core/system.hpp"
 #include "nbt/display/layer_manager.hpp"
+#include "nbt/gui/file_work.hpp"
 #include "nbt/gui/gui_stage.hpp"
+#include "nbt/gui/phone_wake.hpp"
+#include "nbt/gui/shortcut_record.hpp"
 #include "nbt/log.h"
 #include "nbt/process.h"
 #include "nbt/storage/byte_lock.hpp"
 
 #include <errno.h>
 #include <fcntl.h>
+#include <new>
 #include <stdio.h>
 #include <sys/select.h>
 #include <unistd.h>
 
 namespace nbt {
 namespace gui {
+namespace {
+
+// gui.lock is on the disk: with a slow one this held the menu up, just when the worker was late
+// for the same reason (simulator, 1 Jan 2027).
+struct OverdueJob : FileJob {
+    void run() {
+        ok = storage::ByteLock::set(fd, overdue ? F_WRLCK : F_UNLCK, NBT_GUI_LOCK_OVERDUE);
+    }
+    int fd = -1;
+    bool overdue = false, ok = false;
+};
+
+} // namespace
+
+/* The two records this loop looks for three times a second are there from the start. QNX asks the
+ * disk's driver too for a /dev/shmem file that is missing, and with a slow disk that held the menu
+ * up (NBT EVO in the simulator, 1 Jan 2027). Empty: nothing asked for. */
+void GuiSession::makeRecords() {
+    const char *const paths[] = {shortcutRecordPath(), selfTestStartPath()};
+    for (size_t i = 0; i < 2; ++i) {
+        const int fd = privateRecordOpen(paths[i], true);
+        if (fd >= 0) {
+            close(fd);
+        }
+    }
+}
+
+void GuiSession::tellOverdue() {
+    const bool overdue = channel_.overdue(nowMs_);
+    if (!overdueJob_ && config_.readyFd >= 0 && overdue != overdue_) {
+        OverdueJob *job = new (std::nothrow) OverdueJob();
+        if (!job) {
+            return;
+        }
+        overdueJob_.reset(job);
+        job->fd = lockFd_;
+        job->overdue = overdue;
+        filePost(overdueJob_);
+        (void)fileWait(overdueJob_);
+    }
+    if (fileDone(overdueJob_)) {
+        const OverdueJob &job = static_cast<const OverdueJob &>(*overdueJob_);
+        overdue_ = job.ok ? job.overdue : overdue_; // not told: again at the next look
+        overdueJob_.reset();
+    }
+}
 
 /* 'R' each second while this loop runs and the worker answers (the channel's
  * thread knows; a request in flight within its deadline counts). A silent
  * worker stops the beat, and the launcher restarts both. */
 int GuiSession::sendReadyHeartbeat() {
-    const bool overdue = channel_.overdue(nowMs_);
-    if (config_.readyFd >= 0 && overdue != overdue_ &&
-        storage::ByteLock::set(lockFd_, overdue ? F_WRLCK : F_UNLCK, NBT_GUI_LOCK_OVERDUE)) {
-        overdue_ = overdue;
-    }
+    tellOverdue();
     const bool canBeat = closing_ ? readySent_ : channel_.alive(nowMs_);
     if (config_.readyFd < 0 || nowMs_ < heartbeatMs_ || !canBeat) {
         return 0;
@@ -103,6 +149,11 @@ void GuiSession::closeSession() {
     setStage("closing.screen");
     volumeOsd_.stop();
     screen_.close();
+    refreshShutdownHeartbeat();
+    setStage("closing.files");
+    if (!fileFinish(1000)) { // the order of the list, just changed
+        nbt_logf("the menu's files: the disk is slow; not waited for");
+    }
     refreshShutdownHeartbeat();
     setStage("closing.worker");
     channel_.stop();

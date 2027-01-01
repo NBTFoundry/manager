@@ -19,6 +19,11 @@ static char name[16];
 static nbt_log_rotate_fn rotate_fn;
 static char log_path[NBT_PATH_MAX];
 static unsigned file_number; /* +1 for each file this process starts writing to */
+/* What a caller needs without waiting for `lock`, held during a write: whether the log is on,
+ * and `name`. Taken after `lock`. */
+static pthread_mutex_t on_lock = PTHREAD_MUTEX_INITIALIZER;
+static int log_on;
+static nbt_log_writer_fn writer_fn; /* set before the process's other threads start */
 
 static int valid_component(const char *c) {
     size_t i;
@@ -44,6 +49,12 @@ int nbt_log_checked(int fd) {
     return 0;
 }
 
+static void set_on(int on) {
+    pthread_mutex_lock(&on_lock);
+    log_on = on;
+    pthread_mutex_unlock(&on_lock);
+}
+
 /* Called with the lock held. */
 static void stop_locked(void) {
     if (log_fd >= 0) {
@@ -52,6 +63,7 @@ static void stop_locked(void) {
     log_fd = -1;
     rotate_fn = NULL;
     log_path[0] = 0;
+    set_on(0);
 }
 
 int nbt_log_attach(const char *component, const char *path, int fd, nbt_log_rotate_fn rotate) {
@@ -67,8 +79,11 @@ int nbt_log_attach(const char *component, const char *path, int fd, nbt_log_rota
     log_fd = fd;
     ++file_number;
     memcpy(log_path, path, strlen(path) + 1);
+    pthread_mutex_lock(&on_lock);
     memcpy(name, component, strlen(component) + 1);
+    pthread_mutex_unlock(&on_lock);
     rotate_fn = rotate;
+    set_on(1);
     pthread_mutex_unlock(&lock);
     return 1;
 }
@@ -118,9 +133,9 @@ int nbt_log_open_path(const char *path, const char *component) {
 
 int nbt_log_enabled(void) {
     int on;
-    pthread_mutex_lock(&lock);
-    on = log_fd >= 0;
-    pthread_mutex_unlock(&lock);
+    pthread_mutex_lock(&on_lock);
+    on = log_on;
+    pthread_mutex_unlock(&on_lock);
     return on;
 }
 
@@ -155,42 +170,13 @@ unsigned nbt_log_file(void) {
     return number;
 }
 
-void nbt_logf(const char *format, ...) {
-    char message[NBT_LOG_LINE + 1], line[NBT_LOG_LINE + 64];
-    struct timespec now;
-    va_list args;
+void nbt_log_write(const char *line, size_t length) {
     long long size;
-    size_t i, length;
-    int n;
-    if (!format || !nbt_log_enabled()) {
-        return;
-    }
-    va_start(args, format);
-    n = vsnprintf(message, sizeof(message), format, args);
-    va_end(args);
-    if (n < 0) {
-        return;
-    }
-    for (i = 0; message[i]; ++i) {
-        if ((unsigned char)message[i] < 0x20 || (unsigned char)message[i] > 0x7e) {
-            message[i] = '?';
-        }
-    }
-    if (clock_gettime(CLOCK_MONOTONIC, &now)) {
-        memset(&now, 0, sizeof(now));
-    }
     pthread_mutex_lock(&lock);
     if (log_fd < 0) {
         pthread_mutex_unlock(&lock);
         return;
     }
-    n = snprintf(line, sizeof(line), "%llu.%03u %s[%ld] %s\n", (unsigned long long)now.tv_sec,
-                 (unsigned)(now.tv_nsec / 1000000), name, (long)getpid(), message);
-    if (n < 0 || (size_t)n >= sizeof(line)) {
-        pthread_mutex_unlock(&lock);
-        return;
-    }
-    length = (size_t)n;
     size = size_of(log_fd);
     /* Another process rotated the file, or this one is full. */
     if (size < 0 || (unsigned long long)size + length > NBT_LOG_MAX || moved(log_fd)) {
@@ -220,6 +206,57 @@ void nbt_logf(const char *format, ...) {
         } while (written < 0 && errno == EINTR);
     }
     pthread_mutex_unlock(&lock);
+}
+
+void nbt_log_set_writer(nbt_log_writer_fn writer) {
+    writer_fn = writer;
+}
+
+static int format_line(char *line, size_t room, const char *format, va_list args) {
+    char message[NBT_LOG_LINE + 1];
+    struct timespec now;
+    size_t i;
+    int n = vsnprintf(message, sizeof(message), format, args);
+    if (n < 0) {
+        return -1;
+    }
+    for (i = 0; message[i]; ++i) {
+        if ((unsigned char)message[i] < 0x20 || (unsigned char)message[i] > 0x7e) {
+            message[i] = '?';
+        }
+    }
+    if (clock_gettime(CLOCK_MONOTONIC, &now)) {
+        memset(&now, 0, sizeof(now));
+    }
+    pthread_mutex_lock(&on_lock); /* `name` */
+    n = snprintf(line, room, "%llu.%03u %s[%ld] %s\n", (unsigned long long)now.tv_sec,
+                 (unsigned)(now.tv_nsec / 1000000), name, (long)getpid(), message);
+    pthread_mutex_unlock(&on_lock);
+    return n < 0 || (size_t)n >= room ? -1 : n;
+}
+
+int nbt_log_line(char *line, size_t room, const char *format, ...) {
+    va_list args;
+    int n;
+    va_start(args, format);
+    n = format_line(line, room, format, args);
+    va_end(args);
+    return n;
+}
+
+void nbt_logf(const char *format, ...) {
+    char line[NBT_LOG_LINE + 64];
+    va_list args;
+    int n;
+    if (!format || !nbt_log_enabled()) {
+        return;
+    }
+    va_start(args, format);
+    n = format_line(line, sizeof(line), format, args);
+    va_end(args);
+    if (n > 0) {
+        (writer_fn ? writer_fn : nbt_log_write)(line, (size_t)n);
+    }
 }
 
 void nbt_log_close(void) {

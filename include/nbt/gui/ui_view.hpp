@@ -136,6 +136,7 @@ struct UiView {
     bool appPicked;
     size_t appTiles;
     unsigned char appIcons[kAppsMax]; // zero is the letter fallback
+    unsigned iconsSerial;             // appIconsSerial(): a picture that came after its entry
     bool appActive[kAppsMax];
     char appControls[kTextMax + 1]; // right of a focused app's status
     unsigned appNameTick;           // only advances when the focused label overflows

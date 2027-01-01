@@ -136,7 +136,7 @@ class WorkerWatchdogTests(unittest.TestCase):
             root.chmod(0o700)
             worker = Path(directory) / "worker"
             worker.write_text('''#!/usr/bin/python3
-import os, sys
+import os, signal, sys
 fd = int(sys.argv[2])
 root = sys.argv[4]
 with open(root + "/starts", "a") as output:
@@ -150,50 +150,29 @@ while not request.endswith(b"\\n"):
 if request != b"HELLO 1\\n":
     sys.exit(1)
 os.write(fd, b"HELLO\\t1\\n")
-pending = b""
-while True:
-    data = os.read(fd, 1024)
-    if not data:
-        break
-    pending += data
-    while b"\\n" in pending:
-        line, pending = pending.split(b"\\n", 1)
-        if line == b"LIST":
-            os.write(fd, b"APPS\\t0\\n")
-        elif line == b"RUNNING status":
-            os.write(fd, b"RUNNING\\t0\\n")
-        elif line == b"SERVICES":
-            os.write(fd, b"SERVICES\\t0\\n")
-        elif line == b"PHONE STATUS":
-            os.write(fd, b"PHONE\\tnone\\n")
-        elif line == b"SETUP":
-            os.write(fd, b"SETUP\\tcurrent\\n")
-        elif line == b"STATUS":
-            os.write(fd, b"STATUS\\t0\\t-\\t-\\t-\\t0\\t-\\tIdle\\n")
-        else:
-            sys.exit(1)
-open(root + "/stopped", "w").close()
+while os.read(fd, 1) != b"\\n":  # LIST
+    pass
+os.kill(os.getpid(), signal.SIGSTOP)
 ''')
             worker.chmod(0o700)
             from test_layer_manager import fake_layer_manager
             env = dict(os.environ, NBT_FAKE_SCREEN_LOG=str(Path(directory) / "screen.log"),
                        **fake_layer_manager(directory, bound_after=1))
             process = subprocess.Popen([GUI, "--test-root", root, "--test-worker", worker], env=env)
+            stopped = 0
             try:
-                deadline = time.monotonic() + 8
-                starts = root / "starts"
-                while not starts.exists() or not starts.read_text().splitlines():
-                    self.assertIsNone(process.poll())
-                    self.assertLess(time.monotonic(), deadline)
-                    time.sleep(0.02)
-                stopped = int(starts.read_text().splitlines()[0])
-                os.kill(stopped, signal.SIGSTOP)
-                self.assertEqual(process.wait(timeout=15), 1)
-                self.assertEqual(len(starts.read_text().splitlines()), 1)
+                self.assertEqual(process.wait(timeout=15), 1)  # 5 s for the first answer
+                starts = (root / "starts").read_text().splitlines()
+                stopped = int(starts[0])
+                self.assertEqual(len(starts), 1)
             finally:
                 if process.poll() is None:
                     process.terminate()
                 process.wait(timeout=10)
+                # Left stopped by a GUI that did not end it, it would hold the test's output.
+                left = Path(f"/proc/{stopped}/cmdline")
+                if stopped and left.exists() and directory.encode() in left.read_bytes():
+                    os.kill(stopped, signal.SIGKILL)
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@
 #define NBT_GUI_THEME_HPP
 
 #include "nbt/fs.h"
+#include "nbt/gui/file_work.hpp"
 #include "nbt/model/theme.hpp"
 #include "nbt/ui/theme.hpp"
 
@@ -42,12 +43,16 @@ public:
     }
 
 private:
-    void apply(bool log);
+    class Settings; // read on the file thread
+    void read();
+    void apply();
+    void show(int choice, bool motion, bool log);
 
     nbt_fs fs_;
     bool ready_;
     int car_; // the car's make as a model::Theme; -1 unknown
     uint64_t nextMs_;
+    FileJobRef reading_; // none: nothing asked for
 };
 
 } // namespace gui

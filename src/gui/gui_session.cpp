@@ -110,6 +110,7 @@ core::Status GuiSession::startWorker() {
 int GuiSession::start(bool &workerStarted, int lockFd) {
     lockFd_ = lockFd;
     setStage("start.init");
+    makeRecords();
 #if !NBT_EVO_ONLY // NBT EVO's car build stays as it was
     // A unit with no capture shim (the NBT, docs/original-nbt.md): no ring to watch, so
     // never the "shim not loaded" note. The focus hold keeps the knob and BACK there.
@@ -223,6 +224,7 @@ int GuiSession::stepWorkerAndUi() {
             handOver();
         }
     }
+    ui_.appMenu.poll(ui_);
     ui_.logChanges();
     if (!ui_.view(view_).ok()) {
         noteFailure("run.view");

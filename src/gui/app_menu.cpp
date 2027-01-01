@@ -1,36 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/app_menu.hpp"
 
-#include "nbt/gui/app_hint.hpp"
 #include "nbt/gui/app_icons.hpp"
 #include "nbt/gui/menu_keys.hpp"
 #include "nbt/gui/ui_controller.hpp"
-#include "nbt/log.h"
 #include "nbt/platform/unit.hpp"
-#include "nbt/storage/durable_text.hpp"
-#include "nbt/util.h"
 
-#include <errno.h>
 #include <string.h>
 #include <strings.h>
-#include <unistd.h>
 
 namespace nbt {
 namespace gui {
 namespace {
-
-const size_t kRecordSize = 6 + kAppsMax * (kIdMax + 1);
-
-char *line(char *&next) {
-    char *value = next;
-    char *end = strchr(value, '\n');
-    if (!end) {
-        return NULL;
-    }
-    *end = 0;
-    next = end + 1;
-    return value;
-}
 
 const char *name(const char *id) {
     const unsigned char artwork = appIcon(id);
@@ -39,85 +20,17 @@ const char *name(const char *id) {
 
 } // namespace
 
-void AppMenu::start(const char *root) {
-    appIconsStart(root);
-    enabled_ = icons_ = true;
-    custom_ = false;
-    savedCount_ = 0;
-    pickedFrom_ = kAppsMax;
-    persistent_ = root != NULL;
-    hint_ = true;
-    if (!root || !root_.initialize(root).ok()) {
-        return;
+void AppMenu::poll(UiController &ui) {
+    if (saveFailed()) {
+        ui.showToast(text(T_CANNOT_SAVE_SETTING));
     }
-    hint_ = appHintDue(root_);
-    auto file = root_.open(NBT_FS_MANAGER_APP_MENU, "manager", NULL, NBT_FS_READ);
-    if (!file.get()) {
-        return;
+    if (unnamed_ && !picked() && !appIconsReading()) {
+        // The same application stays under the cursor.
+        const bool onApp = ui.screen == Apps && ui.focus < ui.appCount;
+        const size_t app = onApp ? appAt(ui.focus, ui.appCount) : 0;
+        reconcile(ui);
+        ui.focus = onApp ? positionOf(app, ui.appCount) : ui.focus;
     }
-    char record[kRecordSize + 1];
-    size_t used = 0;
-    while (used < sizeof(record)) {
-        const ssize_t n = read(file.value().get(), record + used, sizeof(record) - used);
-        if (n < 0 && errno == EINTR) {
-            continue;
-        }
-        if (n < 0) {
-            return;
-        }
-        if (!n) {
-            break;
-        }
-        used += static_cast<size_t>(n);
-    }
-    if (!used || used > kRecordSize || memchr(record, 0, used)) {
-        return;
-    }
-    record[used] = 0;
-    char *next = record;
-    const char *mode = line(next);
-    if (!mode || (strcmp(mode, "icons") && strcmp(mode, "list"))) {
-        return;
-    }
-    size_t count = 0;
-    while (*next) {
-        const char *id = line(next);
-        if (!id || !nbt_token_valid(id, kIdMax, 0) || count == kAppsMax) {
-            return;
-        }
-        for (size_t i = 0; i < count; ++i) {
-            if (!strcmp(ids_[i], id)) {
-                return;
-            }
-        }
-        strcpy(ids_[count++], id);
-    }
-    icons_ = !strcmp(mode, "icons");
-    savedCount_ = count;
-    custom_ = count != 0;
-}
-
-bool AppMenu::save() const {
-    if (!persistent_) {
-        return true;
-    }
-    char record[kRecordSize];
-    const char *mode = icons_ ? "icons\n" : "list\n";
-    size_t used = strlen(mode);
-    memcpy(record, mode, used);
-    for (size_t i = 0; i < savedCount_; ++i) {
-        const size_t len = strlen(ids_[i]);
-        memcpy(record + used, ids_[i], len);
-        used += len;
-        record[used++] = '\n';
-    }
-    const core::Status result =
-        storage::DurableText::replace(root_, NBT_FS_MANAGER_APP_MENU_NEXT, NBT_FS_MANAGER_APP_MENU,
-                                      "manager", core::Span<const char>(record, used));
-    if (!result.ok()) {
-        nbt_logf("app menu: cannot save preferences (errno %d)", result.code());
-    }
-    return result.ok();
 }
 
 void AppMenu::remember(const UiController &ui) {
@@ -156,7 +69,8 @@ void AppMenu::reconcile(UiController &ui) {
         }
         order_[at] = static_cast<unsigned char>(i);
     }
-    if (custom_ && changed) {
+    unnamed_ = firstNew < filled && appIconsReading(); // by id so far: again in poll()
+    if (custom_ && changed && !unnamed_) {
         remember(ui);
         (void)save();
     }

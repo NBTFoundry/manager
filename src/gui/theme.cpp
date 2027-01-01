@@ -6,6 +6,7 @@
 #include "nbt/ui/motion.hpp"
 
 #include <errno.h>
+#include <new>
 
 namespace nbt {
 namespace gui {
@@ -41,33 +42,76 @@ int currentCarTheme() {
     return currentCar;
 }
 
+class ThemeWatch::Settings : public FileJob {
+public:
+    explicit Settings(const nbt_fs &fs) : fs_(fs) {
+    }
+    void run() {
+        errno = 0;
+        error = model::themeSettingLoad(&fs_, choice) ? errno : 0;
+        motion = nbt_manager_motion(&fs_) != 0; // the Animations setting: off stills every screen
+    }
+    int choice = model::kThemeAuto, error = 0;
+    bool motion = true;
+
+private:
+    nbt_fs fs_;
+};
+
 void ThemeWatch::start(const char *root, const char *carPath) {
     char error[160];
     ready_ = root && !nbt_fs_init(&fs_, root, error, sizeof(error));
     car_ = model::themeCarRead(carPath);
     setCurrentCarTheme(car_);
-    apply(true);
+    reading_.reset();
+    int choice = model::kThemeAuto;
+    bool motion = true;
+    if (ready_) { // before the first frame: waited for
+        Settings settings(fs_);
+        settings.run();
+        choice = settings.choice;
+        motion = settings.motion;
+        if (settings.error) {
+            nbt_logf("theme setting unreadable (errno %d); automatic", settings.error);
+        }
+    }
+    show(choice, motion, true);
 }
 
 void ThemeWatch::poll(uint64_t nowMs) {
-    if (ready_ && nowMs >= nextMs_) {
+    if (ready_ && nowMs >= nextMs_ && !reading_) {
         nextMs_ = nowMs + 1000;
-        apply(false);
+        read();
+    }
+    if (fileDone(reading_)) { // late: a slow disk
+        apply();
     }
 }
 
 void ThemeWatch::refresh(uint64_t nowMs) {
     if (ready_) {
         nextMs_ = nowMs + 1000;
-        apply(false);
+        read(); // again, over one under way: that one may have read the old setting
     }
 }
 
-void ThemeWatch::apply(bool log) {
-    int choice = model::kThemeAuto;
-    if (ready_ && model::themeSettingLoad(&fs_, choice) && log) {
-        nbt_logf("theme setting unreadable (errno %d); automatic", errno);
+void ThemeWatch::read() {
+    reading_.reset(new (std::nothrow) Settings(fs_));
+    if (reading_) {
+        filePost(reading_);
+        if (fileWait(reading_)) {
+            apply();
+        }
     }
+}
+
+void ThemeWatch::apply() {
+    const Settings &settings = static_cast<const Settings &>(*reading_);
+    show(settings.choice, settings.motion, false);
+    reading_.reset();
+}
+
+void ThemeWatch::show(int choice, bool motion, bool log) {
     const model::Theme theme = model::themeEffective(choice, car_);
     if (log || theme != currentTheme()) {
         nbt_logf("theme %s, car %s, shown %s", model::themeSettingCode(choice),
@@ -75,8 +119,7 @@ void ThemeWatch::apply(bool log) {
                  model::themeCode(theme));
     }
     setCurrentTheme(theme);
-    // The Animations setting, read with it: off stills every screen.
-    ui::set_motion(!ready_ || nbt_manager_motion(&fs_));
+    ui::set_motion(motion);
 }
 
 } // namespace gui

@@ -311,7 +311,7 @@ int UiController::nextRequest(uint64_t nowMs, Request &request) {
             return 0;
         }
     }
-    request.timeoutMs = kind == R_SESSION ? 15000 : 5000;
+    request.timeoutMs = kReplyMs;
     if (!phoneRequest(*this, kind, request) && formatCommand(kind, command, size)) {
         return -1;
     }

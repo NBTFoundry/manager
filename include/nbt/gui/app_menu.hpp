@@ -2,6 +2,7 @@
 #ifndef NBT_GUI_APP_MENU_HPP
 #define NBT_GUI_APP_MENU_HPP
 
+#include "nbt/gui/file_work.hpp"
 #include "nbt/gui/ui_view.hpp"
 #include "nbt/storage/managed_root.hpp"
 
@@ -16,6 +17,9 @@ class AppMenu {
 public:
     void start(const char *root);
     void reconcile(UiController &ui);
+    /* Each turn: new applications are ordered by name once their names are read, and an
+     * order that could not be written, slower than its key, is said then. */
+    void poll(UiController &ui);
     void leave(size_t focus);
     bool reset(UiController &ui);
     bool pick(UiController &ui);
@@ -45,9 +49,13 @@ public:
 private:
     void move(size_t from, size_t to);
     void remember(const UiController &ui);
-    bool save() const;
+    /* False: not written. One still being written on a slow disk counts as written. */
+    bool save();
+    bool saveFailed();
 
-    storage::ManagedRoot root_;
+    std::shared_ptr<storage::ManagedRoot> root_; // the file thread's too
+    FileJobRef saving_;
+    bool unnamed_ = false; // ordered before every name was known
     char ids_[kAppsMax][kIdMax + 1] = {};
     size_t savedCount_ = 0;
     unsigned char order_[kAppsMax] = {};

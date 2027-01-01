@@ -16,9 +16,7 @@ namespace gui {
 namespace {
 
 const uint64_t kPingIdleMs = 1000;
-// As long as the menu's own lists wait (UiController, 5 s): at 2 s a worker held up by a busy
-// unit or its disk closed the menu (simulator, 30 Dec 2026: LIST.timeout).
-const unsigned kPingTimeoutMs = 5000;
+const unsigned kFirstAnswerMs = 5000; // the launcher gives the GUI no longer to be ready
 const uint64_t kAliveMs = 3000;
 const uint64_t kOverdueMs = 1500;
 
@@ -123,7 +121,7 @@ bool WorkerChannel::submit(const Request &request) {
             return false;
         }
         request_ = request;
-        deadlineMs_ = nowOr(0) + request.timeoutMs + kPingTimeoutMs; // a ping may be ahead
+        deadlineMs_ = nowOr(0) + request.timeoutMs + kReplyMs; // a ping may be ahead
         phase_ = Pending;
     }
     wake(toThread_[1]);
@@ -278,12 +276,13 @@ void WorkerChannel::lost() {
 bool WorkerChannel::ping(uint64_t nowMs, bool &cancelled) {
     char reply[kReplyMax];
     cancelled = false;
+    const unsigned timeoutMs = answered_ ? kReplyMs : kFirstAnswerMs; // set below only
     {
         core::LockGuard guard(mutex_);
-        pingDeadlineMs_ = nowMs + kPingTimeoutMs;
+        pingDeadlineMs_ = nowMs + timeoutMs;
     }
-    const core::Status status = client_.request("LIST", core::Span<char>(reply, sizeof(reply)),
-                                                kPingTimeoutMs, stopPipe_[0]);
+    const core::Status status =
+        client_.request("LIST", core::Span<char>(reply, sizeof(reply)), timeoutMs, stopPipe_[0]);
     if (status.code() == ECANCELED) {
         cancelled = true;
         core::LockGuard guard(mutex_);
