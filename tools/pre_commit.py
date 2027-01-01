@@ -69,7 +69,7 @@ def staged_files():
 
 def all_tracked_files():
     res = subprocess.run(
-        ["git", "ls-files"],
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],  # a new file too
         cwd=ROOT,
         text=True,
         stdout=subprocess.PIPE,
