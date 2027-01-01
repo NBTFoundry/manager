@@ -7,6 +7,7 @@
 #   asan      the tests again under ASan and UBSan
 #   fix-tests on main: each pushed commit that changes src/ or plugin/ changes tests/ too, or
 #             says why not (tools/check_fix_tests.py)
+#   fix-proof on main: that test fails on the code before the fix (tools/fix_proof.py)
 # Called by release.yml (release: true), an unstable or a skipped test fails the run
 # (tools/run_tests.py, release/allowed-skips.txt).
 # The head unit's programs are built by release.yml (private QNX image); the units themselves
@@ -105,3 +106,39 @@ jobs:
       - env:
           BEFORE: ${{ github.event.before }}
         run: python3 tools/check_fix_tests.py "$BEFORE" "$GITHUB_SHA"
+
+  # Each fix's tests on the code before it: one at least must fail there (tools/fix_proof.py).
+  fix-proof:
+    name: each fix's test fails without it
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: manager
+          fetch-depth: 0
+          persist-credentials: false
+      - id: sdk
+        run: |
+          git -C manager -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 third_party/zstd
+          ref="$(cat manager/sdk.ref)"
+          [[ "$ref" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sdk.ref must hold one SDK commit"; exit 1; }
+          echo "ref=$ref" >>"$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NBTFoundry/sdk
+          ref: ${{ steps.sdk.outputs.ref }}
+          path: sdk
+          persist-credentials: false
+      - run: >-
+          git -C sdk -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --recursive --depth 1
+      - run: >-
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          libx11-dev libegl-dev libgles-dev xvfb libegl-mesa0 libgl1-mesa-dri
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.14"
+      - env:
+          BEFORE: ${{ github.event.before }}
+        run: python3 manager/tools/fix_proof.py "$BEFORE" "$GITHUB_SHA"

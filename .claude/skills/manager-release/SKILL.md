@@ -30,7 +30,8 @@ Only when the user asks.
    - **Fixes go out at once** (user, 28 Dec 2026): as soon as these gates
      pass, whenever the last release was.
    - **Every commit on `main`** that changes `src/` or `plugin/` brings its
-     test, or ends with `No-test: <reason>` (`tools/check_fix_tests.py`).
+     test, or ends with `No-test: <reason>` (`tools/check_fix_tests.py`); that test fails on
+     the code before it, or `No-proof: <reason>` (`tools/fix_proof.py origin/main HEAD`).
 1. **Ready:** `main` holds what ships, its CI is green, and locally
    `nice make -j"$(nproc)" pre-commit test` and, with the QNX environment,
    `make qnx-check stack-report` pass. These use the SDK at `../sdk`, CI the

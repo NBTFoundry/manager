@@ -155,7 +155,9 @@ own test in `tests/test_release_gates.py`:
 
 Not a release gate, on every push to `main` (`tools/check_fix_tests.py`): a commit that changes
 `src/` or `plugin/` changes `tests/` too, or ends its message with `No-test: <reason>`. Before
-pushing: `python3 tools/check_fix_tests.py origin/main HEAD`.
+pushing: `python3 tools/check_fix_tests.py origin/main HEAD`. The commit's new and changed tests also
+run on the code before it, and one at least must fail there (`tools/fix_proof.py origin/main HEAD`, a
+minute a commit), or the message ends with `No-proof: <reason>`.
 
 What a driver relies on, and its tests: `docs/kept-behaviour.md`.
 
