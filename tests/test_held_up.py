@@ -139,7 +139,7 @@ class HeldUpTests(unittest.TestCase):
 
     def test_a_state_held_by_another_process_for_a_moment_is_waited_for(self):
         self.baseline()
-        with open(self.root / "state/manager/transaction.lock", "a") as lock:
+        with open(self.root / "state/manager/lock", "a") as lock:
             fcntl.lockf(lock, fcntl.LOCK_EX)
             process = self.launch(self.worker(True))
             time.sleep(0.4)

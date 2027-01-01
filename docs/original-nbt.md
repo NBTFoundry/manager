@@ -273,7 +273,8 @@ On by default; not yet run on a unit. No QNX Screen there (its
   returns ends the GUI (status 1), which the launcher restarts headless.
 - `manager/display`, one line: none (used), `off`, `trying <version>`,
   `failed <version> <reason>`. `failed` holds for that version only; a
-  `trying` left behind becomes `failed` at the next start.
+  `trying` left behind is tried once more (`opening again`), and becomes
+  `failed` at the start after that one.
 - Launcher verbs for the installer, one line each (`DISPLAY on`, `DISPLAY
   off`, `DISPLAY trying <v>`, `DISPLAY failed <v>: <reason>`; exit 1 and `DISPLAY
   error <errno>` when the folder cannot be written):
