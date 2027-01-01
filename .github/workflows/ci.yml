@@ -31,7 +31,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Called by release.yml it is the caller's run: a dry run on main leaves main's own ci alone.
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
