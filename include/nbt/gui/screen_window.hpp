@@ -92,11 +92,11 @@ public:
         hung_ = hung;
         hungContext_ = context;
     }
-    /* The next frames follow an application that drew on the screen itself: on NBT_L15184A the
-     * second of them never returned (manager #21). The first is waited for and both get a
-     * second, not two: a new GUI takes over sooner. */
+    /* The next frame follows an application that drew on the screen itself. A window drawn by
+     * GLES is opened again for it: on NBT_L15184A a context from before the application took two
+     * or three frames more, then a call never returned; a new one always worked (manager #21). */
     void afterApp() {
-        afterApp_ = 2;
+        afterApp_ = gles_ != NULL;
     }
 #endif
 
@@ -111,6 +111,7 @@ private:
     void failedKd(const char *why) const;
     static void overdueKd(void *self, const char *call, unsigned ms);
     bool openGles(char *why, size_t size);
+    bool renewGles(char *why, size_t size);
     bool presentKd(char *why, size_t size);
 #endif
     core::Status openBuffers(int count);
@@ -136,7 +137,7 @@ private:
     bool kdShown_;                    // a frame shown: manager/display's `trying` removed
     volatile unsigned kdShownAt_ = 0; // when first, in s; 0: not yet
     volatile bool kdClosing_ = false;
-    unsigned afterApp_ = 0;
+    bool afterApp_ = false;
     Hung hung_ = NULL;
     void *hungContext_ = NULL;
     Overlay overlay_ = NULL;

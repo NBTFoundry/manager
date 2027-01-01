@@ -4,6 +4,7 @@ stands still, a display call that hangs, odd window tables, a start or a close c
 import os
 from pathlib import Path
 import signal
+import struct
 import subprocess
 import time
 import unittest
@@ -16,18 +17,19 @@ import test_layer_manager
 import test_manager_stage
 
 GLES = Path(__file__).resolve().parent / "fake_gles.c"
+BUILD = test_layer_manager.BUILD
 SHOWN, HIDDEN = "4752 visible 1", "4752 visible 0"
 # A unit's own windows in idle (manager #21, NBT_L15184A).
 L15184A = [(0, 0, False), (256, 256, True), (512, 0, False), (514, 0, False), (519, 0, False),
            (784, 784, False), (816, 0, False)]
 
 
-def hanging_display(folder, step, source=None):
+def hanging_display(folder, step, source=None, gles=None):
     """The fake display, whose `step` hangs from the moment the returned file is there."""
     hang, libs = Path(folder) / "hang", Path(folder) / "hanging-libs"
     libs.mkdir()
     (libs / "base.c").write_text((source or FAKE.read_text()).replace("#define _GNU_SOURCE", "") +
-                                 GLES.read_text())
+                                 (gles or GLES.read_text()))
     for name in ("ContentShader_vertex.shd", "ContentShader_fragment.shd"):
         (libs / name).write_bytes(b"shader")
     (libs / "fake.c").write_text(
@@ -153,6 +155,44 @@ if sys.argv[1:] == ["info"] and not os.path.exists("{once}"):
         _, libs = hanging_display(self.tmp.name, "never")
         process = self.shown(NBT_TEST_DISPLAY_LIBS=str(libs), NBT_TEST_SHADERS=str(libs),
                              NBT_FAKE_KD_L15184A="1")
+        self.drawn_by_gles(process)
+
+    def test_the_menu_comes_back_at_once_after_an_application_by_gles(self):
+        """Manager #21, NBT_L15184A, every time: a context from before the application hangs a few
+        frames after it. The menu came back by a restart only, 4 s later, and lost its worker."""
+        gles = GLES.read_text()
+        program, upload = "    GLES(CreateProgram);\n", "    GLES(TexSubImage2D);\n"
+        self.assertEqual((gles.count(program), gles.count(upload)), (1, 1))
+        # A program made with the `hang` file there belongs to a context from after the application.
+        gles = gles.replace(program, program + '    newer = getenv("NBT_FAKE_KD_HANG") != NULL;\n').replace(
+            upload, upload + '    static int frames;\n    frames += !newer && getenv("NBT_FAKE_KD_HANG");\n'
+            '    if (frames > 2)\n        hang("stale");\n')
+        hang, libs = hanging_display(self.tmp.name, "stale", gles=gles.replace(
+            "unsigned glGetError", "static int newer;\nunsigned glGetError", 1))
+        turns = []  # once the menu is back: a picture for each
+        for position in [100] + [100 + n % 2 for n in range(1, 9)]:
+            header = struct.pack("<IIIHHBBHB3xII", 0, 2, 0, 0x100, 0x5000, 0xE5, 3, 0xC46, 0xC, 0, 8)
+            turns += ["WAIT 250", (header + bytes([1, 0, position, 0, 0, 0, 0, 0xFF])).hex()]
+        script = test_layer_manager.push_script(Path(self.tmp.name) / "controller", 2500,
+                                                ["WAIT 4000"] + turns)
+        self.worker.write_text(test_layer_manager.APP_WORKER)
+        process = self.shown(NBT_TEST_DISPLAY_LIBS=str(libs), NBT_TEST_SHADERS=str(libs),
+                             NBT_FAKE_KD_L15184A="1", NBT_TEST_INPUT_LIBRARY=str(BUILD / "libfake_dsi.so"),
+                             NBT_FAKE_DSI_SCRIPT=str(script), NBT_FAKE_DSI_LOG=str(Path(self.tmp.name) / "dsi.log"))
+        self.wait_for(lambda: "handing the panel to test" in self.debug.read_text())
+        self.table.write_text(self.text(TABLE + [(0x1291, 4, True)]))
+        self.wait_for(lambda: "surface 1291: on the panel" in self.debug.read_text())
+        time.sleep(1.5)  # the menu has seen it run
+        hang.touch()
+        self.table.write_text(self.text(TABLE))
+        Path(str(self.worker) + ".ended").touch()
+        self.wait_for(lambda: self.lines(self.wal).count(SHOWN) == 2)
+        self.wait_for(lambda: self.debug.read_text().count(" input ") >= 10)
+        time.sleep(1)
+        self.assertIsNone(process.poll())
+        self.assertIn("car screen: opened again after an application", self.debug.read_text())
+        self.assertNotIn("hang stale", self.lines(self.kd))
+        hang.unlink()
         self.drawn_by_gles(process)
 
     def drawn_by_gles(self, process):

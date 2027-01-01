@@ -197,23 +197,45 @@ void ScreenWindow::overlayRows(bool save) {
     }
 }
 
+// The same window again with a context of its own (afterApp()).
+bool ScreenWindow::renewGles(char *why, size_t size) {
+    afterApp_ = false;
+    const int width = kd_->width(), height = kd_->height();
+    const core::Result<uint64_t> from = core::monotonicMs();
+    kdClosing_ = true; // a close that hangs says nothing of the next opening
+    kd_->close();
+    kdClosing_ = false;
+    if (!openGles(why, size)) {
+        return false;
+    }
+    if (kd_->width() != width || kd_->height() != height) {
+        snprintf(why, size, "the window opened again is %dx%d, not %dx%d", kd_->width(),
+                 kd_->height(), width, height);
+        return false;
+    }
+    const core::Result<uint64_t> now = core::monotonicMs();
+    nbt_logf("car screen: opened again after an application (%llu ms)",
+             static_cast<unsigned long long>(
+                 from.get() && now.get() ? now.value() - from.value() : 0));
+    return true;
+}
+
 bool ScreenWindow::presentKd(char *why, size_t size) {
     if (!gles_) {
         return kd_->present(frame_.pixels, app::kd::kXrgb8888, static_cast<int>(frame_.width),
                             static_cast<int>(frame_.height), frame_.stride, why, size);
     }
-    const unsigned after = afterApp_;
-    afterApp_ = after ? after - 1 : 0;
-    deadline_->arm(after ? "drawing the GLES menu frame after an application"
-                         : "drawing the GLES menu frame",
-                   after ? 1000 : 2000);
-    const bool drawn = gles_->draw(frame_, kd_->width(), kd_->height(), why, size, after == 2);
+    if (afterApp_ && !renewGles(why, size)) {
+        return false;
+    }
+    deadline_->arm("drawing the GLES menu frame", 2000);
+    const bool drawn = gles_->draw(frame_, kd_->width(), kd_->height(), why, size);
     deadline_->disarm();
     return drawn && kd_->swap_gles(why, size);
 }
 
 core::Status ScreenWindow::postKd(const Area *changed) {
-    if (changed && changed->empty()) {
+    if (!afterApp_ && changed && changed->empty()) {
         return core::Status();
     }
     // Over a copy: what lies under the overlay goes back once presented.

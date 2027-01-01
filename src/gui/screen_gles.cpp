@@ -257,8 +257,7 @@ bool GlesMenu::open(const app::kd::Api &api, char *why, size_t size) {
     return configure(program, why, size);
 }
 
-bool GlesMenu::draw(const Frame &frame, int width, int height, char *why, size_t size,
-                    bool finish) {
+bool GlesMenu::draw(const Frame &frame, int width, int height, char *why, size_t size) {
     if (!frame.pixels || frame.width == 0 || frame.height == 0 ||
         frame.width > static_cast<size_t>(width) || frame.height > static_cast<size_t>(height) ||
         frame.stride < frame.width * 4) {
@@ -305,7 +304,7 @@ bool GlesMenu::draw(const Frame &frame, int width, int height, char *why, size_t
     gl_.VertexAttribPointer(texcoord_, 2, kFloat, 0, 0, kTexcoord);
     step_ = "glDrawArrays";
     gl_.DrawArrays(kTriangleStrip, 0, 4);
-    if (!drawn_ || finish) {
+    if (!drawn_) {
         step_ = "glFinish";
         api_->glFinish(); // finish the first frame before the hidden window can be shown
     }
