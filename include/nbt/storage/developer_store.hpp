@@ -19,12 +19,16 @@ struct Developer {
 class DeveloperStore {
 public:
     static const int kMax = 8;
-    explicit DeveloperStore(ManagedRoot &root) : root_(root) {
+    explicit DeveloperStore(ManagedRoot &root) : root_(root), unreadable_() {
     }
     bool initialize();
     /* The keys in no particular order, or -1 when the folder is unreadable or
      * holds anything but valid records. */
     int list(Developer output[kMax]);
+    /* The name in the folder that made list() fail, "" for the folder itself. */
+    const char *unreadable() const {
+        return unreadable_;
+    }
     bool find(const char *id, Developer &output);
     bool add(const Developer &developer);
     bool remove(const char *id);
@@ -39,6 +43,7 @@ private:
     bool read(const char *id, Developer &output);
     bool sync();
     ManagedRoot &root_;
+    char unreadable_[80];
 };
 } // namespace storage
 } // namespace nbt

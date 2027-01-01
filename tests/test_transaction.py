@@ -712,6 +712,100 @@ class TransactionTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return output.read_bytes()
 
+    def test_a_developer_keys_application_and_why_one_is_refused(self):
+        """Manager #21: a tester's package refused as "not signed by a key this car trusts", and
+        nothing in the log to tell a wrong file from a key that could not be read."""
+        (self.root / "state/manager").mkdir(mode=0o700)
+        (self.state / "upload").unlink()
+        folder = self.root / "trust/developers"
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+
+        def developer(name):
+            key = Path(self.tmp.name) / f"{name}.pem"
+            self.assertEqual(run("openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:3072",
+                                 "-out", key).returncode, 0)
+            der = subprocess.run(["openssl", "pkey", "-in", str(key), "-pubout", "-outform", "DER"],
+                                 capture_output=True, check=True).stdout
+            return key, hashlib.sha256(der).hexdigest(), f"NBTDEV1\nname={name}\nkey={der.hex()}\nadded=1798800000\n"
+
+        def trust(key_id, text):
+            record = folder / f"{key_id}.conf"
+            record.write_text(text)
+            record.chmod(0o600)
+            return record
+
+        key, key_id, text = developer("Bench")
+        stranger = developer("Stranger")[0]
+        trust(key_id, text)
+        (self.root / "manager").mkdir(mode=0o700, exist_ok=True)
+        log = self.root / "manager/debug.log"
+        log.write_text("")
+        log.chmod(0o600)
+        parent, child = socket.socketpair()
+        try:
+            parent.sendall(b"x")
+            child.recv(1)
+        except PermissionError:
+            parent.close()
+            child.close()
+            self.skipTest("sandbox blocks local socket traffic")
+        parent.settimeout(5)
+        daemon = subprocess.Popen([DAEMON, "--control-fd", str(child.fileno()), "--root", self.root],
+                                  pass_fds=(child.fileno(),), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  env=dict(os.environ, NBT_TEST_FIREWALL_LOG=str(Path(self.tmp.name) / "fw")))
+        child.close()
+        stream = parent.makefile("rb")
+        phone = SoftwarePhone(self.tmp.name)
+        paired = []
+
+        def command(line):
+            parent.sendall(line.encode() + b"\n")
+            return stream.readline().decode().rstrip("\n")
+
+        def verdict(app, signed_with):
+            """The worker's word on a new application from the phone; (fields, its new log lines)."""
+            before = len(log.read_text())
+            host = command("SESSION lo 0").split("\t")[1]
+            if not paired:
+                phone.pair(command, host)
+                paired.append(True)
+            body = self.package_for(app, key=signed_with)
+            self.assertEqual(phone.request(host, "POST", "/v1/upload", body)[0], 202)
+            return settled(command), log.read_text()[before:], hashlib.sha256(body).hexdigest()
+
+        try:
+            self.assertEqual(command("HELLO 1"), "HELLO\t1")
+            fields, said, _ = verdict("mine", key)
+            self.assertEqual(fields[0:3], ["STATUS", "2", "mine"], said)
+            self.assertEqual(command("APPROVE " + fields[6] + " normal"), "OK installing")
+            self.assertEqual(settled(command, ("3",))[7], "Application installed")
+            self.assertNotIn("signature:", said)
+            # Another developer's: each key tried, and the file as the car received it.
+            fields, said, digest = verdict("theirs", stranger)
+            self.assertEqual(fields[7], "Package rejected: not signed by a key this car trusts")
+            self.assertIn(f"signature: not developer key {key_id[:8]}'s", said)
+            self.assertIn(f"SHA-256 {digest}", said)
+            # A damaged record beside it: the good key still counts, and a refusal names the other.
+            broken = trust("0" * 64, "NBTDEV1\n")
+            fields, said, _ = verdict("again", key)
+            self.assertEqual(fields[0:3], ["STATUS", "2", "again"], said)
+            self.assertEqual(command("APPROVE " + fields[6] + " normal"), "OK installing")
+            self.assertEqual(settled(command, ("3",))[7], "Application installed")
+            fields, said, _ = verdict("theirs", stranger)
+            self.assertEqual(fields[7], "Package rejected: not signed by a key this car trusts")
+            self.assertIn(f"signature: not developer key {key_id[:8]}'s", said)
+            self.assertIn(f"signature: a developer key left aside, unreadable: {broken.name}", said)
+            self.assertNotIn(text.split("key=")[1][:40], log.read_text())
+            self.assertEqual(command("QUIT"), "OK")
+            _, stderr = daemon.communicate(timeout=5)
+            self.assertEqual(daemon.returncode, 0, stderr)
+        finally:
+            stream.close()
+            parent.close()
+            if daemon.poll() is None:
+                daemon.kill()
+                daemon.communicate()
+
     def test_generic_session_takes_the_application_from_the_package(self):
         (self.root / "state/manager").mkdir(mode=0o700)
         (self.state / "upload").unlink()

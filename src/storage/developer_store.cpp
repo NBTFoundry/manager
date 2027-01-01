@@ -103,6 +103,7 @@ bool DeveloperStore::read(const char *id, Developer &developer) {
     return true;
 }
 int DeveloperStore::list(Developer output[kMax]) {
+    unreadable_[0] = 0;
     char path[NBT_PATH_MAX];
     if (!root_.path(NBT_FS_DEVELOPERS_DIR, "manager", NULL, core::Span<char>(path, sizeof(path)))
              .ok() ||
@@ -128,16 +129,18 @@ int DeveloperStore::list(Developer output[kMax]) {
             (n == 74 && !strcmp(entry->d_name + 64, ".conf.next"))) {
             continue;
         }
+        // What is not a record of ours, or is damaged, trusts nobody and is left aside: one such
+        // file refused every developer's packages (scan of 1 Jan 2027).
         if (n != 69 || strcmp(entry->d_name + 64, ".conf") || count == kMax) {
-            count = -1;
-            break;
+            snprintf(unreadable_, sizeof(unreadable_), "%.79s", entry->d_name);
+            continue;
         }
         char id[65];
         memcpy(id, entry->d_name, 64);
         id[64] = 0;
         if (!read(id, output[count])) {
-            count = -1;
-            break;
+            snprintf(unreadable_, sizeof(unreadable_), "%.79s", entry->d_name);
+            continue;
         }
         ++count;
     }
