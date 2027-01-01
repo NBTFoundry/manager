@@ -214,9 +214,9 @@ bool ScreenWindow::renewGles(char *why, size_t size) {
         return false;
     }
     const core::Result<uint64_t> now = core::monotonicMs();
-    nbt_logf("car screen: opened again after an application (%llu ms)",
-             static_cast<unsigned long long>(
-                 from.get() && now.get() ? now.value() - from.value() : 0));
+    nbt_logf(
+        "car screen: opened again after an application (%llu ms)",
+        static_cast<unsigned long long>(from.get() && now.get() ? now.value() - from.value() : 0));
     return true;
 }
 
