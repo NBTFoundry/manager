@@ -19,7 +19,13 @@ class GlesMenu {
 public:
     GlesMenu() : gl_() {
     }
+    /* The unit's shader files, before any limit on the graphics calls: the disk has none. */
+    bool readShaders(char *why, size_t size);
     bool open(const app::kd::Api &api, char *why, size_t size);
+    /* The call draw() is in, for the log of one that never returned (manager #21). */
+    const char *step() const {
+        return step_;
+    }
     bool draw(const Frame &frame, int width, int height, char *why, size_t size);
 
 private:
@@ -52,7 +58,12 @@ private:
     } gl_;
 
     bool load(const app::kd::Api &api, char *why, size_t size);
-    unsigned shader(unsigned type, const char *path, char *why, size_t size) const;
+    struct Binary {
+        std::unique_ptr<unsigned char[]> data;
+        size_t size = 0;
+    };
+    static bool readShader(const char *path, Binary &out, char *why, size_t size);
+    unsigned shader(unsigned type, const Binary &binary, char *why, size_t size) const;
     bool configure(unsigned program, char *why, size_t size);
     bool checked(const char *step, char *why, size_t size) const;
     const app::kd::Api *api_ = NULL;
@@ -60,6 +71,8 @@ private:
     int width_ = 0, height_ = 0;
     bool drawn_ = false;
     std::unique_ptr<unsigned char[]> rgba_;
+    Binary vertex_, fragment_;
+    const char *volatile step_ = "";
 };
 
 } // namespace gui

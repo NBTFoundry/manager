@@ -4,12 +4,13 @@
  * hang under a deadline that records the failure and ends the GUI; shown and hidden by
  * display::show() and restore(), as a LayerManager surface on NBT Evo. Whether it opens at all
  * is manager/display's (nbt/display/wal.hpp): any failure there leaves this start headless and
- * the next ones of this version too. */
+ * the next ones of this version too, unless the menu had been shown for a while (failedKd()). */
 #include "nbt/gui/screen_window.hpp"
 
 #if NBT_WAL_DISPLAY
 
 #include "nbt/app/video_kd.hpp"
+#include "nbt/core/system.hpp"
 #include "nbt/log.h"
 #include "screen_gles.hpp"
 
@@ -23,13 +24,11 @@ namespace nbt {
 namespace gui {
 namespace {
 
-/* On the deadline's thread; the process ends after it (status 1), the launcher hides the
- * windows (display::restore()) and starts the GUI again, headless. */
-void onDeadline(void *, const char *call, unsigned ms) {
-    char reason[96];
-    snprintf(reason, sizeof(reason), "%s did not return within %u ms", call, ms);
-    nbt_logf("car screen: %s; the GUI ends", reason);
-    display::gateFailed(reason);
+const unsigned kProvenS = 10; // a menu shown for so long has a display that works
+
+unsigned nowS() {
+    const core::Result<uint64_t> now = core::monotonicMs();
+    return now.get() ? static_cast<unsigned>(now.value() / 1000) + 1 : 0;
 }
 
 const char *testPath(const char *name) {
@@ -43,6 +42,30 @@ const char *testPath(const char *name) {
 
 } // namespace
 
+void ScreenWindow::failedKd(const char *why) const {
+    // Manager #21, 0.60.6: one call that hung as an application had ended, with the menu shown
+    // until then, and the unit had no menu any more until the next version.
+    const unsigned now = nowS(), shown = kdShownAt_;
+    if (shown && now >= shown && now - shown >= kProvenS) {
+        nbt_logf("car screen: it worked for %u s before; the next start opens it again",
+                 now - shown);
+        return;
+    }
+    display::gateFailed(why);
+}
+
+/* On the deadline's thread; the process ends after it (status 1), the launcher hides the
+ * windows (display::restore()) and starts the GUI again. */
+void ScreenWindow::overdueKd(void *self, const char *call, unsigned ms) {
+    const ScreenWindow *window = static_cast<const ScreenWindow *>(self);
+    char reason[128];
+    const char *step = window->gles_ ? window->gles_->step() : "";
+    snprintf(reason, sizeof(reason), "%s%s%s%s did not return within %u ms", call,
+             *step ? " (" : "", step, *step ? ")" : "", ms);
+    nbt_logf("car screen: %s; the GUI ends", reason);
+    window->failedKd(reason);
+}
+
 core::Status ScreenWindow::openKd(int width, int height, int surface, int density) {
     char why[200] = "";
     if (!display::gateAllows(why, sizeof(why))) {
@@ -51,7 +74,7 @@ core::Status ScreenWindow::openKd(int width, int height, int surface, int densit
     }
     deadline_.reset(new (std::nothrow) app::KdDeadline());
     kd_.reset(new (std::nothrow) app::KdWindow());
-    if (!deadline_ || !kd_ || !deadline_->start(onDeadline, NULL, 1)) {
+    if (!deadline_ || !kd_ || !deadline_->start(overdueKd, this, 1)) {
         closeKd();
         return core::Status::error(ENOMEM, "no memory or thread for the car screen");
     }
@@ -69,6 +92,8 @@ core::Status ScreenWindow::openKd(int width, int height, int surface, int densit
         if (!gles_) {
             snprintf(why, sizeof(why), "no memory for the GLES menu renderer");
         } else if (kd_->open(config, why, sizeof(why), app::KdWindow::kGles2)) {
+            char unread[200]; // said by open(), which then misses them
+            (void)gles_->readShaders(unread, sizeof(unread));
             deadline_->arm("loading the GLES menu shaders", 2000);
             opened = gles_->open(kd_->api(), why, sizeof(why));
             deadline_->disarm();
@@ -179,19 +204,19 @@ core::Status ScreenWindow::postKd(const Area *changed) {
     if (presented) {
         if (!kdShown_) {
             kdShown_ = true;
+            kdShownAt_ = nowS();
             display::gateShown();
         }
         return core::Status();
     }
     nbt_logf("car screen: frame not shown: %s", why);
-    display::gateFailed(why);
+    failedKd(why);
     return core::Status::error(EIO, "car screen frame not shown");
 }
 
 void ScreenWindow::closeKd() {
     overlay_ = NULL;
     overlayContext_ = NULL;
-    gles_.reset(); // the EGL context owns the GL objects
     if (kd_) {
         kd_->close();
         kd_.reset();
@@ -201,7 +226,9 @@ void ScreenWindow::closeKd() {
         deadline_->stop();
         deadline_.reset();
     }
+    gles_.reset(); // the EGL context owned its GL objects; after the deadline, which names its step
     kdShown_ = false;
+    kdShownAt_ = 0;
 }
 
 } // namespace gui

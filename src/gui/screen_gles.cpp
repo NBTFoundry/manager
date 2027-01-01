@@ -98,25 +98,37 @@ bool GlesMenu::load(const app::kd::Api &api, char *why, size_t size) {
     return true;
 }
 
-unsigned GlesMenu::shader(unsigned type, const char *path, char *why, size_t size) const {
+bool GlesMenu::readShader(const char *path, Binary &out, char *why, size_t size) {
     const size_t limit = 16 * 1024;
-    std::unique_ptr<unsigned char[]> binary(new (std::nothrow) unsigned char[limit]);
-    if (!binary) {
+    out.data.reset(new (std::nothrow) unsigned char[limit]);
+    if (!out.data) {
         snprintf(why, size, "no memory for a GLES shader");
-        return 0;
+        return false;
     }
     FILE *file = fopen(path, "rb");
     if (!file) {
         snprintf(why, size, "GLES shader unavailable: %s", path);
-        return 0;
+        return false;
     }
-    const size_t bytes = fread(binary.get(), 1, limit, file);
-    const bool read = bytes && bytes < limit && feof(file) && !ferror(file);
+    out.size = fread(out.data.get(), 1, limit, file);
+    const bool read = out.size && out.size < limit && feof(file) && !ferror(file);
     fclose(file);
     if (!read) {
+        out.size = 0;
         snprintf(why, size, "could not read GLES shader: %s", path);
-        return 0;
     }
+    return read;
+}
+
+bool GlesMenu::readShaders(char *why, size_t size) {
+    if (readShader(kVertex, vertex_, why, size) && readShader(kFragment, fragment_, why, size)) {
+        return true;
+    }
+    vertex_.size = 0;
+    return false;
+}
+
+unsigned GlesMenu::shader(unsigned type, const Binary &binary, char *why, size_t size) const {
     const char *stage = type == kVertexShader ? "vertex" : "fragment";
     const unsigned id = gl_.CreateShader(type);
     unsigned error = gl_.GetError();
@@ -124,10 +136,10 @@ unsigned GlesMenu::shader(unsigned type, const char *path, char *why, size_t siz
         snprintf(why, size, "GLES %s glCreateShader id %u (GL error 0x%x)", stage, id, error);
         return 0;
     }
-    gl_.ShaderBinary(1, &id, kNvPlatformBinary, binary.get(), static_cast<int>(bytes));
+    gl_.ShaderBinary(1, &id, kNvPlatformBinary, binary.data.get(), static_cast<int>(binary.size));
     error = gl_.GetError();
     nbt_logf("GLES shader diagnostic: %s glShaderBinary format 0x%x, %lu bytes, GL error 0x%x",
-             stage, kNvPlatformBinary, static_cast<unsigned long>(bytes), error);
+             stage, kNvPlatformBinary, static_cast<unsigned long>(binary.size), error);
     if (error) {
         snprintf(why, size, "GLES %s glShaderBinary (GL error 0x%x)", stage, error);
         return 0;
@@ -188,8 +200,11 @@ bool GlesMenu::open(const app::kd::Api &api, char *why, size_t size) {
     if (!load(api, why, size)) {
         return false;
     }
-    const unsigned vertex = shader(kVertexShader, kVertex, why, size);
-    const unsigned fragment = vertex ? shader(kFragmentShader, kFragment, why, size) : 0;
+    if (!vertex_.size && !readShaders(why, size)) {
+        return false;
+    }
+    const unsigned vertex = shader(kVertexShader, vertex_, why, size);
+    const unsigned fragment = vertex ? shader(kFragmentShader, fragment_, why, size) : 0;
     if (!fragment) {
         return false;
     }
@@ -248,6 +263,7 @@ bool GlesMenu::draw(const Frame &frame, int width, int height, char *why, size_t
             snprintf(why, size, "no memory for the GLES menu texture");
             return false;
         }
+        step_ = "glTexImage2D";
         gl_.TexImage2D(kTexture2d, 0, kRgba, w, h, 0, kRgba, kUnsignedByte, NULL);
         if (!checked("allocating the GLES menu texture", why, size)) {
             return false;
@@ -255,6 +271,7 @@ bool GlesMenu::draw(const Frame &frame, int width, int height, char *why, size_t
         width_ = w;
         height_ = h;
     }
+    step_ = "the copy";
     for (size_t y = 0; y < frame.height; ++y) {
         const unsigned char *src = frame.pixels + y * frame.stride;
         unsigned char *dst = rgba_.get() + y * frame.width * 4;
@@ -265,22 +282,29 @@ bool GlesMenu::draw(const Frame &frame, int width, int height, char *why, size_t
             dst[3] = 255;
         }
     }
+    step_ = "glTexSubImage2D";
     gl_.TexSubImage2D(kTexture2d, 0, 0, 0, w, h, kRgba, kUnsignedByte, rgba_.get());
     const int scale = width / w < height / h ? width / w : height / h;
+    step_ = "glClear";
     api_->glClearColor(0, 0, 0, 1);
     api_->glClear(kColorBuffer);
+    step_ = "glVertexAttribPointer";
     gl_.Viewport((width - w * scale) / 2, (height - h * scale) / 2, w * scale, h * scale);
     gl_.EnableVertexAttribArray(position_);
     gl_.EnableVertexAttribArray(texcoord_);
     gl_.VertexAttribPointer(position_, 2, kFloat, 0, 0, kPosition);
     gl_.VertexAttribPointer(texcoord_, 2, kFloat, 0, 0, kTexcoord);
+    step_ = "glDrawArrays";
     gl_.DrawArrays(kTriangleStrip, 0, 4);
     if (!drawn_) {
+        step_ = "glFinish";
         api_->glFinish(); // finish the first frame before the hidden window can be shown
     }
+    step_ = "glGetError";
     if (!checked("drawing the GLES menu frame", why, size)) {
         return false;
     }
+    step_ = "";
     drawn_ = true;
     return true;
 }

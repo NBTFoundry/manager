@@ -93,6 +93,10 @@ private:
     core::Status openKd(int width, int height, int surface, int density);
     core::Status postKd(const Area *changed);
     void closeKd();
+    /* A call failed or never returned: recorded for this version, or the next start tries
+     * again when this one has shown the menu for a while. On either thread. */
+    void failedKd(const char *why) const;
+    static void overdueKd(void *self, const char *call, unsigned ms);
 #endif
     core::Status openBuffers(int count);
     void copy(const Area &area, unsigned char *pixels);
@@ -114,7 +118,8 @@ private:
     std::unique_ptr<app::KdWindow> kd_;
     std::unique_ptr<app::KdDeadline> deadline_;
     std::unique_ptr<GlesMenu> gles_;
-    bool kdShown_; // a frame shown: manager/display's `trying` removed
+    bool kdShown_;                    // a frame shown: manager/display's `trying` removed
+    volatile unsigned kdShownAt_ = 0; // when first, in s; 0: not yet
     Overlay overlay_ = NULL;
     void *overlayContext_ = NULL;
     Area overlayArea_ = Area();

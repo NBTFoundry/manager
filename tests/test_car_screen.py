@@ -499,6 +499,42 @@ class CarScreenTests(unittest.TestCase):
         self.assertEqual((status, line),
                          (0, "DISPLAY failed dev: presenting a frame did not return within 2000 ms"))
 
+    def test_a_menu_shown_for_a_while_is_opened_again_after_a_call_that_hangs(self):
+        """Manager #21, 0.60.6: a call that hung as an application ended, and no menu on that
+        unit until the next version. A display that has shown the menu works: the next start
+        opens it. One that hangs at its first frames stays recorded (the test above)."""
+        hang = Path(self.tmp.name) / "hang"
+        libs = Path(self.tmp.name) / "hanging-libs"
+        libs.mkdir()
+        source = libs / "fake.c"  # the fake, hanging from the moment the file is there
+        source.write_text('#include <stdlib.h>\n#include <string.h>\n#include <unistd.h>\n'
+                          'static char *late(const char *name) {\n'
+                          '    if (!strcmp(name, "NBT_FAKE_KD_HANG"))\n'
+                          f'        return access("{hang}", F_OK) ? NULL : "swap";\n'
+                          '    return getenv(name);\n}\n'
+                          f'#define getenv late\n#include "{FAKE}"\n')
+        built = subprocess.run(["cc", "-D_GNU_SOURCE", "-shared", "-fPIC", "-O1", "-o", str(libs / "libKD.so"),
+                                str(source)], capture_output=True, text=True, check=False)
+        self.assertEqual(built.returncode, 0, built.stderr)
+        for name in ("libEGL.so", "libGLESv2_CM.so"):
+            (libs / name).symlink_to("libKD.so")
+        process = self.start(NBT_TEST_DISPLAY_LIBS=str(libs))
+        self.wait_for(lambda: "car screen: WAL id" in self.debug.read_text())
+        time.sleep(11.5)  # proven from 10 s on
+        self.assertIsNone(process.poll(), self.debug.read_text())
+        hang.touch()
+        self.assertEqual(process.wait(timeout=8), 1)
+        log = self.debug.read_text()
+        self.assertIn("presenting a frame did not return within 2000 ms; the GUI ends", log)
+        self.assertRegex(log, r"it worked for 1\d s before; the next start opens it again")
+        self.assertIsNone(self.gate())
+        hang.unlink()
+        process = self.start(NBT_TEST_DISPLAY_LIBS=str(libs))
+        self.wait_for(lambda: self.debug.read_text().count("car screen: WAL id") == 2)
+        self.assertNotIn("car screen not used", self.debug.read_text())
+        process.terminate()
+        self.assertEqual(process.wait(timeout=10), 0)
+
     def test_the_owner_turns_it_off_and_on(self):
         self.assertEqual(self.launcher("--display-status"), (0, "DISPLAY on"))
         self.assertEqual(self.launcher("--display-disable"), (0, "DISPLAY off"))
