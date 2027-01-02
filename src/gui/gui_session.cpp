@@ -13,7 +13,6 @@
 #include "nbt/gui/ui_renderer.hpp"
 #include "nbt/log.h"
 #include "nbt/most_input.h"
-#include "nbt/platform/build.hpp"
 #include "nbt/platform/unit.hpp"
 #include "nbt/ui/qr.hpp"
 
@@ -111,14 +110,12 @@ int GuiSession::start(bool &workerStarted, int lockFd) {
     lockFd_ = lockFd;
     setStage("start.init");
     makeRecords();
-#if !NBT_EVO_ONLY // NBT EVO's car build stays as it was
     // A unit with no capture shim (the NBT, docs/original-nbt.md): no ring to watch, so
     // never the "shim not loaded" note. The focus hold keeps the knob and BACK there.
     if (!platform::unit().starterCfg) {
         config_.diagPath = NULL;
         nbt_logf("capture: no shim on this unit; MENU and OPTION also reach iDrive");
     }
-#endif
     const core::Result<uint64_t> startMs = core::monotonicMs();
     language_.start(config_.root, config_.languagePath, ui_); // before any text is shown
     theme_.start(config_.root, config_.makePath);
@@ -200,10 +197,8 @@ int GuiSession::stepWorkerAndUi() {
         } else if (inputs > 0 && live) {
             deadlineMs_ = nowMs_ + kIdleMs;
         }
-#if NBT_WAL_DISPLAY
         leaveAppOnMenu();
         closeBare();
-#endif
     }
     if (gamepad_.poll(ui_, nowMs_, live)) {
         deadlineMs_ = nowMs_ + kIdleMs;

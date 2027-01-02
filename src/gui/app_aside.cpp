@@ -12,6 +12,7 @@
 #include "nbt/gui/gui_session.hpp"
 #include "nbt/gui/shortcut_record.hpp"
 #include "nbt/log.h"
+#include "nbt/platform/unit.hpp"
 
 #include <errno.h>
 #include <signal.h>
@@ -25,10 +26,8 @@ namespace {
 
 // The worker answers START within a fraction of a second.
 const uint64_t kStartingMs = 1500;
-#if NBT_WAL_DISPLAY
 // iDrive takes the screen for a MENU it answers well within this.
 const uint64_t kMenuMs = 1500;
-#endif
 
 } // namespace
 
@@ -68,11 +67,10 @@ bool GuiSession::pauseShownApp(bool toReturn) {
 }
 
 /* MENU over an application is iDrive's: it takes the screen, and the plugin sends the manager
- * aside. NBT's iDrive, held on the entry's state, does not take one now and then (1 in 12, the
- * simulator): the manager then closes by itself, and the plugin hands iDrive its list. */
-#if NBT_WAL_DISPLAY
+ * aside. Where iDrive may miss one (platform::Unit::missesMenu), the manager then closes by itself,
+ * and the plugin hands iDrive its list. */
 void GuiSession::leaveAppOnMenu() {
-    if (!panel_.active(display::kAppSurface)) {
+    if (!platform::unit().missesMenu || !panel_.active(display::kAppSurface)) {
         menuMs_ = 0;
         return;
     }
@@ -87,7 +85,6 @@ void GuiSession::leaveAppOnMenu() {
     (void)pauseShownApp();
     ui_.exitRequested = 1;
 }
-#endif
 
 /* MENU (or iDrive) closed the manager between its START and the application's
  * place on the panel: nobody would see it, nor pause it. Its host is asked to,

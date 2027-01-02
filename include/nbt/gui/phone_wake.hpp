@@ -2,7 +2,6 @@
 #ifndef NBT_GUI_PHONE_WAKE_HPP
 #define NBT_GUI_PHONE_WAKE_HPP
 
-#include "nbt/platform/build.hpp"
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -109,12 +108,10 @@ int phoneRenderOthers(const char *output, int *others, int max);
 int phoneDrain(int fd, char *out, size_t size, size_t &used);
 /* `get surface <id>`: true only for "visibility: 0". */
 bool phoneSurfaceHidden(const char *output);
-#if NBT_WAL_CODE
 /* The original NBT's launcher `--screen-check` (nbt/display/screen_check.hpp): 1 "SCREEN free",
  * 0 "SCREEN busy 0x<id>" (`window`: the visible camera's or video's WAL id, 0 when no z is
  * free in front of iDrive), -1 anything else. */
 int phoneScreenCheck(const char *output, unsigned *window);
-#endif
 bool phoneParking(int gear, int pdc);
 /* A car data value (UTF-16) as text for these parsers: what is not printable
  * ASCII becomes '?' (menu titles in the car's language: French "M?dia/Radio");

@@ -42,7 +42,11 @@ const Unit kEvo = {"qnx6.5-armv7le",
                    "MOSTSubSystem",
                    5,
                    "/var/opt",
-                   true};
+                   true,
+                   "/opt/sys/bin/LayerManagerControl",
+                   true,
+                   false,
+                   false};
 /* HmiMain3D reads BMW's /opt/hmi/data/ro/Plugins (read-only), then this
  * folder's Plugins, writable; the capture shim hooks Evo's DSI library only.
  * Its only Wi-Fi is iDrive's WLAN access point, uap0 (Marvell 88W8688, no
@@ -71,6 +75,10 @@ const Unit kOriginalNbt = {"qnx6.5-x86",
                            "MOSTSubSystemIntel",
                            4,
                            "/var/opt",
+                           true,
+                           NULL,
+                           false,
+                           true,
                            true};
 /* Linux (docs/entrynav2.md). Its system partition, "/", is read-only and holds
  * the plugin alone; the manager is on the data partition, mounted at the other
@@ -100,6 +108,10 @@ const Unit kEntryNav2 = {"linux3.12-armv7hf",
                          "MOSTSubSystem",
                          5,
                          "/var/local/data",
+                         false,
+                         "/usr/bin/LayerManagerControl",
+                         true,
+                         false,
                          false};
 
 namespace {

@@ -66,7 +66,7 @@
 #define NBT_DOOR_BEAT_MS 1000u
 #define NBT_DOOR_LIVE_MS 4000u
 
-#ifdef __cplusplus
+#if defined(__cplusplus) && __cplusplus >= 201103L /* iDrive's plugin has an older compiler */
 #define NBT_LONGER(longer, shorter)                                                                \
     static_assert((longer) >= (shorter) + 500u, #longer " must outlast " #shorter)
 NBT_LONGER(NBT_CAMERA_SILENCE_MS, 2 * NBT_BEAT_MS);

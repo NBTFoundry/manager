@@ -8,6 +8,7 @@
 #include "nbt/gui/focus_sender.hpp"
 #include "nbt/gui/hmi_hold.hpp"
 #include "nbt/log.h"
+#include "nbt/platform/unit.hpp"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -31,12 +32,10 @@ uint64_t clockMs() {
 
 // The id to ask iDrive for: on the NBT, each use of 50, 51 or 52 takes the next of its turns.
 unsigned turnOf(unsigned event) {
-#if defined(__X86__)
     static unsigned uses[3] = {0, 0, 0};
-    if (event >= kHoldEvent && event <= kOpenEvent) {
+    if (platform::unit().focusWearsOut && event >= kHoldEvent && event <= kOpenEvent) {
         return event + uses[event - kHoldEvent]++ % kFocusTurns * kFocusTurnStep;
     }
-#endif
     return event;
 }
 

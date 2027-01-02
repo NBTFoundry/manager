@@ -3,6 +3,8 @@
  * per process: the plugin starts once in iDrive. tests/test_idrive_journeys.py runs each. */
 #include "idrive_scene.hpp"
 
+#include "nbt/platform/unit.hpp"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -176,7 +178,30 @@ void entryOverPopup() {
     popupTakes(600);
     entry();
     run(8000);
-    SEEN("App Manager under a popup of iDrive's", "idrive empty menu");
+    // The plugin's popup is for NBT EVO alone: elsewhere the menu shows over iDrive's screen.
+    SEEN("App Manager under a popup of iDrive's",
+         nbt::platform::keysReachIdrive() ? "idrive menu" : "idrive empty menu");
+}
+
+/* The phone opens App Manager over iDrive's screen; without the shim iDrive is held first. */
+void phoneOpens() {
+    phone();
+    run(10000);
+    SEEN("App Manager opened from the phone",
+         nbt::platform::keysReachIdrive() ? "idrive empty menu" : "idrive menu");
+    CHECK(opened() == 1);
+}
+
+/* NBT's iDrive refuses a focus event after ten uses: the thirtieth opening is as the first. */
+void menuThirtyTimes() {
+    for (int i = 0; i < 30; ++i) {
+        entry();
+        run(5000);
+        SEEN("App Manager selected again", "idrive empty menu");
+        closeMenu();
+        run(3000);
+        SEEN("the menu closed again", "menu empty idrive");
+    }
 }
 
 /* BACK held leaves an application: App Manager in its place, no screen of iDrive's between. */
@@ -203,6 +228,8 @@ const struct {
     void (*drive)();
 } kJourneys[] = {
     {"menu", &menuOpens},
+    {"menu-30", &menuThirtyTimes},
+    {"phone", &phoneOpens},
     {"call-knob", &callWithTheKnob},
     {"call-idrive", &callThenIdrive},
     {"call-menu", &callThenMenu},
@@ -225,6 +252,9 @@ int main(int argc, char **argv) {
     setenv("NBT_TEST_CAPTURE_EXE", slash ? slash + 1 : argv[0], 1); // the shim: this is iDrive
     for (size_t i = 0; argc > 1 && i < sizeof(kJourneys) / sizeof(kJourneys[0]); ++i) {
         if (!strcmp(argv[1], kJourneys[i].name)) {
+            if (argc > 2) {
+                nbt::platform::selectUnit(*nbt::platform::unitOf(argv[2]));
+            }
             start();
             kJourneys[i].drive();
             CHECK(!errors());

@@ -132,7 +132,7 @@ PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool runnin
     // camera (the wake's gate wanted a safe one before opening).
     const bool safe = !parking && (contextSafe || context < 0);
     const gui::PhoneShow::Action over =
-        bare.poll(now, (opening && !kKeysReachIdrive) || hold.unanswered, ready,
+        bare.poll(now, (opening && !platform::keysReachIdrive()) || hold.unanswered, ready,
                   hold.parent || hold.blank, safe, context, pressMs);
     if (over == gui::PhoneShow::Show) {
         if (hold.unanswered) {
@@ -186,14 +186,10 @@ PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool runnin
     }
     bool screenSafe = contextSafe;
     uint64_t screenMs = contextMs;
-#if defined(NBT_PLUGIN_ORIGINAL_NBT)
-    // NBT's iDrive has no hmi.graphicalContext (it answers with nothing readable): the
-    // windows below decide.
-    if (context < 0) {
+    if (!platform::unit().tellsScreen && context < 0) { // the windows below decide
         screenSafe = true;
         screenMs = now;
     }
-#endif
     const gui::PhoneWakeState gate = gui::phoneWakeRule(
         enabled(), speedKnown, speed, speedMs, true, screenSafe && !parking, screenMs, shown, now);
     if (gate != gui::WakeOpening) {
@@ -208,29 +204,25 @@ PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool runnin
     // Another surface on the panel: Android Auto from elsewhere, a camera. One
     // of our applications holding iDrive is no obstacle: the manager opens
     // over it and gives it the panel back when it closes.
-#if defined(NBT_PLUGIN_ORIGINAL_NBT)
-    // No LayerManager on the original NBT: the launcher reads WalServer's windows
-    // (--screen-check), and over the camera or a video the phone hears busy at once, as on
-    // NBT Evo, iDrive never held. A table it could not read leaves it to the manager's own
-    // show(), which refuses the same windows. Reverse gear and park assist were refused above.
-    bool started = false;
-    if (display.fd < 0) {
-        started = display.start(now);
-    }
-    const int alone = started ? -1 : display.fd >= 0 ? display.poll(now) : 1;
-    if (alone > 0 && display.why) {
-        nbt_logf("phone wake: the screen's windows not checked: %s", display.why);
-    }
-#else
-    if (!heldApp && display.fd < 0) {
+    // No LayerManager on the NBT: the launcher reads WalServer's windows, an application's or not,
+    // and over the camera or a video the phone hears busy at once, as on NBT Evo, iDrive never
+    // held. A table it could not read leaves it to the manager's own show(), which refuses the
+    // same windows. Reverse gear and park assist were refused above.
+    const bool layer = platform::unit().layerControl != NULL;
+    const bool ask = !(layer && heldApp);
+    if (ask && display.fd < 0) {
         if (display.start(now)) {
             return PhoneNothing;
         }
-        answer(wake, gui::WakeBusy, "no display probe");
-        return PhoneNothing;
+        if (layer) {
+            answer(wake, gui::WakeBusy, "no display probe");
+            return PhoneNothing;
+        }
     }
-    const int alone = heldApp ? 1 : display.poll(now);
-#endif
+    const int alone = ask && display.fd >= 0 ? display.poll(now) : 1;
+    if (ask && alone > 0 && display.why && !layer) {
+        nbt_logf("phone wake: the screen's windows not checked: %s", display.why);
+    }
     if (alone < 0) {
         return PhoneNothing;
     }

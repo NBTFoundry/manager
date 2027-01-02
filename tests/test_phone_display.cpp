@@ -22,6 +22,8 @@ struct Panel {
     std::string order;   // LayerManager's render order
     std::string visible; // the surfaces it shows, " 1283 1291 "
     std::string asked;   // every question, one a line
+    std::string windows; // the launcher's --screen-check
+    std::string tool;    // the program asked
 };
 Panel &panel() {
     static Panel it;
@@ -32,13 +34,16 @@ Panel &panel() {
 namespace nbt {
 namespace plugin {
 // LayerManagerControl, as the units answer it.
-pid_t pluginSpawn(const char *, const int fds[3], char *const argv[], char *const[], bool) {
+pid_t pluginSpawn(const char *path, const int fds[3], char *const argv[], char *const[], bool) {
     std::string answer, question;
     for (int i = 1; argv[i]; ++i) {
         question += std::string(i > 1 ? " " : "") + argv[i];
     }
     panel().asked += question + "\n";
-    if (question == "get layer 0x80000000") {
+    panel().tool = path;
+    if (question == "--screen-check") {
+        answer = panel().windows;
+    } else if (question == "get layer 0x80000000") {
         answer =
             "layer 0x80000000\n  - opacity: 1\n  - surface render order: " + panel().order + "\n";
     } else {
@@ -94,6 +99,16 @@ int main() {
     CHECK(panel().asked == "get layer 0x80000000\n");
     CHECK(probe("1291(0x50b), 1283(0x503), 256(0x100),", "", &blocking) == 0 && blocking == 1283);
     CHECK(panel().asked == "get layer 0x80000000\n");
+    CHECK(panel().tool == "/usr/bin/LayerManagerControl");
+    // NBT has no LayerManager: the launcher reads WalServer's windows, and is asked once.
+    selectUnit(kOriginalNbt);
+    panel().windows = "SCREEN free\n";
+    CHECK(probe("", "") == 1 && panel().asked == "--screen-check\n");
+    CHECK(panel().tool == "/var/opt/nbt-manager/manager/nbt-manager-launcher");
+    panel().windows = "SCREEN busy 0x400\n";
+    CHECK(probe("", "", &blocking) == 0 && blocking == 1024);
+    panel().windows = "SCREEN unknown no table\n"; // the manager's own show() decides
+    CHECK(probe("", "") == 1);
     puts("phone display: OK");
     return 0;
 }

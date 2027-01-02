@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "idrive_scene.hpp"
 
+#include "../plugin/focus_events.hpp"
 #include "../plugin/framework.hpp"
 #include "../plugin/plugin_spawn.hpp"
 #include "car_files.hpp"
@@ -8,8 +9,10 @@
 #include "nbt/gui/app_return.hpp"
 #include "nbt/gui/focus_sender.hpp"
 #include "nbt/gui/hmi_hold.hpp"
+#include "nbt/gui/phone_wake.hpp"
 #include "nbt/gui/shortcut_record.hpp"
 #include "nbt/log.h"
+#include "nbt/platform/unit.hpp"
 
 #include <deque>
 #include <dlfcn.h>
@@ -117,6 +120,14 @@ Application &application(const std::string &name) {
     return apps.back();
 }
 
+// What this iDrive does is the unit's own, not what the plugin's table says of it.
+bool isNbt() {
+    return !strcmp(platform::unit().platform, "qnx6.5-x86");
+}
+bool hasShim() {
+    return !strcmp(platform::unit().platform, "qnx6.5-armv7le");
+}
+
 const char *placeName() {
     return place == scene::Camera ? "camera"
            : place == scene::Call ? "call"
@@ -187,6 +198,13 @@ void take(unsigned id) {
     if (place == scene::Camera || place == scene::Call) {
         return; // it stays on the car's screen
     }
+    if (isNbt() && id >= 50 && id < 0x10000u) {
+        static std::map<unsigned, unsigned> uses;
+        if (++uses[id] > 10) {
+            return; // refused until it restarts
+        }
+        id = id % plugin::kFocusTurnStep;
+    }
     if (id == ignored && place == scene::Own) {
         return;
     }
@@ -208,7 +226,7 @@ void send(const char *name, const bmw::CdsDelegate *to) {
     const std::string what = name;
     if (what == "driving.speedActual") {
         snprintf(text, sizeof(text), "{\"speedActual\":0}");
-    } else if (what == "hmi.graphicalContext") {
+    } else if (what == "hmi.graphicalContext" && !isNbt()) {
         snprintf(text, sizeof(text), "{\"graphicalContext\":{\"visibleContext\":%d%s}}", context,
                  place == scene::Camera ? ",\"widgetType\":\"Camera\"" : "");
     } else if (what == "driving.gear") {
@@ -401,6 +419,9 @@ bool message(unsigned instance, unsigned function, const unsigned char (&data)[7
     stream.populated = 48 + sizeof(data);
     stream.buffer = bytes;
     const uint32_t had = nbt_fake_dsi_base_count();
+    if (!hasShim()) {
+        return true;
+    }
     DSIClientDataResponse(client, &stream);
     return nbt_fake_dsi_base_count() != had;
 }
@@ -541,8 +562,18 @@ unsigned FocusSender::current(uint64_t &sinceMs) {
 } // namespace gui
 namespace plugin {
 // The launcher, as far as its modes show on the panel.
-pid_t pluginSpawn(const char *, const int *, char *const argv[], char *const *, bool) {
+pid_t pluginSpawn(const char *, const int *fds, char *const argv[], char *const *, bool) {
     const std::string mode = argv[1];
+    if (mode == "--screen-check" || mode == "get") { // nothing beside iDrive on the panel
+        const char *const answer =
+            mode == "get" ? "  - surface render order: 256(0x100),\n" : "SCREEN free\n";
+        const pid_t child = fork();
+        if (!child) {
+            _exit(write(fds[1], answer, strlen(answer)) > 0 ? 0 : 1);
+        }
+        (void)usleep(20000); // the scene's clock does not wait for it
+        return child;
+    }
     if (mode == "--open") {
         ++opens;
         if (menu <= 0) {
@@ -718,6 +749,16 @@ bool push() {
     const bool got = message(0x01, 0x0C20, down);
     pause100();
     return message(0x01, 0x0C20, up) && got;
+}
+void phone() {
+    gui::PhoneWake wake;
+    memset(&wake, 0, sizeof(wake));
+    wake.when = clockMs;
+    wake.state = gui::WakeOpening;
+    snprintf(wake.id, sizeof(wake.id), "%032x", 1);
+    if (!gui::phoneWakeWrite(gui::kPhoneWakePath, wake)) {
+        fail("the phone's wish not written");
+    }
 }
 void entry() {
     const bmw::ActionDelegate &to = actions[2];

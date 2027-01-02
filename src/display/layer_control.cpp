@@ -37,8 +37,7 @@ const char *controlPath() {
         return path;
     }
 #endif
-    return platform::unit().screen == platform::kWayland ? "/usr/bin/LayerManagerControl"
-                                                         : "/opt/sys/bin/LayerManagerControl";
+    return platform::unit().layerControl;
 }
 
 struct Kept {
@@ -130,7 +129,12 @@ void setWaitHook(WaitHook hook, void *context) {
 }
 
 int control(const char *const args[], char *output, size_t size) {
-    return layer_tool::runTool(controlPath(), args, output, size);
+    const char *const tool = controlPath();
+    if (!tool) { // the NBT's windows are asked for in nbt/display/wal.hpp
+        errno = ENOSYS;
+        return -1;
+    }
+    return layer_tool::runTool(tool, args, output, size);
 }
 
 int layer_tool::runTool(const char *path, const char *const args[], char *output, size_t size,

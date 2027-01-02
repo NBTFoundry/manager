@@ -15,7 +15,6 @@
 #include "nbt/gui/tools_ui.hpp"
 #include "nbt/gui/ui_controller.hpp"
 #include "nbt/install_progress.h"
-#include "nbt/time_limits.h"
 
 #include <stdio.h>
 #include <string.h>

@@ -39,6 +39,8 @@ struct PhoneDisplayProbe {
 private:
     bool spawnControl(uint64_t now, const char *what, const char *id);
     int layerDone(uint64_t now);
+    int pollLayer(uint64_t now);
+    int pollWindows(uint64_t now);
 };
 } // namespace plugin
 } // namespace nbt

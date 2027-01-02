@@ -184,7 +184,7 @@ bool requestOpen(bmw::PluginApp *app, bool phone) {
     const bool running = guiRunning();
     nbt_logf("%s; manager %s", phone ? "opening for the phone" : "entry selected",
              running ? "running" : "not running");
-    unsigned actions = hold->entry(nowMs(), running, phone && !nbt::plugin::kKeysReachIdrive);
+    unsigned actions = hold->entry(nowMs(), running, phone && !nbt::platform::keysReachIdrive());
     if ((actions & nbt::gui::HoldSpawn) && !spawnLauncher()) {
         hold->reset();
         return false;

@@ -73,6 +73,17 @@ struct Unit {
     /* `LayerManagerControl get surface <id>` may be asked. EntryNav2: never, about a window
      * that is closing it ends the compositor and iDrive with it (docs/entrynav2.md). */
     bool surfaceAskable;
+    /* LayerManager's tool; NULL: the unit has none, the launcher's --screen-check reads
+     * WalServer's windows (nbt/display/screen_check.hpp). */
+    const char *layerControl;
+    /* iDrive tells which of its screens shows (hmi.graphicalContext). */
+    bool tellsScreen;
+    /* iDrive refuses a focus event after ten uses until it restarts: the plugin declares and
+     * takes them in turns (plugin/focus_events.hpp). */
+    bool focusWearsOut;
+    /* iDrive, held on the entry's state, does not take a MENU now and then (1 in 12, the
+     * simulator): the manager leaves by itself. */
+    bool missesMenu;
 };
 
 extern const Unit kEvo;
@@ -81,6 +92,11 @@ extern const Unit kEntryNav2;
 
 /* This build's unit. */
 const Unit &unit();
+/* The capture shim keeps the controller from iDrive while the manager is shown; without it iDrive
+ * moves too, so the manager never shows itself over iDrive's screen without holding it. */
+inline bool keysReachIdrive() {
+    return !unit().starterCfg;
+}
 /* The interface of the car's access point: uap0, on EntryNav2 wlan0. */
 inline const char *accessPoint() {
     return unit().phoneGroup ? unit().phoneWifiAlso : unit().phoneWifi;

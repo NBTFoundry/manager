@@ -38,6 +38,7 @@ void popupTakes(unsigned ms);   // to show that popup
 void slips();                   // iDrive leaves the empty state for the one under it
 bool key(Key which, bool down); // the controller's; true: iDrive got it
 bool push();                    // the knob; true: iDrive got it
+void phone();                   // it opens App Manager
 void entry();                   // App Manager selected in iDrive
 void closeMenu();               // the driver closes the menu
 void menuStartsIn(unsigned ms); // its process, until it runs

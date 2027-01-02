@@ -66,9 +66,7 @@ int GuiSession::pollHoldSignal(bool &shouldExit) {
     if (!show) {
         panel_.clear();
         hidden_ = true;
-#if NBT_WAL_DISPLAY
         shownBare_ = false;
-#endif
         return screen_.setVisible(false).ok() ? 0 : -1;
     }
     if (panel_.active(display::kAppSurface)) {
@@ -148,7 +146,6 @@ int GuiSession::firstFrame() {
     nbt_logf("window ready; shown once iDrive holds its focus");
     return 0;
 }
-#if NBT_WAL_DISPLAY
 // Shown with no window (the original NBT's screen off or failed): the plugin holds iDrive on the
 // entry's state, which takes BACK from iDrive, and nothing shows the driver a way out before
 // the idle time. BACK closes the manager, the plugin then returns iDrive to its list; not while
@@ -169,13 +166,10 @@ void GuiSession::closeBare() {
         ui_.exitRequested = 1;
     }
 }
-#endif
 int GuiSession::showManager() {
     if (screen_.headless()) { // nothing to show: open for the phone as a shown manager is
         nbt_logf("iDrive shows the manager; no window on this unit yet");
-#if NBT_WAL_DISPLAY
         shownBare_ = true;
-#endif
         deadlineMs_ = deadlineMs_ < nowMs_ + kIdleMs ? nowMs_ + kIdleMs : deadlineMs_;
         return 0;
     }

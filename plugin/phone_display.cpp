@@ -2,6 +2,7 @@
 #include "phone_display.hpp"
 #include "nbt/display/surfaces.hpp"
 #include "nbt/gui/phone_wake.hpp"
+#include "nbt/platform/build.hpp"
 #include "nbt/platform/unit.hpp"
 #include "nbt/process/hmi_environment.hpp"
 #include "plugin_spawn.hpp"
@@ -50,13 +51,12 @@ bool PhoneDisplayProbe::start(uint64_t now) {
     otherCount = 0;
     otherNext = -1; // the layer first
     blocking = 0;
-#if defined(__X86__)
-    why = "the launcher did not start";
-    return spawnControl(now, "--screen-check", NULL);
-#else
+    if (!platform::unit().layerControl) {
+        why = "the launcher did not start";
+        return spawnControl(now, "--screen-check", NULL);
+    }
     why = "no LayerManagerControl";
     return spawnControl(now, "layer", "0x80000000");
-#endif
 }
 bool PhoneDisplayProbe::spawnControl(uint64_t now, const char *what, const char *id) {
     int ends[2];
@@ -73,19 +73,11 @@ bool PhoneDisplayProbe::spawnControl(uint64_t now, const char *what, const char 
         }
         return false;
     }
-#if defined(__X86__)
-    const char path[] = "/var/opt/nbt-manager/manager/nbt-manager-launcher";
-    char *argv[] = {const_cast<char *>(path), const_cast<char *>(what), NULL};
-    (void)id;
-#else
-#ifdef NBT_ENTRYNAV2
-    const char path[] = "/usr/bin/LayerManagerControl";
-#else
-    const char path[] = "/opt/sys/bin/LayerManagerControl";
-#endif
-    char *argv[] = {const_cast<char *>(path), const_cast<char *>("get"), const_cast<char *>(what),
-                    const_cast<char *>(id), NULL};
-#endif
+    const char *const tool = platform::unit().layerControl;
+    const char *const path = tool ? tool : "/var/opt/nbt-manager/manager/nbt-manager-launcher";
+    const char *const words[] = {path, tool ? "get" : what, tool ? what : NULL, id, NULL};
+    char *argv[5];
+    memcpy(argv, words, sizeof(argv));
     char *env[process::kHmiEnvironmentMax];
     if (!process::hmiEnvironment(env, NULL, 0, false)) {
         close(nullfd);
@@ -108,8 +100,16 @@ bool PhoneDisplayProbe::spawnControl(uint64_t now, const char *what, const char 
     output[0] = 0;
     return true;
 }
-#if defined(__X86__)
 int PhoneDisplayProbe::poll(uint64_t now) {
+#if NBT_WAL_CODE // else no build for the unit without LayerManager
+    if (!platform::unit().layerControl) {
+        return pollWindows(now);
+    }
+#endif
+    return pollLayer(now);
+}
+#if NBT_WAL_CODE
+int PhoneDisplayProbe::pollWindows(uint64_t now) {
     if (fd < 0 || now < started || now - started > kAnswerMs) {
         why = fd < 0 ? "the launcher did not start" : "the launcher did not answer in time";
         reset();
@@ -136,7 +136,7 @@ int PhoneDisplayProbe::poll(uint64_t now) {
     why = free || window ? NULL : "no place in front of iDrive behind the videos";
     return free;
 }
-#else
+#endif
 /* The render order read: 256 must be in it; any other surface is asked for
  * its visibility, one after the other. */
 int PhoneDisplayProbe::layerDone(uint64_t now) {
@@ -166,7 +166,7 @@ int PhoneDisplayProbe::layerDone(uint64_t now) {
     snprintf(id, sizeof(id), "%d", others[0]);
     return spawnControl(now, "surface", id) ? -1 : 0;
 }
-int PhoneDisplayProbe::poll(uint64_t now) {
+int PhoneDisplayProbe::pollLayer(uint64_t now) {
     if (fd < 0 || now < started || now - started > kAnswerMs) {
         why = fd < 0 ? "no LayerManagerControl" : "LayerManager did not answer in time";
         reset();
@@ -198,6 +198,5 @@ int PhoneDisplayProbe::poll(uint64_t now) {
     snprintf(id, sizeof(id), "%d", others[otherNext]);
     return spawnControl(now, "surface", id) ? -1 : 0;
 }
-#endif
 } // namespace plugin
 } // namespace nbt

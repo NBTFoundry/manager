@@ -7,6 +7,7 @@
 #include "nbt/gui/hmi_hold.hpp"
 #include "nbt/gui/phone_show.hpp"
 #include "nbt/gui/phone_wake.hpp"
+#include "nbt/platform/unit.hpp"
 #include "phone_display.hpp"
 namespace nbt {
 namespace plugin {
@@ -17,15 +18,10 @@ namespace plugin {
  * (gui::SignalFront). An application the manager opens over comes back once
  * it closed (nbt/gui/app_return.hpp). */
 enum PhoneStep { PhoneNothing, PhoneOpen, PhoneGiveUp, PhoneShowBare, PhoneAside, PhoneFront };
-/* NBT and EntryNav2 have no capture shim: iDrive takes the controller too, so a
- * manager opened for the phone holds iDrive as the entry's does (nbt/gui/hmi_hold.hpp).
- * One shown over iDrive's screen moved that screen with the knob, unseen; it still is
- * when iDrive answers none of the hold's focus events. */
-#if defined(NBT_PLUGIN_ORIGINAL_NBT) || defined(NBT_ENTRYNAV2)
-const bool kKeysReachIdrive = true;
-#else
-const bool kKeysReachIdrive = false;
-#endif
+/* Where the keys reach iDrive too (platform::keysReachIdrive()), a manager opened for the phone
+ * holds iDrive as the entry's does (nbt/gui/hmi_hold.hpp). One shown over iDrive's screen moved
+ * that screen with the knob, unseen; it still is when iDrive answers none of the hold's focus
+ * events. */
 struct PhoneRuntime {
     bmw::PluginApp *app;
     uint64_t boot, nextSample, nextDoor, speedMs, contextMs, openingMs, doorHealthyMs;
@@ -69,7 +65,7 @@ struct PhoneRuntime {
         const bool safe = !carNeedsScreen();
         // NBT's iDrive shows no popup of the plugin's (simulator); EntryNav2's is not tried.
         const bool popup =
-            !kKeysReachIdrive && safe && context >= 0 && context != gui::kWelcomeScreen;
+            !platform::keysReachIdrive() && safe && context >= 0 && context != gui::kWelcomeScreen;
         return gui::IdriveScreen(safe, context, keyMs, popup);
     }
     /* Why, for the log ("reverse or park assist", "a camera or pairing screen",

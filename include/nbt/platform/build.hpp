@@ -3,7 +3,8 @@
 #define NBT_PLATFORM_BUILD_HPP
 
 /* Which unit's code a build contains (nbt/platform/unit.hpp says which unit it
- * runs as). A host build contains all of it, for its tests.
+ * runs as, and every difference in what it does). Here only what another unit's build never
+ * runs is left out. A host build contains all of it, for its tests.
  *   NBT_EVO_ONLY   the NBT EVO's car build: nothing of the units without a
  *                  capture shim
  *   NBT_WAL_CODE   the NBT's display (NVIDIA OpenKODE/WAL) and its DSI functions */

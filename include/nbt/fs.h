@@ -248,8 +248,7 @@ typedef enum {
     NBT_FS_MANAGER_APP_HINTS,
     NBT_FS_MANAGER_APP_HINTS_NEXT,
     /* manager/display: whether the GUI uses the original NBT's car screen
-     * (nbt/display/wal.hpp), replaced through its .next; only in the builds
-     * that can run there (NBT_WAL_DISPLAY). */
+     * (nbt/display/wal.hpp), replaced through its .next. */
     NBT_FS_MANAGER_DISPLAY,
     NBT_FS_MANAGER_DISPLAY_NEXT
 } nbt_fs_path_kind;

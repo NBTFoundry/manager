@@ -4206,8 +4206,10 @@ event("exit")
                                           "NBT_TEST_CAR_ROOT": str(car)}):
             _, command = self.worker()
         report = self.root / "state/test/crash.0"
+        began = time.monotonic()
         self.assertEqual(command("START test"), "OK")
         self.wait_for(lambda: report.exists() and "fault lines" in report.read_text())
+        took = time.monotonic() - began  # a busy machine is slower than the 0.3 s it runs
         text = report.read_text()
         header, _, body = text.partition("\n\n")
         fields = header.splitlines()
@@ -4216,7 +4218,8 @@ event("exit")
         self.assertRegex(fields[5], r"^Time: \d{4}-\d\d-\d\d \d\d:\d\d:\d\d$")
         self.assertEqual(fields[6], "Started: by hand")
         self.assertRegex(fields[7], r"^Process: \d+$")
-        self.assertRegex(fields[8], r"^Ran: 0\.[3-9] s$")
+        self.assertRegex(fields[8], r"^Ran: \d+\.\d s$")
+        self.assertTrue(0.3 <= float(fields[8].split()[1]) <= took, (fields[8], took))
         self.assertEqual(fields[9], "Ended: ended by signal 11 (SIGSEGV, invalid memory access)")
         # The car's random id, kept for the next reports (PROTOCOL.md, "Crash reports").
         car_id = (self.root / "state/manager/car-id").read_text()
