@@ -262,6 +262,13 @@ static void script(void) {
             }
             continue;
         }
+        if (!strncmp(line, "UNTIL ", 6)) { /* a file the test writes: ten seconds at most */
+            line[strcspn(line, "\n")] = 0;
+            for (i = 0; i < 1000 && access(line + 6, F_OK); ++i) {
+                pause_ms(10);
+            }
+            continue;
+        }
         if (!strncmp(line, "DETACH", 6)) {
             call_slot(4);
             call_slot(3);

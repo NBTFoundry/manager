@@ -216,10 +216,46 @@ void feedAndRead() {
 
 } // namespace
 
+// The second push on an application's entry, made while it opens, is not one for its page.
+void pushesWhileOpening() {
+    int fds[2];
+    CHECK(!socketpair(AF_UNIX, SOCK_DGRAM, 0, fds));
+    CHECK(fcntl(fds[0], F_SETFL, O_NONBLOCK) != -1 && fcntl(fds[1], F_SETFL, O_NONBLOCK) != -1);
+    ControllerFeed feed;
+    Input input;
+    feed.start(fds[0], NULL);
+    feed.link(true);
+    feed.opening(true);
+    feed.show(true);
+    knob(feed, 0x8001, 0, 0);
+    knob(feed, 0x8001, 1, 0);
+    knob(feed, 0x8001, 0, 0);
+    // What else is used meanwhile counts: BACK leaves an application that opens.
+    slots(feed, 1, true);
+    slots(feed, 1, false);
+    knob(feed, 0x8002, 1, 0); // held until after it opened: still not one for the page
+    Seen s = drain(input, fds[1]);
+    CHECK(s.total.pressed == NBT_CONTROLLER_BACK && s.total.rotation == 1);
+    feed.opening(false);
+    knob(feed, 0x8003, 1, 0);
+    s = drain(input, fds[1]);
+    CHECK(s.total.pressed == 0 && s.total.rotation == 1);
+    knob(feed, 0x8003, 0, 0);
+    knob(feed, 0x8003, 1, 0);
+    CHECK(drain(input, fds[1]).total.pressed == NBT_CONTROLLER_PUSH);
+    // A push the application has is released as ever, whatever opens then.
+    feed.opening(true);
+    knob(feed, 0x8003, 0, 0);
+    CHECK(drain(input, fds[1]).total.released == NBT_CONTROLLER_PUSH);
+    close(fds[0]);
+    close(fds[1]);
+}
+
 int main() {
     wire();
     controls();
     feedAndRead();
+    pushesWhileOpening();
     puts("controller feed tests passed");
     return 0;
 }

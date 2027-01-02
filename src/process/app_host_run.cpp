@@ -110,6 +110,7 @@ int AppHostSupervisor::superviseLoop() {
         mixerHold_.poll(now);
         heldTouch_.setOwned(bridge_.onScreen());
         channels_.setHeld(bridge_.onScreen());
+        channels_.opened(now, child_.ready ? child_.ready_ms : 0);
         // The heartbeat's clock, read after the steps above, which can block
         // (a call to iDrive's MOST service, a slow disk): a heartbeat is dated
         // when it is read. Car, 0.40.4 to 0.44.0: bytes that came while the

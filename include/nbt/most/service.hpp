@@ -40,6 +40,9 @@ public:
     void setShown(bool shown) {
         controller_.show(shown);
     }
+    void setOpening(bool opening) {
+        controller_.opening(opening);
+    }
     void onAttached();
     void onDetached();
     void onData(uint32_t id, const unsigned char *data, uint32_t length);

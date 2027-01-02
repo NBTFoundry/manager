@@ -464,6 +464,9 @@ MOST, needs no signed policy and sees nothing else of the bus.
   the keys pressed and released and the detents turned. Keys count only once
   every key was seen up, so the push that started or resumed the application
   is never a press.
+- **A second push on the entry** is left out (press and release): one that
+  starts while the application opens or comes back, until half a second after
+  it is ready. It waited in the socket and pressed a button of the page.
 - **Who gets it.** An application that has a surface and is not paused
   (`HostChannels::spawned`, `pause`), or (bridge 1.15) one that places its
   own surface and declares `hold`, while iDrive is held for it: its request

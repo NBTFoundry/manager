@@ -46,12 +46,16 @@ public:
      * application. */
     void pause(bool paused);
     void poll(uint64_t now, short events);
+    /* Each turn of the host's loop, with when the application was ready (0: not
+     * yet): its page takes the controller's pushes half a second after it opened. */
+    void opened(uint64_t now, uint64_t readyMs);
     void stop();
     void releaseChildren();
 
 private:
     /* `number-keys`: the note that leaves the keys to iDrive, while shown. */
     void leaveNumberKeys(bool leave);
+    void opens(uint64_t since);
 
     core::UniqueFd most_, gamepad_, controller_, micChild_;
     TouchChannel touch_;
@@ -61,6 +65,8 @@ private:
     bool surface_;
     bool heldController_, controllerHeld_, paused_;
     bool numberKeys_, keysLeft_;
+    bool opening_;
+    uint64_t openSince_; // 0: with the application's start
 };
 } // namespace process
 } // namespace nbt

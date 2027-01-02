@@ -1372,9 +1372,9 @@ event("exit")
                     self.assertEqual(self.events(), [])
                 self.assertEqual(command("QUIT"), "OK")
 
-    def controller_app(self, uses, optional="", bridge="1.5"):
+    def controller_app(self, uses, optional="", bridge="1.5", opens=0):
         """A traced app that logs every controller state on fd 8 (and asks
-        for the focus hold when granted)."""
+        for the focus hold when granted), `opens` seconds after its start."""
         self.trace = self.root / "app-events"
         self.trace.write_text("")
         program = r"""#!/usr/bin/python3
@@ -1398,6 +1398,7 @@ if os.environ.get("NBT_HOLD_FD") == "9":
     os.pwrite(9, b"1 hold\n", 0)
 if sock:
     sock.setblocking(False)
+time.sleep(@OPENS@)
 last = 0
 while not stopping:
     now = time.monotonic()
@@ -1413,7 +1414,7 @@ while not stopping:
         event("state %d %d %08x %d" % (len(r), r[2], keys, rotation))
     time.sleep(0.01)
 event("exit")
-""".replace("@LOG@", repr(str(self.trace)))
+""".replace("@LOG@", repr(str(self.trace))).replace("@OPENS@", str(opens))
         active = self.root / "apps/test/bin/app"
         active.write_text(program)
         active.chmod(0o700)
@@ -1443,6 +1444,56 @@ event("exit")
         # One client: the E5 instances and the favourite keys as device controllers.
         controls = [line for line in self.dsi_log() if line.startswith("REQUEST 1 ")]
         self.assertEqual(controls, ["REQUEST 1 0700000008000000" "01e502e503e505e510e512e514e50c15"])
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: "exit" in self.events())
+        self.assertEqual(command("QUIT"), "OK")
+
+    def pushes(self):
+        return [line for line in self.events() if re.match(r"state 16 1 0*1 ", line)]
+
+    def test_a_second_push_on_the_entry_presses_nothing_in_the_application(self):
+        """Pushed twice on its entry: the second came while the application opened, waited in its
+        socket and pressed a button of its page (four applications each worked around it)."""
+        knob = lambda push: self.most_message(
+            0xC46, bytes([0x4c, 0x80, 0x01, push, 0, 0, 0, 0xff]), fblock=0xE5, inst=3)
+        later = self.root / "later"
+        self.most_environment(["WAIT 400", knob(0), "WAIT 100", knob(1), "WAIT 60", knob(0),
+                               f"UNTIL {later}", knob(1), "WAIT 60", knob(0)])
+        self.controller_app("show,controller", opens=1.2)
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK screen")
+        self.wait_for(lambda: len([e for e in self.events() if e.startswith("state")]) >= 3)
+        self.assertEqual(self.pushes(), [], self.events())
+        time.sleep(1.5)  # its page has been up for more than half a second
+        later.write_text("")
+        self.wait_for(self.pushes)
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: "exit" in self.events())
+        self.assertEqual(command("QUIT"), "OK")
+
+    def test_a_second_push_on_the_entry_presses_nothing_as_the_application_comes_back(self):
+        knob = lambda push: self.most_message(
+            0xC46, bytes([0x4c, 0x80, 0x01, push, 0, 0, 0, 0xff]), fblock=0xE5, inst=3)
+        back, later = self.root / "back", self.root / "later"
+        self.most_environment(["WAIT 400", knob(0), f"UNTIL {back}", knob(1), "WAIT 60", knob(0),
+                               f"UNTIL {later}", knob(1), "WAIT 60", knob(0)])
+        self.controller_app("show,controller")
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK screen")
+        self.wait_for(lambda: show_holder(self.host_lock))
+        time.sleep(1.5)
+        host = lock_holder(self.host_lock)
+        os.kill(host, signal.SIGUSR2)  # iDrive is shown: paused
+        time.sleep(0.4)
+        seen = len(self.events())
+        self.assertEqual(command("START test"), "OK screen")
+        self.wait_for(lambda: len(self.events()) >= seen + 2)  # quiet, then the state as it is now
+        back.write_text("")
+        self.wait_for(lambda: len(self.events()) >= seen + 4)  # both halves of the second push
+        self.assertEqual(self.pushes(), [], self.events())
+        time.sleep(1.5)
+        later.write_text("")
+        self.wait_for(self.pushes)
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: "exit" in self.events())
         self.assertEqual(command("QUIT"), "OK")

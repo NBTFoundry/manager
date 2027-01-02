@@ -34,6 +34,9 @@ public:
      * current state. */
     void pause(bool paused);
     void show(bool shown);
+    /* While the application opens: a push made now is the driver's second on
+     * its entry, not one for its page. It is left out to its release. */
+    void opening(bool opening);
     /* For tests: the state as last decoded. */
     nbt_controller_wire_state state();
 
@@ -57,7 +60,7 @@ private:
     nbt_controller_wire_state state_;
     int position_, ccsPosition_; /* -1 until known */
     uint32_t knobMotion_, knobKeys_, ccsMotion_, ccsKeys_, favourites_;
-    bool paused_, shown_;
+    bool paused_, shown_, opening_, pushLeftOut_;
 };
 
 } // namespace most

@@ -61,6 +61,8 @@ void nbt_most_service_pause(int paused);
 /* Nonzero: the application has a surface, so controller states may reach it
  * (off at start: a background application never reads the controller). */
 void nbt_most_service_controller_shown(int shown);
+/* Nonzero: the application is opening, a push is not for it yet. */
+void nbt_most_service_controller_opening(int opening);
 
 #ifdef __cplusplus
 }

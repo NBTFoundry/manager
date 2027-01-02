@@ -6,6 +6,7 @@
 #include "nbt/log.h"
 #include "nbt/most_service.h"
 #include "nbt/process/host_control.hpp"
+#include "nbt/util.h"
 #include <poll.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +14,11 @@
 namespace nbt {
 namespace process {
 namespace {
+const uint64_t kOpenMs = 500;
+uint64_t monotonicNow() {
+    uint64_t now = 0;
+    return nbt_monotonic_ms(&now) ? 0 : now;
+}
 const char *numberKeysPath() {
 #ifdef NBT_TESTING
     const char *path = getenv("NBT_TEST_NUMBER_KEYS");
@@ -26,7 +32,7 @@ const char *numberKeysPath() {
 HostChannels::HostChannels()
     : most_(), gamepad_(), controller_(), relay_(), mostPolled_(false), surface_(false),
       heldController_(false), controllerHeld_(false), paused_(false), numberKeys_(false),
-      keysLeft_(false) {
+      keysLeft_(false), opening_(false), openSince_(0) {
 }
 HostChannels::~HostChannels() {
     stop();
@@ -99,6 +105,7 @@ void HostChannels::spawned(bool surface, bool heldTouch, bool heldController) {
     mic_.setShown(surface);               // a held application's when iDrive is held for it
     touch_.spawned(surface || heldTouch); // the channel stays for whoever forwards
     relay_.setActive(surface);
+    opens(0);
     nbt_most_service_controller_shown(surface ? 1 : 0);
     leaveNumberKeys(surface);
     releaseChildren();
@@ -109,10 +116,30 @@ void HostChannels::setHeld(bool held) {
     }
     if (heldController_ && held != controllerHeld_) {
         controllerHeld_ = held;
+        if (held) {
+            opens(monotonicNow());
+        }
         nbt_most_service_controller_shown(held ? 1 : 0);
     }
 }
+// A second push on the entry, made while the application still opens, waited in its socket and
+// pressed a button of its page.
+void HostChannels::opens(uint64_t since) {
+    opening_ = true;
+    openSince_ = since;
+    nbt_most_service_controller_opening(1);
+}
+void HostChannels::opened(uint64_t now, uint64_t readyMs) {
+    const uint64_t since = openSince_ > readyMs ? openSince_ : readyMs;
+    if (opening_ && !paused_ && readyMs && now >= since && now - since >= kOpenMs) {
+        opening_ = false;
+        nbt_most_service_controller_opening(0);
+    }
+}
 void HostChannels::pause(bool paused) {
+    if (!paused) {
+        opens(monotonicNow());
+    }
     nbt_most_service_pause(paused ? 1 : 0);
     relay_.setActive(!paused && surface_);
     paused_ = paused;

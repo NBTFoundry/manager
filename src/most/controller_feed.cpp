@@ -36,7 +36,8 @@ uint32_t with(uint32_t keys, uint32_t bit, bool on) {
 
 ControllerFeed::ControllerFeed()
     : lock_(), fd_(-1), config_(), state_(), position_(-1), ccsPosition_(-1), knobMotion_(0),
-      knobKeys_(0), ccsMotion_(0), ccsKeys_(0), favourites_(0), paused_(false), shown_(false) {
+      knobKeys_(0), ccsMotion_(0), ccsKeys_(0), favourites_(0), paused_(false), shown_(false),
+      opening_(false), pushLeftOut_(false) {
     Ccs::defaults(&config_);
 }
 
@@ -223,6 +224,11 @@ void ControllerFeed::show(bool shown) {
     changed(was);
 }
 
+void ControllerFeed::opening(bool opening) {
+    core::LockGuard guard(lock_);
+    opening_ = opening;
+}
+
 void ControllerFeed::changed(bool wasSending) {
     if (wasSending && !sending()) {
         // Last word before going quiet: nothing held, no link. The reader then
@@ -240,8 +246,15 @@ nbt_controller_wire_state ControllerFeed::state() {
 }
 
 void ControllerFeed::sendLocked() {
-    state_.keys =
+    uint32_t keys =
         state_.connected ? knobMotion_ | knobKeys_ | ccsMotion_ | ccsKeys_ | favourites_ : 0u;
+    const uint32_t push = NBT_CONTROLLER_PUSH;
+    if (!(keys & push)) {
+        pushLeftOut_ = false;
+    } else if (opening_ && !(state_.keys & push)) {
+        pushLeftOut_ = true;
+    }
+    state_.keys = pushLeftOut_ ? keys & ~push : keys;
     if (sending()) {
         emit(false);
     }

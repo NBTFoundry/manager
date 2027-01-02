@@ -73,6 +73,13 @@ void nbt_most_service_controller_shown(int shown) {
     }
 }
 
+void nbt_most_service_controller_opening(int opening) {
+    nbt::most::MostService *service = nbt::most::MostService::shared();
+    if (service) {
+        service->setOpening(opening != 0);
+    }
+}
+
 int nbt_most_tunnel_ready(void) {
     nbt::most::MostService *service = nbt::most::MostService::shared();
     return service && service->tunnelReady() ? 1 : 0;
