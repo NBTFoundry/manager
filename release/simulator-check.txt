@@ -1,11 +1,11 @@
 # Written by `nbt-sim release-check --record` (simulator), checked by release.yml
 # (tools/simulator_check.py). Never by hand: a change of the sources needs a new check.
-sources=7d8861f22b0db0d948e5e82d11e2ecf664e7949638a1ae6fbb52405e75d28073
+sources=27e133f57803e6bd03838e7731eaa84b9507e3d096220be5f69efb80e7689b51
 simulator=72558a87b1ecf0b5236dd65deb02a43ccd893302
 known-problems=9a4be256cdb43c28db3372e35c6eee9b15bf9c4c6b48c6a51a995c0a198b122b
-unit=NBT EVO: NBT Manager sim-9e8dfe9
-unit=NBT: NBT Manager sim-9e8dfe9
-unit=EntryNav2: NBT Manager sim-9e8dfe9
+unit=NBT EVO: NBT Manager sim-1231dcc
+unit=NBT: NBT Manager sim-1231dcc
+unit=EntryNav2: NBT Manager sim-1231dcc
 pass=evo-gate
 pass=evo-sweep
 pass=evo-apps
