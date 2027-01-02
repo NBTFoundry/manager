@@ -30,10 +30,6 @@ int run(const char *a, const char *b, const char *c, const char *d, const char *
     return control(args, output, sizeof(output));
 }
 
-bool ours(long id) {
-    return id == kManagerSurface || id == kAppSurface || id == kVolumeSurface;
-}
-
 void setSurfaceRegions(const char *id, int panelWidth, int panelHeight) {
     char w[16], h[16];
     snprintf(w, sizeof(w), "%d", panelWidth);
@@ -111,7 +107,7 @@ bool panelAcceptsSwap(const long *ids, int count) {
         return false;
     }
     for (int i = 0; i < count; ++i) {
-        if (!ours(ids[i])) {
+        if (!managersSurface(ids[i])) {
             return false;
         }
     }
@@ -127,9 +123,8 @@ long long nativeSurface(int surface, bool *answered) {
     // A tool that ended on a signal ran and said nothing, as before. One that was not
     // started or gave no answer in time leaves the question open.
     bool &said = answered ? *answered : unused;
-    if (platform::unit().screen == platform::kWayland) {
-        // Never `get surface` there: about a window that is closing, it ends the unit's
-        // compositor and iDrive with it (docs/entrynav2.md). A listed surface has its window.
+    if (!platform::unit().surfaceAskable) {
+        // A listed surface has its window.
         const char *const list[] = {"get", "surfaces", NULL};
         char line[32];
         snprintf(line, sizeof(line), "- Surface %d (", surface);
@@ -292,10 +287,10 @@ bool restore() {
     }
     bool mine = count == 0;
     for (int i = 0; i < count; ++i) {
-        if (!ours(ids[i]) && ids[i] != NBT_HMI_SURFACE) {
+        if (!managersSurface(ids[i]) && ids[i] != NBT_HMI_SURFACE) {
             return false; // Android Auto, or anything else, keeps the panel
         }
-        mine = mine || ours(ids[i]);
+        mine = mine || managersSurface(ids[i]);
     }
     if (!mine) {
         return false;
@@ -303,7 +298,7 @@ bool restore() {
     run("set", "layer", kLayer, "render", "order", NBT_HMI_SURFACE_ORDER);
     run("set", "surface", NBT_HMI_SURFACE_ID, "visibility", "1");
     for (int i = 0; i < count; ++i) {
-        if (ours(ids[i])) {
+        if (managersSurface(ids[i])) {
             char id[16];
             snprintf(id, sizeof(id), "%ld", ids[i]);
             run("set", "surface", id, "visibility", "0");

@@ -9,7 +9,8 @@ namespace plugin {
 /* Is iDrive's own surface (256) the only one shown on the panel's layer?
  * LayerManagerControl `get layer 0x80000000` for the render order, then
  * `get surface <id>` for each other surface: a hidden one (Android Auto
- * waiting in the background keeps its surfaces there) does not count. */
+ * waiting in the background keeps its surfaces there) does not count. A unit whose surfaces
+ * may not be asked (EntryNav2, nbt/platform/unit.hpp): only the manager's own do not count. */
 /* The original NBT has no LayerManager: the launcher's `--screen-check` reads WalServer's
  * windows (nbt/display/screen_check.hpp). poll() answers 0 while the camera's or a video's
  * window is visible (`blocking`: its WAL id) or no z is free in front of iDrive, and 1 when

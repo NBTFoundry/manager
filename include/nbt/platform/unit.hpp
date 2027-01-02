@@ -70,6 +70,9 @@ struct Unit {
     /* On the unit's disk and there before the manager is: its temporary files
      * (nbt_fs_private_temp). */
     const char *tempFolder;
+    /* `LayerManagerControl get surface <id>` may be asked. EntryNav2: never, about a window
+     * that is closing it ends the compositor and iDrive with it (docs/entrynav2.md). */
+    bool surfaceAskable;
 };
 
 extern const Unit kEvo;

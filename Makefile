@@ -234,7 +234,7 @@ HOST_BINS += phone-usb-probe usb-ownership-probe phone-usb-lifecycle-probe apple
 HOST_BINS += app-menu-test focus-order-test vmost-test
 HOST_BINS += nbt-apply-patch
 HOST_BINS += app-artwork-test presentation-probe spawn-started-probe
-HOST_BINS += gateway-get-test return-chain-test plugin-life-test plugin-hold-test start-guard-test display-deadline-test
+HOST_BINS += gateway-get-test return-chain-test plugin-life-test plugin-hold-test phone-display-test start-guard-test display-deadline-test
 
 host: $(addprefix $(BUILD_DIR)/,$(HOST_BINS)) $(BUILD_DIR)/libfake_dsi.so $(BUILD_DIR)/libfake_dsi_services.so $(BUILD_DIR)/libfake_dsi_base.so $(BUILD_DIR)/libfake_vmost.so $(BUILD_DIR)/libfake_usbdi.so $(BUILD_DIR)/libnbt-capture-observer.so $(BUILD_DIR)/libnbt-capture-active.so
 
@@ -317,6 +317,8 @@ $(BUILD_DIR)/app-return-test: $(OBJ_DIR)/host/tests/test_app_return.o $(HOST_LIB
 $(BUILD_DIR)/plugin-life-test: $(OBJ_DIR)/testing/tests/test_plugin_life.o $(OBJ_DIR)/testing/plugin/plugin_life.o $(TESTING_LIB)
 	$(HOST_LINK)
 $(BUILD_DIR)/plugin-hold-test: $(OBJ_DIR)/testing/tests/test_plugin_hold.o $(addprefix $(OBJ_DIR)/testing/plugin/,app_hold_poll.o app_return_poll.o hold_popup_poll.o) $(TESTING_LIB)
+	$(HOST_LINK)
+$(BUILD_DIR)/phone-display-test: $(OBJ_DIR)/testing/tests/test_phone_display.o $(OBJ_DIR)/testing/plugin/phone_display.o $(TESTING_LIB)
 	$(HOST_LINK)
 $(BUILD_DIR)/display-deadline-test: $(OBJ_DIR)/host/tests/test_display_deadline.o $(SDK_KD_LIB)
 	$(CXX) $(LDFLAGS) -o $@ $^ -ldl -lpthread
@@ -471,6 +473,7 @@ test: host check-cxx verify-sdkless
 	$(BUILD_DIR)/focus-loss-test
 	$(BUILD_DIR)/plugin-life-test
 	$(BUILD_DIR)/plugin-hold-test
+	$(BUILD_DIR)/phone-display-test
 	$(BUILD_DIR)/start-guard-test
 	$(BUILD_DIR)/display-deadline-test
 	$(BUILD_DIR)/touch-test

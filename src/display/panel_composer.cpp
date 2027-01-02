@@ -76,7 +76,7 @@ PanelComposer::Result PanelComposer::apply(View view) {
         return hide(ids, count);
     }
     for (int i = 0; i < count; ++i) {
-        if (ours(ids[i])) {
+        if (managersSurface(ids[i])) {
             return kBusy; // the manager's window, or an application it shows
         }
     }

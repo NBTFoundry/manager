@@ -21,6 +21,10 @@ namespace display {
 static const int kManagerSurface = 1290;
 static const int kAppSurface = 1291;
 static const int kVolumeSurface = 1292;
+/* The manager's own or its applications', not iDrive's or another program's. */
+inline bool managersSurface(long id) {
+    return id == kManagerSurface || id == kAppSurface || id == kVolumeSurface;
+}
 
 /* The panel of the one application that holds iDrive and has the manager
  * compose its surfaces (capability `panel`, bridge 1.17; NBT_PANEL, held by

@@ -24,8 +24,6 @@ const char kLayer[] = "0x80000000";
 // A LayerManager command, its output dropped.
 int run(const char *a, const char *b, const char *c, const char *d = NULL, const char *e = NULL,
         const char *f = NULL, const char *g = NULL, const char *h = NULL, const char *i = NULL);
-// One of the manager's own surfaces.
-bool ours(long id);
 void setSurfaceRegions(const char *id, int panelWidth, int panelHeight);
 // runTool(): the tool answered (it closed its output) and had not ended a second later. Its
 // answer is its output; its status is not known, and is no success to those who ask for it.
