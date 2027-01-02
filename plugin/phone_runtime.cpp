@@ -126,7 +126,7 @@ PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool runnin
         return PhoneNothing;
     }
     const bool ready = running && hold.phase == gui::HoldOpen;
-    const bool shown = ready && hold.shown;
+    const bool shown = running && hold.onPanel();
     const bool parking = gui::phoneParking(gear, pdc);
     // A camera view known, reverse or park assist; an unreadable value is no
     // camera (the wake's gate wanted a safe one before opening).

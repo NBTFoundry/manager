@@ -136,12 +136,15 @@ const char *placeName() {
 }
 
 std::string onPanel() {
+    if (menu > 0 && menuShown) { // an application's host leaves the panel to it
+        return inMenu.empty() ? "menu" : inMenu;
+    }
     for (size_t i = 0; i < apps.size(); ++i) {
         if (apps[i].shown) {
             return apps[i].name;
         }
     }
-    return menu > 0 && menuShown ? (inMenu.empty() ? "menu" : inMenu) : placeName();
+    return placeName();
 }
 
 void note() {
@@ -426,6 +429,15 @@ bool message(unsigned instance, unsigned function, const unsigned char (&data)[7
     return nbt_fake_dsi_base_count() != had;
 }
 
+void cleared() { // after a failure too
+    menuEnds();
+    char command[128];
+    snprintf(command, sizeof(command), "rm -rf '%s'", root);
+    if (system(command)) {
+        fputs("scene: the folder stays\n", stderr);
+    }
+}
+
 void pause100() {
     scene::run(100);
 }
@@ -655,6 +667,7 @@ void start() {
     if (!mkdtemp(root)) {
         fail("no folder");
     }
+    (void)atexit(&cleared);
     carFiles(root);
     for (size_t i = 0; i < sizeof(kFolders) / sizeof(kFolders[0]); ++i) {
         if (mkdir((std::string(root) + kFolders[i]).c_str(), 0700)) {
@@ -678,12 +691,6 @@ void end() {
     void **table = *reinterpret_cast<void ***>(nbtManager);
     reinterpret_cast<void (*)(bmw::PluginApp *)>(table[bmw::kOnFinalizeSlot])(nbtManager);
     pluginAppInfo.destroy(nbtManager);
-    menuEnds();
-    char command[128];
-    snprintf(command, sizeof(command), "rm -rf '%s'", root);
-    if (system(command)) {
-        fail("the folder stays");
-    }
 }
 
 std::string panel() {
@@ -703,9 +710,12 @@ void reverse(bool on) {
     tellAll("driving.gear");
     carScreen(Camera, on);
 }
-void parkingView(bool on) {
+void sensors(bool on) {
     parkAssist = on;
     tellAll("sensors.PDCStatus");
+}
+void parkingView(bool on) {
+    sensors(on);
     carScreen(Camera, on);
 }
 void call(bool on) {
@@ -732,7 +742,7 @@ bool key(Key which, bool down) {
     unsigned char state[7] = {};
     state[which] = down;
     const bool got = message(0x03, 0x0C47, state);
-    if (got && down && !stopped) {
+    if (got && down && !stopped && place != Camera) { // in reverse the camera stays
         if (which == Menu) {
             before = Own;
             go(Own);

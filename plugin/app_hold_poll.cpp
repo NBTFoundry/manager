@@ -56,6 +56,9 @@ unsigned pollAppHold(gui::AppHold &hold, bool manager, uint64_t now, bool &open,
     if (answer != gui::AnswerNone) {
         answerApp(name, answer);
     }
+    if (hold.idriveTook()) {
+        appReturnLeft(hold.app(), gui::ReturnHeld, gui::ReturnForCar, now);
+    }
     uint64_t upMs = 0;
     const int back = keepKeys(hold.active(), &upMs);
     const bool released = was && !hold.active() && answer == gui::AnswerNone;

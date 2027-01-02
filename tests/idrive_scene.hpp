@@ -30,6 +30,7 @@ uint64_t since();
 // The car and the driver.
 void reverse(bool on);          // the gear, and iDrive's camera with it
 void parkingView(bool on);      // park assist's view alone
+void sensors(bool on);          // the parking sensors, iDrive's screen as it was
 void call(bool on);             // a phone call, iDrive's call screen with it
 void comesBackToOurs(bool on);  // after a car screen: iDrive back where it was, else its own
 void frozen(bool on);           // iDrive answers nothing

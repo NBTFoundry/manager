@@ -94,6 +94,11 @@ unsigned AppHold::poll(uint64_t now, const AppRequest *request, bool manager,
                 // Never held, and no answer in time: its input follows its picture.
                 const bool due = hold_.unanswered ||
                                  (!hold_.seen && now >= askedMs_ && now - askedMs_ >= kAppInputMs);
+                if (screen->view && due && !hold_.parent && !over_.on) {
+                    stepAside(answerApp, answer); // its picture is over the camera
+                    idriveTook_ = true;
+                    return HoldPoll;
+                }
                 if (over_.on && !hold_.unanswered && screen->context >= 0) {
                     over_.screen = screen->context; // the hold's own events move iDrive
                 }
@@ -112,11 +117,20 @@ unsigned AppHold::poll(uint64_t now, const AppRequest *request, bool manager,
             return actions & ~static_cast<unsigned>(HoldShow);
         }
     }
-    if (manager || !wants || request->word != NBT_HOLD_HOLD) {
+    if (!wants || request->word != NBT_HOLD_HOLD) {
         return 0;
     }
     if (asideKnown_ && asideSequence_ == request->sequence && !strcmp(asideApp_, request->app)) {
         return 0; // told aside: a new request holds again
+    }
+    if (manager) { // it waits for the manager to close, but not over the view behind the car
+        if (screen && screen->view) {
+            memcpy(app_, request->app, sizeof(app_));
+            sequence_ = request->sequence;
+            stepAside(answerApp, answer);
+            idriveTook_ = true;
+        }
+        return 0;
     }
     active_ = true;
     asideKnown_ = false;

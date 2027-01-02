@@ -65,6 +65,14 @@ public:
         return popupAsked && (phase == HoldStarting || phase == HoldOpen) && !blank && !parent;
     }
 
+    bool inUse() const {
+        return phase != HoldIdle;
+    }
+    /* The manager's window is on the panel. */
+    bool onPanel() const {
+        return phase == HoldOpen && shown;
+    }
+
     HoldPhase phase;
     uint64_t startedMs;
     uint64_t focusMs;
@@ -74,7 +82,7 @@ public:
     bool blank;
     bool parent;
     bool seen;
-    bool shown; // HoldShow sent since the entry: the GUI may cover iDrive
+    bool shown; // HoldShow sent since the entry, which may be over: onPanel()
     // Opened for the phone: no event of the hold's own unless iDrive is on the
     // parent or the blank state already (an application of ours held it); the
     // window covers iDrive without a hold (phone_show.hpp).
@@ -112,16 +120,19 @@ struct AppRequest {
  * call); `context`, the visible one, -1 unknown; `keyMs`, when a key that
  * chooses a screen of iDrive's (MENU, a mode key, a number key) last reached
  * iDrive, 0 never; `popup`, the plugin's own popup may go over that screen:
- * known, `safe` and not the welcome screen, which stays on top of it. */
+ * known, `safe` and not the welcome screen, which stays on top of it; `view`, it is
+ * the view behind the car that is needed, at once. */
 struct IdriveScreen {
-    IdriveScreen(bool isSafe, int visible, uint64_t chosenMs, bool mayPopup = false)
-        : safe(isSafe), context(visible), keyMs(chosenMs), popup(mayPopup) {
+    IdriveScreen(bool isSafe, int visible, uint64_t chosenMs, bool mayPopup = false,
+                 bool needsView = false)
+        : safe(isSafe), context(visible), keyMs(chosenMs), popup(mayPopup), view(needsView) {
     }
 
     bool safe;
     int context;
     uint64_t keyMs;
     bool popup;
+    bool view;
 };
 
 /* The decisions, host-testable: poll() is given the relay's request when it is
@@ -143,7 +154,11 @@ struct IdriveScreen {
  * plugin keeps the knob from iDrive (overIdrive()). iDrive is asked on, its late
  * answer makes the hold the usual one, and the screens it passes until the last
  * try are the hold's own doing. After that iDrive's screen changing, and at any
- * time a key that chooses one, or the car needing it, answer `aside`. */
+ * time a key that chooses one, or the car needing it, answer `aside`.
+ *
+ * An application that asks as reverse is engaged, or while it is, has its picture
+ * over the camera and no answer from iDrive: `aside` after kAppInputMs, at once
+ * when it waits for the manager. */
 class AppHold {
 public:
     AppHold();

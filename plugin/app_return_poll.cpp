@@ -61,8 +61,8 @@ void pollAppReturn(gui::AppHold &appHold, const gui::HmiHold &hold, uint64_t now
     if (appHold.active()) {
         appReturnCancel(); // an application holds iDrive (maybe this one, back by itself)
     }
-    const bool ours = manager || hold.phase != gui::HoldIdle;
-    const bool blank = hold.blank && hold.phase == gui::HoldIdle;
+    const bool ours = manager || hold.inUse();
+    const bool blank = hold.blank && !hold.inUse();
     const uint64_t parentMs = hold.parent ? hold.parentMs : 0;
     const gui::ReturnCause cause = tracker.cause();
     const gui::ReturnKind kind = tracker.poll(now, busy, ours, blank, choiceMs, parentMs, maybeMs);

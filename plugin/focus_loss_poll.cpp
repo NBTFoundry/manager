@@ -16,7 +16,7 @@ void blankFocus(bool focused, uint64_t now, const gui::HmiHold &hold, const gui:
                 const PhoneRuntime &phone, MediaFocus &media) {
     nbt_logf("blank state focus %d", focused ? 1 : 0);
     idriveOnOurs(gui::HoldBlank, focused);
-    const bool manager = hold.blank && hold.shown;
+    const bool manager = hold.blank && hold.onPanel();
     if (!focused && manager) {
         media.lost(now, phone.contextSafe ? phone.context : -1);
     }
@@ -26,9 +26,7 @@ void blankFocus(bool focused, uint64_t now, const gui::HmiHold &hold, const gui:
     }
     // An application holding iDrive itself, else the manager's window (an
     // application on its panel included: the GUI's "iDrive signal" line names it).
-    const char *who = appHold.active()                         ? appHold.app()
-                      : manager && hold.phase != gui::HoldIdle ? "manager"
-                                                               : NULL;
+    const char *who = appHold.active() ? appHold.app() : manager && hold.inUse() ? "manager" : NULL;
     if (!who) {
         tracker.forget();
         return;

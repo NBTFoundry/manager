@@ -60,13 +60,16 @@ struct PhoneRuntime {
      * or a call (gui::AppReturn waits for it to pass). */
     bool carNeedsScreen() const;
     /* iDrive's screen, for an application shown over it (gui::AppHold); `keyMs`:
-     * the last key that chose one. */
-    gui::IdriveScreen under(uint64_t keyMs) const {
+     * the last key that chose one; `manager`: App Manager's window is on the panel,
+     * and an application chosen there waits for it alone. */
+    gui::IdriveScreen under(uint64_t keyMs, bool manager = false) const {
         const bool safe = !carNeedsScreen();
         // NBT's iDrive shows no popup of the plugin's (simulator); EntryNav2's is not tried.
         const bool popup =
             !platform::keysReachIdrive() && safe && context >= 0 && context != gui::kWelcomeScreen;
-        return gui::IdriveScreen(safe, context, keyMs, popup);
+        const bool view =
+            !manager && (gui::phoneParking(gear, pdc) || (context >= 0 && !contextSafe));
+        return gui::IdriveScreen(safe, context, keyMs, popup, view);
     }
     /* Why, for the log ("reverse or park assist", "a camera or pairing screen",
      * "a call"), else NULL. */

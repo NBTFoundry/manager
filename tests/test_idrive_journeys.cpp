@@ -5,6 +5,7 @@
 
 #include "nbt/platform/unit.hpp"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,11 +27,23 @@ void expect(const char *what, const std::string &want, int line) {
 #define CHECK(condition)                                                                           \
     do {                                                                                           \
         if (!(condition)) {                                                                        \
-            fprintf(stderr, "line %d, panel %s: %s\n", __LINE__, panel().c_str(), #condition);     \
+            fprintf(stderr, "line %d, panel %s: %s\n%s\n", __LINE__, panel().c_str(), #condition,  \
+                    steps.c_str());                                                                \
             showLog();                                                                             \
             exit(1);                                                                               \
         }                                                                                          \
     } while (0)
+
+// A random drive's steps, for the one who reads a failure.
+std::string steps;
+__attribute__((format(printf, 1, 2))) void say(const char *format, ...) {
+    char text[64];
+    va_list list;
+    va_start(list, format);
+    vsnprintf(text, sizeof(text), format, list);
+    va_end(list);
+    steps += std::string(text) + " [" + panel() + "]; ";
+}
 
 void menuOpens() {
     entry();
@@ -98,6 +111,50 @@ void shortReverse() {
     reverse(false);
     run(5000);
     SEEN("a short reverse", "android-auto idrive android-auto"); // over before it stepped aside
+}
+
+/* Android Auto starts with the car, which the driver is backing out: the camera is seen, and
+ * Android Auto once out of reverse. It stayed over the camera until then (to 0.60.12). */
+void opensInReverse(unsigned after) {
+    comesBackToOurs(false);
+    if (after) {
+        open("android-auto");
+        run(after);
+        reverse(true);
+    } else {
+        reverse(true);
+        run(5000);
+        CHECK(panel() == "camera");
+        open("android-auto");
+    }
+    run(1600);
+    CHECK(panel() == "camera");
+    run(20000);
+    CHECK(panel() == "camera");
+    reverse(false);
+    run(5000);
+    CHECK(panel() == "android-auto");
+    CHECK(told("android-auto", "held"));
+}
+void opensWhileReversing() {
+    opensInReverse(0);
+}
+void opensThenReverse() {
+    opensInReverse(200);
+}
+
+/* An application chosen in App Manager while the parking sensors beep: no camera, it opens. */
+void chosenWithSensors() {
+    entry();
+    run(3000);
+    sensors(true);
+    run(2000);
+    open("android-auto");
+    run(700);
+    closeMenu(); // for the application, once it has asked
+    run(5000);
+    SEEN("Android Auto chosen on the menu", "idrive empty menu android-auto");
+    CHECK(told("android-auto", "held"));
 }
 
 /* As reverse ends the driver opens App Manager: it stays, however long its start takes. */
@@ -223,6 +280,141 @@ void leftWithBackUp() {
     leftWithBack(0);
 }
 
+/* A drive nobody thought of: what the driver, the car and the phone can do next, drawn from a seed.
+ * Whatever the order, the camera is seen in reverse, iDrive gets MENU on its own screens, no empty
+ * screen stays and App Manager opens. */
+unsigned seed = 1;
+unsigned draw(unsigned below) {
+    seed = seed * 1103515245u + 12345u;
+    return (seed >> 16) % below;
+}
+bool is(const char *shown) {
+    return panel() == shown;
+}
+
+void someTime() {
+    static const unsigned kTimes[] = {50, 200, 400, 1000, 1700, 3000, 6000, 15000};
+    const unsigned ms = kTimes[draw(sizeof(kTimes) / sizeof(kTimes[0]))];
+    say("%u ms", ms);
+    run(ms);
+}
+
+void carIsDone(bool camera, bool calling) {
+    if (camera) {
+        reverse(false);
+    }
+    if (calling) {
+        call(false);
+    }
+}
+
+void anyDrive() {
+    bool camera = false, calling = false;
+    for (unsigned left = 12 + draw(20); left; --left) {
+        const char *const app = draw(2) ? "android-auto" : "gauges";
+        switch (draw(14)) {
+        case 0:
+        case 1:
+            if (is("idrive")) {
+                say("%s opens", app);
+                open(app);
+            }
+            break;
+        case 2:
+            if (is(app)) {
+                say("%s ends", app);
+                letGo(app);
+            }
+            break;
+        case 3:
+            if (is("idrive")) {
+                say("App Manager selected");
+                entry();
+            }
+            break;
+        case 4:
+            if (is("menu")) {
+                say("the menu closed");
+                closeMenu();
+            }
+            break;
+        case 5:
+            if (is("menu")) {
+                say("a game");
+                play("doom");
+            }
+            break;
+        case 6:
+        case 7:
+            if (!calling) {
+                camera = !camera;
+                say("reverse %d", camera);
+                reverse(camera);
+            }
+            break;
+        case 8:
+            if (!camera) {
+                calling = !calling;
+                say("call %d", calling);
+                call(calling);
+            }
+            break;
+        case 9: {
+            const Key which = draw(3) ? Back : Menu;
+            // BACK on the empty screen an application left is for App Manager (gui::HeldBack).
+            const bool own =
+                is("idrive") || is("camera") || is("call") || (which == Menu && is("empty"));
+            say(which == Menu ? "MENU" : "BACK");
+            const bool got = key(which, true);
+            run(100);
+            (void)key(which, false);
+            CHECK(got || !own);
+            break;
+        }
+        case 10:
+            say("the phone");
+            phone();
+            break;
+        case 11: {
+            static const unsigned kHangs[] = {300, 1500, 5000, 12000};
+            const unsigned ms = kHangs[draw(4)];
+            say("iDrive answers nothing for %u ms", ms);
+            frozen(true);
+            run(ms);
+            frozen(false);
+            break;
+        }
+        case 12: {
+            const bool refuses = draw(2) != 0;
+            say("iDrive %s the entry's event", refuses ? "refuses" : "takes");
+            ignores(refuses ? 52 : 0);
+            popupTakes(draw(2) ? 40 : 600);
+            break;
+        }
+        default:
+            comesBackToOurs(draw(2) != 0);
+        }
+        someTime();
+        if (camera) {
+            run(3000);
+            CHECK(is("camera"));
+        }
+    }
+    say("the car is done");
+    carIsDone(camera, calling);
+    run(40000);
+    CHECK(!is("empty"));
+    for (const char *app : {"android-auto", "gauges"}) {
+        CHECK(!is(app) || told(app, "held")); // it gets the keys and the touches
+    }
+    if (is("idrive")) {
+        say("App Manager selected");
+        entry();
+        run(10000);
+        CHECK(is("menu"));
+    }
+}
+
 const struct {
     const char *name;
     void (*drive)();
@@ -234,6 +426,9 @@ const struct {
     {"call-idrive", &callThenIdrive},
     {"call-menu", &callThenMenu},
     {"reverse-short", &shortReverse},
+    {"reverse-open", &opensWhileReversing},
+    {"reverse-opened", &opensThenReverse},
+    {"sensors-chosen", &chosenWithSensors},
     {"reverse-menu", &reverseThenMenu},
     {"reverse-other", &reverseThenOther},
     {"reverse-game", &gameComesBack},
@@ -241,6 +436,7 @@ const struct {
     {"entry-popup", &entryOverPopup},
     {"back-down", &leftWithBackDown},
     {"back-up", &leftWithBackUp},
+    {"any", &anyDrive},
 };
 
 } // namespace
@@ -255,14 +451,19 @@ int main(int argc, char **argv) {
             if (argc > 2) {
                 nbt::platform::selectUnit(*nbt::platform::unitOf(argv[2]));
             }
+            seed = argc > 3 ? static_cast<unsigned>(atoi(argv[3])) : 1;
             start();
             kJourneys[i].drive();
             CHECK(!errors());
+            if (argc > 4) { // all it did, to compare two builds
+                fprintf(stderr, "%s\n%s\n", steps.c_str(), seen().c_str());
+                showLog();
+            }
             end();
             puts("ok");
             return 0;
         }
     }
-    fprintf(stderr, "usage: %s <journey>\n", argv[0]);
+    fprintf(stderr, "usage: %s <journey> [unit] [seed] [log]\n", argv[0]);
     return 2;
 }

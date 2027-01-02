@@ -4,6 +4,7 @@ whole, in a scripted iDrive (tests/idrive_scene.hpp). Each says what the panel s
 import os
 import subprocess
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,6 +43,13 @@ class IdriveJourneys(unittest.TestCase):
     def test_android_auto_back_after_a_reverse_of_half_a_second(self):
         self.drive("reverse-short")
 
+    def test_an_application_that_starts_in_reverse_leaves_the_camera_seen(self):
+        for name in ("reverse-open", "reverse-opened"):
+            self.drive(name)
+
+    def test_an_application_chosen_while_the_parking_sensors_beep_opens(self):
+        self.drive("sensors-chosen")
+
     def test_the_menu_opened_as_reverse_ends_stays(self):
         self.drive("reverse-menu")
 
@@ -61,6 +69,15 @@ class IdriveJourneys(unittest.TestCase):
         for name in ("back-down", "back-up"):
             with self.subTest(name):
                 self.drive(name, SHIM)
+
+    def test_any_drive_keeps_the_camera_seen_and_idrive_and_the_menu_reachable(self):
+        def one(run):
+            return run, subprocess.run([BUILD / "idrive-journeys", "any", run[0], str(run[1])], capture_output=True,
+                                       text=True, timeout=60)
+        with ThreadPoolExecutor(4) as pool:
+            for (unit, seed), ran in pool.map(one, [(unit, seed) for unit in UNITS for seed in range(1, 201)]):
+                with self.subTest(unit=unit, seed=seed):
+                    self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
 
 
 if __name__ == "__main__":

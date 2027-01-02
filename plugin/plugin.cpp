@@ -99,12 +99,9 @@ void applyApp(bmw::PluginApp *app, unsigned actions) {
 
 void pollAppHold(bmw::PluginApp *app) {
     bool open = false;
-    applyApp(app, nbt::plugin::pollAppHold(*appHold, hold->phase != nbt::gui::HoldIdle, nowMs(),
-                                           open, phoneRuntime.under(captureDiagState.choseMs())));
-    if (appHold->idriveTook()) {
-        nbt::plugin::appReturnLeft(appHold->app(), nbt::gui::ReturnHeld, nbt::gui::ReturnForCar,
-                                   nowMs());
-    }
+    applyApp(app, nbt::plugin::pollAppHold(
+                      *appHold, hold->inUse(), nowMs(), open,
+                      phoneRuntime.under(captureDiagState.choseMs(), hold->onPanel())));
     if (open && !requestOpen(app, false)) {
         sendFocus(app, nbt::gui::HoldRelease); // iDrive back to a screen of its own
     }
@@ -144,7 +141,7 @@ void runnablePoll(void *) {
             signalGui(step == nbt::plugin::PhoneFront ? nbt::gui::SignalFront
                                                       : nbt::gui::SignalShow);
         } else if (step == nbt::plugin::PhoneAside ||
-                   (step == nbt::plugin::PhoneGiveUp && !hold->shown)) {
+                   (step == nbt::plugin::PhoneGiveUp && !hold->onPanel())) {
             const bool ours = hold->blank || hold->parent;
             hold->reset();
             signalGui(nbt::gui::SignalAside);
