@@ -13,6 +13,7 @@ import tempfile
 import time
 import unittest
 from phone_client import SoftwarePhone
+import scratch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -66,7 +67,7 @@ class PhoneManagerUpdateTests(unittest.TestCase):
         cls.assets.cleanup()
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = scratch.Folder()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name) / 'managed'
         self.root.mkdir(mode=0o700)

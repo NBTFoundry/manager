@@ -11,11 +11,11 @@ import signal
 import socket
 import struct
 import subprocess
-import tempfile
 import time
 import unittest
 
 from fake_hold import FakeHold
+import scratch
 
 
 BUILD = Path(os.environ.get("NBT_BUILD_DIR", Path(__file__).resolve().parents[1] / "build"))
@@ -109,7 +109,7 @@ class LayerManagerTests(unittest.TestCase):
             self.skipTest("sandbox blocks local socket traffic")
         left.close()
         right.close()
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = scratch.Folder()
         self.root = Path(self.tmp.name) / "root"
         (self.root / "manager").mkdir(parents=True, mode=0o700)
         self.root.chmod(0o700)

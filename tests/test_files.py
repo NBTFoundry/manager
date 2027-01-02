@@ -8,11 +8,11 @@ import os
 from pathlib import Path
 import socket
 import subprocess
-import tempfile
 import time
 import unittest
 import zipfile
 from phone_client import SoftwarePhone
+import scratch
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = Path(os.environ.get('NBT_BUILD_DIR', ROOT / 'build'))
@@ -27,7 +27,7 @@ def record(bridge):
 
 class PhoneFilesTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = scratch.Folder()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name) / 'managed'
         self.files = Path(self.tmp.name) / 'disk/nbt-manager'

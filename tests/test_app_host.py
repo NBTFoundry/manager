@@ -11,10 +11,11 @@ import signal
 import socket
 import struct
 import subprocess
-import tempfile
 import time
 import unittest
 from unittest import mock
+
+import scratch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -446,7 +447,7 @@ class AppHostTests(unittest.TestCase):
             right.close()
         except PermissionError:
             self.skipTest("sandbox blocks local socket traffic")
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = scratch.Folder()
         self.root = Path(self.tmp.name) / "root"
         for part in ("data/test", "apps/test/bin", "state/test", "state/manager", "trust/apps", "trust/keys", "manager"):
             (self.root / part).mkdir(parents=True, mode=0o700)

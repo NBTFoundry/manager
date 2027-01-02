@@ -12,6 +12,8 @@ import tempfile
 import unittest
 from unittest import mock
 
+import scratch
+
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = Path(os.environ.get("NBT_BUILD_DIR", ROOT / "build"))
@@ -74,7 +76,7 @@ class AppFixture(unittest.TestCase):
 
     def setUp(self):
         self.enterContext(mock.patch.dict(os.environ, {"NBT_TEST_APPS_KEY": str(self.public)}))
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = scratch.Folder()
         self.root = Path(self.tmp.name) / "root"
         self.root.mkdir(mode=0o700)
         for part in LAYOUT:

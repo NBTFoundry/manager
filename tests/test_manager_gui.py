@@ -7,11 +7,11 @@ import select
 import signal
 import socket
 import subprocess
-import tempfile
 import time
 import unittest
 
 from fake_hold import FakeHold
+import scratch
 from test_layer_manager import fake_layer_manager
 
 
@@ -22,7 +22,7 @@ LAUNCHER = BUILD / "launcher-host"
 
 class ManagerGuiTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = scratch.Folder()
         self.root = Path(self.tmp.name) / "root"
         (self.root / "manager").mkdir(parents=True, mode=0o700)
         self.root.chmod(0o700)

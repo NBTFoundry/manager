@@ -19,6 +19,7 @@ import time
 import unittest
 import sys
 from phone_client import SoftwarePhone
+import scratch
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = Path(os.environ.get('NBT_BUILD_DIR', ROOT / 'build'))
@@ -146,7 +147,7 @@ class SelfTestTests(unittest.TestCase):
         cls.assets.cleanup()
 
     def start(self, release, platform=None, wifi=None):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = scratch.Folder()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name) / 'managed'
         self.root.mkdir(mode=0o700)

@@ -10,11 +10,11 @@ import socket
 import struct
 import subprocess
 import sys
-import tempfile
 import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import scratch
 from test_app_host import BUILD, DAEMON, TEST_APP, app_holder, lock_holder  # noqa: E402
 
 
@@ -50,7 +50,7 @@ class AppSettingsTests(unittest.TestCase):
             right.close()
         except PermissionError:
             self.skipTest("sandbox blocks local socket traffic")
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = scratch.Folder()
         self.root = Path(self.tmp.name) / "root"
         for part in ("data/test", "apps/test/bin", "apps/plain/bin", "data/plain", "state/test", "state/plain", "state/manager",
                      "trust/apps", "trust/keys", "manager"):
@@ -480,7 +480,7 @@ class TestApplicationTests(unittest.TestCase):
     """The test application leaves on BACK when started from the menu."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = scratch.Folder()
         self.path = Path(self.tmp.name)
         self.lease = self.path / "lease"
         self.lease.write_bytes(b"")

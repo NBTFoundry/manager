@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 from phone_client import SoftwarePhone
+import scratch
 from test_app_host import app_holder
 import fcntl
 import hashlib
@@ -91,7 +92,7 @@ class ManagerUiTests(unittest.TestCase):
             right.close()
         except PermissionError:
             self.skipTest("sandbox blocks local socket traffic")
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = scratch.Folder()
         self.root = Path(self.tmp.name) / "managed"
         for part in ("data/test", "apps/test/bin", "state/test", "state/manager", "trust/apps", "trust/keys", "manager"):
             (self.root / part).mkdir(parents=True, exist_ok=True, mode=0o700)

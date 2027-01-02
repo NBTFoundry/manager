@@ -6,9 +6,10 @@ import resource
 import signal
 import socket
 import subprocess
-import tempfile
 import time
 import unittest
+
+import scratch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,7 +20,7 @@ GUI = BUILD / "manager-gui-host"
 
 class DaemonRobustnessTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = scratch.Folder()
         self.root = Path(self.tmp.name) / "managed"
         (self.root / "state/manager").mkdir(parents=True, mode=0o700)
         for path in [self.root, *self.root.rglob("*")]:
@@ -130,7 +131,7 @@ class WorkerWatchdogTests(unittest.TestCase):
     def test_stopped_worker_ends_the_gui(self):
         # A hung worker times out the GUI's request; the GUI ends instead of
         # starting another worker (the launcher restarts both).
-        with tempfile.TemporaryDirectory() as directory:
+        with scratch.Folder() as directory:
             root = Path(directory) / "root"
             (root / "manager").mkdir(parents=True, mode=0o700)
             root.chmod(0o700)

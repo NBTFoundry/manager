@@ -5,10 +5,10 @@ from pathlib import Path
 import select
 import socket
 import subprocess
-import tempfile
 import time
 import unittest
 
+import scratch
 from test_layer_manager import fake_layer_manager
 
 BUILD = Path(os.environ.get("NBT_BUILD_DIR", Path(__file__).resolve().parents[1] / "build"))
@@ -19,7 +19,7 @@ class GamepadOwnershipTests(unittest.TestCase):
     published state (src/gamepad/relay.cpp)."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = scratch.Folder()
         self.root = Path(self.tmp.name)
         (self.root / "state/manager").mkdir(parents=True, mode=0o700)
         (self.root / "state").chmod(0o700)

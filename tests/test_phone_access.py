@@ -4,17 +4,17 @@ import os
 from pathlib import Path
 import socket
 import subprocess
-import tempfile
 import time
 import unittest
 from phone_client import SoftwarePhone
+import scratch
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = Path(os.environ.get('NBT_BUILD_DIR', ROOT / 'build'))
 
 class PhoneAccessTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = scratch.Folder()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name) / 'managed'
         for part in ('state/manager', 'trust/apps', 'apps', 'data'):

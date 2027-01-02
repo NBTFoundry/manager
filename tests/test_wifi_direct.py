@@ -6,10 +6,10 @@ import os
 from pathlib import Path
 import socket
 import subprocess
-import tempfile
 import time
 import unittest
 from phone_client import SoftwarePhone
+import scratch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -73,7 +73,7 @@ def wlan_config_payload(ssid, passphrase=b"", visible=1, utf16=False):
 
 class WifiDirectTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = scratch.Folder()
         self.root = Path(self.tmp.name) / "managed"
         (self.root / "state/manager").mkdir(parents=True, mode=0o700)
         (self.root / "trust").mkdir(mode=0o700)

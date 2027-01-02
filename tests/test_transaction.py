@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 from phone_client import SoftwarePhone
+import scratch
 import fcntl
 import hashlib
 import http.client
@@ -65,7 +66,7 @@ class TransactionTests(unittest.TestCase):
     def setUp(self):
         # Every package is checked against the apps key bundled with the manager.
         self.enterContext(mock.patch.dict(os.environ, {"NBT_TEST_APPS_KEY": str(self.public)}))
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = scratch.Folder()
         self.root = Path(self.tmp.name) / "managed"
         for part in ("data/test", "apps/test/bin", "state/test", "trust/apps", "trust/keys"):
             (self.root / part).mkdir(parents=True, exist_ok=True, mode=0o700)

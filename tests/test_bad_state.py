@@ -22,6 +22,7 @@ import unittest
 
 from fake_hold import FakeHold
 from phone_client import SoftwarePhone
+import scratch
 from test_layer_manager import fake_layer_manager
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,7 +87,7 @@ class BadStateFixture(unittest.TestCase):
         self.new_root()
 
     def new_root(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = scratch.Folder()
         self.addCleanup(self.cleanup, self.tmp)
         self.root = Path(self.tmp.name) / "managed"
         for part in ("apps", "data", "state/manager", "trust/apps", "trust/keys", "manager/slots/0",

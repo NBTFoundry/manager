@@ -8,10 +8,10 @@ from pathlib import Path
 import queue
 import signal
 import subprocess
-import tempfile
 import threading
 import unittest
 from phone_client import SoftwarePhone
+import scratch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,7 +23,7 @@ PASS = "k3;Z:9,x\\Q"
 
 class PairPhoneTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = scratch.Folder()
         self.addCleanup(self.tmp.cleanup)
         work = Path(self.tmp.name)
         self.root = work / "managed"

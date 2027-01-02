@@ -14,6 +14,8 @@ import time
 import unittest
 from unittest import mock
 
+import scratch
+
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = Path(os.environ.get("NBT_BUILD_DIR", ROOT / "build"))
 STAGE = BUILD / "manager-stage-probe"
@@ -71,7 +73,7 @@ class ManagerStageTests(unittest.TestCase):
         cls.assets.cleanup()
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = scratch.Folder()
         self.root = Path(self.tmp.name) / "managed"
         for path in ("data", "state/manager", "trust/apps", "manager/slots/0", "manager/slots/1"):
             (self.root / path).mkdir(parents=True, mode=0o700)
@@ -333,7 +335,7 @@ class ManagerStageTests(unittest.TestCase):
     def test_initial_activation_record_interruption_can_be_retried(self):
         self.upload(1)
         for fault in ("created", "written", "synced"):
-            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as directory:
+            with self.subTest(fault=fault), scratch.Folder() as directory:
                 original_root = self.root
                 self.root = Path(directory) / "managed"
                 shutil.copytree(original_root, self.root)
@@ -363,7 +365,7 @@ class ManagerStageTests(unittest.TestCase):
 
     def test_plugin_registration_retries_interrupted_file_writes(self):
         for fault in [f"{phase}-{index}" for phase in ("created", "written", "synced") for index in range(5)] + ["published-0"]:
-            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as directory:
+            with self.subTest(fault=fault), scratch.Folder() as directory:
                 hmi = Path(directory) / "hmi"
                 hmi.mkdir(mode=0o700)
                 args = (PLUGIN, hmi, self.path / "release-1", self.path / "manager.pub", "demo-1")
@@ -374,7 +376,7 @@ class ManagerStageTests(unittest.TestCase):
 
     def test_plugin_registration_recovers_interrupted_directory_publish(self):
         for fault in ("chmod", "synced", "renamed"):
-            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as directory:
+            with self.subTest(fault=fault), scratch.Folder() as directory:
                 hmi = Path(directory) / "hmi"
                 hmi.mkdir(mode=0o700)
                 args = (PLUGIN, hmi, self.path / "release-1", self.path / "manager.pub", "demo-1")
@@ -459,7 +461,7 @@ class ManagerStageTests(unittest.TestCase):
         for mode, trusted, reason in ((0o775, False, b"HMI layout: plugin folder writable by other users\n"),
                                       (0o757, True, b"HMI layout: plugin folder writable by other users\n"),
                                       (0o775, True, None), (0o755, False, None)):
-            with self.subTest(mode=oct(mode), trusted=trusted), tempfile.TemporaryDirectory() as directory:
+            with self.subTest(mode=oct(mode), trusted=trusted), scratch.Folder() as directory:
                 self.root = Path(directory) / "managed"
                 hmi = Path(directory) / "hmi"
                 hmi.mkdir()
@@ -474,7 +476,7 @@ class ManagerStageTests(unittest.TestCase):
                 else:
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(result.stdout, b"INSTALLED\n")
-        with tempfile.TemporaryDirectory() as directory:
+        with scratch.Folder() as directory:
             self.root = Path(directory) / "managed"
             result = subprocess.run(args, input=key + release, capture_output=True,
                                     env=dict(os.environ, NBT_TEST_MANAGER_ROOT=str(self.root),
@@ -490,7 +492,7 @@ class ManagerStageTests(unittest.TestCase):
         refused = b"manager storage: parent folder writable by other users\n"
         for mode, trusted, reason in ((0o775, False, refused), (0o757, True, refused),
                                       (0o775, True, None), (0o755, False, None)):
-            with self.subTest(mode=oct(mode), trusted=trusted), tempfile.TemporaryDirectory() as directory:
+            with self.subTest(mode=oct(mode), trusted=trusted), scratch.Folder() as directory:
                 parent = Path(directory) / "var-opt"
                 parent.mkdir()
                 parent.chmod(mode)
@@ -533,7 +535,7 @@ class ManagerStageTests(unittest.TestCase):
 
         for label, mode, trusted in (("world-writable Plugins", 0o777, True),
                                      ("group-writable Plugins without trusted gid", 0o775, False)):
-            with self.subTest(label), tempfile.TemporaryDirectory() as directory:
+            with self.subTest(label), scratch.Folder() as directory:
                 self.root = Path(directory) / "managed"
                 hmi = Path(directory) / "hmi"
                 hmi.mkdir(mode=0o755)
@@ -557,7 +559,7 @@ class ManagerStageTests(unittest.TestCase):
         gid = os.getgid()
 
         with self.subTest("world-writable Plugins/NbtManager"):
-            with tempfile.TemporaryDirectory() as directory:
+            with scratch.Folder() as directory:
                 self.root = Path(directory) / "managed"
                 hmi = Path(directory) / "hmi"
                 (hmi / "Plugins/NbtManager").mkdir(parents=True)
@@ -574,7 +576,7 @@ class ManagerStageTests(unittest.TestCase):
                 self.assertFalse(self.root.exists())
 
         with self.subTest("group-writable Plugins/NbtManager without trusted gid"):
-            with tempfile.TemporaryDirectory() as directory:
+            with scratch.Folder() as directory:
                 self.root = Path(directory) / "managed"
                 hmi = Path(directory) / "hmi"
                 (hmi / "Plugins/NbtManager").mkdir(parents=True)
@@ -591,7 +593,7 @@ class ManagerStageTests(unittest.TestCase):
                 self.assertFalse(self.root.exists())
 
         with self.subTest("non-directory Plugins"):
-            with tempfile.TemporaryDirectory() as directory:
+            with scratch.Folder() as directory:
                 self.root = Path(directory) / "managed"
                 hmi = Path(directory) / "hmi"
                 hmi.mkdir(mode=0o755)
@@ -607,7 +609,7 @@ class ManagerStageTests(unittest.TestCase):
                 self.assertFalse(self.root.exists())
 
         with self.subTest("unexpected file inside NbtManager"):
-            with tempfile.TemporaryDirectory() as directory:
+            with scratch.Folder() as directory:
                 self.root = Path(directory) / "managed"
                 hmi = Path(directory) / "hmi"
                 (hmi / "Plugins/NbtManager").mkdir(parents=True)
@@ -624,7 +626,7 @@ class ManagerStageTests(unittest.TestCase):
                 self.assertFalse(self.root.exists())
 
         with self.subTest("symlinked .NbtManager.setup"):
-            with tempfile.TemporaryDirectory() as directory:
+            with scratch.Folder() as directory:
                 self.root = Path(directory) / "managed"
                 hmi = Path(directory) / "hmi"
                 (hmi / "Plugins").mkdir(parents=True)
@@ -689,7 +691,7 @@ class ManagerStageTests(unittest.TestCase):
                       "key-created", "key-written", "key-synced", "profile-created",
                       "profile-written", "profile-synced", "launcher-created", "launcher-written",
                       "launcher-synced", "upload-created", "upload-written", "upload-synced"):
-            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as directory:
+            with self.subTest(fault=fault), scratch.Folder() as directory:
                 original = self.root
                 self.root = Path(directory) / "managed"
                 self.root.mkdir(mode=0o700)
@@ -704,7 +706,7 @@ class ManagerStageTests(unittest.TestCase):
         for fault in ("release-created", "release-written", "release-synced", "release",
                       "gui-created", "gui-written", "gui-synced", "gui", "worker-created",
                       "worker-written", "worker-synced", "worker", "slot-synced"):
-            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as directory:
+            with self.subTest(fault=fault), scratch.Folder() as directory:
                 original = self.root
                 self.root = Path(directory) / "managed"
                 self.root.mkdir(mode=0o700)
@@ -794,9 +796,9 @@ class ManagerStageTests(unittest.TestCase):
 
     def test_stage_interruption_keeps_known_good(self):
         for fault in ("release", "gui", "worker", "slot-synced", "record"):
-            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as directory:
+            with self.subTest(fault=fault), scratch.Folder() as directory:
                 old = self.tmp, self.root, self.victim
-                self.tmp = tempfile.TemporaryDirectory(dir=directory)
+                self.tmp = scratch.Folder(dir=directory)
                 self.root = Path(self.tmp.name) / "managed"
                 for path in ("data", "state/manager", "trust/apps", "manager/slots/0", "manager/slots/1"):
                     (self.root / path).mkdir(parents=True, mode=0o700)
@@ -920,7 +922,7 @@ class ManagerStageTests(unittest.TestCase):
         steps = ("release-moved", "release", "gui-created", "gui-written", "gui-synced", "gui",
                  "worker-created", "worker-written", "worker-synced", "worker", "slot-synced", "record")
         for step in steps:
-            with self.subTest(step=step), tempfile.TemporaryDirectory() as directory:
+            with self.subTest(step=step), scratch.Folder() as directory:
                 original = self.root
                 shutil.copytree(original, Path(directory) / "managed", symlinks=True)
                 self.root = Path(directory) / "managed"
@@ -959,7 +961,7 @@ class ManagerStageTests(unittest.TestCase):
     def test_the_running_version_is_checked_once_for_an_approved_update(self):
         # Damaged between the two steps, so that a second check would refuse it.
         for action, expected in (("select", "1 1 2"), ("select-all", "0 0 2")):
-            with self.subTest(action=action), tempfile.TemporaryDirectory() as directory:
+            with self.subTest(action=action), scratch.Folder() as directory:
                 original = self.root
                 shutil.copytree(original, Path(directory) / "managed", symlinks=True)
                 self.root = Path(directory) / "managed"
