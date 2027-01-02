@@ -15,6 +15,7 @@
 #include "nbt/gui/tools_ui.hpp"
 #include "nbt/gui/ui_controller.hpp"
 #include "nbt/install_progress.h"
+#include "nbt/time_limits.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -311,7 +312,7 @@ int UiController::nextRequest(uint64_t nowMs, Request &request) {
             return 0;
         }
     }
-    request.timeoutMs = kReplyMs;
+    request.timeoutMs = NBT_REPLY_MS;
     if (!phoneRequest(*this, kind, request) && formatCommand(kind, command, size)) {
         return -1;
     }

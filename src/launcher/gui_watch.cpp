@@ -5,6 +5,7 @@
 #include "nbt/log.h"
 #include "nbt/manager_supervisor.h"
 #include "nbt/process.h"
+#include "nbt/time_limits.h"
 #include "nbt/util.h"
 
 #include <errno.h>
@@ -15,9 +16,6 @@ namespace nbt {
 namespace launcher {
 namespace {
 
-// What a GUI that lost its worker needs to see it (a ping each second) and close; the time
-// a closing GUI gets to end (NBT_PROCESS_EXIT_GRACE_MS).
-const uint64_t kWorkerGoneMs = 3000;
 const uint64_t kConfirmAgainMs = 15000;
 
 // A GUI stuck in the display's driver may not end at once, nor its window with it.
@@ -117,7 +115,7 @@ core::Status watchGui(process::ChildProcess &gui, ManagerWorker &worker, SlotSto
         }
         // A GUI that has let go of its pipe or lease is ending: poll() gives it its time.
         if (workerGone && !gui.legacy().closed &&
-            (now < workerGoneMs || now - workerGoneMs >= kWorkerGoneMs)) {
+            (now < workerGoneMs || now - workerGoneMs >= NBT_WORKER_GONE_MS)) {
             snprintf(reason, size, "manager worker %s", worker.exitReason());
             hideWindow();
             return gui.stop();

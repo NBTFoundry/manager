@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/plugin_link.hpp"
+#include "nbt/time_limits.h"
 
 #include <unistd.h>
 
@@ -21,7 +22,7 @@ bool PluginLink::start(const char *signalPath, const char *livenessPath, uint64_
 }
 
 bool PluginLink::beat(uint64_t nowMs) {
-    if (handed_ || nowMs < beatMs_ + 500u) {
+    if (handed_ || nowMs < beatMs_ + NBT_BEAT_MS) {
         return true;
     }
     beatMs_ = nowMs;

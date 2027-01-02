@@ -11,6 +11,7 @@
 #include "nbt/log.h"
 #include "nbt/process.h"
 #include "nbt/storage/byte_lock.hpp"
+#include "nbt/time_limits.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -25,7 +26,6 @@ namespace {
 
 // A display call may hang for 2 s before the GUI ends by itself (ScreenWindow's deadline), and the
 // launcher ends a GUI silent for 3 s: a beat each second left the two to chance.
-const unsigned kHeartbeatMs = 500;
 
 // gui.lock is on the disk: with a slow one this held the menu up, just when the worker was late
 // for the same reason (simulator, 1 Jan 2027).
@@ -86,7 +86,7 @@ int GuiSession::sendReadyHeartbeat() {
         return -1;
     }
     readySent_ = true;
-    heartbeatMs_ = nowMs_ + kHeartbeatMs;
+    heartbeatMs_ = nowMs_ + NBT_BEAT_MS;
     return 0;
 }
 
@@ -109,7 +109,7 @@ void GuiSession::refreshShutdownHeartbeat() {
         }
     }
     (void)!write(config_.readyFd, "R", 1);
-    heartbeatMs_ = nowMs_ + kHeartbeatMs;
+    heartbeatMs_ = nowMs_ + NBT_BEAT_MS;
 }
 
 void GuiSession::noteFailure(const char *step) {

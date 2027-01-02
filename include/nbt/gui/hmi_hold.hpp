@@ -4,6 +4,7 @@
 
 #include "nbt/bridge_hold.h"
 #include "nbt/gui/phone_show.hpp"
+#include "nbt/time_limits.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -15,12 +16,9 @@ namespace gui {
 static const char kHoldSignalPath[] = "/dev/shmem/nbt-manager-hmi";
 static const char kHoldLivenessPath[] = "/dev/shmem/nbt-manager-gui-live";
 static const unsigned kHoldPollMs = 250;
-static const unsigned kHoldStartMs = 10000;
+static const unsigned kHoldStartMs = NBT_HOLD_START_MS;
+static const unsigned kHoldLivenessMs = NBT_HOLD_LIVENESS_MS;
 static const unsigned kHoldTries = 4;
-// Longer than the launcher lets a silent GUI live (3 s), which then puts iDrive back: with 1.5 s, a
-// menu that stood still for 2 s lost the hold, stayed on the panel, and was told nothing any more
-// of a camera or a call (1 Jan 2027). A process that is gone counts at once.
-static const unsigned kHoldLivenessMs = 3500;
 
 enum HoldPhase { HoldIdle, HoldStarting, HoldOpen, HoldSteppedAside };
 

@@ -5,6 +5,7 @@
 #include "hmi_key.hpp"
 #include "launcher_spawn.hpp"
 #include "nbt/log.h"
+#include "nbt/time_limits.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -19,9 +20,7 @@ namespace {
  * once after a wake (unlogged). Focus events then went out from iDrive's own
  * thread, which waits for iDrive with no timeout; they go out from the
  * plugin's sender thread now, and an unanswered one drops the hold after 3 s
- * (focus_events.cpp). How long a wake may take before the phone hears busy and
- * a manager that never got the screen is sent away: */
-const uint64_t kOpeningMs = 20000;
+ * (focus_events.cpp). */
 /* On unless the driver switched it off (Settings, Open from phone): no file is
  * on, "off" is off, and a file the manager would not have written is off. */
 bool enabled() {
@@ -100,7 +99,7 @@ bool PhoneRuntime::doorDue(uint64_t now, bool running) {
     nextDoor = now + 10000;
     gui::PhoneWake live;
     if (gui::phoneWakeRead(gui::kDoorLivePath, live) && now >= live.when &&
-        now - live.when <= 4000) {
+        now - live.when <= NBT_DOOR_LIVE_MS) {
         if (!doorHealthyMs) {
             doorHealthyMs = now;
         }
@@ -168,7 +167,7 @@ PhoneStep PhoneRuntime::poll(uint64_t now, const gui::HmiHold &hold, bool runnin
         if (shown) {
             answer(request, gui::WakeOpen, "the manager is shown");
             opening = false;
-        } else if (now < openingMs || now - openingMs > kOpeningMs) {
+        } else if (now < openingMs || now - openingMs > NBT_PHONE_OPEN_MS) {
             answer(request, gui::WakeBusy, "the manager did not get the screen");
             opening = false;
             return PhoneGiveUp;

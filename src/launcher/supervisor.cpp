@@ -12,6 +12,7 @@
 #include "nbt/manager_stage.h"
 #include "nbt/manager_supervisor.h"
 #include "nbt/process/child_process.hpp"
+#include "nbt/time_limits.h"
 #include "nbt/util.h"
 
 #include <errno.h>
@@ -26,7 +27,6 @@ namespace nbt {
 namespace launcher {
 namespace {
 
-const unsigned kOpenLockMs = 5000; // for the manager operation lock
 const unsigned kSilentTrials = 2;
 
 core::Result<core::UniqueFd> waitGuiLock(const storage::ManagedRoot &root) {
@@ -106,7 +106,7 @@ core::Status Supervisor::run(storage::ManagedRoot &root) {
         return core::Status::error(EINVAL, "manager root is not initialized");
     }
     // The boot's door or automatic starts may hold it just as the driver opens the manager.
-    core::Result<core::UniqueFd> operationResult = root.managerOperationLock(kOpenLockMs);
+    core::Result<core::UniqueFd> operationResult = root.managerOperationLock(NBT_OPEN_LOCK_MS);
     if (!operationResult.ok()) {
         return operationResult.status();
     }

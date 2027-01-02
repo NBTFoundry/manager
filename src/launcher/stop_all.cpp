@@ -4,6 +4,7 @@
 #include "nbt/launcher/door.hpp"
 #include "nbt/log.h"
 #include "nbt/process/audio_mixer.hpp"
+#include "nbt/time_limits.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -17,7 +18,6 @@ namespace launcher {
 namespace {
 
 // A host gives its application a few seconds to end, then ends it.
-const uint64_t kStopMs = 12000;
 const uint64_t kAskAgainMs = 2000;
 
 // Who holds a lock of the manager's own; 0: nobody (or not to be told).
@@ -79,7 +79,7 @@ int stopAll(nbt_fs *fs, FILE *out) {
         const struct timespec step = {0, 100 * 1000 * 1000};
         (void)nanosleep(&step, NULL);
         const core::Result<uint64_t> now = core::monotonicMs();
-        if (!now.get() || now.value() - start.value() >= kStopMs) {
+        if (!now.get() || now.value() - start.value() >= NBT_STOP_ALL_MS) {
             break;
         }
         const bool ask = now.value() - asked >= kAskAgainMs; // one that started meanwhile

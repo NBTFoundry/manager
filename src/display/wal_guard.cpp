@@ -9,6 +9,7 @@
 #include "nbt/core/system.hpp"
 #include "nbt/display/layer_manager.hpp"
 #include "nbt/log.h"
+#include "nbt/time_limits.h"
 
 #include <stdio.h>
 
@@ -17,7 +18,7 @@ namespace display {
 
 namespace {
 // A GUI beats once a second; what it may not have seen yet as it last did.
-const uint64_t kGuardMs = 1500, kGuardSlackMs = 250;
+const uint64_t kGuardSlackMs = 250;
 } // namespace
 
 void hideWindows() {
@@ -47,7 +48,7 @@ bool guardCamera(uint64_t silentMs) {
         seenMs = 0;
         return false;
     }
-    if (silentMs < kGuardMs) {
+    if (silentMs < NBT_CAMERA_SILENCE_MS) {
         return false;
     }
     seenMs = 0;

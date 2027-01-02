@@ -27,8 +27,6 @@ namespace gui {
 static const size_t kReplyMax = 4096;
 static const size_t kCommandMax = 192; // SHORTCUTS SET with three 48-character ids
 static const unsigned kPollMs = 1000;
-// For the worker's answer: one that waits for a slow disk is not one that hangs.
-static const unsigned kReplyMs = 15000;
 static const unsigned kDeferMs = 3000;       // a press kept while a poll is answered
 static const unsigned kProgressPollMs = 500; // the install screen's bars
 static const unsigned kPairingMs = 60000;

@@ -5,6 +5,7 @@
 #include "nbt/log.h"
 #include "nbt/package.h"
 #include "nbt/process/host_control.hpp"
+#include "nbt/time_limits.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -23,8 +24,6 @@ namespace {
 
 char selfPath[NBT_PATH_MAX];
 char selfRoot[NBT_PATH_MAX];
-// How long a start waits for the host to hold its lock (it takes it first).
-const unsigned kHostStartMs = 3000;
 
 /* `mode`: 0 --host, 1 --host-auto, 2 --service, 3 --service-auto. */
 int startHost(nbt_fs *fs, const char *app, int mode) {
@@ -38,7 +37,7 @@ int startHost(nbt_fs *fs, const char *app, int mode) {
     nbt::core::Status status = nbt::process::spawn::prepareHost(
         &plan, selfPath, name, (mode & 1) != 0, selfRoot, mode >= 2);
     if (status.ok()) {
-        status = nbt::process::spawn::detachStarted(&plan, kHostStartMs);
+        status = nbt::process::spawn::detachStarted(&plan, NBT_HOST_START_MS);
     }
     if (!status.ok()) {
         errno = status.code();

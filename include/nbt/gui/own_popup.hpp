@@ -2,6 +2,8 @@
 #ifndef NBT_GUI_OWN_POPUP_HPP
 #define NBT_GUI_OWN_POPUP_HPP
 
+#include "nbt/time_limits.h"
+
 #include <stdint.h>
 
 namespace nbt {
@@ -16,7 +18,7 @@ namespace gui {
  * show it whenever that one closes: it is closed when it has not come, or not
  * helped, in time, and whenever nobody wants it. Host-testable;
  * zero-initialized. */
-static const unsigned kPopupWaitMs = 900; // before the hold's next try, a second later
+static const unsigned kPopupWaitMs = NBT_POPUP_WAIT_MS;
 
 struct OwnPopup {
     enum Step { Nothing, Open, Close };

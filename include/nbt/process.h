@@ -37,10 +37,6 @@ typedef struct {
 #define NBT_PROCESS_FAULT_PROTOCOL 3  /* a byte other than 'R' on the ready pipe */
 #define NBT_PROCESS_FAULT_RELEASED 4  /* ready pipe closed or lease dropped, still running */
 
-/* A process that closed its ready pipe or dropped its lease is ending: its
- * exit may take this long (QNX frees its screen and GL resources at exit). */
-#define NBT_PROCESS_EXIT_GRACE_MS 3000u
-
 /* Only applications implementing the readiness and lease contract are eligible. */
 int nbt_process_start(nbt_fs *fs, const char *app, nbt_process *child, uint64_t now_ms);
 /* As nbt_process_start, with this environment (NULL-terminated; the default

@@ -16,10 +16,6 @@ namespace nbt {
 namespace gui {
 namespace {
 
-const uint64_t kPingIdleMs = 1000;
-const uint64_t kAliveMs = 3000;
-const uint64_t kOverdueMs = 1500;
-
 uint64_t nowOr(uint64_t fallback) {
     const core::Result<uint64_t> now = core::monotonicMs();
     return now.get() ? now.value() : fallback;
@@ -121,7 +117,7 @@ bool WorkerChannel::submit(const Request &request) {
             return false;
         }
         request_ = request;
-        deadlineMs_ = nowOr(0) + request.timeoutMs + kReplyMs; // a ping may be ahead
+        deadlineMs_ = nowOr(0) + request.timeoutMs + NBT_REPLY_MS; // a ping may be ahead
         phase_ = Pending;
     }
     wake(toThread_[1]);
@@ -158,7 +154,7 @@ bool WorkerChannel::alive(uint64_t nowMs) const {
     if (!connected_ || !answered_) {
         return false;
     }
-    if (nowMs >= lastOkMs_ && nowMs - lastOkMs_ < kAliveMs) {
+    if (nowMs >= lastOkMs_ && nowMs - lastOkMs_ < NBT_WORKER_ALIVE_MS) {
         return true;
     }
     return ((phase_ == Pending || phase_ == Running) && nowMs < deadlineMs_) ||
@@ -167,7 +163,7 @@ bool WorkerChannel::alive(uint64_t nowMs) const {
 
 bool WorkerChannel::overdue(uint64_t nowMs) const {
     core::LockGuard guard(mutex_);
-    return answered_ && nowMs >= lastOkMs_ && nowMs - lastOkMs_ >= kOverdueMs;
+    return answered_ && nowMs >= lastOkMs_ && nowMs - lastOkMs_ >= NBT_WORKER_OVERDUE_MS;
 }
 
 void *WorkerChannel::run(void *self) {
@@ -226,7 +222,7 @@ void WorkerChannel::loop() {
             continue;
         }
         const uint64_t now = nowOr(lastActivityMs);
-        if (pingNow || (now >= lastActivityMs && now - lastActivityMs >= kPingIdleMs)) {
+        if (pingNow || (now >= lastActivityMs && now - lastActivityMs >= NBT_PING_MS)) {
             pingNow = false;
             bool cancelled = false;
             if (!ping(now, cancelled)) {
@@ -238,7 +234,7 @@ void WorkerChannel::loop() {
             lastActivityMs = nowOr(now);
             continue;
         }
-        const uint64_t waitMs = kPingIdleMs - (now >= lastActivityMs ? now - lastActivityMs : 0);
+        const uint64_t waitMs = NBT_PING_MS - (now >= lastActivityMs ? now - lastActivityMs : 0);
         fd_set readers;
         FD_ZERO(&readers);
         FD_SET(toThread_[0], &readers);
@@ -276,7 +272,7 @@ void WorkerChannel::lost() {
 bool WorkerChannel::ping(uint64_t nowMs, bool &cancelled) {
     char reply[kReplyMax];
     cancelled = false;
-    const unsigned timeoutMs = answered_ ? kReplyMs : NBT_FIRST_ANSWER_MS; // set below only
+    const unsigned timeoutMs = answered_ ? NBT_REPLY_MS : NBT_FIRST_ANSWER_MS; // set below only
     {
         core::LockGuard guard(mutex_);
         pingDeadlineMs_ = nowMs + timeoutMs;

@@ -4,6 +4,7 @@
 #include "nbt/log.h"
 #include "nbt/platform/unit.hpp"
 #include "nbt/storage/path_open.hpp"
+#include "nbt/time_limits.h"
 #include "nbt/util.h"
 #include "nbt/worker/daemon.hpp"
 #include "nbt/worker/phone_group.hpp"
@@ -158,7 +159,7 @@ int doorMain(const char *rootPath, int argc, char **argv) {
             if (!gui::phoneWakeWrite(livePath, live)) {
                 return 1;
             }
-            nextLive = now.value() + 1000;
+            nextLive = now.value() + NBT_DOOR_BEAT_MS;
         }
         fd_set readers, writers;
         FD_ZERO(&readers);

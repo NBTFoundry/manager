@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/gui/hmi_hold.hpp"
+#include "nbt/time_limits.h"
 
 namespace nbt {
 namespace gui {
@@ -139,9 +140,10 @@ unsigned HmiHold::poll(uint64_t now, bool running, HoldInterruption interruption
     }
     // iDrive reached the parent since the last event: hold on the blank state now.
     const bool parentNew = parent && parentMs >= focusMs;
-    if (!parentNew && (now - focusMs < (seen ? kHoldPollMs : 1000u) || tries >= kHoldTries)) {
+    if (!parentNew &&
+        (now - focusMs < (seen ? kHoldPollMs : NBT_HOLD_RETRY_MS) || tries >= kHoldTries)) {
         if (tries >= kHoldTries && !seen && !parent && !phone && phase == HoldOpen &&
-            now - focusMs >= 1000u) {
+            now - focusMs >= NBT_HOLD_RETRY_MS) {
             unanswered = true; // the last try had its second too: show without a hold
         }
         return HoldPoll;

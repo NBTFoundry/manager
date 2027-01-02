@@ -6,6 +6,7 @@
 #include "nbt/gui/ui_controller.hpp"
 #include "nbt/gui/worker_channel.hpp"
 #include "nbt/log.h"
+#include "nbt/time_limits.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -85,7 +86,7 @@ void CaptureLink::sync(bool wantOn, uint64_t nowMs) {
     ctrl_.escape_enabled = 1u;
     if (writeNow()) {
         lastOn_ = effectiveOn;
-        nextRefreshMs_ = nowMs + 500u;
+        nextRefreshMs_ = nowMs + NBT_BEAT_MS;
     }
 }
 

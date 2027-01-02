@@ -22,7 +22,7 @@ enum class Ended { Failed, Held, Closed, Update };
  * for the next one (it lost its worker), and the launcher beats for it.
  *
  * The worker ends when the GUI closes its channel, so at a normal close it is
- * often gone first: the GUI then has kWorkerGoneMs to end by itself, and how it
+ * often gone first: the GUI then has NBT_WORKER_GONE_MS to end by itself, and how it
  * ended is what is reported. The worker is named only when the GUI ran on
  * without it, or stopped its heartbeat for it. */
 core::Status watchGui(process::ChildProcess &gui, ManagerWorker &worker, SlotStore &store,
