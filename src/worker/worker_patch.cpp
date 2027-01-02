@@ -33,7 +33,8 @@ int writeRelease(nbt_fs *fs, char *error, size_t size) {
     if (!upload.valid() || !key.ok()) {
         return refuse(error, size, "cannot read the patch or the manager key");
     }
-    const core::Result<package::Patch> patch = package::verifyPatch(upload.get(), key.value(), true);
+    const core::Result<package::Patch> patch =
+        package::verifyPatch(upload.get(), key.value(), true);
     if (!patch.ok()) {
         return refuse(error, size, patch.status().message());
     }

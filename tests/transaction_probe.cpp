@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/app_settings.h"
+#include "nbt/apps_key.h"
 #include "nbt/fs.h"
 #include "nbt/package.h"
 #include "nbt/transaction.h"
-#include <stdlib.h>
-#include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -62,7 +61,7 @@ int main(int argc, char **argv) {
         }
     } else if (!strcmp(argv[3], "begin")) {
         fd = nbt_fs_open(&fs, NBT_FS_UPLOAD, argv[2], NULL, NBT_FS_READ);
-        key = open(getenv("NBT_TEST_APPS_KEY"), O_RDONLY);
+        key = nbt_apps_key_fd(); // NBT_TEST_APPS_KEY
         if (fd < 0 || key < 0) {
             return 4;
         }

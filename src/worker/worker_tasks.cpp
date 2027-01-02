@@ -4,9 +4,9 @@
 #include "nbt/app_provision.h"
 #include "nbt/app_remove.h"
 #include "nbt/bridge.h"
-#include "nbt/package/package_verifier.hpp"
 #include "nbt/core/secure.hpp"
 #include "nbt/manager_refresh.h"
+#include "nbt/package/package_verifier.hpp"
 #include "nbt/signers.h"
 #include "nbt/storage/presentation.hpp"
 #include "nbt/transaction.h"
@@ -60,7 +60,7 @@ int verifyNew(TaskContext &c) {
         return -1;
     }
     return package::verifyPackage(c.fd, key.value(), c.app, c.compatibility, &c.pending, c.error,
-                              sizeof(c.error)) ||
+                                  sizeof(c.error)) ||
                    nbt_bridge_check(&c.pending.bridge, &provider, NULL, NULL, c.error,
                                     sizeof(c.error))
                ? -1

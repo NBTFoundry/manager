@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "phone_display.hpp"
-#include "nbt/display/layer_manager.hpp"
+#include "nbt/display/surfaces.hpp"
 #include "nbt/gui/phone_wake.hpp"
 #include "nbt/platform/unit.hpp"
 #include "nbt/process/hmi_environment.hpp"

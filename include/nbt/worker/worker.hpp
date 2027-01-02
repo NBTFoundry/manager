@@ -10,6 +10,7 @@
 #include "nbt/process/child_process.hpp"
 #include "nbt/process/host_control.hpp"
 #include "nbt/storage/managed_root.hpp"
+#include "nbt/time_limits.h"
 #include "nbt/worker/install_check_log.hpp"
 #include "nbt/worker/session.hpp"
 #include "nbt/worker/update_batch.hpp"
@@ -20,6 +21,8 @@
 namespace nbt {
 namespace worker {
 
+static const uint64_t kHostKillMs = NBT_HOST_KILL_MS;
+static const uint64_t kHostGiveUpMs = NBT_HOST_GIVE_UP_MS;
 static const uint64_t kWatchMs = UINT64_C(5) * 60 * 1000;
 
 enum class State { Idle, Session, Verified, Installing, Installed, Failed };

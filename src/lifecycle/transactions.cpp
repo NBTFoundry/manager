@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/lifecycle/transactions.hpp"
 
-#include "nbt/package/package_verifier.hpp"
 #include "nbt/core/fault.hpp"
 #include "nbt/lifecycle/patch_upload.hpp"
 #include "nbt/lifecycle/transaction_journal.hpp"
 #include "nbt/manager_state.h"
 #include "nbt/model/installed_record.hpp"
+#include "nbt/package/package_verifier.hpp"
 #include "nbt/signers.h"
 #include "nbt/storage/path_open.hpp"
 #include "nbt/transaction.h"
@@ -52,7 +52,8 @@ int verifyUploadFd(nbt_fs *fs, const char *app, int upload, nbt_package *package
             (void)TransactionJournal::errorOut(error, errorSize, checked.status().message());
         }
     } else {
-        ok = !nbt::package::verifyPackage(upload, key.value(), app, compat, package, error, errorSize);
+        ok = !nbt::package::verifyPackage(upload, key.value(), app, compat, package, error,
+                                          errorSize);
     }
     if (!ok) {
         return -1;

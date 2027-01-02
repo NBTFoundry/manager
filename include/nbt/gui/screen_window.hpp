@@ -135,7 +135,7 @@ private:
     bool visible_;
     bool headless_;
     int surface_;
-    char failure_[160] = "";
+    char failure_[160];
 #if NBT_WAL_DISPLAY
     std::unique_ptr<app::KdWindow> kd_;
     std::unique_ptr<app::KdDeadline> deadline_;

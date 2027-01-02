@@ -40,7 +40,8 @@ for in-cluster use where available. There is one shared field. Graphics
 use the terminal palette on 6WA. Bitmap rendering can reduce horizontal
 detail to keep each transfer within 255 segments. On 6WB, Manager draws
 RPM and gear as a picture itself. Each change sends a whole picture, so
-the RPM moves in steps of 50. Only a matching reply
+the RPM moves in steps of 50. The fewer rows hold dots, the
+fewer commands it takes (about 70 ms each on an F36): RPM and gear are small. Only a matching reply
 advances the transfer. These drivers do not stream Android Auto video.
 
 With debug logging on, `display:` lines in Manager's log name the HUD

@@ -18,9 +18,15 @@
     } while (0)
 
 namespace {
-std::string order;   // LayerManager's render order
-std::string visible; // the surfaces it shows, " 1283 1291 "
-std::string asked;   // every question, one a line
+struct Panel {
+    std::string order;   // LayerManager's render order
+    std::string visible; // the surfaces it shows, " 1283 1291 "
+    std::string asked;   // every question, one a line
+};
+Panel &panel() {
+    static Panel it;
+    return it;
+}
 } // namespace
 
 namespace nbt {
@@ -31,13 +37,14 @@ pid_t pluginSpawn(const char *, const int fds[3], char *const argv[], char *cons
     for (int i = 1; argv[i]; ++i) {
         question += std::string(i > 1 ? " " : "") + argv[i];
     }
-    asked += question + "\n";
+    panel().asked += question + "\n";
     if (question == "get layer 0x80000000") {
-        answer = "layer 0x80000000\n  - opacity: 1\n  - surface render order: " + order + "\n";
+        answer =
+            "layer 0x80000000\n  - opacity: 1\n  - surface render order: " + panel().order + "\n";
     } else {
         const std::string id = std::string(" ") + argv[3] + " ";
         answer = std::string("surface\n  - visibility:         ") +
-                 (visible.find(id) != std::string::npos ? "1" : "0") + "\n";
+                 (panel().visible.find(id) != std::string::npos ? "1" : "0") + "\n";
     }
     const pid_t child = fork();
     if (!child) {
@@ -54,9 +61,9 @@ namespace {
 int probe(const char *renderOrder, const char *shown, int *blocking = NULL) {
     nbt::plugin::PhoneDisplayProbe display = nbt::plugin::PhoneDisplayProbe();
     display.fd = -1;
-    order = renderOrder;
-    visible = shown;
-    asked.clear();
+    panel().order = renderOrder;
+    panel().visible = shown;
+    panel().asked.clear();
     CHECK(display.start(1000));
     int free = -1;
     for (int i = 0; i < 500 && free < 0; ++i) {
@@ -79,14 +86,14 @@ int main() {
     // NBT EVO: a hidden surface is no obstacle, a shown one is.
     CHECK(probe("256(0x100),", "") == 1);
     CHECK(probe("1283(0x503), 256(0x100),", " ") == 1);
-    CHECK(asked == "get layer 0x80000000\nget surface 1283\n");
+    CHECK(panel().asked == "get layer 0x80000000\nget surface 1283\n");
     CHECK(probe("1283(0x503), 256(0x100),", " 1283 ", &blocking) == 0 && blocking == 1283);
     // EntryNav2: `get surface` about a window that is closing ends iDrive, so never asked.
     selectUnit(kEntryNav2);
     CHECK(probe("1291(0x50b), 256(0x100),", "") == 1);
-    CHECK(asked == "get layer 0x80000000\n");
+    CHECK(panel().asked == "get layer 0x80000000\n");
     CHECK(probe("1291(0x50b), 1283(0x503), 256(0x100),", "", &blocking) == 0 && blocking == 1283);
-    CHECK(asked == "get layer 0x80000000\n");
+    CHECK(panel().asked == "get layer 0x80000000\n");
     puts("phone display: OK");
     return 0;
 }

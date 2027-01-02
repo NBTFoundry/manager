@@ -27,8 +27,8 @@ core::Result<crypto::RsaPublicKey> signerKey(nbt_fs *fs, const char *signer);
 } // namespace package
 } // namespace nbt
 /* The trusted key that signed the package, the apps key tried first: 0 with
- * `signer` set, or -1: errno EACCES when none did, EIO when a key could not be loaded. Only the signature over the header and
- * manifest is checked; nbt_package_verify checks the rest. */
+ * `signer` set, or -1: errno EACCES when none did, EIO when a key could not be loaded. Only the
+ * signature over the header and manifest is checked; nbt_package_verify checks the rest. */
 int nbt_signer_find(nbt_fs *fs, int package_fd, char signer[NBT_SIGNER_MAX + 1]);
 /* The developer key's name, "" for the apps key; -1 when the key is unknown. */
 int nbt_signer_name(nbt_fs *fs, const char *signer, char name[33]);

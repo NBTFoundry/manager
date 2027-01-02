@@ -136,7 +136,8 @@ bool install(nbt_fs *fs, int releaseFd, const nbt_release &release, unsigned ind
         return false;
     }
     if (package::isPatch(fd.get())) {
-        const core::Result<package::Patch> patch = package::verifyPatch(fd.get(), key.value(), false);
+        const core::Result<package::Patch> patch =
+            package::verifyPatch(fd.get(), key.value(), false);
         if (!patch.ok()) {
             return failed(app, "patch", patch.status().message());
         }
@@ -152,9 +153,9 @@ bool install(nbt_fs *fs, int releaseFd, const nbt_release &release, unsigned ind
     char error[160] = "";
     nbt_package package;
     core::Result<nbt_package> named = package::PackageVerifier::peekApp(fd.get());
-    if (!named.get() || package::verifyPackage(fd.get(), key.value(), app,
-                                               named.value().compatibility, &package, error,
-                                               sizeof(error))) {
+    if (!named.get() ||
+        package::verifyPackage(fd.get(), key.value(), app, named.value().compatibility, &package,
+                               error, sizeof(error))) {
         return failed(app, "package", error);
     }
     if (isInstalled(fs, app, package)) {

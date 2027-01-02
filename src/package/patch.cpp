@@ -172,11 +172,10 @@ core::Result<Patch> readPatch(int fd, PatchFile &file) {
     return core::Result<Patch>::success(out);
 }
 
-core::Status signedWith(const crypto::RsaPublicKey &key, const unsigned char *header, size_t headerSize,
-                        const unsigned char *manifest, size_t manifestSize,
+core::Status signedWith(const crypto::RsaPublicKey &key, const unsigned char *header,
+                        size_t headerSize, const unsigned char *manifest, size_t manifestSize,
                         const unsigned char *signature, crypto::Sha256 *all) {
-    return PackageStream::verifySignature(key,
-                                          core::Span<const uint8_t>(header, headerSize),
+    return PackageStream::verifySignature(key, core::Span<const uint8_t>(header, headerSize),
                                           core::Span<const uint8_t>(manifest, manifestSize),
                                           core::Span<const uint8_t>(signature, NBT_SIGNATURE_SIZE),
                                           all, "patch digest failed", "invalid patch signature");
@@ -206,15 +205,14 @@ core::Result<Patch> verifyPatch(int fd, const crypto::RsaPublicKey &key, bool ma
         return refused("invalid patch");
     }
     crypto::Sha256 all;
-    core::Status status = signedWith(key, file.header, kHeader, file.manifest,
-                                     file.manifestSize, file.signature, &all);
+    core::Status status = signedWith(key, file.header, kHeader, file.manifest, file.manifestSize,
+                                     file.signature, &all);
     if (status.ok() && !out.manager) {
         crypto::Sha256 unused;
         const size_t manifestSize =
             static_cast<size_t>(file.headSize) - kPackageHeaderSize - NBT_SIGNATURE_SIZE;
-        status =
-            signedWith(key, file.head, kPackageHeaderSize, file.head + kPackageHeaderSize,
-                       manifestSize, file.head + kPackageHeaderSize + manifestSize, &unused);
+        status = signedWith(key, file.head, kPackageHeaderSize, file.head + kPackageHeaderSize,
+                            manifestSize, file.head + kPackageHeaderSize + manifestSize, &unused);
     }
     if (!status.ok()) {
         return core::Result<Patch>::failure(status);

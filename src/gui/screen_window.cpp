@@ -19,7 +19,7 @@ namespace gui {
 ScreenWindow::ScreenWindow()
     : context_(NULL), window_(NULL), buffers_(), pixels_(), stale_(), bufferCount_(0), canvas_(),
       frame_(), target_(), scale_(1), offsetX_(0), offsetY_(0), visible_(false), headless_(false),
-      surface_(0)
+      surface_(0), failure_()
 #if NBT_WAL_DISPLAY
       ,
       kd_(), deadline_(), kdShown_(false)

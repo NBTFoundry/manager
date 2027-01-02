@@ -3,6 +3,7 @@
 #define NBT_DISPLAY_LAYER_MANAGER_HPP
 
 #include "nbt/core/status.hpp"
+#include "nbt/display/surfaces.hpp"
 
 #include <stddef.h>
 
@@ -14,26 +15,6 @@ namespace display {
  * LayerManager creates from the window's id string on its first post. The
  * iDrive HMI is surface 256 (0 on the EntryNav2: NBT_HMI_SURFACE), alone on layer 0x80000000. These
  * calls run /opt/sys/bin/LayerManagerControl as NBT-AAD does (docs/head-unit-interfaces.md). */
-
-/* The manager GUI's surface, and the one surface for the application it shows
- * (NBT_SURFACE, held by one application host at a time): unused by the
- * firmware (1280 is CarPlay's). */
-static const int kManagerSurface = 1290;
-static const int kAppSurface = 1291;
-static const int kVolumeSurface = 1292;
-/* The manager's own or its applications', not iDrive's or another program's. */
-inline bool managersSurface(long id) {
-    return id == kManagerSurface || id == kAppSurface || id == kVolumeSurface;
-}
-
-/* The panel of the one application that holds iDrive and has the manager
- * compose its surfaces (capability `panel`, bridge 1.17; NBT_PANEL, held by
- * one application host at a time): its picture, an overlay drawn over the
- * picture, and a surface over both while iDrive's favourites bar is previewed.
- * Also unused by the firmware. */
-static const int kPanelOverlay = 1281;
-static const int kPanelPicture = 1282;
-static const int kPanelBar = 1283;
 
 /* Runs LayerManagerControl with `args` (NULL-terminated, at most 9), keeping up
  * to size - 1 bytes of its output. Returns its exit status; 256 when it answered

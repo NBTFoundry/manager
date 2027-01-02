@@ -93,7 +93,8 @@ bool ScreenWindow::openGles(char *why, size_t size) {
         snprintf(why, size, "no memory for the GLES menu renderer");
         return false;
     }
-    if (!kd_->open(kdConfig(surface_, deadline_.get(), kdShown_), why, size, app::KdWindow::kGles2)) {
+    if (!kd_->open(kdConfig(surface_, deadline_.get(), kdShown_), why, size,
+                   app::KdWindow::kGles2)) {
         return false;
     }
     char unread[200]; // said by open(), which then misses them
