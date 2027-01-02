@@ -22,7 +22,7 @@ LITERAL = re.compile(r'((?:"(?:[^"\\\n]|\\.)*"|NBT_[A-Z_]+_TEXT)(?:\s*(?:"(?:[^"
 def literals(path, macros):
     """The string literals of a source, joined as the compiler does."""
     for run in LITERAL.findall(path.read_text()):
-        text = re.sub(r"NBT_[A-Z_]+_TEXT", lambda m: macros.get(m.group(), m.group()), run)
+        text = re.sub(r"NBT_[A-Z_]+_TEXT", lambda m: macros[m.group()], run)
         yield "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', text)).replace('\\"', '"')
 
 
@@ -32,8 +32,8 @@ def filled(text):
 
 
 def endings(root=ROOT):
-    macros = dict(re.findall(r'#define (NBT_[A-Z_]+_TEXT) ("[^"]*")',
-                             (root / "include/nbt/process.h").read_text()))
+    macros = dict(pair for header in sorted((root / "include/nbt").rglob("*.h"))
+                  for pair in re.findall(r'#define (NBT_[A-Z_]+_TEXT) ("[^"]*")', header.read_text()))
     found = []
     for name, starts in SOURCES:
         texts = [text for text in literals(root / name, macros) if text.startswith(starts)]
