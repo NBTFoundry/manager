@@ -172,10 +172,10 @@ core::Result<Patch> readPatch(int fd, PatchFile &file) {
     return core::Result<Patch>::success(out);
 }
 
-core::Status signedWith(int keyFd, bool managerKey, const unsigned char *header, size_t headerSize,
+core::Status signedWith(const crypto::RsaPublicKey &key, const unsigned char *header, size_t headerSize,
                         const unsigned char *manifest, size_t manifestSize,
                         const unsigned char *signature, crypto::Sha256 *all) {
-    return PackageStream::verifySignature(keyFd, managerKey,
+    return PackageStream::verifySignature(key,
                                           core::Span<const uint8_t>(header, headerSize),
                                           core::Span<const uint8_t>(manifest, manifestSize),
                                           core::Span<const uint8_t>(signature, NBT_SIGNATURE_SIZE),
@@ -195,7 +195,7 @@ core::Result<Patch> peekPatch(int fd) {
     return readPatch(fd, file);
 }
 
-core::Result<Patch> verifyPatch(int fd, int keyFd, bool managerKey) {
+core::Result<Patch> verifyPatch(int fd, const crypto::RsaPublicKey &key, bool managerKey) {
     PatchFile file;
     core::Result<Patch> read = readPatch(fd, file);
     if (!read.ok()) {
@@ -206,14 +206,14 @@ core::Result<Patch> verifyPatch(int fd, int keyFd, bool managerKey) {
         return refused("invalid patch");
     }
     crypto::Sha256 all;
-    core::Status status = signedWith(keyFd, managerKey, file.header, kHeader, file.manifest,
+    core::Status status = signedWith(key, file.header, kHeader, file.manifest,
                                      file.manifestSize, file.signature, &all);
     if (status.ok() && !out.manager) {
         crypto::Sha256 unused;
         const size_t manifestSize =
             static_cast<size_t>(file.headSize) - kPackageHeaderSize - NBT_SIGNATURE_SIZE;
         status =
-            signedWith(keyFd, false, file.head, kPackageHeaderSize, file.head + kPackageHeaderSize,
+            signedWith(key, file.head, kPackageHeaderSize, file.head + kPackageHeaderSize,
                        manifestSize, file.head + kPackageHeaderSize + manifestSize, &unused);
     }
     if (!status.ok()) {

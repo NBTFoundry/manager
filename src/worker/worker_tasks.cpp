@@ -4,6 +4,7 @@
 #include "nbt/app_provision.h"
 #include "nbt/app_remove.h"
 #include "nbt/bridge.h"
+#include "nbt/package/package_verifier.hpp"
 #include "nbt/core/secure.hpp"
 #include "nbt/manager_refresh.h"
 #include "nbt/signers.h"
@@ -47,17 +48,18 @@ int verifyNew(TaskContext &c) {
     }
     nbt_bridge_provider provider;
     nbt_bridge_current(&provider);
-    closeOwned(c.keyFd);
     if (nbt_signer_find(c.fs, c.fd, c.signer)) {
-        snprintf(c.error, sizeof(c.error), "not signed by a key this car trusts");
+        snprintf(c.error, sizeof(c.error), "%s",
+                 errno == EACCES ? "not signed by a key this car trusts"
+                                 : "cannot read the signing key");
         return -1;
     }
-    c.keyFd = nbt_signer_key_fd(c.fs, c.signer);
-    if (c.keyFd < 0) {
+    const core::Result<crypto::RsaPublicKey> key = package::signerKey(c.fs, c.signer);
+    if (!key.ok()) {
         snprintf(c.error, sizeof(c.error), "cannot read the signing key");
         return -1;
     }
-    return nbt_package_verify(c.fd, c.keyFd, c.app, c.compatibility, &c.pending, c.error,
+    return package::verifyPackage(c.fd, key.value(), c.app, c.compatibility, &c.pending, c.error,
                               sizeof(c.error)) ||
                    nbt_bridge_check(&c.pending.bridge, &provider, NULL, NULL, c.error,
                                     sizeof(c.error))
@@ -87,7 +89,6 @@ void clearTask(TaskContext &context) {
     core::secureClear(context.digest, sizeof(context.digest));
     memset(&context, 0, sizeof(context));
     context.fd = -1;
-    context.keyFd = -1;
 }
 
 const char *taskName(Task task) {
@@ -173,7 +174,6 @@ void runTask(void *raw) {
         (void)storage::savePresentation(c.fs, fd, c.pending);
     }
     closeOwned(c.fd);
-    closeOwned(c.keyFd);
     core::secureClear(c.digest, sizeof(c.digest));
     (void)nbt_monotonic_ms(&ended);
     c.elapsedMs = ended >= started ? ended - started : 0;

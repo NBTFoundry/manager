@@ -94,8 +94,12 @@ core::Result<nbt_release> SignedReleaseVerifier::verify(int fd, const char *comp
     manifest[manifestSize] = 0;
 
     crypto::Sha256 packageSha;
+    const core::Result<crypto::RsaPublicKey> key = PackageStream::readKey(managerKeyFd_, true);
+    if (!key.ok()) {
+        return core::Result<nbt_release>::failure(key.status());
+    }
     const core::Status sigStatus = PackageStream::verifySignature(
-        managerKeyFd_, true, core::Span<const uint8_t>(header),
+        key.value(), core::Span<const uint8_t>(header),
         core::Span<const uint8_t>(manifest, manifestSize),
         core::Span<const uint8_t>(signature.data(), signature.size()), &packageSha,
         "release digest failed", "invalid release signature");

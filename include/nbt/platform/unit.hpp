@@ -67,6 +67,9 @@ struct Unit {
      * role it is reached by and the minor version asked for (major 4). */
     const char *mostRole;
     int mostMinor;
+    /* On the unit's disk and there before the manager is: its temporary files
+     * (nbt_fs_private_temp). */
+    const char *tempFolder;
 };
 
 extern const Unit kEvo;

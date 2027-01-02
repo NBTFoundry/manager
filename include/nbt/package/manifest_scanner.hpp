@@ -4,6 +4,7 @@
 
 #include "nbt/core/span.hpp"
 #include "nbt/core/status.hpp"
+#include "nbt/crypto/rsa_public_key.hpp"
 #include "nbt/crypto/sha256.hpp"
 
 #include <stddef.h>
@@ -21,8 +22,10 @@ public:
      * one nbt-runner runs, whose calls are soft-float on every ARM unit. */
     static bool validElf(core::Span<const uint8_t> bytes, bool sharedLibraryOnly,
                          bool payload = false);
+    /* A key file for verifySignature; its errors name the manager's key or the trusted one. */
+    static core::Result<crypto::RsaPublicKey> readKey(int fd, bool managerKey);
     static core::Status
-    verifySignature(int keyFd, bool managerKey, core::Span<const uint8_t> header,
+    verifySignature(const crypto::RsaPublicKey &key, core::Span<const uint8_t> header,
                     core::Span<const uint8_t> manifest, core::Span<const uint8_t> signature,
                     crypto::Sha256 *packageSha, const char *digestErr, const char *sigErr);
     static core::Status hashStream(int fd, uint64_t size, int outputFd,

@@ -9,6 +9,7 @@
  * full package holds; a car that cannot use one asks for that package. */
 
 #include "nbt/core/status.hpp"
+#include "nbt/crypto/rsa_public_key.hpp"
 #include "nbt/package.h"
 
 #include <stdint.h>
@@ -52,7 +53,7 @@ bool isPatch(int fd);
 core::Result<Patch> peekPatch(int fd);
 /* Checks a patch against the key of what it updates: its signature, the digest
  * of every byte after it and, for an application, its package's signature. */
-core::Result<Patch> verifyPatch(int fd, int keyFd, bool managerKey);
+core::Result<Patch> verifyPatch(int fd, const crypto::RsaPublicKey &key, bool managerKey);
 /* Whether the file is the very one the patch was made from (any, for a patch
  * that names none). Reads it whole. */
 bool isPatchBase(int baseFd, const Patch &patch);

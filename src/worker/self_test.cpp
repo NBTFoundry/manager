@@ -131,12 +131,12 @@ bool isInstalled(nbt_fs *fs, const char *app, const nbt_package &package) {
 bool install(nbt_fs *fs, int releaseFd, const nbt_release &release, unsigned index,
              const char *app) {
     UniqueFd fd(copyComponent(fs, releaseFd, release, index, app));
-    UniqueFd key(nbt_signer_key_fd(fs, NBT_SIGNER_MANAGER));
-    if (!fd.valid() || !key.valid()) {
+    const core::Result<crypto::RsaPublicKey> key = package::signerKey(fs, NBT_SIGNER_MANAGER);
+    if (!fd.valid() || !key.ok()) {
         return false;
     }
     if (package::isPatch(fd.get())) {
-        const core::Result<package::Patch> patch = package::verifyPatch(fd.get(), key.get(), false);
+        const core::Result<package::Patch> patch = package::verifyPatch(fd.get(), key.value(), false);
         if (!patch.ok()) {
             return failed(app, "patch", patch.status().message());
         }
@@ -152,8 +152,9 @@ bool install(nbt_fs *fs, int releaseFd, const nbt_release &release, unsigned ind
     char error[160] = "";
     nbt_package package;
     core::Result<nbt_package> named = package::PackageVerifier::peekApp(fd.get());
-    if (!named.get() || nbt_package_verify(fd.get(), key.get(), app, named.value().compatibility,
-                                           &package, error, sizeof(error))) {
+    if (!named.get() || package::verifyPackage(fd.get(), key.value(), app,
+                                               named.value().compatibility, &package, error,
+                                               sizeof(error))) {
         return failed(app, "package", error);
     }
     if (isInstalled(fs, app, package)) {

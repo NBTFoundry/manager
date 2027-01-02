@@ -157,8 +157,8 @@ int nbt_manager_bootstrap(const char *root, int input, uint64_t key_size, uint64
     if (!nbt_manager_platform_supported()) {
         return fail(error, error_size, "unsupported platform");
     }
-    key = nbt_fs_bootstrap_temp();
-    release = nbt_fs_bootstrap_temp();
+    key = nbt_fs_private_temp();
+    release = nbt_fs_private_temp();
     if (!key || !release ||
         nbt_manager_receive_pair(input, fileno(key), key_size, fileno(release), release_size)) {
         fail(error, error_size, "bootstrap transfer failed");

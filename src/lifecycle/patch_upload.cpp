@@ -20,7 +20,7 @@ core::Result<package::Patch> refused(const char *message) {
 } // namespace
 
 core::Result<package::Patch> verifyPatchUpload(nbt_fs *fs, const char *app, const char *compat,
-                                               int upload, int key) {
+                                               int upload, const crypto::RsaPublicKey &key) {
     core::Result<package::Patch> verified = package::verifyPatch(upload, key, false);
     if (!verified.ok()) {
         return verified;

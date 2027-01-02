@@ -1,43 +1,22 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/crypto/rsa_public_key.hpp"
 
-#include "nbt/core/unique_fd.hpp"
 #include "nbt/crypto/sha256.hpp"
-#include "nbt/fs.h"
 #include "nbt/package.h"
 #include "nbt/util.h"
 
 #include <errno.h>
-#include <fcntl.h>
 #include <openssl/bn.h>
 #include <openssl/objects.h>
 #include <openssl/pem.h>
 #include <openssl/rsa.h>
 #include <openssl/x509.h>
-#include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 
 namespace nbt {
 namespace crypto {
 namespace {
-
-class KeyFile {
-public:
-    explicit KeyFile(FILE *file) : file_(file) {
-    }
-    ~KeyFile() {
-        if (file_) {
-            fclose(file_);
-        }
-    }
-    FILE *get() const {
-        return file_;
-    }
-
-private:
-    FILE *file_;
-};
 
 bool strong(RSA *key) {
     const BIGNUM *n = NULL, *e = NULL;
@@ -78,23 +57,14 @@ core::Result<RsaPublicKey> RsaPublicKey::fromDer(core::Span<const uint8_t> der) 
     return core::Result<RsaPublicKey>::success(static_cast<RsaPublicKey &&>(result));
 }
 
-core::Result<RsaPublicKey> RsaPublicKey::fromPemFd(int fd) {
-    if (fd < 0 || lseek(fd, 0, SEEK_SET) < 0) {
-        return core::Result<RsaPublicKey>::failure(
-            core::Status::fromErrno("cannot seek public key"));
+core::Result<RsaPublicKey> RsaPublicKey::fromPem(core::Span<const char> pem) {
+    BIO *text = pem.data() && pem.size() && pem.size() <= kPemMax
+                    ? BIO_new_mem_buf(const_cast<char *>(pem.data()), static_cast<int>(pem.size()))
+                    : NULL;
+    RSA *key = text ? PEM_read_bio_RSA_PUBKEY(text, NULL, NULL, NULL) : NULL;
+    if (text) {
+        BIO_free(text);
     }
-    core::UniqueFd copy(dup(fd));
-    if (!copy.valid()) {
-        return core::Result<RsaPublicKey>::failure(
-            core::Status::fromErrno("cannot open public key"));
-    }
-    KeyFile file(fdopen(copy.get(), "rb"));
-    if (!file.get()) {
-        return core::Result<RsaPublicKey>::failure(
-            core::Status::fromErrno("cannot open public key"));
-    }
-    (void)copy.release();
-    RSA *key = PEM_read_RSA_PUBKEY(file.get(), NULL, NULL, NULL);
     const bool valid = key && RSA_size(key) == NBT_SIGNATURE_SIZE
 #if OPENSSL_VERSION_NUMBER >= 0x10100000L
                        && RSA_bits(key) == 3072;
@@ -109,6 +79,30 @@ core::Result<RsaPublicKey> RsaPublicKey::fromPemFd(int fd) {
             core::Status::error(EINVAL, "invalid RSA-3072 public key"));
     }
     return core::Result<RsaPublicKey>::success(RsaPublicKey(key));
+}
+
+core::Result<RsaPublicKey> RsaPublicKey::fromPemFd(int fd) {
+    if (fd < 0 || lseek(fd, 0, SEEK_SET) < 0) {
+        return core::Result<RsaPublicKey>::failure(
+            core::Status::fromErrno("cannot seek public key"));
+    }
+    char text[kPemMax];
+    size_t size = 0;
+    while (size < sizeof(text)) {
+        const ssize_t count = read(fd, text + size, sizeof(text) - size);
+        if (count < 0 && errno == EINTR) {
+            continue;
+        }
+        if (count < 0) {
+            return core::Result<RsaPublicKey>::failure(
+                core::Status::fromErrno("cannot open public key"));
+        }
+        if (!count) {
+            break;
+        }
+        size += static_cast<size_t>(count);
+    }
+    return fromPem(core::Span<const char>(text, size));
 }
 
 RsaPublicKey::~RsaPublicKey() {
@@ -175,23 +169,6 @@ core::Status RsaPublicKey::id(char output[65]) const {
         return core::Status::error(EIO, "cannot hash public key");
     }
     return core::Status();
-}
-
-core::Result<core::UniqueFd> RsaPublicKey::pemFd() const {
-    FILE *file = key_ ? nbt_fs_bootstrap_temp() : NULL; // private, unlinked, close-on-exec
-    if (!file) {
-        return core::Result<core::UniqueFd>::failure(
-            core::Status::error(key_ ? errno : EINVAL, "cannot write public key"));
-    }
-    core::UniqueFd fd(dup(fileno(file)));
-    const bool written = PEM_write_RSA_PUBKEY(file, key_) == 1 && !fflush(file);
-    fclose(file);
-    if (!fd.valid() || !written || fcntl(fd.get(), F_SETFD, FD_CLOEXEC) ||
-        lseek(fd.get(), 0, SEEK_SET)) {
-        return core::Result<core::UniqueFd>::failure(
-            core::Status::error(EIO, "cannot write public key"));
-    }
-    return core::Result<core::UniqueFd>::success(static_cast<core::UniqueFd &&>(fd));
 }
 
 } // namespace crypto

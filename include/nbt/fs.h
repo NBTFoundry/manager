@@ -305,8 +305,12 @@ int nbt_fs_assets_move(nbt_fs *fs, nbt_fs_path_kind from, nbt_fs_path_kind to, c
                        const char *tx);
 /* Removes one and everything in it; an absent one is no error. */
 int nbt_fs_assets_remove(nbt_fs *fs, nbt_fs_path_kind kind, const char *app, const char *tx);
+/* The one temporary file of the manager's binaries: on the unit's disk (its
+ * tempFolder, nbt/platform/unit.hpp), private, close-on-exec and already
+ * unlinked. Never tmpfile(): a unit's /tmp may be missing or in memory
+ * (NBTFoundry/manager#21). NULL with errno set. Tests: TMPDIR. */
+FILE *nbt_fs_private_temp(void);
 /* Explicit first-install operations, separate from ordinary update writes. */
-FILE *nbt_fs_bootstrap_temp(void);
 int nbt_fs_setup_root(nbt_fs *fs, const char *root, uint64_t required, char *error,
                       unsigned error_size);
 int nbt_fs_setup_layout(nbt_fs *fs);

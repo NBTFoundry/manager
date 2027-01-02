@@ -5,6 +5,7 @@
  * version's, which then goes the way of an uploaded one. A patch this car
  * cannot use, whatever the reason, is no failed update: nothing is shown for
  * it, and the phone, told "full", sends the full package. */
+#include "nbt/signers.h"
 #include "nbt/worker/worker.hpp"
 
 #include "nbt/fs.h"
@@ -28,11 +29,11 @@ int refuse(char *error, size_t size, const char *message) {
 int writeRelease(nbt_fs *fs, char *error, size_t size) {
     nbt_manager_state state;
     core::UniqueFd upload(nbt_fs_open(fs, NBT_FS_SESSION_UPLOAD, "manager", NULL, NBT_FS_READ));
-    core::UniqueFd key(nbt_fs_open(fs, NBT_FS_MANAGER_KEY, "manager", NULL, NBT_FS_READ));
-    if (!upload.valid() || !key.valid()) {
+    const core::Result<crypto::RsaPublicKey> key = package::signerKey(fs, NBT_SIGNER_MANAGER);
+    if (!upload.valid() || !key.ok()) {
         return refuse(error, size, "cannot read the patch or the manager key");
     }
-    const core::Result<package::Patch> patch = package::verifyPatch(upload.get(), key.get(), true);
+    const core::Result<package::Patch> patch = package::verifyPatch(upload.get(), key.value(), true);
     if (!patch.ok()) {
         return refuse(error, size, patch.status().message());
     }

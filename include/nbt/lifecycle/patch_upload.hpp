@@ -12,7 +12,7 @@ namespace lifecycle {
  * signed with `key`, for this compatibility id and made from the very version
  * installed here, whose asset files are as signed when it keeps them. */
 core::Result<package::Patch> verifyPatchUpload(nbt_fs *fs, const char *app, const char *compat,
-                                               int upload, int key);
+                                               int upload, const crypto::RsaPublicKey &key);
 /* The new executable of a patch checked so, to outputFd; -1 only tries it, so
  * that what the driver approves is known to install. */
 core::Status applyPatchUpload(nbt_fs *fs, const char *app, int upload, const package::Patch &patch,

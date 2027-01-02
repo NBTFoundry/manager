@@ -60,13 +60,13 @@ core::Result<nbt_package> PackageVerifier::peekApp(int fd) {
     return parsePackageManifest(reinterpret_cast<char *>(manifest), head);
 }
 
-bool PackageVerifier::signedBy(int fd, int publicKeyFd) {
+bool PackageVerifier::signedBy(int fd, const crypto::RsaPublicKey &key) {
     unsigned char header[kPackageHeaderSize];
     core::SecureBytes<NBT_SIGNATURE_SIZE> signature;
     unsigned char manifest[NBT_MANIFEST_MAX + 1];
     struct stat st;
     PackageHead head;
-    if (fd < 0 || publicKeyFd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) ||
+    if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) ||
         !readPackageHead(fd, st, header, &head).ok() ||
         !PackageStream::readExact(fd, core::Span<uint8_t>(manifest, head.manifestSize)).ok() ||
         !PackageStream::readExact(fd, core::Span<uint8_t>(signature.data(), signature.size()))
@@ -75,15 +75,15 @@ bool PackageVerifier::signedBy(int fd, int publicKeyFd) {
     }
     crypto::Sha256 packageSha;
     return PackageStream::verifySignature(
-               publicKeyFd, false, core::Span<const uint8_t>(header),
+               key, core::Span<const uint8_t>(header),
                core::Span<const uint8_t>(manifest, head.manifestSize),
                core::Span<const uint8_t>(signature.data(), signature.size()), &packageSha,
                "package digest failed", "invalid package signature")
         .ok();
 }
 
-core::Result<nbt_package> PackageVerifier::verify(int fd, int publicKeyFd, const char *appId,
-                                                  const char *compatibility) {
+core::Result<nbt_package> PackageVerifier::verify(int fd, const crypto::RsaPublicKey &key,
+                                                  const char *appId, const char *compatibility) {
     unsigned char header[kPackageHeaderSize];
     core::SecureBytes<NBT_SIGNATURE_SIZE> signature;
     unsigned char manifest[NBT_MANIFEST_MAX + 1];
@@ -111,7 +111,7 @@ core::Result<nbt_package> PackageVerifier::verify(int fd, int publicKeyFd, const
 
     crypto::Sha256 packageSha;
     const core::Status sigStatus = PackageStream::verifySignature(
-        publicKeyFd, false, core::Span<const uint8_t>(header),
+        key, core::Span<const uint8_t>(header),
         core::Span<const uint8_t>(manifest, head.manifestSize),
         core::Span<const uint8_t>(signature.data(), signature.size()), &packageSha,
         "package digest failed", "invalid package signature");
@@ -225,12 +225,25 @@ int nbt_package_verify(int fd, int publicKeyFd, const char *appId, const char *c
     if (!out) {
         return nbt::package::PackageStream::legacyError(error, errorSize, "invalid package file");
     }
+    const nbt::core::Result<nbt::crypto::RsaPublicKey> key =
+        nbt::package::PackageStream::readKey(publicKeyFd, false);
+    if (!key.ok()) {
+        memset(out, 0, sizeof(*out));
+        return nbt::package::PackageStream::legacyError(error, errorSize, key.status().message());
+    }
+    return nbt::package::verifyPackage(fd, key.value(), appId, compatibility, out, error,
+                                       errorSize);
+}
+
+namespace nbt {
+namespace package {
+
+int verifyPackage(int fd, const crypto::RsaPublicKey &key, const char *appId,
+                  const char *compatibility, nbt_package *out, char *error, unsigned errorSize) {
     memset(out, 0, sizeof(*out));
-    nbt::core::Result<nbt_package> result =
-        nbt::package::PackageVerifier::verify(fd, publicKeyFd, appId, compatibility);
+    core::Result<nbt_package> result = PackageVerifier::verify(fd, key, appId, compatibility);
     if (!result.ok()) {
-        return nbt::package::PackageStream::legacyError(error, errorSize,
-                                                        result.status().message());
+        return PackageStream::legacyError(error, errorSize, result.status().message());
     }
     *out = result.value();
     if (error && errorSize) {
@@ -238,3 +251,6 @@ int nbt_package_verify(int fd, int publicKeyFd, const char *appId, const char *c
     }
     return 0;
 }
+
+} // namespace package
+} // namespace nbt

@@ -9,7 +9,7 @@
  * and the expected SHA-256, and installs it as the baseline: executable,
  * installed record, settings declaration and profile, the profile last.
  * Later updates are verified against the apps key bundled with the manager
- * (nbt/apps_key.h), so the operator sends the apps public key. Refuses when
+ * (nbt/apps_key.hpp), so the operator sends the apps public key. Refuses when
  * any of the application's paths exists, and removes what it created when it
  * fails. Requires the manager layout (initial setup) to exist. */
 

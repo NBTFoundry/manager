@@ -40,7 +40,8 @@ const Unit kEvo = {"qnx6.5-armv7le",
                    true,
                    kDsiClasses,
                    "MOSTSubSystem",
-                   5};
+                   5,
+                   "/var/opt"};
 /* HmiMain3D reads BMW's /opt/hmi/data/ro/Plugins (read-only), then this
  * folder's Plugins, writable; the capture shim hooks Evo's DSI library only.
  * Its only Wi-Fi is iDrive's WLAN access point, uap0 (Marvell 88W8688, no
@@ -67,7 +68,8 @@ const Unit kOriginalNbt = {"qnx6.5-x86",
                            true,
                            kDsiFunctions,
                            "MOSTSubSystemIntel",
-                           4};
+                           4,
+                           "/var/opt"};
 /* Linux (docs/entrynav2.md). Its system partition, "/", is read-only and holds
  * the plugin alone; the manager is on the data partition, mounted at the other
  * units' path. The applications' files stay outside that mount, where nothing
@@ -94,7 +96,8 @@ const Unit kEntryNav2 = {"linux3.12-armv7hf",
                          false,
                          kVmost,
                          "MOSTSubSystem",
-                         5};
+                         5,
+                         "/var/local/data"};
 
 namespace {
 

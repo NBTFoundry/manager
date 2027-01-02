@@ -716,6 +716,23 @@ class TransactionTests(unittest.TestCase):
     def test_a_developer_keys_application_and_why_one_is_refused(self):
         """Manager #21: a tester's package refused as "not signed by a key this car trusts", and
         nothing in the log to tell a wrong file from a key that could not be read."""
+        self.developers_applications({})
+
+    def test_a_unit_without_a_temporary_folder_still_checks_signatures(self):
+        """Manager #21, an NBT whose /tmp cannot be used: every package was refused as "not signed
+        by a key this car trusts", because each key first went to a file of tmpfile()'s."""
+        source, broken = Path(self.tmp.name) / "no_tmp.c", Path(self.tmp.name) / "no_tmp.so"
+        source.write_text("#include <errno.h>\n#include <stdio.h>\n"
+                          "FILE *tmpfile(void) { errno = ENOENT; return NULL; }\n"
+                          "FILE *tmpfile64(void) { errno = ENOENT; return NULL; }\n")
+        built = run("cc", "-shared", "-fPIC", "-o", broken, source)
+        self.assertEqual(built.returncode, 0, built.stderr)
+        # A sanitizer wants to be loaded first: it then says so and goes on.
+        asan = os.environ.get("ASAN_OPTIONS", "")
+        self.developers_applications({"LD_PRELOAD": str(broken),
+                                      "ASAN_OPTIONS": f"{asan}:verify_asan_link_order=0".lstrip(":")})
+
+    def developers_applications(self, environment):
         (self.root / "state/manager").mkdir(mode=0o700)
         (self.state / "upload").unlink()
         folder = self.root / "trust/developers"
@@ -753,7 +770,8 @@ class TransactionTests(unittest.TestCase):
         parent.settimeout(5)
         daemon = subprocess.Popen([DAEMON, "--control-fd", str(child.fileno()), "--root", self.root],
                                   pass_fds=(child.fileno(),), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                  env=dict(os.environ, NBT_TEST_FIREWALL_LOG=str(Path(self.tmp.name) / "fw")))
+                                  env=dict(os.environ, NBT_TEST_FIREWALL_LOG=str(Path(self.tmp.name) / "fw"),
+                                           **environment))
         child.close()
         stream = parent.makefile("rb")
         phone = SoftwarePhone(self.tmp.name)

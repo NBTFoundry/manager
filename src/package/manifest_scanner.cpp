@@ -19,7 +19,9 @@ core::Status failure(const char *message) {
     return core::Status::error(EINVAL, message);
 }
 
-core::Result<crypto::RsaPublicKey> readKey(int fd, bool managerKey) {
+} // namespace
+
+core::Result<crypto::RsaPublicKey> PackageStream::readKey(int fd, bool managerKey) {
     core::Result<crypto::RsaPublicKey> key = crypto::RsaPublicKey::fromPemFd(fd);
     if (key.ok()) {
         return key;
@@ -40,8 +42,6 @@ core::Result<crypto::RsaPublicKey> readKey(int fd, bool managerKey) {
     }
     return core::Result<crypto::RsaPublicKey>::failure(failure("invalid trusted RSA-3072 key"));
 }
-
-} // namespace
 
 uint32_t PackageStream::be32(const unsigned char *p) {
     return (static_cast<uint32_t>(p[0]) << 24) | (static_cast<uint32_t>(p[1]) << 16) |
@@ -67,17 +67,12 @@ core::Status PackageStream::readExact(int fd, core::Span<uint8_t> output) {
     return core::Status();
 }
 
-core::Status PackageStream::verifySignature(int keyFd, bool managerKey,
+core::Status PackageStream::verifySignature(const crypto::RsaPublicKey &key,
                                             core::Span<const uint8_t> header,
                                             core::Span<const uint8_t> manifest,
                                             core::Span<const uint8_t> signature,
                                             crypto::Sha256 *packageSha, const char *digestErr,
                                             const char *sigErr) {
-    core::Result<crypto::RsaPublicKey> keyResult = readKey(keyFd, managerKey);
-    if (!keyResult.ok()) {
-        return keyResult.status();
-    }
-    const crypto::RsaPublicKey key = std::move(keyResult.value());
     core::SecureBytes<32> digest;
     crypto::Sha256 sha;
     if (!sha.update(header).ok() || !sha.update(manifest).ok() ||

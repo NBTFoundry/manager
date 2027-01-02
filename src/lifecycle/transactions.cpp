@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/lifecycle/transactions.hpp"
 
+#include "nbt/package/package_verifier.hpp"
 #include "nbt/core/fault.hpp"
 #include "nbt/lifecycle/patch_upload.hpp"
 #include "nbt/lifecycle/transaction_journal.hpp"
@@ -34,17 +35,15 @@ int verifyUploadFd(nbt_fs *fs, const char *app, int upload, nbt_package *package
     if (InstalledRecord::profileRead(fs, app, compat, signer)) {
         return TransactionJournal::errorOut(error, errorSize, "invalid application profile");
     }
-    const int key = nbt_signer_key_fd(fs, signer);
-    if (key < 0) {
-        return TransactionJournal::errorOut(error, errorSize,
-                                            signer[0] ? "signing key removed from this car"
-                                                      : "no apps key in this manager");
+    const nbt::core::Result<nbt::crypto::RsaPublicKey> key = nbt::package::signerKey(fs, signer);
+    if (!key.ok()) {
+        return TransactionJournal::errorOut(error, errorSize, key.status().message());
     }
     bool ok = true;
     memset(patch, 0, sizeof(*patch));
     if (nbt::package::isPatch(upload)) {
         nbt::core::Result<nbt::package::Patch> checked =
-            nbt::lifecycle::verifyPatchUpload(fs, app, compat, upload, key);
+            nbt::lifecycle::verifyPatchUpload(fs, app, compat, upload, key.value());
         ok = checked.ok();
         if (ok) {
             *patch = checked.value();
@@ -53,9 +52,8 @@ int verifyUploadFd(nbt_fs *fs, const char *app, int upload, nbt_package *package
             (void)TransactionJournal::errorOut(error, errorSize, checked.status().message());
         }
     } else {
-        ok = !nbt_package_verify(upload, key, app, compat, package, error, errorSize);
+        ok = !nbt::package::verifyPackage(upload, key.value(), app, compat, package, error, errorSize);
     }
-    close(key);
     if (!ok) {
         return -1;
     }

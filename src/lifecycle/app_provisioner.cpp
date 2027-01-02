@@ -209,8 +209,8 @@ int provisionApp(const char *root, int input, const char *app, const char *compa
     if (nbt_fs_init(&fs, root, error, errorSize) || absent(&fs, app, error, errorSize)) {
         return -1;
     }
-    FILE *key = nbt_fs_bootstrap_temp();
-    FILE *pkg = nbt_fs_bootstrap_temp();
+    FILE *key = nbt_fs_private_temp();
+    FILE *pkg = nbt_fs_private_temp();
     if (!key || !pkg ||
         nbt_manager_receive_pair(input, fileno(key), keySize, fileno(pkg), packageSize)) {
         fail(error, errorSize, "provisioning transfer failed");
@@ -278,15 +278,13 @@ int nbt_app_install_new(nbt_fs *fs, const char *app, int package_fd,
     if (nbt::lifecycle::absent(fs, app, error, error_size)) {
         return -1;
     }
-    nbt::core::UniqueFd key(nbt_signer_key_fd(fs, signer));
-    if (!key.valid()) {
-        return nbt::lifecycle::fail(error, error_size,
-                                    signer[0] ? "signing key removed from this car"
-                                              : "no apps key in this manager");
+    const nbt::core::Result<nbt::crypto::RsaPublicKey> key = nbt::package::signerKey(fs, signer);
+    if (!key.ok()) {
+        return nbt::lifecycle::fail(error, error_size, key.status().message());
     }
     // The application's compatibility id is its first package's.
-    if (nbt_package_verify(package_fd, key.get(), app, named.value().compatibility, &package, text,
-                           sizeof(text)) ||
+    if (nbt::package::verifyPackage(package_fd, key.value(), app, named.value().compatibility,
+                                    &package, text, sizeof(text)) ||
         !nbt_constant_equal(package.package_hash, approved, 32)) {
         return nbt::lifecycle::fail(error, error_size, "approved package changed or not signed");
     }

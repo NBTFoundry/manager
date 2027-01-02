@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/signers.h"
 
-#include "nbt/apps_key.h"
+#include "nbt/apps_key.hpp"
 #include "nbt/core/unique_fd.hpp"
 #include "nbt/crypto/sha256.hpp"
 #include "nbt/log.h"
@@ -30,15 +30,9 @@ bool developerId(const char *signer) {
     return true;
 }
 
-int developerKeyFd(const nbt::storage::Developer &developer) {
-    nbt::core::Result<nbt::crypto::RsaPublicKey> key = nbt::crypto::RsaPublicKey::fromDer(
+nbt::core::Result<nbt::crypto::RsaPublicKey> keyOf(const nbt::storage::Developer &developer) {
+    return nbt::crypto::RsaPublicKey::fromDer(
         nbt::core::Span<const uint8_t>(developer.der, developer.derSize));
-    if (!key.ok()) {
-        errno = EINVAL;
-        return -1;
-    }
-    nbt::core::Result<nbt::core::UniqueFd> fd = key.value().pemFd();
-    return fd.ok() ? fd.value().release() : -1;
 }
 
 /* What the car received, for the developer to compare with their own file
@@ -70,25 +64,26 @@ void logPackage(int fd) {
 
 } // namespace
 
-int nbt_signer_key_fd(nbt_fs *fs, const char *signer) {
+nbt::core::Result<nbt::crypto::RsaPublicKey> nbt::package::signerKey(nbt_fs *fs,
+                                                                     const char *signer) {
+    typedef core::Result<crypto::RsaPublicKey> Key;
     if (!fs || !signer) {
-        errno = EINVAL;
-        return -1;
+        return Key::failure(core::Status::error(EINVAL, "invalid signer"));
     }
     if (!signer[0]) {
-        return nbt_apps_key_fd();
+        return appsKey();
     }
     if (!strcmp(signer, NBT_SIGNER_MANAGER)) {
-        return nbt_fs_open(fs, NBT_FS_MANAGER_KEY, "manager", NULL, NBT_FS_READ);
+        core::UniqueFd file(nbt_fs_open(fs, NBT_FS_MANAGER_KEY, "manager", NULL, NBT_FS_READ));
+        return crypto::RsaPublicKey::fromPemFd(file.get());
     }
-    nbt::storage::ManagedRoot root(*fs);
-    nbt::storage::DeveloperStore developers(root);
-    nbt::storage::Developer developer;
+    storage::ManagedRoot root(*fs);
+    storage::DeveloperStore developers(root);
+    storage::Developer developer;
     if (!developerId(signer) || !developers.find(signer, developer)) {
-        errno = ENOENT;
-        return -1;
+        return Key::failure(core::Status::error(ENOENT, "signing key removed from this car"));
     }
-    return developerKeyFd(developer);
+    return keyOf(developer);
 }
 
 int nbt_signer_find(nbt_fs *fs, int package_fd, char signer[NBT_SIGNER_MAX + 1]) {
@@ -96,9 +91,8 @@ int nbt_signer_find(nbt_fs *fs, int package_fd, char signer[NBT_SIGNER_MAX + 1])
         errno = EINVAL;
         return -1;
     }
-    nbt::core::UniqueFd apps(nbt_apps_key_fd());
-    const int appsError = apps.valid() ? 0 : errno;
-    if (apps.valid() && nbt::package::PackageVerifier::signedBy(package_fd, apps.get())) {
+    const nbt::core::Result<nbt::crypto::RsaPublicKey> apps = nbt::package::appsKey();
+    if (apps.ok() && nbt::package::PackageVerifier::signedBy(package_fd, apps.value())) {
         signer[0] = 0;
         return 0;
     }
@@ -108,18 +102,19 @@ int nbt_signer_find(nbt_fs *fs, int package_fd, char signer[NBT_SIGNER_MAX + 1])
     errno = 0;
     const int count = developers.list(list);
     const int listError = errno;
-    int unloaded[nbt::storage::DeveloperStore::kMax] = {};
+    bool loaded[nbt::storage::DeveloperStore::kMax] = {};
     for (int i = 0; i < count; ++i) {
-        nbt::core::UniqueFd key(developerKeyFd(list[i]));
-        unloaded[i] = key.valid() ? 0 : errno ? errno : EIO;
-        if (key.valid() && nbt::package::PackageVerifier::signedBy(package_fd, key.get())) {
+        const nbt::core::Result<nbt::crypto::RsaPublicKey> key = keyOf(list[i]);
+        loaded[i] = key.ok();
+        if (key.ok() && nbt::package::PackageVerifier::signedBy(package_fd, key.value())) {
             memcpy(signer, list[i].id, NBT_SIGNER_MAX + 1);
             return 0;
         }
     }
     // Refused: which step it was, without the keys themselves.
-    if (appsError) {
-        nbt_logf("signature: the apps key cannot be loaded (errno %d)", appsError);
+    bool all = apps.ok() && count >= 0;
+    if (!apps.ok()) {
+        nbt_logf("signature: the apps key cannot be loaded (%s)", apps.status().message());
     }
     if (count < 0) {
         nbt_logf("signature: developer keys not used: their folder (errno %d)", listError);
@@ -127,15 +122,15 @@ int nbt_signer_find(nbt_fs *fs, int package_fd, char signer[NBT_SIGNER_MAX + 1])
         nbt_logf("signature: a developer key left aside, unreadable: %s", developers.unreadable());
     }
     for (int i = 0; i < count; ++i) {
-        if (unloaded[i]) {
-            nbt_logf("signature: developer key %.8s cannot be loaded (errno %d)", list[i].id,
-                     unloaded[i]);
+        if (!loaded[i]) {
+            all = false;
+            nbt_logf("signature: developer key %.8s cannot be loaded", list[i].id);
         } else {
             nbt_logf("signature: not developer key %.8s's", list[i].id);
         }
     }
     logPackage(package_fd);
-    errno = EACCES;
+    errno = all ? EACCES : EIO;
     return -1;
 }
 

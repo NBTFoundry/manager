@@ -5,6 +5,7 @@
 #include "nbt/core/unique_fd.hpp"
 #include "nbt/crypto/sha256.hpp"
 #include "nbt/package.h"
+#include "nbt/package/manifest_scanner.hpp"
 #include "nbt/package/patch.hpp"
 #include "nbt/platform/unit.hpp"
 
@@ -51,8 +52,13 @@ int main(int argc, char **argv) {
     if (!peeked.ok()) {
         return fail("patch", peeked.status().message());
     }
+    const nbt::core::Result<nbt::crypto::RsaPublicKey> signer =
+        PackageStream::readKey(key.get(), peeked.value().manager);
+    if (!signer.ok()) {
+        return fail("patch", signer.status().message());
+    }
     const nbt::core::Result<Patch> verified =
-        verifyPatch(fd.get(), key.get(), peeked.value().manager);
+        verifyPatch(fd.get(), signer.value(), peeked.value().manager);
     if (!verified.ok()) {
         return fail("patch", verified.status().message());
     }

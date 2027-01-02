@@ -2,11 +2,13 @@
 #include "nbt/storage/setup.hpp"
 
 #include "nbt/core/fault.hpp"
+#include "nbt/platform/unit.hpp"
 #include "nbt/storage/path_open.hpp"
 
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -103,19 +105,33 @@ core::Status SetupLayout::sync(const ManagedRoot &root) {
 } // namespace storage
 } // namespace nbt
 
-FILE *nbt_fs_bootstrap_temp(void) {
+FILE *nbt_fs_private_temp(void) {
+    const char *folder = nbt::platform::unit().tempFolder;
+#ifdef NBT_TESTING
+    folder = getenv("TMPDIR");
+    folder = folder && *folder ? folder : "/tmp";
+#endif
+    char path[NBT_PATH_MAX];
     struct stat st;
-    FILE *file = tmpfile();
-    if (!file) {
+    const int length = snprintf(path, sizeof(path), "%s/.nbt-tmp-XXXXXX", folder);
+    if (length < 0 || static_cast<size_t>(length) >= sizeof(path)) {
+        errno = EINVAL;
         return NULL;
     }
-    const int fd = fileno(file);
-    if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_uid != geteuid() ||
-        st.st_nlink > 1 || fchmod(fd, 0600) || fcntl(fd, F_SETFD, FD_CLOEXEC)) {
-        const int saved = errno;
-        fclose(file);
-        errno = saved ? saved : EPERM;
+    const int fd = mkstemp(path);
+    if (fd < 0) {
         return NULL;
+    }
+    errno = 0;
+    FILE *file = NULL;
+    if (!unlink(path) && !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_uid == geteuid() &&
+        !fchmod(fd, 0600) && !fcntl(fd, F_SETFD, FD_CLOEXEC)) {
+        file = fdopen(fd, "w+b");
+    }
+    if (!file) {
+        const int saved = errno ? errno : EPERM;
+        close(fd);
+        errno = saved;
     }
     return file;
 }
