@@ -9,6 +9,7 @@ import time
 import unittest
 
 import scratch
+from test_car_screen import TABLE, fake_wal
 from test_layer_manager import fake_layer_manager
 
 BUILD = Path(os.environ.get("NBT_BUILD_DIR", Path(__file__).resolve().parents[1] / "build"))
@@ -84,6 +85,21 @@ class GamepadOwnershipTests(unittest.TestCase):
         process.stdin.write(b"r")
         process.stdin.flush()
         return process.stdout.readline().decode().split()
+
+    def test_on_nbt_the_pad_goes_to_the_application_on_the_screen_only(self):
+        """App Manager over a game: its window is there and hidden, and no press reaches it."""
+        for shown in (True, False):
+            with self.subTest(shown=shown):
+                work = self.root / f"screen-{shown}"
+                work.mkdir()
+                env = dict(fake_wal(work, TABLE + [(0x1291, 4, shown)]), NBT_TEST_PLATFORM="qnx6.5-x86")
+                process, owner = self.service()
+                self.assertTrue(self.state(owner, 1, pad=2))
+                _, app = self.spawn(lambda fd: ["--relay", str(fd), str(self.shared), "1", "2"], env)
+                self.assertEqual(self.state(app, 1, pad=2, timeout=4), shown)
+                process.stdin.write(b"q")
+                process.stdin.flush()
+                process.wait(timeout=4)
 
     def test_the_owner_keeps_the_pads_until_it_ends(self):
         first, one = self.service()

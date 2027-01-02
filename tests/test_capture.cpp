@@ -480,14 +480,15 @@ static int test_table_told() {
           nbt_capture_table_tell(&table, 0x1d0, &fresh.told, NULL) == 0);
     return 0;
 }
-/* A guidance prompt (0x58) or a call (0x90) over an application's sound:
+/* A guidance prompt (0x58), a call (0x90) or CarPlay's own call, Siri and sounds (0x317 to 0x31e)
+ * over an application's sound:
  * iDrive reads each begin and end. From 0.31.3 to 0.55.1 the end was held back
  * with the driver's source, so iDrive read the first prompt as speaking for
  * good and never saw another begin (Android Auto with Waze: the volume could
  * not be set during guidance). */
 static int test_table_told_guidance() {
-    const uint16_t over[] = {0x58, 0x90};
-    for (size_t o = 0; o < 2; ++o) {
+    const uint16_t over[] = {0x58, 0x90, 0x317, 0x319, 0x31b, 0x31e};
+    for (size_t o = 0; o < sizeof(over) / sizeof(over[0]); ++o) {
         IdriveTable idrive;
         const Rows music = rows_of(0x1c1, 0xc7);
         idrive.send(music, 0);

@@ -125,6 +125,70 @@ static int keepAlive(bool failIdleList = false) {
                : 1;
 }
 
+/* A request of the menu's, sent while the channel's own LIST takes 4 s, then takes 4.5 of its own
+ * 5 s: both in their time, so the worker counts as alive throughout (a slow disk). */
+static int behindPing() {
+    int ends[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, ends)) {
+        return 1;
+    }
+    const pid_t worker = fork();
+    if (worker < 0) {
+        return 1;
+    }
+    if (worker == 0) {
+        char line[128];
+        close(ends[0]);
+        for (unsigned lists = 0; readLine(ends[1], line, sizeof(line));) {
+            const bool list = !strcmp(line, "LIST");
+            lists += list ? 1u : 0u;
+            if (list && lists == 2) {
+                (void)usleep(4000000);
+            } else if (!strcmp(line, "STATUS")) {
+                (void)usleep(4500000);
+            }
+            const char *reply = list                       ? "APPS\t0\n"
+                                : !strcmp(line, "HELLO 1") ? "HELLO\t1\n"
+                                                           : "OK\n";
+            if (write(ends[1], reply, strlen(reply)) != static_cast<ssize_t>(strlen(reply))) {
+                break;
+            }
+        }
+        _exit(0);
+    }
+    close(ends[1]);
+    unsigned dead = 0, tenths = 0;
+    bool ok = false;
+    {
+        nbt::gui::WorkerClient client;
+        nbt::gui::WorkerChannel channel(client);
+        if (!client.attach(ends[0]).ok() || !channel.start().ok()) {
+            return 1;
+        }
+        (void)usleep(1500000); // ready, and its second LIST, a second after the first, under way
+        nbt::gui::Request request;
+        snprintf(request.command, sizeof(request.command), "STATUS");
+        request.timeoutMs = 5000;
+        if (!channel.submit(request)) {
+            return 1;
+        }
+        char reply[64];
+        for (; tenths < 120 && !channel.take(reply, sizeof(reply), &ok, NULL, 0); ++tenths) {
+            const nbt::core::Result<uint64_t> now = nbt::core::monotonicMs();
+            dead += now.get() && channel.alive(now.value()) ? 0u : 1u;
+            (void)usleep(100000);
+        }
+        channel.stop();
+    }
+    (void)waitpid(worker, NULL, 0);
+    if (!ok || dead || tenths < 70) {
+        fprintf(stderr, "answered %d after %u.%u s, taken for dead %u times\n", ok, tenths / 10,
+                tenths % 10, dead);
+        return 1;
+    }
+    return 0;
+}
+
 static int stopWhileBusy() {
     int ends[2];
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, ends)) {
@@ -353,6 +417,9 @@ int main(int argc, char **argv) {
     }
     if (argc == 2 && !strcmp(argv[1], "failures")) {
         return failures();
+    }
+    if (argc == 2 && !strcmp(argv[1], "behind")) {
+        return behindPing();
     }
     if (argc == 2 && !strcmp(argv[1], "stop")) {
         return stopWhileBusy();

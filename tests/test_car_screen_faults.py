@@ -103,6 +103,52 @@ if sys.argv[1:] == ["info"] and not os.path.exists("{once}"):
         notice(self.slog, "visibility changed 512=ASSIST: 0 => 1")
         self.wait_for(lambda: HIDDEN in self.lines(self.wal))
 
+    def test_reverse_then_the_parking_view_alone_keep_the_menu_away_until_both_are_gone(self):
+        """Out of reverse the parking view stays by itself, at the level it had hidden."""
+        idle = L15184A + [(1024, 0, False)]
+        def screen(*shown):
+            return self.text([(i, z, v or i in shown) for i, z, v in idle])
+        self.table.write_text(screen())
+        self.shown()
+        self.table.write_text(screen(512, 1024))
+        notice(self.slog, "visibility changed 1024=EARLYVIDEO: 0 => 1")
+        notice(self.slog, "visibility changed 512=ASSIST: 0 => 1")
+        self.wait_for(lambda: HIDDEN in self.lines(self.wal))
+        self.table.write_text(screen(512))
+        notice(self.slog, "visibility changed 1024=EARLYVIDEO: 1 => 0")
+        time.sleep(3.5)  # the table is read each second
+        self.assertEqual(self.lines(self.wal).count(SHOWN), 1)
+        self.table.write_text(screen())
+        notice(self.slog, "visibility changed 512=ASSIST: 1 => 0")
+        self.wait_for(lambda: self.lines(self.wal).count(SHOWN) == 2)
+        time.sleep(1.5)
+        self.assertEqual([line for line in self.lines(self.wal) if "visible" in line][-1], SHOWN)
+        self.assertEqual(self.lines(self.wal).count(SHOWN), 2)
+
+    def test_a_camera_shown_while_the_windows_are_read_is_uncovered_at_once(self):
+        """The table read has no camera yet, its notice comes right after: not 15 s later."""
+        self.table.write_text(self.text(TABLE))
+        tool, armed = Path(self.env["NBT_TEST_WAL_CONTROL"]), Path(self.tmp.name) / "armed"
+        after = Path(self.tmp.name) / "after"
+        after.write_text(self.text([(i, z, v or i == 0x400) for i, z, v in TABLE]))
+        tool.write_text(tool.read_text() + f'''
+if sys.argv[1:] == ["info"] and os.path.exists("{armed}"):
+    os.unlink("{armed}")
+    open(os.environ["NBT_FAKE_WAL_LOG"], "a").write("camera\\n")
+    with open(os.environ["NBT_TEST_WAL_EVENTS"], "ab") as out:
+        out.write(slog_event("[wal::WalServerInterface::processEventChanged:1735] "
+                             "visibility changed 1024=EARLYVIDEO: 0 => 1", 4))
+    open("{self.table}", "w").write(open("{after}").read())
+''')
+        self.shown()
+        armed.touch()
+        notice(self.slog, "zorder changed 256=HMI: 5 => 5")  # has the table read
+        self.wait_for(lambda: HIDDEN in self.lines(self.wal), seconds=3)
+        calls = self.lines(self.wal)
+        self.assertNotIn("info", calls[calls.index("camera"):calls.index(HIDDEN)])
+        time.sleep(1.5)
+        self.assertEqual(self.lines(self.wal).count(SHOWN), 1)
+
     def test_a_start_cut_short_once_is_tried_again_and_twice_is_not(self):
         hang, libs = hanging_display(self.tmp.name, "egl")
         for attempt in ("opening", "opening again"):

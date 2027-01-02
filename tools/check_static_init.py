@@ -12,7 +12,10 @@ FORBIDDEN = {"_GLOBAL__sub_I", "__static_initialization_and_destruction"}
 
 def main():
     failures = []
-    objects = sorted((BUILD / "obj").rglob("*.o"))
+    # What the manager's programs are made of: not the tests, nor the plugin, which iDrive's own
+    # loader constructs.
+    objects = [path for path in sorted((BUILD / "obj").rglob("*.o"))
+               if not {"tests", "plugin"} & set(path.relative_to(BUILD).parts)]
     for path in objects:
         result = subprocess.run(["nm", "-C", str(path)], text=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)

@@ -1222,6 +1222,11 @@ class TransactionTests(unittest.TestCase):
         result = run(CLIENT, "failures")
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_a_request_behind_a_slow_check_has_its_own_time(self):
+        # The limit counts from when the worker gets the request, not from the button.
+        result = run(CLIENT, "behind")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_idle_list_error_keeps_a_ready_worker_alive(self):
         result = run(CLIENT, "list-error")
         self.assertEqual(result.returncode, 0, result.stderr)

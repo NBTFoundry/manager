@@ -1416,6 +1416,24 @@ while True:
             after.send_signal(signal.SIGTERM)
             after.wait(timeout=15)
 
+    def test_candidate_whose_worker_hangs_late_in_the_check_is_not_confirmed(self):
+        # Halfway through the 5 s: the menu itself beats on well past them.
+        self.baseline()
+        self.upload(2)
+        self.assertEqual(self.stage("update").returncode, 0)
+        debug = self.root / "manager/debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        process = self.launch(self.worker_that_hangs(2.5))
+        try:
+            self.wait_for(lambda: "GUI ready" in debug.read_text())
+            time.sleep(7)
+            self.assertIsNone(process.poll())
+            self.assertEqual(self.state()["phase"], "trial")
+        finally:
+            process.kill()
+            process.wait(timeout=10)
+
     def test_candidate_whose_worker_is_slow_once_is_confirmed(self):
         self.baseline()
         self.upload(2)
@@ -1451,6 +1469,41 @@ while True:
         self.assertEqual(int(self.state()["restarts"]), 0)
         self.assertEqual(run(STORE, self.root, "restart", 1, 1004).returncode, 0)
         self.assertEqual(int(self.state()["restarts"]), 1)
+
+    def test_a_menu_that_ran_a_minute_clears_the_count_of_its_crashes(self):
+        # Two crashes, a good minute, later two more: it still comes back by itself. Without the
+        # minute's reset the fourth of a long drive was the last (three restarts at most).
+        self.baseline()
+        gui = Path(self.tmp.name) / "gui-crashes"
+        gui.write_text('''#!/usr/bin/python3
+import fcntl, os, sys, time
+root = sys.argv[sys.argv.index("--test-root") + 1]
+with open(root + "/gui-starts", "a") as output:
+    output.write("start\\n")
+run = len(open(root + "/gui-starts").readlines())
+fcntl.lockf(4, fcntl.LOCK_SH | fcntl.LOCK_NB)
+while True:
+    os.write(3, b"R")
+    time.sleep(0.2)
+    if run < 3 or os.path.exists(root + "/crash-%d" % run):
+        sys.exit(1)
+''')
+        gui.chmod(0o700)
+        starts = lambda: (self.root / "gui-starts").read_text().count("start")
+        process = self.launch(self.worker(True), gui)
+        try:
+            self.wait_for(lambda: (self.root / "gui-starts").exists() and starts() == 3, timeout=20)
+            began = time.monotonic()
+            self.assertEqual(int(self.state()["restarts"]), 2)
+            self.wait_for(lambda: int(self.state()["restarts"]) == 0, timeout=75)
+            self.assertGreater(time.monotonic() - began, 55)
+            for run_ in (3, 4):
+                (self.root / f"crash-{run_}").touch()
+                self.wait_for(lambda: starts() == run_ + 1, timeout=20)
+            self.assertIsNone(process.poll())
+        finally:
+            process.send_signal(signal.SIGTERM)
+            process.wait(timeout=10)
 
     def assert_gui_closes_without_restart(self, beats=5):
         gui = Path(self.tmp.name) / "gui-closes"
@@ -1544,6 +1597,26 @@ for _ in range(5):
         self.assertIn("worker exited with status 1", text)  # it did end first
         self.assertLess(text.index("worker exited with status 1"), text.index("GUI closed"))
         self.assertIn("manager closed", text)
+
+    def test_a_gui_slow_to_end_after_its_worker_is_a_close(self):
+        """Closing, on a slow disk: the worker gone for 4 s, the GUI's pipe let go for the last
+        2.5 of them. Reported as "manager worker exited", and started again."""
+        self.baseline()
+        worker, gui = self.worker_and_gui(1, gui_closes=True)
+        text = gui.read_text()
+        ending = "for _ in range(5):\n    os.write(3, b\"R\")\n    time.sleep(0.2)\n"
+        self.assertTrue(text.endswith(ending))
+        gui.write_text(text.replace(ending, ending.replace("5", "8")) +
+                       "os.close(3)\nos.close(4)\ntime.sleep(2.5)\n")
+        process = self.launch(worker, gui)
+        try:
+            self.assertEqual(process.wait(timeout=15), 0)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=10)
+        self.assertFalse((self.root / "state/manager/crash.0").exists())
+        self.assertEqual((self.root / "gui-starts").read_text(), "start\n")
 
     def test_worker_gone_under_a_gui_that_runs_on_is_the_workers_failure(self):
         self.baseline()
@@ -1779,6 +1852,33 @@ while True:
             log = debug.read_text()
             self.assertIn("manager GUI heartbeat or lease lost; restart in", log)
             self.assertNotIn("iDrive released", log)
+        finally:
+            process.send_signal(signal.SIGTERM)
+            process.wait(timeout=10)
+
+    def test_a_gui_that_hands_idrive_over_only_as_it_is_ended_comes_back_shown(self):
+        # It stood still until the launcher's order to end, and gave iDrive's hold over then.
+        self.baseline()
+        debug = self.root / "manager/debug.log"
+        debug.write_text("")
+        debug.chmod(0o600)
+        gui = self.updating_gui()
+        text = gui.read_text()
+        ending = "    beat(os.getppid())\n    sys.exit(3)\n"
+        self.assertIn(ending, text)
+        gui.write_text(text.replace(ending, """    import signal
+    def told(*_):
+        beat(os.getppid())
+        os._exit(3)
+    signal.signal(signal.SIGTERM, told)
+    time.sleep(60)
+"""))
+        (self.root / "gui-go").write_text("")
+        process = self.launch(self.worker(True), gui)
+        try:
+            self.wait_for(lambda: len(self.gui_runs()) == 2, timeout=20)
+            self.assertEqual(self.gui_runs()[1], "slot=0 handover=2 byte1=held")
+            self.assertNotIn("iDrive released", debug.read_text())
         finally:
             process.send_signal(signal.SIGTERM)
             process.wait(timeout=10)
