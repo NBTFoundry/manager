@@ -55,6 +55,10 @@ public:
     /* Shows the frame; `changed`, when given, is the part of it that differs
      * from the frame posted last (nothing to do when empty). */
     core::Status post(const Area *changed = NULL);
+    /* Why the last post() that failed did; empty while none has. */
+    const char *failure() const {
+        return failure_;
+    }
     core::Status setVisible(bool visible);
     void close();
     Frame &frame() {
@@ -101,6 +105,7 @@ public:
 #endif
 
 private:
+    core::Status postFrame(const Area *changed);
     core::Status openHeadless(int width, int height);
 #if NBT_WAL_DISPLAY
     core::Status openKd(int width, int height, int surface, int density);
@@ -130,6 +135,7 @@ private:
     bool visible_;
     bool headless_;
     int surface_;
+    char failure_[160] = "";
 #if NBT_WAL_DISPLAY
     std::unique_ptr<app::KdWindow> kd_;
     std::unique_ptr<app::KdDeadline> deadline_;

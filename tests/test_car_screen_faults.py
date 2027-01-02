@@ -3,6 +3,7 @@
 stands still, a display call that hangs, odd window tables, a start or a close cut short."""
 import os
 from pathlib import Path
+import re
 import signal
 import struct
 import subprocess
@@ -275,6 +276,12 @@ class CarScreenLauncherTests(unittest.TestCase):
     process = None
 
     def open(self, step):
+        self.launch(step)
+        self.wait_for(lambda: SHOWN in self.wal_lines())
+        self.wait_for(lambda: "GUI ready" in self.debug.read_text())
+        time.sleep(0.5)
+
+    def launch(self, step, **faults):
         with mock.patch.dict(os.environ, NBT_TEST_PLATFORM="qnx6.5-x86"):
             self.baseline()
         work = Path(self.tmp.name)
@@ -294,13 +301,11 @@ class CarScreenLauncherTests(unittest.TestCase):
         env = dict(os.environ, NBT_TEST_MANAGER_ROOT=str(self.root), NBT_TEST_MANAGER_GUI=str(GUI),
                    NBT_TEST_MANAGER_WORKER=str(worker), **wal, **self.hold.env,
                    NBT_TEST_PLATFORM="qnx6.5-x86", NBT_TEST_DISPLAY_LIBS=str(libs),
-                   NBT_TEST_WAL_DEVICE=str(work / "WAL"), NBT_FAKE_KD_LOG=str(work / "kd.log"))
+                   NBT_TEST_WAL_DEVICE=str(work / "WAL"), NBT_FAKE_KD_LOG=str(work / "kd.log"),
+                   NBT_TEST_SHADERS=str(libs), **faults)
         self.kd = work / "kd.log"
         self.process = subprocess.Popen([LAUNCHER, "--open"], env=env, stdout=subprocess.DEVNULL,
                                         stderr=subprocess.DEVNULL)
-        self.wait_for(lambda: SHOWN in self.wal_lines())
-        self.wait_for(lambda: "GUI ready" in self.debug.read_text())
-        time.sleep(0.5)
 
     def wal_lines(self):
         return self.wal.read_text().splitlines() if self.wal.exists() else []
@@ -337,6 +342,17 @@ class CarScreenLauncherTests(unittest.TestCase):
         self.assertNotIn("iDrive released", self.debug.read_text())
         report = (self.root / "state/manager/crash.0").read_text()
         self.assertIn("display.", report)
+
+    def test_a_report_says_why_the_first_picture_did_not_reach_the_screen(self):
+        # crash-intake #68: "closing.done (start.frame)" alone, whatever the display had answered.
+        self.launch("never", NBT_FAKE_KD_FAIL="swap")
+        report = self.root / "state/manager/crash.0"
+        self.wait_for(report.exists)
+        stage = re.search(r"^\[manager\] stage: .*$", report.read_text(), re.M).group()
+        self.assertRegex(stage, r"^\[manager\] stage: closing\.done \(start\.frame\) "
+                                r"GLES-swap-EGL-error-0x[0-9a-f]+$")
+        # What the phone app keeps of such a line (mobile-app, src/crash/rules.json).
+        self.assertRegex(stage, r"^\[manager\] stage: [A-Za-z0-9_.()-]{1,32}( [A-Za-z0-9_.()-]{1,32}){0,3}$")
 
 
 if __name__ == "__main__":

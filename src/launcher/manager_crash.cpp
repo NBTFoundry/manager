@@ -75,7 +75,7 @@ void reportManagerCrash(storage::ManagedRoot &root, const nbt_manager_state &sta
     size_t recordSize =
         readManagerFile(root, NBT_FS_MANAGER_CRASH, record, sizeof(record) - 1, false);
     logCrashMarker(record, recordSize);
-    char stage[64];
+    char stage[gui::kGuiStageMax + 1];
     const nbt_fs *legacyRoot = root.legacy();
     const bool hasStage = guiPid > 0 && legacyRoot &&
                           gui::guiStageRead(legacyRoot->root, guiPid, stage, sizeof(stage));

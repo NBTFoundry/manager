@@ -269,6 +269,7 @@ core::Status ScreenWindow::postKd(const Area *changed) {
     }
     nbt_logf("car screen: frame not shown: %s", why);
     failedKd(why);
+    snprintf(failure_, sizeof(failure_), "%s", why);
     return core::Status::error(EIO, "car screen frame not shown");
 }
 

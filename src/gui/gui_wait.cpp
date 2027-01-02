@@ -175,8 +175,15 @@ void GuiSession::closeSession() {
         // No beat any more by design: the worker's silence, whatever this loop did then.
         step = workerSilent_ ? "worker.silent" : stopped;
     }
-    char done[40];
-    if (step && snprintf(done, sizeof(done), "closing.done (%s)", step) > 0) {
+    // A picture that did not reach the screen: the call and its code too, or a report says only
+    // that one failed (crash-intake #68).
+    char reason[kGuiStageWord + 1] = "";
+    if (!stopped && failedAt_) {
+        guiStageWord(screen_.failure(), reason);
+    }
+    char done[kGuiStageMax + 1];
+    if (step && snprintf(done, sizeof(done), "closing.done (%s)%s%s", step, *reason ? " " : "",
+                         reason) > 0) {
         guiStageWrite(config_.root, getpid(), done);
         guiStep("closing.done");
     } else {

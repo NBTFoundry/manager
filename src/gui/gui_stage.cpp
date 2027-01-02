@@ -12,8 +12,7 @@ namespace nbt {
 namespace gui {
 namespace {
 
-static const size_t kStageMax = 32;
-static const size_t kStageLineMax = 64;
+static const size_t kStageLineMax = kGuiStageMax + 24; // the PID, a space, a newline
 const char *volatile currentStep = "start";
 const char *volatile stoppedStep = NULL;
 
@@ -31,18 +30,23 @@ bool stagePath(const char *root, char *out, size_t size) {
 #endif
 }
 
+bool plain(char c) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' ||
+           c == '.' || c == '-';
+}
+
 // Words of [A-Za-z0-9_.()-] with one space between two ("closing.done
 // (run.frame)"), as the phone's scrub keeps a stage line.
 bool validStage(const char *stage, size_t length) {
-    if (!stage || !length || length > kStageMax || stage[0] == ' ' || stage[length - 1] == ' ') {
+    if (!stage || !length || length > kGuiStageMax || stage[0] == ' ' || stage[length - 1] == ' ') {
         return false;
     }
+    size_t word = 0;
     for (size_t i = 0; i < length; ++i) {
         const char c = stage[i];
-        const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
-                        (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '(' || c == ')' ||
-                        c == '-' || (c == ' ' && stage[i - 1] != ' ');
-        if (!ok) {
+        if (c == ' ' && word) {
+            word = 0;
+        } else if ((!plain(c) && c != '(' && c != ')') || ++word > kGuiStageWord) {
             return false;
         }
     }
@@ -81,6 +85,29 @@ void guiStopped() {
 
 const char *guiStoppedIn() {
     return stoppedStep;
+}
+
+void guiStageWord(const char *text, char out[kGuiStageWord + 1]) {
+    char whole[160];
+    size_t length = 0, last = 0; // where the last word starts
+    for (; *text && length + 1 < sizeof(whole); ++text) {
+        if (plain(*text)) {
+            last = length && whole[length - 1] == '-' ? length : last;
+            whole[length++] = *text;
+        } else if (length && whole[length - 1] != '-') {
+            whole[length++] = '-';
+        }
+    }
+    length -= length && whole[length - 1] == '-' ? 1 : 0;
+    size_t tail = length > kGuiStageWord ? length - last : 0;
+    tail = tail < kGuiStageWord ? tail : 0;
+    const size_t head = length > kGuiStageWord ? kGuiStageWord - tail : length;
+    memcpy(out, whole, head);
+    memcpy(out + head, whole + length - tail, tail);
+    if (tail) {
+        out[head - 1] = '-';
+    }
+    out[head + tail] = 0;
 }
 
 void guiStageWrite(const char *root, pid_t pid, const char *stage) {

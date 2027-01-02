@@ -208,6 +208,15 @@ void ScreenWindow::copy(const Area &area, unsigned char *pixels) {
 }
 
 core::Status ScreenWindow::post(const Area *changed) {
+    failure_[0] = 0;
+    const core::Status status = postFrame(changed);
+    if (!status.ok() && !failure_[0]) {
+        snprintf(failure_, sizeof(failure_), "%s %d", status.message(), status.code());
+    }
+    return status;
+}
+
+core::Status ScreenWindow::postFrame(const Area *changed) {
 #if NBT_WAL_DISPLAY
     if (kd_) {
         return postKd(changed);
