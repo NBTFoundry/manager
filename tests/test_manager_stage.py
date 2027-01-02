@@ -1137,6 +1137,28 @@ sys.exit(''' + str(exit_code) + ''')
         self.assertFalse((self.root / "autostart-ran").exists())
         self.assertEqual(self.state()["phase"], "pending")
 
+    def test_a_refused_operation_lock_is_not_an_open_manager(self):
+        # Taken for one, the automatic starts were handed to a manager that did not run: lost.
+        self.baseline()
+        (self.root / "state/manager/operation.lock").chmod(0o666)  # never opened
+        handover = Path(self.tmp.name) / "handover"
+        handover.write_text("0")
+        handover.chmod(0o600)
+        debug = self.root / "manager/debug.log"
+        debug.touch(mode=0o600)
+        with mock.patch.dict(os.environ, {"NBT_TEST_AUTOSTART_HANDOVER": str(handover)}):
+            self.assertNotEqual(self.autostart().returncode, 0)
+        self.assertEqual(handover.read_text(), "0")
+        self.assertFalse((self.root / "autostart-ran").exists())
+        log = debug.read_text()
+        self.assertIn("the lock of manager cannot be taken (errno 1)", log)
+        self.assertNotIn("the manager is open", log)
+        # Nor is an update told that another operation runs.
+        self.upload(2)
+        result = self.stage("update")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"the manager's disk refuses its lock", result.stderr + result.stdout)
+
     def test_open_waits_for_the_boots_automatic_starts(self):
         # A press on the entry while they held the lock was lost: iDrive's holding page for 10 s.
         self.baseline()

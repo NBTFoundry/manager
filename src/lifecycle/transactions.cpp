@@ -184,12 +184,8 @@ int nbt_tx_manager_lock(nbt_fs *fs) {
     if (lstat(path, &st)) {
         return errno == ENOENT ? -2 : -1;
     }
-    int lock = nbt_fs_manager_operation_lock(fs);
+    const int lock = nbt_fs_manager_operation_ours(fs);
     if (lock < 0) {
-        lock = nbt_fs_manager_operation_parent(fs); // the worker under its launcher
-    }
-    if (lock < 0) {
-        errno = EAGAIN; // another process holds it: App Manager is open, or another operation
         return -1;
     }
     const int present = nbt_fs_exists(fs, NBT_FS_MANAGER_STATE, "manager", NULL);
@@ -227,8 +223,10 @@ int nbt_tx_begin(nbt_fs *fs, const char *app, const unsigned char approved_hash[
                  nbt_package *package, char *error, unsigned error_size) {
     const int lock = nbt_tx_manager_lock(fs);
     if (lock == -1) {
-        return TransactionJournal::errorOut(error, error_size,
-                                            "manager update or recovery in progress");
+        return TransactionJournal::errorOut(
+            error, error_size,
+            errno == EBUSY ? "manager update or recovery in progress"
+                           : nbt_lock_text("manager update or recovery in progress"));
     }
     const int result = beginLocked(fs, app, approved_hash, package, error, error_size);
     if (lock >= 0) {

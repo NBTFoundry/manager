@@ -1111,6 +1111,21 @@ while not stopping:
         self.assertEqual(result.returncode, 3)
         self.assertEqual(command("QUIT"), "OK")
 
+    def test_a_lock_the_disk_refuses_is_not_taken_for_an_update(self):
+        # The application's log said "update in progress" with no update anywhere.
+        log = self.root / "state/test/output.log"
+        for name in ("lock", "lease"):
+            with self.subTest(name):
+                refused = self.root / "state/test" / name
+                refused.touch()
+                refused.chmod(0o666)  # anyone may write it: never opened
+                result = subprocess.run([DAEMON, "--host", "test", "--root", self.root], timeout=10)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("the manager's disk refuses its lock (error 1)", log.read_text())
+                self.assertNotRegex(log.read_text(), "update in progress|already running")
+                refused.unlink()
+                log.unlink()
+
     MOST_POLICY = "rx:05.00.621,rx:82.00.*,rx:E5.*.*,tx:82.00.*,tx:A2.00.*,tx:A3.00.*,ctl:E5.03,ctl:15.02"
 
     @staticmethod

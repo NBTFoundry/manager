@@ -66,10 +66,6 @@ int spawnWorker(nbt_fs *fs, char *path, const char *mode, int readyFd, pid_t *pi
     return process::spawnChild(executable, argv, environ, fds, readyFd >= 0 ? 4u : 3u, pid) ? 1 : 0;
 }
 
-bool lockBusy(int code) {
-    return code == EAGAIN || code == EACCES || code == EBUSY || code == EWOULDBLOCK;
-}
-
 void killAndReap(pid_t pid) {
     (void)kill(pid, SIGKILL);
     int status = 0;
@@ -82,7 +78,7 @@ void killAndReap(pid_t pid) {
 int startDoor(nbt_fs *fs) {
     storage::ManagedRoot root(*fs);
     core::Result<core::UniqueFd> operation = root.managerOperationLock();
-    if (!operation.ok() && lockBusy(operation.status().code())) {
+    if (!operation.ok() && nbt_lock_held(operation.status().code())) {
         // Held by an open manager or the automatic starts: no failure of the
         // door, so the plugin's claim is given back and it asks again later.
         const bool given = gui::phoneDoorGiveBack(gui::doorStartsPath());
@@ -150,6 +146,9 @@ int runAutostart(nbt_fs *fs) {
     // The boot's door job may hold it for a few seconds.
     core::Result<core::UniqueFd> operation = root.managerOperationLock(kAutostartLockMs);
     if (!operation.ok()) {
+        if (!nbt_lock_held(operation.status().code())) {
+            return 1; // logged; nobody would take the hand-over
+        }
         // An open manager session holds it for its whole life: its worker
         // starts the applications (gui/phone_wake.hpp, kAutostartHandoverPath).
         const bool handed = gui::flagRecordSet(gui::autostartHandoverPath());
@@ -189,6 +188,9 @@ int runShortcut(nbt_fs *fs, unsigned slot) {
     // for its whole life and gets the press instead.
     core::Result<core::UniqueFd> operation = root.managerOperationLock(kShortcutLockMs);
     if (!operation.ok()) {
+        if (!nbt_lock_held(operation.status().code())) {
+            return 1; // logged
+        }
         const bool handed =
             gui::flagRecordSet(gui::shortcutHandoverPath(), static_cast<char>('0' + slot));
         nbt_logf("shortcut %u: the manager is open; %s", slot,

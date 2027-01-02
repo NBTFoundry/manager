@@ -255,7 +255,7 @@ int nbt_manager_refresh_installed(nbt_fs *fs, const char *hmi_root, nbt_remount_
     *changed = 0;
     const int lock = operationLock(fs);
     if (lock < 0) {
-        return fail(error, error_size, "manager operation is in progress");
+        return fail(error, error_size, nbt_lock_text("manager operation is in progress"));
     }
     const int result = refreshLocked(fs, hmi_root, remount, false, changed, error, error_size);
     if (!result && (*changed & NBT_REFRESH_PLUGIN)) {
@@ -276,7 +276,7 @@ int nbt_manager_refresh_staged(nbt_fs *fs, const char *hmi_root, unsigned *chang
     *changed = 0;
     const int lock = nbt_fs_manager_operation_lock(fs);
     if (lock < 0) {
-        return fail(error, error_size, "manager operation is in progress");
+        return fail(error, error_size, nbt_lock_text("manager operation is in progress"));
     }
     const int result = refreshLocked(fs, hmi_root, NULL, true, changed, error, error_size);
     if (!result) {

@@ -79,7 +79,7 @@ int usage(FILE *out) {
 }
 
 int busy(FILE *out, int code) {
-    const bool held = code == EAGAIN || code == EACCES || code == EBUSY || code == EWOULDBLOCK;
+    const bool held = nbt_lock_held(code);
     fprintf(out, held ? "RESULT BUSY the manager is in use\n"
                       : "RESULT FAILED the manager could not start\n");
     return held ? kPairBusy : kPairNotPaired;

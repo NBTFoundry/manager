@@ -82,7 +82,7 @@ core::Status Worker::approveUpdate(const unsigned char digest[32], uint64_t nowM
         core::UniqueFd(isRunning.get() ? nbt_tx_lock(root_.legacy(), state_.app) : -1);
     if (!state_.updateLock.valid()) {
         state_.approved.wipe();
-        return fail("application update is busy");
+        return fail(nbt_lock_text("application update is busy"));
     }
     core::Status stopped;
     if (state_.op == Operation::HostStop) {

@@ -402,10 +402,17 @@ int nbt_fs_status_write(int fd, const char *line, size_t length);
 
 /* Exclusive lease is required before replacing or recovering an executable. */
 int nbt_fs_lease_exclusive(nbt_fs *fs, const char *app);
+/* A lock or lease of the manager's was refused with errno `code`: whether
+ * another process holds it, and what to say: `held` when one does, else that
+ * the lock itself failed (errno is read). */
+int nbt_lock_held(int code);
+const char *nbt_lock_text(const char *held);
 /* The same for the application's service's lease (docs/service-bridge.md). */
 int nbt_fs_service_lease_exclusive(nbt_fs *fs, const char *app);
 /* Serialize manager slot staging, launch and recovery. Caller closes the fd. */
 int nbt_fs_manager_operation_lock(nbt_fs *fs);
+/* The same, or the launcher's when it holds the lock for this worker. */
+int nbt_fs_manager_operation_ours(nbt_fs *fs);
 /* The launcher holds the manager operation lock for as long as the manager it
  * supervises runs (src/launcher/supervisor.cpp), which keeps manager updates
  * and setup out as surely as holding it here would. For the worker it started:

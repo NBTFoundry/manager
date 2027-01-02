@@ -39,12 +39,6 @@ bool releaseMagic(const char head[8]) {
     return !memcmp(head, "NBTRLS", 6) && head[6] >= '1' && head[6] <= '9' && head[7] == '\n';
 }
 
-/* The operation lock: free, or held by the launcher that started this worker. */
-int operationLock(nbt_fs *fs) {
-    const int lock = nbt_fs_manager_operation_lock(fs);
-    return lock >= 0 ? lock : nbt_fs_manager_operation_parent(fs);
-}
-
 /* Verifies `fd` as a manager release for this car: its manager key and
  * compatibility. 0 or -1 with `reason` set. */
 int verifyRelease(nbt_fs *fs, int fd, nbt_release &release, const char *&reason) {
@@ -140,9 +134,9 @@ core::Status Worker::approveManager(const unsigned char digest[32], uint64_t now
     }
     nbt_fs *fs = root_.legacy();
     nbt_install_step(NBT_STEP_MOVE, 0); // the launcher stages it once the GUI ended
-    core::UniqueFd lock(operationLock(fs));
+    core::UniqueFd lock(nbt_fs_manager_operation_ours(fs));
     if (!lock.valid()) {
-        return fail("NBT Manager is busy");
+        return fail(nbt_lock_text("NBT Manager is busy"));
     }
     {
         core::Result<core::UniqueFd> upload =

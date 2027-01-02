@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/storage/path_open.hpp"
 
+#include "nbt/log.h"
 #include "nbt/package.h"
 #include "nbt/storage/app_assets.hpp"
 #include "nbt/storage/path_policy.hpp"
@@ -132,14 +133,21 @@ int SafePathOpen::openChecked(const nbt_fs *fs, const char *path, int flags, mod
 int SafePathOpen::lockNonBlocking(nbt_fs *fs, nbt_fs_path_kind kind, const char *app) {
     struct flock lock;
     const int fd = nbt_fs_open(fs, kind, app, NULL, NBT_FS_OPEN_LOCK);
-    if (fd < 0) {
-        return -1;
-    }
+    int error = fd < 0 ? errno : 0;
+    // A lock file that may not be opened is no lock somebody holds.
+    error = error == EAGAIN ? EIO : error;
     memset(&lock, 0, sizeof(lock));
     lock.l_type = F_WRLCK;
     lock.l_whence = SEEK_SET;
-    if (fcntl(fd, F_SETLK, &lock) < 0) {
+    if (fd >= 0 && fcntl(fd, F_SETLK, &lock) < 0) {
+        error = errno == EACCES ? EAGAIN : errno;
         close(fd);
+    }
+    if (error) {
+        if (error != EAGAIN) {
+            nbt_logf("the lock of %s cannot be taken (errno %d)", app, error);
+        }
+        errno = error;
         return -1;
     }
     return fd;

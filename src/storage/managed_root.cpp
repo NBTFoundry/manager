@@ -113,7 +113,8 @@ core::Result<core::UniqueFd> ManagedRoot::lease(const char *app) const {
 core::Result<core::UniqueFd> ManagedRoot::managerOperationLock(unsigned waitMs) const {
     const struct timespec step = {0, 50 * 1000 * 1000};
     int fd = valid_ ? nbt_fs_manager_operation_lock(const_cast<nbt_fs *>(&root_)) : -1;
-    for (unsigned waited = 0; valid_ && fd < 0 && waited < waitMs; waited += 50) {
+    for (unsigned waited = 0;
+         valid_ && fd < 0 && nbt_lock_held(errno) && waited < waitMs; waited += 50) {
         (void)nanosleep(&step, NULL);
         fd = nbt_fs_manager_operation_lock(const_cast<nbt_fs *>(&root_));
     }
@@ -233,9 +234,27 @@ int nbt_fs_service_lease_exclusive(nbt_fs *fs, const char *app) {
     return nbt::storage::SafePathOpen::lockNonBlocking(fs, NBT_FS_SERVICE_LEASE, app);
 }
 
+int nbt_lock_held(int code) {
+    return code == EAGAIN;
+}
+
+const char *nbt_lock_text(const char *held) {
+    return nbt_lock_held(errno) ? held : "the manager's disk refuses its lock";
+}
+
 int nbt_fs_manager_operation_lock(nbt_fs *fs) {
     return nbt::storage::SafePathOpen::lockNonBlocking(fs, NBT_FS_MANAGER_OPERATION_LOCK,
                                                        "manager");
+}
+
+int nbt_fs_manager_operation_ours(nbt_fs *fs) {
+    int lock = nbt_fs_manager_operation_lock(fs);
+    if (lock < 0) {
+        const int error = errno;
+        lock = nbt_fs_manager_operation_parent(fs);
+        errno = lock < 0 ? error : 0;
+    }
+    return lock;
 }
 
 int nbt_fs_manager_operation_parent(nbt_fs *fs) {

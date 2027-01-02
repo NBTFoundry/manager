@@ -130,13 +130,13 @@ int AppHostSupervisor::spawnChild() {
     errno = 0;
     const int txLock = nbt_tx_lock(fs_, app_);
     if (txLock < 0) {
-        return failStart(-1, "update in progress", errno);
+        return failStart(-1, nbt_lock_text("update in progress"), errno);
     }
     errno = 0;
     int lease =
         service_ ? nbt_fs_service_lease_exclusive(fs_, app_) : nbt_fs_lease_exclusive(fs_, app_);
     if (lease < 0) {
-        return failStart(txLock, "already running", errno);
+        return failStart(txLock, nbt_lock_text("already running"), errno);
     }
     if (automatic_ && !restarts_) {
         const int autoRes = nbt_autostart_begin(fs_, app_);

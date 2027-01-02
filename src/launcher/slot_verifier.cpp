@@ -165,7 +165,7 @@ int SlotVerifier::checkBridgeDependencies(nbt_fs *fs, const nbt_bridge_provider 
         nbt_installed record;
         const char *skipped = NULL;
         locks[i] = nbt_tx_lock(fs, apps[i]);
-        if (locks[i] < 0 && (errno == EAGAIN || errno == EACCES)) {
+        if (locks[i] < 0 && nbt_lock_held(errno)) {
             // Held by a process that runs now: the one refusal left, and it passes.
             if (error && errorSize) {
                 snprintf(error, errorSize, "%s: application update or recovery in progress",

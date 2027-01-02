@@ -26,7 +26,7 @@ int nbt_app_remove(nbt_fs *fs, const char *app) {
     }
     nbt::core::UniqueFd operation(operationFd);
     if (!operation.valid()) {
-        return NBT_APP_REMOVE_BUSY;
+        return nbt_lock_held(errno) || errno == EBUSY ? NBT_APP_REMOVE_BUSY : -1;
     }
     const int present = nbt_fs_app_present(fs, app);
     if (present <= 0) {
@@ -45,7 +45,7 @@ int nbt_app_remove(nbt_fs *fs, const char *app) {
     if (!lstat(path, &st)) {
         host.reset(nbt::storage::SafePathOpen::lockNonBlocking(fs, NBT_FS_HOST_LOCK, app));
         if (!host.valid()) {
-            return errno == EAGAIN || errno == EACCES ? NBT_APP_REMOVE_RUNNING : -1;
+            return nbt_lock_held(errno) ? NBT_APP_REMOVE_RUNNING : -1;
         }
         // And its service's (docs/service-bridge.md), when it ever had one.
         served = nbt_fs_exists(fs, NBT_FS_SERVICE_LOCK, app, NULL) == 1;
@@ -53,17 +53,17 @@ int nbt_app_remove(nbt_fs *fs, const char *app) {
             service.reset(
                 nbt::storage::SafePathOpen::lockNonBlocking(fs, NBT_FS_SERVICE_LOCK, app));
             if (!service.valid()) {
-                return errno == EAGAIN || errno == EACCES ? NBT_APP_REMOVE_RUNNING : -1;
+                return nbt_lock_held(errno) ? NBT_APP_REMOVE_RUNNING : -1;
             }
         }
         tx.reset(nbt_tx_lock(fs, app));
         if (!tx.valid()) {
-            return NBT_APP_REMOVE_BUSY;
+            return nbt_lock_held(errno) ? NBT_APP_REMOVE_BUSY : -1;
         }
         lease.reset(nbt_fs_lease_exclusive(fs, app));
         serviceLease.reset(lease.valid() && served ? nbt_fs_service_lease_exclusive(fs, app) : -1);
         if (!lease.valid() || (served && !serviceLease.valid())) {
-            return NBT_APP_REMOVE_RUNNING;
+            return nbt_lock_held(errno) ? NBT_APP_REMOVE_RUNNING : -1;
         }
     } else if (errno != ENOENT) {
         return -1;

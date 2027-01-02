@@ -129,7 +129,7 @@ int installBaseline(nbt_fs *fs, const char *app, const char *compat, const char 
     if (operation < 0) {
         return fail(error, errorSize,
                     errno == EBUSY ? "manager update awaiting confirmation"
-                                   : "manager operation is in progress");
+                                   : nbt_lock_text("manager operation is in progress"));
     }
     memset(&provider, 0, sizeof(provider));
     if (package.bridge.major && activeProvider(fs, &provider)) {

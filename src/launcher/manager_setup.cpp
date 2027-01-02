@@ -237,7 +237,7 @@ int nbt_manager_setup(nbt_fs *fs, int release_fd, int key_fd, const char *compat
     }
     int operation = nbt_fs_manager_operation_lock(fs);
     if (operation < 0) {
-        return SlotFs::fail(error, error_size, "manager operation is in progress");
+        return SlotFs::fail(error, error_size, nbt_lock_text("manager operation is in progress"));
     }
     int result = -1;
     if (!preflightAll(fs, keyLength, keyHash, profLen, profileHash, release, relSize)) {

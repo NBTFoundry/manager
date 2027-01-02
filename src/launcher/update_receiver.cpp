@@ -168,7 +168,7 @@ int nbt_manager_receive_update(nbt_fs *fs, int input_fd, uint64_t size,
     }
     operation = nbt_fs_manager_operation_lock(fs);
     if (operation < 0) {
-        return fail(error, error_size, "manager operation is in progress");
+        return fail(error, error_size, nbt_lock_text("manager operation is in progress"));
     }
     if (nbt_manager_discard_candidate(fs) < 0 || nbt_manager_store_load(fs, &state) ||
         state.pending) {

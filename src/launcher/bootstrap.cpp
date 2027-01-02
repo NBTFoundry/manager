@@ -215,7 +215,7 @@ int nbt_manager_bootstrap(const char *root, int input, uint64_t key_size, uint64
     }
     operation = nbt_fs_manager_operation_lock(&fs);
     if (operation < 0) {
-        fail(error, error_size, "manager operation is in progress");
+        fail(error, error_size, nbt_lock_text("manager operation is in progress"));
         goto done;
     }
     if (nbt_manager_plugin_install(&hmi, fileno(release), fileno(key), compat, digest, error,

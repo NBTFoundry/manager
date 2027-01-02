@@ -211,7 +211,7 @@ int stageRelease(nbt_fs *fs, int initial, int recovery, const unsigned char expe
     }
     const int operation = nbt_fs_manager_operation_lock(fs);
     if (operation < 0) {
-        return SlotFs::fail(error, error_size, "manager operation is in progress");
+        return SlotFs::fail(error, error_size, nbt_lock_text("manager operation is in progress"));
     }
     const int lock =
         nbt::storage::SafePathOpen::lockNonBlocking(fs, NBT_FS_MANAGER_LOCK, "manager");
