@@ -2,6 +2,7 @@
 #include "nbt/gui/worker_channel.hpp"
 
 #include "nbt/core/system.hpp"
+#include "nbt/time_limits.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -16,7 +17,6 @@ namespace gui {
 namespace {
 
 const uint64_t kPingIdleMs = 1000;
-const unsigned kFirstAnswerMs = 10000; // within the launcher's time for the GUI to be ready
 const uint64_t kAliveMs = 3000;
 const uint64_t kOverdueMs = 1500;
 
@@ -276,7 +276,7 @@ void WorkerChannel::lost() {
 bool WorkerChannel::ping(uint64_t nowMs, bool &cancelled) {
     char reply[kReplyMax];
     cancelled = false;
-    const unsigned timeoutMs = answered_ ? kReplyMs : kFirstAnswerMs; // set below only
+    const unsigned timeoutMs = answered_ ? kReplyMs : NBT_FIRST_ANSWER_MS; // set below only
     {
         core::LockGuard guard(mutex_);
         pingDeadlineMs_ = nowMs + timeoutMs;

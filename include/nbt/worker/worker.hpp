@@ -20,8 +20,6 @@
 namespace nbt {
 namespace worker {
 
-static const uint64_t kHostKillMs = 8000;
-static const uint64_t kHostGiveUpMs = 15000;
 static const uint64_t kWatchMs = UINT64_C(5) * 60 * 1000;
 
 enum class State { Idle, Session, Verified, Installing, Installed, Failed };

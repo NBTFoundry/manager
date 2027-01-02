@@ -169,6 +169,29 @@ if sys.argv[1:] == ["info"] and not os.path.exists("{once}"):
             '    if (frames > 2)\n        hang("stale");\n')
         hang, libs = hanging_display(self.tmp.name, "stale", gles=gles.replace(
             "unsigned glGetError", "static int newer;\nunsigned glGetError", 1))
+        process = self.after_an_application(hang, libs)
+        self.wait_for(lambda: self.lines(self.wal).count(SHOWN) == 2)
+        self.wait_for(lambda: self.debug.read_text().count(" input ") >= 10)
+        time.sleep(1)
+        self.assertIsNone(process.poll())
+        self.assertIn("car screen: opened again after an application", self.debug.read_text())
+        self.assertNotIn("hang stale", self.lines(self.kd))
+        hang.unlink()
+        self.drawn_by_gles(process)
+
+    def test_a_window_that_does_not_open_again_ends_the_menu_with_its_reason(self):
+        """The menu had 4 s to open its window again, but the launcher ends a silent one after 3 s:
+        ended as "no heartbeat", and nobody knew what had hung."""
+        hang, libs = hanging_display(self.tmp.name, "egl")
+        process = self.after_an_application(hang, libs)
+        began = time.monotonic()
+        self.assertEqual(process.wait(timeout=10), 1)
+        self.assertLess(time.monotonic() - began, 3)
+        self.assertIn("car screen: opening the display did not return within 2000 ms; the GUI ends",
+                      self.debug.read_text())
+
+    def after_an_application(self, hang, libs):
+        """The menu drawn by GLES, an application over it, which has just ended; `hang` is there."""
         turns = []  # once the menu is back: a picture for each
         for position in [100] + [100 + n % 2 for n in range(1, 9)]:
             header = struct.pack("<IIIHHBBHB3xII", 0, 2, 0, 0x100, 0x5000, 0xE5, 3, 0xC46, 0xC, 0, 8)
@@ -186,14 +209,7 @@ if sys.argv[1:] == ["info"] and not os.path.exists("{once}"):
         hang.touch()
         self.table.write_text(self.text(TABLE))
         Path(str(self.worker) + ".ended").touch()
-        self.wait_for(lambda: self.lines(self.wal).count(SHOWN) == 2)
-        self.wait_for(lambda: self.debug.read_text().count(" input ") >= 10)
-        time.sleep(1)
-        self.assertIsNone(process.poll())
-        self.assertIn("car screen: opened again after an application", self.debug.read_text())
-        self.assertNotIn("hang stale", self.lines(self.kd))
-        hang.unlink()
-        self.drawn_by_gles(process)
+        return process
 
     def drawn_by_gles(self, process):
         calls = self.lines(self.kd)

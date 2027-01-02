@@ -8,6 +8,7 @@
 #include "nbt/install_progress.h"
 #include "nbt/lifecycle/app_settings.hpp"
 #include "nbt/transaction.h"
+#include "nbt/time_limits.h"
 
 #include <errno.h>
 #include <signal.h>
@@ -128,10 +129,10 @@ core::Result<bool> Worker::hostGone(uint64_t nowMs) {
     if (!pid.value() && !service.value()) {
         return core::Result<bool>::success(false);
     }
-    if (waited >= kHostGiveUpMs) {
+    if (waited >= NBT_HOST_GIVE_UP_MS) {
         return core::Result<bool>::failure(core::Status::error(ETIMEDOUT, "host stop timed out"));
     }
-    if (waited >= kHostKillMs && !state_.hostKilled) {
+    if (waited >= NBT_HOST_KILL_MS && !state_.hostKilled) {
         core::Status status = hosts_.signal(root_, state_.hostApp, SIGKILL);
         if (status.ok()) {
             status = hosts_.serviceSignal(root_, state_.hostApp, SIGKILL);

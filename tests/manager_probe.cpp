@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/worker/worker.hpp"
+#include "nbt/time_limits.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -273,18 +274,18 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (!strcmp(scenario, "host-stuck")) {
-        worker.poll(nbt::worker::kHostKillMs);
+        worker.poll(NBT_HOST_KILL_MS);
         CHECK(state.op == Operation::HostStop && !host_kills);
-        worker.poll(1 + nbt::worker::kHostKillMs);
+        worker.poll(1 + NBT_HOST_KILL_MS);
         CHECK(host_kills == 1 && !host_running);
-        worker.poll(2 + nbt::worker::kHostKillMs);
+        worker.poll(2 + NBT_HOST_KILL_MS);
         CHECK(state.op == Operation::None && !strcmp(state.message, "Application stopped"));
-        CHECK(!start(worker, "test", 3 + nbt::worker::kHostKillMs) && host_running);
+        CHECK(!start(worker, "test", 3 + NBT_HOST_KILL_MS) && host_running);
         host_kill_ignored = 1;
         CHECK(!stop(worker, "test", 10) && state.op == Operation::HostStop);
-        worker.poll(10 + nbt::worker::kHostKillMs);
+        worker.poll(10 + NBT_HOST_KILL_MS);
         CHECK(state.op == Operation::HostStop && host_kills == 2);
-        worker.poll(10 + nbt::worker::kHostGiveUpMs);
+        worker.poll(10 + NBT_HOST_GIVE_UP_MS);
         CHECK(state.op == Operation::None && state.state == State::Failed &&
               !strcmp(state.message, "cannot stop application"));
         worker.shutdown();

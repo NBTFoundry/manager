@@ -2,6 +2,7 @@
 #ifndef NBT_PROCESS_H
 #define NBT_PROCESS_H
 
+#include "nbt/time_limits.h"
 #include "nbt/fs.h"
 #include <stdint.h>
 #include <sys/types.h>
@@ -32,19 +33,13 @@ typedef struct {
 } nbt_process;
 
 #define NBT_PROCESS_FAULT_NOT_READY 1 /* no ready byte within NBT_PROCESS_READY_MS */
-/* A start reads its program, settings and files first: on a disk that stands still for some
- * seconds 5 s ended healthy ones, and three of them blocked the application. */
-#define NBT_PROCESS_READY_MS 15000u
-#define NBT_PROCESS_READY_TEXT "15 s"
-#define NBT_PROCESS_FAULT_HEARTBEAT 2 /* no heartbeat for 3 s */
+#define NBT_PROCESS_FAULT_HEARTBEAT 2 /* no heartbeat for NBT_SILENCE_MS */
 #define NBT_PROCESS_FAULT_PROTOCOL 3  /* a byte other than 'R' on the ready pipe */
 #define NBT_PROCESS_FAULT_RELEASED 4  /* ready pipe closed or lease dropped, still running */
 
 /* A process that closed its ready pipe or dropped its lease is ending: its
  * exit may take this long (QNX frees its screen and GL resources at exit). */
 #define NBT_PROCESS_EXIT_GRACE_MS 3000u
-
-#define NBT_PROCESS_STOP_GRACE_MS 5000u
 
 /* Only applications implementing the readiness and lease contract are eligible. */
 int nbt_process_start(nbt_fs *fs, const char *app, nbt_process *child, uint64_t now_ms);
@@ -85,12 +80,6 @@ int nbt_process_poll(nbt_process *child, uint64_t now_ms);
  * application started with the car). An update is confirmed sooner, below. */
 #define NBT_HEALTHY_MS 10000u
 int nbt_process_healthy(const nbt_process *child, uint64_t now_ms);
-/* An application update's check is shorter: the previous version is kept
- * until it passes, and a start that fails does so in its first seconds. */
-#define NBT_UPDATE_CHECK_MS 3000u
-/* A manager update's check, ten seconds before 0.59.2: a release that cannot
- * start or freezes shows it in the first seconds, a silent GUI after three. */
-#define NBT_MANAGER_CHECK_MS 5000u
 /* The byte of gui.lock the manager GUI holds while its worker is overdue with an
  * answer: the launcher does not confirm the update meanwhile. */
 #define NBT_GUI_LOCK_OVERDUE 2

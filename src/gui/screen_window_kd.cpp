@@ -12,6 +12,7 @@
 #include "nbt/app/video_kd.hpp"
 #include "nbt/core/system.hpp"
 #include "nbt/log.h"
+#include "nbt/time_limits.h"
 #include "screen_gles.hpp"
 
 #include <errno.h>
@@ -74,13 +75,13 @@ void ScreenWindow::overdueKd(void *self, const char *call, unsigned ms) {
     window->failedKd(reason);
 }
 
-app::KdWindowConfig kdConfig(int surface, app::KdDeadline *deadline) {
+app::KdWindowConfig kdConfig(int surface, app::KdDeadline *deadline, bool running) {
     const app::KdWindowConfig config = {app::kd::wal_id(surface),
                                         testPath("NBT_TEST_DISPLAY_LIBS"),
                                         testPath("NBT_TEST_WAL_DEVICE"),
                                         deadline,
-                                        0,
-                                        0,
+                                        running ? NBT_DISPLAY_CALL_MS : NBT_WINDOW_OPEN_MS,
+                                        NBT_DISPLAY_CALL_MS,
                                         0};
     return config;
 }
@@ -92,12 +93,12 @@ bool ScreenWindow::openGles(char *why, size_t size) {
         snprintf(why, size, "no memory for the GLES menu renderer");
         return false;
     }
-    if (!kd_->open(kdConfig(surface_, deadline_.get()), why, size, app::KdWindow::kGles2)) {
+    if (!kd_->open(kdConfig(surface_, deadline_.get(), kdShown_), why, size, app::KdWindow::kGles2)) {
         return false;
     }
     char unread[200]; // said by open(), which then misses them
     (void)gles_->readShaders(unread, sizeof(unread));
-    deadline_->arm("loading the GLES menu shaders", 2000);
+    deadline_->arm("loading the GLES menu shaders", NBT_DISPLAY_CALL_MS);
     const bool opened = gles_->open(kd_->api(), why, size);
     deadline_->disarm();
     return opened;
@@ -117,7 +118,7 @@ core::Status ScreenWindow::openKd(int width, int height, int surface, int densit
     }
     display::gateTrying();
     surface_ = surface;
-    bool opened = kd_->open(kdConfig(surface, deadline_.get()), why, sizeof(why));
+    bool opened = kd_->open(kdConfig(surface, deadline_.get(), false), why, sizeof(why));
     if (!opened && kd_->lock_unavailable()) {
         opened = openGles(why, sizeof(why));
     }
@@ -228,7 +229,7 @@ bool ScreenWindow::presentKd(char *why, size_t size) {
     if (afterApp_ && !renewGles(why, size)) {
         return false;
     }
-    deadline_->arm("drawing the GLES menu frame", 2000);
+    deadline_->arm("drawing the GLES menu frame", NBT_DISPLAY_CALL_MS);
     const bool drawn = gles_->draw(frame_, kd_->width(), kd_->height(), why, size);
     deadline_->disarm();
     return drawn && kd_->swap_gles(why, size);

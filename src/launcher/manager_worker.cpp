@@ -4,6 +4,7 @@
 #include "nbt/fs.h"
 #include "nbt/log.h"
 #include "nbt/process/child_spawn.hpp"
+#include "nbt/time_limits.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -22,7 +23,7 @@ namespace nbt {
 namespace launcher {
 namespace {
 
-const unsigned kStopWaitMs = 6000, kSilentStopWaitMs = 500;
+const unsigned kSilentStopWaitMs = 500;
 
 core::Status failed(const char *message) {
     return core::Status::error(errno ? errno : EIO, message);
@@ -118,7 +119,7 @@ void ManagerWorker::stop(bool silent) {
         return;
     }
     const struct timespec pause = {0, 100000000};
-    const unsigned limit = silent ? kSilentStopWaitMs : kStopWaitMs;
+    const unsigned limit = silent ? kSilentStopWaitMs : NBT_WORKER_STOP_MS;
     for (unsigned waited = 0; waited < limit; waited += 100) {
         if (!running()) {
             return;
