@@ -97,7 +97,9 @@ void letters(uint8_t *pixels, const char *s, unsigned x, unsigned y, unsigned sc
         }
     }
 }
-// RPM over the gear. A missing value leaves the other one in the middle.
+// RPM over the gear. A missing value leaves the other one in the middle. Each row with dots in it
+// costs the terminal 70 ms for every 200 bytes, so the picture is low and has no unit: at twice
+// the size it followed the engine 2.5 s late on an F36 (manager #32).
 void instruments(const nbt_hud_frame &frame, uint8_t *pixels) {
     memset(pixels, 0, NBT_HUD_BYTES);
     char line[100];
@@ -108,14 +110,12 @@ void instruments(const nbt_hud_frame &frame, uint8_t *pixels) {
         gear = strchr(line, ' ');
         *gear = 0;
         gear += gear[4] ? 5 : 4; // past "RPM" and its space
-        const unsigned digits = unsigned(strlen(line)) * 24;
-        const unsigned x = (NBT_HUD_WIDTH - digits - 34) / 2, y = frame.detail ? 8 : 34;
-        letters(pixels, line, x, y, 4, 1);
-        letters(pixels, "RPM", x + digits, y + 14, 2, 2);
+        const unsigned width = unsigned(strlen(line)) * 12;
+        letters(pixels, line, (NBT_HUD_WIDTH + 2 - width) / 2, frame.detail ? 25 : 41, 2, 2);
     }
-    const unsigned width = unsigned(strlen(gear)) * 36;
+    const unsigned width = unsigned(strlen(gear)) * 24;
     if (width) {
-        letters(pixels, gear, (NBT_HUD_WIDTH + 6 - width) / 2, rpm ? 46 : 27, 6, 1);
+        letters(pixels, gear, (NBT_HUD_WIDTH + 4 - width) / 2, rpm ? 43 : 34, 4, 1);
     }
 }
 } // namespace

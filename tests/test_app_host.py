@@ -3288,6 +3288,24 @@ event("exit")
             return text in debug.read_text()
         return command, says
 
+    def test_display_picture_of_rpm_and_gear_is_sent_in_few_commands_on_6wb_nbt(self):
+        """Manager #32: 14 to 21 commands for each, one answer after the other: RPM 2.5 s late."""
+        self.assertLessEqual(self.picture_commands("6wb-nbt", 2, 44), 16)  # was 23
+
+    def test_display_picture_of_rpm_and_gear_is_sent_in_few_commands_on_6wb(self):
+        self.assertLessEqual(self.picture_commands("6wb", 0, 19), 19)  # was 29
+
+    def picture_commands(self, profile, inst, buffer):
+        rules = ["ID c0000001 " + struct.pack("<IHH", 1, 0x0101, 0x8200 + inst).hex()]
+        for part in range(1, 65):
+            reply = self.most_message(0xc05, bytes([0, buffer, 0, part]), fblock=0x82, inst=inst, op=13)
+            rules.append("ON 00%02x0000000081%02x %s" % (buffer, part, reply))
+        command, says = self.display_log(rules, profile)
+        self.wait_for(lambda: says("display: picture 1 complete"))
+        log = (self.root / "manager/debug.log").read_text()
+        self.assertEqual(command("STOP test"), "OK")
+        return int(re.search(r"picture 1 complete: (\d+) commands", log).group(1))
+
     def test_display_log_names_the_terminals_of_the_car(self):
         """Nothing in the HUD (discussion #7): the log tells a car without the profile's terminal."""
         command, says = self.display_log(["ID c0000001 " + struct.pack("<IHH", 1, 0x0101, 0x8202).hex()])
