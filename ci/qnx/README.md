@@ -1,9 +1,9 @@
 # QNX build image
 
-The release workflows build the head-unit binaries in a private container image,
+The workflows build the head-unit binaries in a private container image,
 `ghcr.io/nbtfoundry/qnx65-build`, pinned by digest: this repository's
-`release.yml` for the manager, and `app-release.yml`, which application
-repositories call, for their packages. It holds:
+`build-qnx.yml` for the manager (every push to `main`, and releases), and
+`app-release.yml`, which application repositories call, for their packages. It holds:
 
 - the files of the QNX 6.5 SP1 toolchain (`qcc`, GCC 4.8.3, binutils, headers,
   target libraries, its `env.sh`), ARMv7 and x86, that the manager's and the
@@ -30,7 +30,7 @@ toolchain and libraries.
 ## Rebuilding it
 
 When the build needs a toolchain file the image lacks (a new QNX header or library),
-the release build fails with a missing file. Then, on a machine with the toolchain:
+`main`'s `qnx` run fails with a missing file. Then, on a machine with the toolchain:
 
 ```sh
 export QNX_SCREEN_LIBDIR=/path/to/head-unit/screen/lib RHMI_LIBDIR=/path/to/framework/lib
@@ -39,6 +39,6 @@ ci/qnx/trace.sh [APP_DIR...]    # rewrites files.txt and car-x86.txt from strace
 ci/qnx/build-image.sh --push    # needs `gh auth refresh -s write:packages` and docker login ghcr.io
 ```
 
-`build-image.sh` prints the new digest; put it in `release.yml` and
+`build-image.sh` prints the new digest; put it in `build-qnx.yml` and
 `app-release.yml` and commit it with `files.txt` and `car-x86.txt`. `QNX65_TOOLS` selects the toolchain (default
 `~/src/tools/qnx-6.5sp1-tools`).

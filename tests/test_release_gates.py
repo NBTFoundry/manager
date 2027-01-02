@@ -247,9 +247,46 @@ class Workflows(unittest.TestCase):
         for line in skips:
             self.assertRegex(line, r"^test_\w+\.\w+\.test_\w+: \S.{10,}$")
 
+    def test_main_builds_the_qnx_units_as_a_release_does(self):
+        # 1 Jan: the image lacked a header the x86 build had begun to need, seen on v0.60.10's tag.
+        folder = ROOT / ".github/workflows"
+        qnx = (folder / "build-qnx.yml").read_text()
+        release = (folder / "release.yml").read_text()
+        self.assertIn("    uses: ./.github/workflows/build-qnx.yml\n", release)
+        self.assertNotIn("qnx65-build@", release)
+        triggers = qnx.split("\non:\n")[1].split("\npermissions:")[0]
+        self.assertIn("  push:\n    branches: [main]\n", triggers)
+        self.assertNotIn("pull_request", triggers)
+        ignored = re.findall(r'^      - "?([^"\n]+)"?$', triggers, re.M)
+        self.assertTrue(ignored)
+        for built in ("src", "plugin", "include", "third_party", "ci", "tools", "apps", "sdk.ref", "Makefile", ".github"):
+            self.assertFalse([path for path in ignored if path.split("/")[0] == built], built)
+        self.assertIn("cpu: [armle-v7, x86]\n", qnx)
+        self.assertNotIn("continue-on-error", qnx)
+        # One image, in both workflows that pull it.
+        image = r"ghcr\.io/nbtfoundry/qnx65-build@sha256:[0-9a-f]{64}"
+        used = re.findall(image, qnx) + re.findall(image, (folder / "app-release.yml").read_text())
+        self.assertGreaterEqual(len(used), 2)
+        self.assertEqual(len(set(used)), 1)
+
+    def test_a_release_refuses_old_copies_of_the_bridge_s_readers(self):
+        ci = (ROOT / ".github/workflows/ci.yml").read_text()
+        step = ci.split("name: The SDK's copies of the bridge's readers\n        run: |\n")[1].split("\n      - ")[0]
+        script = "\n".join(line[10:] for line in step.splitlines())
+        with tempfile.TemporaryDirectory() as folder:
+            make = Path(folder) / "make"
+            for same, release, code, says in ((True, "1", 0, ""), (True, "", 0, ""),
+                                              (False, "1", 1, "::error::"), (False, "", 0, "::warning::")):
+                make.write_text(f"#!/bin/sh\n[ \"$1 $2 $3 $4\" = '-s -C sdk check-readers' ] || exit 9\nexit {0 if same else 2}\n")
+                make.chmod(0o755)
+                done = subprocess.run(["bash", "-e", "-o", "pipefail", "-c", script], capture_output=True, text=True,
+                                      env=dict(os.environ, PATH=f"{folder}:{os.environ['PATH']}", NBT_RELEASE_TESTS=release))
+                self.assertEqual(done.returncode, code, done.stdout + done.stderr)
+                self.assertEqual(done.stdout.startswith(says) if says else done.stdout, True if says else "")
+
     def test_a_stalled_fetch_fails_instead_of_hanging(self):
         # 28 Dec: a submodule fetch hung for 20 minutes, up to the job's own limit.
-        for name in ("ci", "release"):
+        for name in ("ci", "release", "build-qnx"):
             head = (ROOT / f".github/workflows/{name}.yml").read_text().split("\njobs:\n")[0]
             env = head.split("\nenv:\n")[1].split("\n\n")[0]
             self.assertRegex(env, r'  GIT_HTTP_LOW_SPEED_LIMIT: "[1-9]\d*"', name)

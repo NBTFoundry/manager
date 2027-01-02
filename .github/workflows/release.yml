@@ -9,8 +9,8 @@
 # test and the last release's tests, none unstable or skipped (ci.yml, release: true); simulator,
 # the recorded check of exactly these sources on every unit, every step (tools/simulator_check.py).
 # Each job holds only what it needs:
-#   build         private QNX image (EntryNav2's: no image, the NBT toolchain alone), no
-#                 secret; per unit, the unsigned components
+#   build         build-qnx.yml: private QNX image, no secret; per unit, the unsigned components
+#   build-entrynav2  the same for that unit: no image, the NBT toolchain alone
 #   sign          environment "release" (tag-only, approved by a maintainer): the manager
 #                 key; runs only ci/sign_release.sh and tools/ from the tag, never build output
 #   verify        runs the build's verifier on the signed releases, and its nbt-apply-patch on
@@ -125,113 +125,15 @@ jobs:
           persist-credentials: false
       - run: python3 tools/simulator_check.py verify --simulator simulator
 
+  # The QNX units: the job main's own pushes run too.
   build:
-    name: build (${{ matrix.cpu }})
     needs: version
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    uses: ./.github/workflows/build-qnx.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
     permissions:
       contents: read
       packages: read
-    strategy:
-      matrix:
-        # QNX_CPU: armle-v7, NBT EVO; x86, the NBT.
-        cpu: [armle-v7, x86]
-    container:
-      # ci/qnx/README.md: built from a local toolchain by ci/qnx/build-image.sh.
-      image: ghcr.io/nbtfoundry/qnx65-build@sha256:d1a8a6df09fc90d4ab06ef717d64e77201392044a80a012cd88a3a18a055b251
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-    env:
-      CPU: ${{ matrix.cpu }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Fetch zstd
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 third_party/zstd
-      # nbt-runner, the release's runner component, is the SDK's (make qnx-runner).
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: NBTFoundry/sdk
-          ref: ${{ needs.version.outputs.sdk }}
-          path: sdk
-          persist-credentials: false
-      - name: Fetch the SDK's submodules
-        run: |
-          git config --global --add safe.directory '*'
-          git -C sdk -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --recursive --depth 1
-      # The test applications (qnx-check builds them on Evo) need no QNX SDP: the
-      # SDK's NBT toolchain release, checked against the SDK's SHA256SUMS. The
-      # NBT's release carries none.
-      - name: The SDK's NBT toolchain
-        if: matrix.cpu == 'armle-v7'
-        run: make -C sdk toolchain
-      - name: Build for the head unit
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          # NBT EVO in build/ (as ever), the NBT in build/x86 against its own
-          # libraries (the image's car/x86, docs/original-nbt.md).
-          if [[ "$CPU" == x86 ]]; then
-            build=build/x86
-            unit=(QNX_SCREEN_LIBDIR="$QNX_SCREEN_LIBDIR_X86" RHMI_LIBDIR="$RHMI_LIBDIR_X86")
-          else
-            build=build
-            unit=()
-          fi
-          make -j"$(nproc)" qnx qnx-plugin qnx-capture qnx-runner qnx-check "$PWD/$build/nbt-verify-release" "$PWD/$build/nbt-apply-patch" \
-            MANAGER_VERSION="$VERSION" APPS_PUBLIC_KEY=release/apps-public.pem NBT_SDK_DIR="$PWD/sdk" \
-            QNX_CPU="$CPU" BUILD_DIR="$build" "${unit[@]}"
-          # A worker without the apps key would accept no application package.
-          key_line="$(sed -n 2p release/apps-public.pem)"
-          grep -qF "$key_line" "$build/nbt-managerd-qnx" || { echo "::error::the worker lacks the apps key"; exit 1; }
-          out="out/unsigned/$CPU"
-          mkdir -p "$out/NbtManager" out/verifier out/symbols
-          cp "$build"/{nbt-manager-launcher,nbt-manager-gui,nbt-managerd-qnx,nbt-runner} "$out/"
-          cp "$build"/NbtManager/{libNbtManager.so,NbtManager.manifest,NbtManager.xml,NbtManager_ALL_Texts.zip,NbtManager_ALL_Images.zip} "$out/NbtManager/"
-          # Crash triage's symbols: what the release ships, unstripped, under
-          # its names (the crash-intake repository's triage reads them).
-          shipped=(nbt-manager-launcher nbt-manager-gui nbt-managerd-qnx nbt-runner libNbtManager.so)
-          symbols="nbt-manager-$VERSION-symbols.tar.gz"
-          if [[ "$CPU" == armle-v7 ]]; then
-            # The capture shim, and the self test's applications (qnx-check
-            # builds them), signed in the sign job with the manager key
-            # (docs/self-test.md): NBT EVO's only.
-            cp "$build/libnbt-capture.so" "$out/"
-            mkdir -p "$out/selftest"
-            cp "$build"/selftest/{selftest-native,selftest-guest.guest,selftest-module.so} "$out/selftest/"
-            shipped+=(libnbt-capture.so)
-            cp "$build"/{nbt-verify-release,nbt-apply-patch} out/verifier/
-          else
-            symbols="nbt-manager-$VERSION-x86-symbols.tar.gz"
-          fi
-          tar -C "$build/qnx-unstripped" --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 \
-            -cf - "${shipped[@]}" | gzip -9n >"out/symbols/$symbols"
-          (cd out/unsigned && find . -type f | sort | xargs sha256sum)
-          sha256sum "out/symbols/$symbols"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: unsigned-${{ matrix.cpu }}
-          path: out/unsigned
-          if-no-files-found: error
-          retention-days: 3
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: symbols-${{ matrix.cpu }}
-          path: out/symbols
-          if-no-files-found: error
-          retention-days: 3
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.cpu == 'armle-v7'
-        with:
-          name: verifier
-          path: out/verifier
-          if-no-files-found: error
-          retention-days: 3
 
   # The EntryNav2 (docs/entrynav2.md): built with the NBT toolchain alone.
   build-entrynav2:

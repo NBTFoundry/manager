@@ -171,7 +171,7 @@ jobs:
       contents: read
       packages: read
     container:
-      # ci/qnx/README.md; the same image as release.yml. No image (qnx: false):
+      # ci/qnx/README.md; the same image as build-qnx.yml. No image (qnx: false):
       # the job runs on the runner itself.
       image: ${{ inputs.qnx && 'ghcr.io/nbtfoundry/qnx65-build@sha256:d1a8a6df09fc90d4ab06ef717d64e77201392044a80a012cd88a3a18a055b251' || '' }}
       credentials:

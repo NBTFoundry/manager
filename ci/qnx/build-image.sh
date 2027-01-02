@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # Builds the private QNX build image of the release workflow, and with --push
 # publishes it to ghcr.io and prints the digest to pin in
-# .github/workflows/release.yml. Its context holds only the files listed in
+# .github/workflows/build-qnx.yml. Its context holds only the files listed in
 # ci/qnx/files.txt, from a local QNX 6.5 SP1 toolchain, four NBT Evo libraries
 # and the original NBT's libraries ci/qnx/car-x86.txt names; none of them is ever
 # committed. See ci/qnx/README.md.

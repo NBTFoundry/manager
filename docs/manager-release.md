@@ -154,9 +154,13 @@ own test in `tests/test_release_gates.py`:
    not the manager's.
 
 Before the tag, a dry run of the whole release on `main`
-(`gh workflow run release.yml --ref main -f version=X.Y.Z`): only it builds the QNX units in the
-private image, and a toolchain file the image lacks (`ci/qnx/README.md`) costs a version once
-the tag is pushed (v0.60.10).
+(`gh workflow run release.yml --ref main -f version=X.Y.Z`): a step that fails once the tag is
+pushed costs a version (v0.60.10).
+
+`main`'s pushes also build both QNX units in the private image (`build-qnx.yml`, the release's own
+job): a toolchain file the image lacks (`ci/qnx/README.md`) shows there. And `ci.yml` compares the
+SDK's copies of the bridge's readers with their sources here: a warning on a push, a failure before
+a release.
 
 Not a release gate, on every push to `main` (`tools/check_fix_tests.py`): a commit that changes
 `src/` or `plugin/` changes `tests/` too, or ends its message with `No-test: <reason>`. Before

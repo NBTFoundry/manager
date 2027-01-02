@@ -11,8 +11,10 @@
 #   fix-proof on main: that test fails on the code before the fix (tools/fix_proof.py)
 # Called by release.yml (release: true), an unstable or a skipped test fails the run
 # (tools/run_tests.py, release/allowed-skips.txt).
-# The QNX units' programs are built by release.yml (private QNX image); the units themselves
-# by the simulator (docs/manager-release.md, "Gates").
+# The QNX units' programs are built by build-qnx.yml (private QNX image, main and releases); the
+# units themselves by the simulator (docs/manager-release.md, "Gates").
+# tests also compares the SDK's copies of the bridge's readers with their sources here (the SDK's
+# make check-readers): a warning on a push, since the SDK follows; before a release, a failure.
 name: ci
 
 on:
@@ -88,6 +90,12 @@ jobs:
           python3 manager/tools/check_tests_kept.py --fetch
           make -C manager -j"$(nproc)" host selftest-host
           make -C manager pre-commit test
+      - if: matrix.kind == 'tests'
+        name: The SDK's copies of the bridge's readers
+        run: |
+          make -s -C sdk check-readers NBT_MGR_DIR="$PWD/manager" && exit
+          [[ -z "$NBT_RELEASE_TESTS" ]] || { echo "::error::sdk.ref's copies of the bridge's readers differ from these"; exit 1; }
+          echo "::warning::sdk.ref's copies of the bridge's readers differ from these: copy them to the SDK, then move sdk.ref"
       - if: matrix.kind == 'previous'
         uses: ./sdk/.github/actions/previous-tests
         with:

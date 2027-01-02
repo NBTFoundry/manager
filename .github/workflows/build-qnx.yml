@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: MPL-2.0
+# The QNX units' programs (NBT EVO, NBT), built in the private QNX image (ci/qnx/README.md).
+#   on main      every push that changes them: a header the image lacks, or code only these
+#                compilers refuse, shows then and not at the release. Nothing is kept.
+#   release.yml  calls it with the version: the unsigned components, their symbols and the
+#                release's verifier, as artifacts
+# Never for a pull request: its code would run with access to the private image.
+name: qnx
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - docs/**
+      - tests/**
+      - release/notes/**
+      - release/*.txt
+      - .claude/**
+  workflow_call:
+    inputs:
+      version:
+        description: The release's version (MAJOR.MINOR.PATCH)
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  # Called by release.yml it is the caller's run, as in ci.yml.
+  group: qnx-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # A fetch from GitHub that stalls for a minute fails instead of hanging until the job's limit.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: build (${{ matrix.cpu }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      matrix:
+        # QNX_CPU: armle-v7, NBT EVO; x86, the NBT.
+        cpu: [armle-v7, x86]
+    container:
+      # ci/qnx/README.md: built from a local toolchain by ci/qnx/build-image.sh.
+      image: ghcr.io/nbtfoundry/qnx65-build@sha256:d1a8a6df09fc90d4ab06ef717d64e77201392044a80a012cd88a3a18a055b251
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    env:
+      CPU: ${{ matrix.cpu }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch zstd, read the SDK's commit
+        id: sdk
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 third_party/zstd
+          ref="$(cat sdk.ref)"
+          [[ "$ref" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sdk.ref must hold one SDK commit"; exit 1; }
+          echo "ref=$ref" >>"$GITHUB_OUTPUT"
+      # nbt-runner, the release's runner component, is the SDK's (make qnx-runner).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NBTFoundry/sdk
+          ref: ${{ steps.sdk.outputs.ref }}
+          path: sdk
+          persist-credentials: false
+      - name: Fetch the SDK's submodules
+        run: |
+          git config --global --add safe.directory '*'
+          git -C sdk -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --recursive --depth 1
+      # The test applications (qnx-check builds them on Evo) need no QNX SDP: the
+      # SDK's NBT toolchain release, checked against the SDK's SHA256SUMS. The
+      # NBT's release carries none.
+      - name: The SDK's NBT toolchain
+        if: matrix.cpu == 'armle-v7'
+        run: make -C sdk toolchain
+      - name: Build for the head unit
+        env:
+          VERSION: ${{ inputs.version || '0.0.1' }}
+        run: |
+          # NBT EVO in build/ (as ever), the NBT in build/x86 against its own
+          # libraries (the image's car/x86, docs/original-nbt.md).
+          if [[ "$CPU" == x86 ]]; then
+            build=build/x86
+            unit=(QNX_SCREEN_LIBDIR="$QNX_SCREEN_LIBDIR_X86" RHMI_LIBDIR="$RHMI_LIBDIR_X86")
+          else
+            build=build
+            unit=()
+          fi
+          make -j"$(nproc)" qnx qnx-plugin qnx-capture qnx-runner qnx-check "$PWD/$build/nbt-verify-release" "$PWD/$build/nbt-apply-patch" \
+            MANAGER_VERSION="$VERSION" APPS_PUBLIC_KEY=release/apps-public.pem NBT_SDK_DIR="$PWD/sdk" \
+            QNX_CPU="$CPU" BUILD_DIR="$build" "${unit[@]}"
+          # A worker without the apps key would accept no application package.
+          key_line="$(sed -n 2p release/apps-public.pem)"
+          grep -qF "$key_line" "$build/nbt-managerd-qnx" || { echo "::error::the worker lacks the apps key"; exit 1; }
+          out="out/unsigned/$CPU"
+          mkdir -p "$out/NbtManager" out/verifier out/symbols
+          cp "$build"/{nbt-manager-launcher,nbt-manager-gui,nbt-managerd-qnx,nbt-runner} "$out/"
+          cp "$build"/NbtManager/{libNbtManager.so,NbtManager.manifest,NbtManager.xml,NbtManager_ALL_Texts.zip,NbtManager_ALL_Images.zip} "$out/NbtManager/"
+          # Crash triage's symbols: what the release ships, unstripped, under
+          # its names (the crash-intake repository's triage reads them).
+          shipped=(nbt-manager-launcher nbt-manager-gui nbt-managerd-qnx nbt-runner libNbtManager.so)
+          symbols="nbt-manager-$VERSION-symbols.tar.gz"
+          if [[ "$CPU" == armle-v7 ]]; then
+            # The capture shim, and the self test's applications (qnx-check
+            # builds them), signed in the sign job with the manager key
+            # (docs/self-test.md): NBT EVO's only.
+            cp "$build/libnbt-capture.so" "$out/"
+            mkdir -p "$out/selftest"
+            cp "$build"/selftest/{selftest-native,selftest-guest.guest,selftest-module.so} "$out/selftest/"
+            shipped+=(libnbt-capture.so)
+            cp "$build"/{nbt-verify-release,nbt-apply-patch} out/verifier/
+          else
+            symbols="nbt-manager-$VERSION-x86-symbols.tar.gz"
+          fi
+          tar -C "$build/qnx-unstripped" --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 \
+            -cf - "${shipped[@]}" | gzip -9n >"out/symbols/$symbols"
+          (cd out/unsigned && find . -type f | sort | xargs sha256sum)
+          sha256sum "out/symbols/$symbols"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.version
+        with:
+          name: unsigned-${{ matrix.cpu }}
+          path: out/unsigned
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.version
+        with:
+          name: symbols-${{ matrix.cpu }}
+          path: out/symbols
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.version && matrix.cpu == 'armle-v7'
+        with:
+          name: verifier
+          path: out/verifier
+          if-no-files-found: error
+          retention-days: 3

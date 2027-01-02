@@ -53,8 +53,8 @@ Only when the user asks.
 3. **Notes:** `release/notes/X.Y.Z.md`, committed and pushed before the tag
    (skill `release-notes`). The build fails without it.
    Then the dry run, green before the tag: `gh workflow run release.yml
-   --ref main -f version=X.Y.Z` builds both QNX units in the private image,
-   which CI on `main` does not. A missing toolchain file: `ci/qnx/README.md`.
+   --ref main -f version=X.Y.Z`. `main`'s `qnx` run (both QNX units in the private
+   image) is green too; a missing toolchain file: `ci/qnx/README.md`.
 4. **Tag and push** on `main`: `git tag -s vX.Y.Z -m "<summary>"`,
    `git push origin vX.Y.Z`. Pushed tags stay unchanged, including builds that
    fail before publication; a fix on another commit takes a fresh version.
